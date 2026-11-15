@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 from pathlib import Path
 from typing import Any, Callable
 
@@ -39,6 +40,7 @@ from .network_hotspot import (
     assemble_hotspot_snapshot,
     band_from_nm,
     classify_dbus_hotspot_error,
+    clients_from_station_dump,
     connection_is_hotspot,
     decode_wifi_capabilities,
     default_hotspot_ssid,
@@ -1512,58 +1514,21 @@ class NetworkService:
         except GLib.Error:
             return 0
 
-    def _read_hotspot_clients(self, device_path: str) -> tuple[HotspotClientSnapshot, ...]:
-        if self._bus is None or not device_path:
-            return ()
-        if self._read_wifi_mode(device_path) != NM_802_11_MODE_AP:
-            return ()
+    def _read_hotspot_clients(self, interface: str) -> tuple[HotspotClientSnapshot, ...] | None:
+        # NM's GetAllAccessPoints enumerates visible APs, not associated clients.
         try:
-            wireless_proxy = Gio.DBusProxy.new_sync(
-                self._bus,
-                Gio.DBusProxyFlags.NONE,
-                None,
-                NM_BUS_NAME,
-                device_path,
-                NM_DEVICE_WIFI_INTERFACE,
-                None,
+            result = subprocess.run(
+                ["iw", "dev", interface, "station", "dump"],
+                capture_output=True, text=True, check=True, timeout=1,
             )
-            result = wireless_proxy.call_sync(
-                "GetAllAccessPoints",
-                None,
-                Gio.DBusCallFlags.NONE,
-                NETWORK_DBUS_TIMEOUT_MS,
-                None,
-            )
-            paths = tuple(str(path) for path in result.unpack()[0])
-            active_path = str(_cached_property(wireless_proxy, "ActiveAccessPoint", "/") or "/")
-        except GLib.Error as exc:
-            _logger.debug("Hotspot client query failed: %s", exc.message)
-            return ()
-
-        clients: list[HotspotClientSnapshot] = []
-        seen: set[str] = set()
-        for path in paths:
-            if path == active_path:
-                continue
-            try:
-                ap_proxy = Gio.DBusProxy.new_sync(
-                    self._bus,
-                    Gio.DBusProxyFlags.NONE,
-                    None,
-                    NM_BUS_NAME,
-                    path,
-                    NM_ACCESS_POINT_INTERFACE,
-                    None,
-                )
-            except GLib.Error:
-                continue
-            mac = str(_cached_property(ap_proxy, "HwAddress", "") or "").strip()
-            if not mac or mac in seen:
-                continue
-            seen.add(mac)
-            clients.append(HotspotClientSnapshot(mac_address=mac))
-        clients.sort(key=lambda item: item.mac_address)
-        return tuple(clients)
+        except (OSError, subprocess.SubprocessError) as exc:
+            _logger.debug("Hotspot station query unavailable: %s", exc)
+            return None
+        try:
+            arp_table = Path("/proc/net/arp").read_text(encoding="ascii")
+        except (OSError, UnicodeError):
+            arp_table = ""
+        return clients_from_station_dump(result.stdout, arp_table, interface)
 
     def _read_hotspot_snapshot(
         self,
@@ -1581,6 +1546,7 @@ class NetworkService:
         forwarding_enabled = _ipv4_forwarding_enabled()
         connection_path = ""
         clients: tuple[HotspotClientSnapshot, ...] = ()
+        clients_available = False
         if wifi is not None and wifi.device_path:
             capabilities = self._read_wifi_capabilities(wifi.device_path)
             wifi_mode = self._read_wifi_mode(wifi.device_path)
@@ -1594,7 +1560,9 @@ class NetworkService:
                     password_configured = password_configured_from_settings(settings)
                     ipv4_shared = ipv4_shared_from_settings(settings)
             if wifi_mode == NM_802_11_MODE_AP:
-                clients = self._read_hotspot_clients(wifi.device_path)
+                observed_clients = self._read_hotspot_clients(wifi.interface)
+                clients_available = observed_clients is not None
+                clients = observed_clients or ()
         if not ssid:
             ssid = default_hotspot_ssid(self._read_nm_hostname())
         pending = self._hotspot_pending_enable
@@ -1611,6 +1579,7 @@ class NetworkService:
             ipv4_shared=ipv4_shared,
             forwarding_enabled=forwarding_enabled,
             clients=clients,
+            clients_available=clients_available,
             connection_path=connection_path,
             pending_enable=pending,
             last_error_status=error_status,
@@ -1632,6 +1601,7 @@ class NetworkService:
                 ipv4_shared=ipv4_shared,
                 forwarding_enabled=forwarding_enabled,
                 clients=clients,
+                clients_available=clients_available,
                 connection_path=connection_path,
                 pending_enable=False,
                 last_error_status="",

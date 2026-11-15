@@ -623,6 +623,10 @@ class HyprlandService:
             self._dispatch_lua(expression)
             return
 
+        if workspace_name and not workspace_name.isdigit() and not workspace_name.startswith("special:"):
+            self._dispatch_lua(f'hl.dsp.focus({{ workspace = "name:{workspace_name}" }})')
+            return
+
         for special_name in self._get_visible_special_workspace_names():
             self._dispatch_lua(self._special_workspace_expression(special_name))
 

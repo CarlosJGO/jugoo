@@ -276,7 +276,11 @@ class RadialLayoutTests(unittest.TestCase):
         )
         try:
             applications = (
-                DesktopApplication(id="firefox.desktop", name="Firefox", icon="firefox"),
+                DesktopApplication(
+                    id="firefox.desktop",
+                    name="Visual Studio Code",
+                    icon="firefox",
+                ),
                 DesktopApplication(
                     id="editor.desktop",
                     name="Editor",
@@ -297,6 +301,49 @@ class RadialLayoutTests(unittest.TestCase):
             surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 600)
             overlay._draw(overlay._canvas, cairo.Context(surface))
             surface.flush()
+
+            with mock.patch.object(overlay, "_draw_center_label") as draw_label:
+                overlay._draw(overlay._canvas, cairo.Context(surface))
+            label_args = draw_label.call_args.args
+            self.assertEqual(label_args[1], applications[0].name)
+            self.assertEqual(label_args[2], overlay.layout.center_x)
+            self.assertEqual(label_args[3], overlay.layout.center_y)
+            self.assertEqual(label_args[4], 60)
+            self.assertEqual(label_args[5], 8.5)
+
+            label_layout = overlay._center_label_layout(
+                applications[0].name,
+                60,
+                8.5,
+            )
+            self.assertEqual(label_layout.get_line_count(), 2)
+            self.assertEqual(label_layout.get_text(), "Visual\nStudio Code")
+            label_width, label_height = label_layout.get_pixel_size()
+            self.assertLessEqual(label_width, 60)
+            self.assertLessEqual(math.hypot(label_width / 2, label_height / 2), 36)
+            long_word_layout = overlay._center_label_layout(
+                "Supercalifragilisticexpialidocious",
+                60,
+                8.5,
+            )
+            self.assertTrue(long_word_layout.get_text().endswith("..."))
+            self.assertLessEqual(long_word_layout.get_pixel_size()[0], 60)
+
+            short_label_context = mock.Mock()
+            with mock.patch(
+                "shell.widgets.aplicaciones.radial_launcher.PangoCairo.show_layout"
+            ):
+                overlay._draw_center_label(
+                    short_label_context,
+                    "Editor",
+                    400,
+                    300,
+                    60,
+                    8.5,
+                    overlay._canvas.get_style_context().get_color(Gtk.StateFlags.NORMAL),
+                    1,
+                )
+            short_label_context.move_to.assert_called_once_with(370, 294.5)
 
             layout = overlay.layout
             self.assertIsNotNone(layout)

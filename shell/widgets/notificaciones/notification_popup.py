@@ -34,6 +34,7 @@ from ...popup_handle import (
 from ...servicios.notificaciones.notifications import NotificationService
 from ...ui.disfraces import WindowRole, dress_window
 from ...ui.notification_icon import apply_notification_icon
+from ...ui.shell_motion import MotionHold
 from .notification_dismiss_drag import connect_right_drag_dismiss
 from ...ui.theme import active_theme
 from ...window_identity import (
@@ -432,12 +433,12 @@ class NotificationPopup(Gtk.Window):
         else:
             present_popup(self, fade=False)
             schedule_popup_position(self._position_after_show)
-        # The window is already on screen. Blocks are built later, one per tick.
         self._arm_progressive_reveal()
 
     def close_popup(self) -> None:
         self._cancel_progressive_reveal()
         self._cancel_top_pin()
+        self.hide_stacked()
         self._anchor_button = None
         self._fixed_popup_top = None
         self._pinned_size = (0, 0)
@@ -610,6 +611,20 @@ class NotificationPopup(Gtk.Window):
         self._list_box.pack_start(revealer, False, False, 0)
         revealer.show_all()
         revealer.set_reveal_child(True)
+        if self._row_grow_ms() <= 0:
+            return
+        motion = MotionHold()
+        motion.hold()
+
+        def _release(*_args: object) -> None:
+            motion.release()
+
+        def _on_revealed(widget: Gtk.Revealer, _pspec: object) -> None:
+            if widget.get_child_revealed():
+                _release()
+
+        revealer.connect("notify::child-revealed", _on_revealed)
+        revealer.connect("destroy", _release)
 
     def _row_grow_ms(self) -> int:
         theme = active_theme()

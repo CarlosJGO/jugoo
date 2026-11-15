@@ -74,6 +74,21 @@ cd jugoo
 
 Los paquetes necesarios están especificados en [`system-requirements.txt`](system-requirements.txt).
 
+El punto de acceso usa NetworkManager en modo compartido: su instancia de
+`dnsmasq` entrega IP y DNS, y `nftables` configura NAT. No actives
+`dnsmasq.service` por separado. Si UFW está activo, el instalador permite
+DHCP (UDP 67), DNS (UDP/TCP 53) solo por Wi-Fi y reenvío hacia la interfaz
+con salida a Internet. Conserva el cortafuegos activo y sus demás reglas.
+
+Para reparar esas reglas en una instalación existente (ajusta las interfaces):
+
+```sh
+sudo python3 packaging/network/jugoo-hotspot-firewall --interface wlan0 --upstream enp42s0
+```
+
+El panel del hotspot muestra las estaciones asociadas mediante `iw` y su IPv4
+cuando aparece en la tabla ARP; si aún no se observa la IP, lo indica.
+
 ### Configuración inicial
 
 Desde la raíz del proyecto:

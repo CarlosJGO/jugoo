@@ -25,6 +25,7 @@ from ...config import NOTIFICATION_POPUP_LIST_SPACING
 from ...identity import TITLE_NOTIFICATION_DECK, TITLE_NOTIFICATIONS
 from ...models import NotificationSnapshot
 from ...ui.disfraces import WindowRole, dress_window
+from ...ui.shell_motion import MotionHold
 from ...ui.theme import active_theme
 from ...window_identity import (
     configure_toplevel,
@@ -326,6 +327,7 @@ class NotificationDeck:
         self._awaiting_paint: Hashable | None = None
         self._awaiting_rows: Hashable | None = None
         self._tick_id = 0
+        self._motion = MotionHold()
         self._watch_id = 0
         self._intent_id = 0
         self._pending: list[NotificationSnapshot] | None = None
@@ -594,12 +596,14 @@ class NotificationDeck:
             return
         remaining = self.machine.remaining_ms(_now_ms())
         self._tick_id = GLib.timeout_add(max(1, math.ceil(remaining)), self._on_tick)
+        self._motion.hold()
 
     def _on_tick(self) -> bool:
         self._tick_id = 0
         if self.machine.tick(_now_ms()):
             self._ensure_ticks()
             return False
+        self._motion.release()
         self._fit_resting_card()
         return False
 
@@ -607,6 +611,7 @@ class NotificationDeck:
         if self._tick_id:
             GLib.source_remove(self._tick_id)
         self._tick_id = 0
+        self._motion.release()
 
     # -- keeping in step with the popup -------------------------------------
 

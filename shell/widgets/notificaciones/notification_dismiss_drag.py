@@ -12,6 +12,8 @@ gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gdk, GLib, Gtk
 
+from ...ui.shell_motion import MotionHold
+
 RIGHT_BUTTON = 3
 DISMISS_DRAG_THRESHOLD = 32
 
@@ -76,6 +78,7 @@ def connect_right_drag_dismiss(
 ) -> RightDragDismiss:
     animation_tick_id = 0
     drag_origin: tuple[Gdk.Window, int, int] | None = None
+    motion = MotionHold()
     threshold = lambda: max(1.0, widget.get_allocated_width() * 0.5)
 
     def stop_animation() -> None:
@@ -83,6 +86,7 @@ def connect_right_drag_dismiss(
         if animation_tick_id:
             widget.remove_tick_callback(animation_tick_id)
             animation_tick_id = 0
+        motion.release()
 
     def animate_window(
         target_x: int,
@@ -113,11 +117,13 @@ def connect_right_drag_dismiss(
             if progress < 1.0:
                 return GLib.SOURCE_CONTINUE
             animation_tick_id = 0
+            motion.release()
             if on_complete is not None:
                 on_complete()
             return GLib.SOURCE_REMOVE
 
         animation_tick_id = widget.add_tick_callback(tick)
+        motion.hold()
 
     def move_card(progress: float) -> None:
         window_info = drag_origin

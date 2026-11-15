@@ -54,6 +54,7 @@ _WORKSPACE_DRAG_THRESHOLD_PX = 8
 _ACCENT_CLASS_PREFIX = "ws-accent-"
 _NAMED_WORKSPACE_PRESENTATION = {
     "gaming": ("Juegos", "applications-games-symbolic"),
+    "Musica": ("Música", "audio-x-generic-symbolic"),
     "special:minimizados": ("Minimizados", "window-minimize-symbolic"),
     "special:scratch": ("Scratch", "view-restore-symbolic"),
     "special:special": ("Temporal", "view-dual-symbolic"),

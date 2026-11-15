@@ -1,0 +1,59 @@
+#!/usr/bin/python3
+"""Allow NetworkManager hotspot DHCP/DNS through an active UFW firewall.
+
+NetworkManager owns dnsmasq, addressing and NAT. Keep the firewall enabled and
+limit the exceptions to the selected AP and its upstream interface.
+"""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+
+def firewall_commands(ufw: str, interface: str, upstream: str) -> list[list[str]]:
+    return [
+        # Initial DHCP discovery has source 0.0.0.0 and broadcast destination.
+        [ufw, "allow", "in", "on", interface, "proto", "udp", "from", "0.0.0.0/0", "to", "any", "port", "67"],
+        [ufw, "allow", "in", "on", interface, "proto", "udp", "from", "0.0.0.0/0", "to", "any", "port", "53"],
+        [ufw, "allow", "in", "on", interface, "proto", "tcp", "from", "0.0.0.0/0", "to", "any", "port", "53"],
+        [ufw, "route", "allow", "in", "on", interface, "out", "on", upstream, "from", "0.0.0.0/0"],
+    ]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--interface", required=True, help="Wi-Fi AP interface")
+    parser.add_argument("--upstream", required=True, help="Internet uplink interface")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    for name in (args.interface, args.upstream):
+        if not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,15}", name) or not (Path("/sys/class/net") / name).exists():
+            parser.error(f"Interfaz de red inválida: {name}")
+    if args.interface == args.upstream:
+        parser.error("El punto de acceso y la salida deben usar interfaces distintas")
+    ufw = shutil.which("ufw")
+    if not ufw:
+        print("• hotspot: UFW no está instalado; NetworkManager gestiona DHCP/DNS/NAT")
+        return 0
+    commands = firewall_commands(ufw, args.interface, args.upstream)
+    if args.dry_run:
+        for command in commands:
+            print("  dry-run (si UFW está activo):", " ".join(command))
+        return 0
+    if os.geteuid() != 0:
+        parser.error("Ejecuta este ayudante con sudo o pkexec")
+    status = subprocess.run([ufw, "status"], capture_output=True, text=True, check=True, env={**os.environ, "LC_ALL": "C"})
+    if not status.stdout.startswith("Status: active"):
+        print("• hotspot: UFW inactivo; no se modifica ni se activa")
+        return 0
+    for command in commands:
+        subprocess.run(command, check=True)
+    print("• hotspot: DHCP, DNS y salida a Internet permitidos en UFW")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

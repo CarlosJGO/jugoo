@@ -387,6 +387,41 @@ class ThemeManager:
             return False
         try:
             theme = load_theme(path, key=self._active_name)
+        except (OSError, UnicodeError, ValueError) as error:
+            print(f"Jugoo theme: reload rejected: {error}")
+            return False
+        if not self._present_theme(theme, export_hypr=True):
+            return False
+        print(f"Jugoo theme: applied {theme.name}")
+        return True
+
+    def apply_runtime_colors(self, colors: ThemeColors) -> bool:
+        """Overlay a palette on the loaded theme.
+
+        Swaps the CSS provider and emits ``THEME_CHANGED``. Does not write the
+        TOML, does not touch the file monitor, and does not reload Hyprland.
+        """
+        if self._theme is None:
+            return False
+        try:
+            checked = _validated_theme_colors(colors)
+        except ValueError:
+            return False
+        current = self._theme
+        return self._present_theme(
+            Theme(
+                key=current.key,
+                name=current.name,
+                colors=checked,
+                effects=current.effects,
+                shape=current.shape,
+                animation=current.animation,
+            ),
+            export_hypr=False,
+        )
+
+    def _present_theme(self, theme: Theme, *, export_hypr: bool) -> bool:
+        try:
             structural_css = self._structural_css_path.read_text(encoding="utf-8")
             css = compile_gtk_css(theme, structural_css, ui_font=self._ui_font)
             provider = Gtk.CssProvider()
@@ -412,9 +447,9 @@ class ThemeManager:
         self._theme = theme
         _active_theme = theme
         Gtk.StyleContext.reset_widgets(screen)
-        self._export_hyprland(theme)
+        if export_hypr:
+            self._export_hyprland(theme)
         self._event_bus.emit(THEME_CHANGED, theme)
-        print(f"Jugoo theme: applied {theme.name}")
         return True
 
     def refresh_animation_gate(self) -> bool:
@@ -472,6 +507,16 @@ class ThemeManager:
             self._reload_hyprland()
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Jugoo theme: Hyprland export skipped: {error}")
+
+
+def _validated_theme_colors(colors: ThemeColors) -> ThemeColors:
+    values: dict[str, str] = {}
+    for name in ThemeColors.__dataclass_fields__:
+        value = getattr(colors, name)
+        if not isinstance(value, str) or not _HEX_COLOR.fullmatch(value):
+            raise ValueError(f"colors.{name} must be a #RRGGBB color")
+        values[name] = value.upper()
+    return ThemeColors(**values)
 
 
 def _section(payload: dict, name: str) -> dict:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 from unittest import mock
 
 import gi
@@ -31,6 +32,7 @@ from shell.servicios.red.network_hotspot import (
     assemble_hotspot_snapshot,
     band_from_nm,
     classify_dbus_hotspot_error,
+    clients_from_station_dump,
     connection_is_hotspot,
     decode_wifi_capabilities,
     default_hotspot_ssid,
@@ -429,53 +431,36 @@ def test_add_hotspot_connection_uses_settings_add_connection() -> None:
     assert trap.contains_secret() is False
 
 
-def test_read_hotspot_clients_skips_active_access_point() -> None:
+def test_read_hotspot_clients_uses_associated_stations_and_arp() -> None:
     service = _ready_service()
-    service._read_wifi_mode = lambda _path: NM_802_11_MODE_AP
+    stations = "Station AA:AA:AA:AA:AA:01 (on wlan0)\nStation aa:aa:aa:aa:aa:02 (on wlan0)\n"
+    arp = "IP address HW type Flags HW address Mask Device\n" + (
+        "10.42.0.10 0x1 0x2 aa:aa:aa:aa:aa:01 * wlan0\n"
+        "10.42.0.11 0x1 0x0 aa:aa:aa:aa:aa:02 * wlan0\n"
+        "10.42.0.12 0x1 0x2 aa:aa:aa:aa:aa:03 * wlan0\n"
+        "192.168.1.2 0x1 0x2 aa:aa:aa:aa:aa:02 * enp42s0\n"
+    )
+    with mock.patch("shell.servicios.red.network.subprocess.run", return_value=subprocess.CompletedProcess([], 0, stations)), mock.patch(
+        "shell.servicios.red.network.Path.read_text", return_value=arp,
+    ):
+        clients = service._read_hotspot_clients("wlan0")
+    assert clients == (
+        HotspotClientSnapshot("aa:aa:aa:aa:aa:01", "10.42.0.10"),
+        HotspotClientSnapshot("aa:aa:aa:aa:aa:02", ""),
+    )
+    assert clients_from_station_dump("", arp, "wlan0") == ()
 
-    class WirelessProxy:
-        def get_cached_property(self, name):
-            if name == "ActiveAccessPoint":
-                return GLib.Variant("o", "/org/freedesktop/NetworkManager/AccessPoint/9")
-            return None
 
-        def call_sync(self, method, _params, *_args, **_kwargs):
-            assert method == "GetAllAccessPoints"
-            return GLib.Variant(
-                "(ao)",
-                (
-                    [
-                        "/org/freedesktop/NetworkManager/AccessPoint/9",
-                        "/org/freedesktop/NetworkManager/AccessPoint/1",
-                        "/org/freedesktop/NetworkManager/AccessPoint/2",
-                    ],
-                ),
-            )
-
-    class ApProxy:
-        def __init__(self, mac: str) -> None:
-            self.mac = mac
-
-        def get_cached_property(self, name):
-            if name == "HwAddress":
-                return GLib.Variant("s", self.mac)
-            return None
-
-    def fake_new_sync(_bus, _flags, _info, _name, path, iface, _cancel):
-        if iface.endswith("Device.Wireless"):
-            return WirelessProxy()
-        if path == "/org/freedesktop/NetworkManager/AccessPoint/1":
-            return ApProxy("aa:aa:aa:aa:aa:01")
-        if path == "/org/freedesktop/NetworkManager/AccessPoint/2":
-            return ApProxy("aa:aa:aa:aa:aa:02")
-        return ApProxy("")
-
-    with mock.patch("shell.servicios.red.network.Gio.DBusProxy.new_sync", side_effect=fake_new_sync):
-        clients = service._read_hotspot_clients("/org/freedesktop/NetworkManager/Devices/3")
-    assert [item.mac_address for item in clients] == [
-        "aa:aa:aa:aa:aa:01",
-        "aa:aa:aa:aa:aa:02",
-    ]
+def test_read_hotspot_clients_distinguishes_unavailable_from_empty() -> None:
+    service = _ready_service()
+    with mock.patch("shell.servicios.red.network.subprocess.run", side_effect=FileNotFoundError):
+        assert service._read_hotspot_clients("wlan0") is None
+    with mock.patch("shell.servicios.red.network.subprocess.run", side_effect=subprocess.TimeoutExpired("iw", 1)):
+        assert service._read_hotspot_clients("wlan0") is None
+    with mock.patch("shell.servicios.red.network.subprocess.run", return_value=subprocess.CompletedProcess([], 0, "")), mock.patch(
+        "shell.servicios.red.network.Path.read_text", side_effect=PermissionError,
+    ):
+        assert service._read_hotspot_clients("wlan0") == ()
 
 
 def test_activate_hotspot_maps_dbus_auth_error() -> None:
@@ -534,7 +519,8 @@ if __name__ == "__main__":
     test_enable_without_wifi_sets_config_error()
     test_enable_without_ap_support()
     test_add_hotspot_connection_uses_settings_add_connection()
-    test_read_hotspot_clients_skips_active_access_point()
+    test_read_hotspot_clients_uses_associated_stations_and_arp()
+    test_read_hotspot_clients_distinguishes_unavailable_from_empty()
     test_activate_hotspot_maps_dbus_auth_error()
     test_hotspot_snapshot_never_includes_password()
     test_compose_network_snapshot_includes_hotspot()

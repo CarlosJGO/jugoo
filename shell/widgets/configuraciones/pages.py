@@ -141,9 +141,24 @@ def build_category_page(
         note.get_style_context().add_class("settings-page-note")
         note.set_line_wrap(True)
         page.pack_start(note, False, False, 0)
+        page.pack_start(_color_restore_editor(manager), False, False, 0)
         page.pack_start(_sddm_actions_editor(manager), False, False, 0)
 
     return page
+
+
+def _color_restore_editor(manager: SettingsManager) -> Gtk.Widget:
+    """One reload of the active TOML. Does not touch night mode, SDDM or workspace accents."""
+    box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    box.set_halign(Gtk.Align.START)
+    button = Gtk.Button(label="Restaurar tema original")
+    button.set_tooltip_text(
+        "Apaga el color adaptativo y vuelve a cargar el tema activo, una sola vez."
+    )
+    button.get_style_context().add_class("settings-browse-button")
+    button.connect("clicked", lambda *_args: manager.restore_color_theme())
+    box.pack_start(button, False, False, 0)
+    return box
 
 
 def _sddm_actions_editor(manager: SettingsManager) -> Gtk.Widget:

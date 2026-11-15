@@ -12,7 +12,6 @@ _ICON_RADIUS_RATIO = 0.68
 _ICON_GAP = 5
 _MAX_SECTORS_PER_RING = 12
 _RING_THICKNESS = 38
-_CENTER_LABEL_HALF_WIDTH = 78
 _EMPTY_WIDTH = 200
 _EMPTY_HEIGHT = 84
 
@@ -175,7 +174,7 @@ def radial_layout(
             )
         ring_inner_radius = ring_outer_radius
 
-    radial_extent = max(ring_inner_radius, _CENTER_LABEL_HALF_WIDTH)
+    radial_extent = max(ring_inner_radius, _CENTER_RADIUS)
     bounds = (-radial_extent, radial_extent, -radial_extent, radial_extent)
     return _clamp_layout(
         tuple(positions),

@@ -74,6 +74,25 @@ class SettingsStoreTests(unittest.TestCase):
             "s",
         )
 
+    def test_color_preferences_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "settings.json"
+            store = SettingsStore(path)
+            store.load()
+            self.assertEqual(store.get("color.mode"), "wallpaper")
+            self.assertEqual(store.get("color.chroma"), 85)
+            self.assertEqual(store.get("color.interval_s"), "2")
+            self.assertTrue(store.set("color.mode", "off"))
+            self.assertTrue(store.set("color.chroma", 40))
+            self.assertTrue(store.set("color.interval_s", "8"))
+            store.save()
+
+            reloaded = SettingsStore(path)
+            reloaded.load()
+            self.assertEqual(reloaded.get("color.mode"), "off")
+            self.assertEqual(reloaded.get("color.chroma"), 40)
+            self.assertEqual(reloaded.get("color.interval_s"), "8")
+
     def test_layout_defaults_include_settings_slot(self) -> None:
         ids = {slot.id for slot in DEFAULT_LAYOUT}
         self.assertIn("settings", ids)

@@ -18,6 +18,7 @@ from gi.repository import Gdk, GLib, Gtk, GtkLayerShell, Pango, PangoCairo
 from ...identity import TITLE_RADIAL_LAUNCHER
 from ...models import DesktopApplication
 from ...ui.door import symmetric_ease
+from ...ui.shell_motion import MotionHold
 from ...ui.theme import active_theme
 from ...window_identity import (
     configure_interactive_popup,
@@ -31,6 +32,9 @@ _MAX_DURATION_MS = 240
 _DEFAULT_DURATION_MS = 190
 _ANIMATION_SCALE = 0.48
 _CENTER_RADIUS = 36.0
+_CENTER_LABEL_WIDTH = 60.0
+_CENTER_LABEL_FONT_SIZE = 8.5
+_CENTER_LABEL_LINES = 2
 
 AppSelection = Callable[[DesktopApplication], None]
 
@@ -61,6 +65,58 @@ def _rounded_rectangle(
     context.close_path()
 
 
+def _measure_label(
+    canvas: Gtk.Widget,
+    value: str,
+    font: Pango.FontDescription,
+) -> int:
+    layout = canvas.create_pango_layout(value)
+    layout.set_font_description(font)
+    return layout.get_pixel_size()[0]
+
+
+def _ellipsize_label(
+    canvas: Gtk.Widget,
+    value: str,
+    font: Pango.FontDescription,
+    width: float,
+) -> str:
+    if _measure_label(canvas, value, font) <= width:
+        return value
+    suffix = "..."
+    prefix = value.rstrip()
+    while prefix and _measure_label(canvas, prefix + suffix, font) > width:
+        prefix = prefix[:-1].rstrip()
+    return prefix + suffix if prefix else suffix
+
+
+def _fit_center_label(
+    canvas: Gtk.Widget,
+    value: str,
+    font: Pango.FontDescription,
+    width: float,
+) -> str:
+    words = value.split()
+    lines: list[str] = []
+    current = ""
+    for index, word in enumerate(words):
+        fitted_word = _ellipsize_label(canvas, word, font, width)
+        candidate = f"{current} {fitted_word}".strip()
+        if _measure_label(canvas, candidate, font) <= width:
+            current = candidate
+            continue
+        if current:
+            lines.append(current)
+        current = fitted_word
+        if len(lines) == _CENTER_LABEL_LINES - 1:
+            remainder = " ".join(words[index:])
+            lines.append(_ellipsize_label(canvas, remainder, font, width))
+            return "\n".join(lines)
+    if current:
+        lines.append(current)
+    return "\n".join(lines[:_CENTER_LABEL_LINES])
+
+
 class RadialLauncherOverlay(Gtk.Window):
     """Interactive layer for one output, with a cursor-preserving radial origin."""
 
@@ -84,6 +140,8 @@ class RadialLauncherOverlay(Gtk.Window):
         self._anim_started_us = 0
         self._anim_duration_ms = 0
         self._tick_id = 0
+        self._motion = MotionHold()
+        self.connect("destroy", lambda *_args: self._motion.release())
         self._width = 0
         self._height = 0
         self._layout: RadialLayout | None = None
@@ -257,11 +315,13 @@ class RadialLauncherOverlay(Gtk.Window):
             self._canvas.queue_draw()
             return
         self._tick_id = self._canvas.add_tick_callback(self._on_animation_tick)
+        self._motion.hold()
 
     def _cancel_animation(self) -> None:
         if self._tick_id:
             self._canvas.remove_tick_callback(self._tick_id)
             self._tick_id = 0
+        self._motion.release()
 
     def _on_animation_tick(self, _canvas: Gtk.Widget, _clock: Gdk.FrameClock) -> bool:
         elapsed_ms = (GLib.get_monotonic_time() - self._anim_started_us) / 1000.0
@@ -272,6 +332,7 @@ class RadialLauncherOverlay(Gtk.Window):
         if t < 1.0:
             return GLib.SOURCE_CONTINUE
         self._tick_id = 0
+        self._motion.release()
         self._progress = self._anim_to
         self._finish_animation()
         return GLib.SOURCE_REMOVE
@@ -314,7 +375,6 @@ class RadialLauncherOverlay(Gtk.Window):
         style = self._canvas.get_style_context()
         text = style.get_color(style.get_state())
         accent = self._lookup_color("shell_accent", text)
-        on_accent = self._lookup_color("shell_on_accent", text)
         surface = self._lookup_color("shell_surface_bg_elevated", text)
         secondary = self._lookup_color("shell_text_secondary", text)
         border = self._lookup_color("shell_border_medium", text)
@@ -356,22 +416,15 @@ class RadialLauncherOverlay(Gtk.Window):
         context.set_source_rgba(accent.red, accent.green, accent.blue, 0.72 * progress)
         context.set_line_width(1.5)
         context.stroke()
-        self._draw_center_icon(
-            context,
-            animated_center_x,
-            animated_center_y,
-            accent,
-            progress,
-        )
         if self._applications:
             selected = self._applications[self._selected]
-            self._draw_label(
+            self._draw_center_label(
                 context,
                 selected.name,
                 animated_center_x,
-                animated_center_y + 19 * progress,
-                64 * progress,
-                8.5 * progress,
+                animated_center_y,
+                _CENTER_LABEL_WIDTH * progress,
+                _CENTER_LABEL_FONT_SIZE * progress,
                 text,
                 progress,
             )
@@ -452,30 +505,6 @@ class RadialLauncherOverlay(Gtk.Window):
             context.paint_with_alpha(alpha)
             context.restore()
 
-    def _draw_center_icon(
-        self,
-        context: object,
-        center_x: float,
-        center_y: float,
-        accent: Gdk.RGBA,
-        alpha: float,
-    ) -> None:
-        if self._applications:
-            icon = self._load_icon("view-app-grid-symbolic", 18)
-            if icon is not None:
-                context.save()
-                context.translate(center_x - 9, center_y - 14)
-                context.scale(18 / icon.get_width(), 18 / icon.get_height())
-                Gdk.cairo_set_source_pixbuf(context, icon, 0, 0)
-                context.paint_with_alpha(alpha)
-                context.restore()
-                return
-        context.set_source_rgba(accent.red, accent.green, accent.blue, alpha)
-        context.arc(center_x - 5, center_y, 2.2, 0, math.tau)
-        context.arc(center_x, center_y, 2.2, 0, math.tau)
-        context.arc(center_x + 5, center_y, 2.2, 0, math.tau)
-        context.fill()
-
     def _draw_empty_state(
         self,
         context: object,
@@ -537,6 +566,48 @@ class RadialLauncherOverlay(Gtk.Window):
         _ink, logical = layout.get_pixel_extents()
         context.set_source_rgba(color.red, color.green, color.blue, color.alpha * alpha)
         context.move_to(center_x - logical.width / 2, center_y - logical.height / 2)
+        PangoCairo.show_layout(context, layout)
+
+    def _center_label_layout(
+        self,
+        value: str,
+        width: float,
+        font_size: float,
+    ) -> Pango.Layout:
+        description = self._canvas.get_pango_context().get_font_description().copy()
+        description.set_absolute_size(max(1.0, font_size) * Pango.SCALE)
+        fitted_value = _fit_center_label(
+            self._canvas,
+            value,
+            description,
+            width,
+        )
+        layout = self._canvas.create_pango_layout(fitted_value)
+        layout.set_font_description(description)
+        layout.set_width(max(1, int(width * Pango.SCALE)))
+        layout.set_wrap(Pango.WrapMode.WORD)
+        layout.set_ellipsize(Pango.EllipsizeMode.END)
+        layout.set_height(-_CENTER_LABEL_LINES)
+        layout.set_alignment(Pango.Alignment.CENTER)
+        return layout
+
+    def _draw_center_label(
+        self,
+        context: object,
+        value: str,
+        center_x: float,
+        center_y: float,
+        width: float,
+        font_size: float,
+        color: Gdk.RGBA,
+        alpha: float,
+    ) -> None:
+        if alpha <= 0 or width < 8:
+            return
+        layout = self._center_label_layout(value, width, font_size)
+        _ink, logical = layout.get_pixel_extents()
+        context.set_source_rgba(color.red, color.green, color.blue, color.alpha * alpha)
+        context.move_to(center_x - width / 2, center_y - logical.height / 2)
         PangoCairo.show_layout(context, layout)
 
     def _load_icon(self, name: str, size: int):

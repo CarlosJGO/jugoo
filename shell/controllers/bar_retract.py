@@ -11,6 +11,7 @@ gi.require_version("GtkLayerShell", "0.1")
 from gi.repository import GLib, Gtk, GtkLayerShell
 
 from .. import config as shell_config
+from ..ui.shell_motion import MotionHold
 from ..eventbus import EventBus
 from ..identity import WAYLAND_APP_ID
 from ..models import FloatingClient
@@ -45,6 +46,7 @@ class BarRetractController:
         self._anim_source_id = 0
         self._applied_retract_px = 0
         self._auto_exclusive = True
+        self._motion = MotionHold()
 
         self._event_bus.subscribe(FLOATING_LAYOUT_CHANGED, self._on_layout_hint)
         self._event_bus.subscribe(WORKSPACE_CHANGED, self._on_layout_hint)
@@ -171,11 +173,13 @@ class BarRetractController:
             shell_config.BAR_RETRACT_ANIM_TICK_MS,
             self._anim_tick,
         )
+        self._motion.hold()
 
     def _stop_anim(self) -> None:
         if self._anim_source_id:
             GLib.source_remove(self._anim_source_id)
             self._anim_source_id = 0
+        self._motion.release()
 
     def _anim_tick(self) -> bool:
         nxt = step_retract_px(
@@ -188,6 +192,7 @@ class BarRetractController:
             self._current_retract = self._target_retract
             self._apply_retract(int(round(self._target_retract)))
             self._anim_source_id = 0
+            self._motion.release()
             return False
         return True
 

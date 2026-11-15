@@ -301,9 +301,10 @@ class WifiAccessPointSnapshot:
 
 @dataclass(frozen=True)
 class HotspotClientSnapshot:
-    """One station associated with the local AP, as reported by NetworkManager."""
+    """One associated Wi-Fi station, with its IPv4 address when observed in ARP."""
 
     mac_address: str
+    ip_address: str = ""
 
 
 @dataclass(frozen=True)
@@ -334,6 +335,7 @@ class HotspotSnapshot:
     forwarding_enabled: bool = False
     ethernet_upstream: bool = False
     connected_clients: tuple[HotspotClientSnapshot, ...] = ()
+    clients_available: bool = False
     error_message: str = ""
     connection_path: str = ""
 

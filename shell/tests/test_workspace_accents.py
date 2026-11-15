@@ -50,6 +50,10 @@ def test_named_workspace_labels_use_semantic_icons() -> None:
         "Juegos",
         "applications-games-symbolic",
     )
+    assert workspace_presentation("Musica") == (
+        "Música",
+        "audio-x-generic-symbolic",
+    )
     assert workspace_presentation("special:minimizados") == (
         "Minimizados",
         "window-minimize-symbolic",
@@ -58,6 +62,44 @@ def test_named_workspace_labels_use_semantic_icons() -> None:
         "Scratch",
         "view-restore-symbolic",
     )
+
+
+def test_configured_workspace_names_include_music_name_rule(tmp_path: Path) -> None:
+    path = tmp_path / "workspaces.lua"
+    path.write_text(
+        'hl.workspace_rule({ workspace = "name:Musica", default = true })\n'
+        'hl.workspace_rule({ workspace = "name:gaming", monitor = PRIMARY_MONITOR })\n',
+        encoding="utf-8",
+    )
+
+    assert "Musica" in configured_workspace_names((path,))
+
+
+def test_strawberry_rule_routes_music_workspace() -> None:
+    rules = Path("packaging/hyprland/jugoo_windowrules.lua").read_text(encoding="utf-8")
+    assert 'name = "MUSICA-STRAWBERRY"' in rules
+    assert 'workspace = "name:Musica"' in rules
+    assert 'org\\.strawberrymusicplayer\\.strawberry' in rules or '^strawberry$' in rules
+
+
+def test_youtube_music_rule_and_bind_use_shift_a_shortcut() -> None:
+    binds = Path("packaging/hyprland/jugoo_binds.lua").read_text(encoding="utf-8")
+    rules = Path("packaging/hyprland/jugoo_windowrules.lua").read_text(encoding="utf-8")
+    script = Path("packaging/hyprland/jugoo_youtube_music.sh").read_text(encoding="utf-8")
+    assert 'mainMod .. " + SHIFT + A"' in binds
+    assert 'jugoo-youtube-music' in binds
+    assert 'BROWSER=' in binds
+    assert 'playlist?list=PLlbLJcfzcGR0zKDyS2FnM1W-EaBqSWTfJ' in script
+    assert 'hl.dsp.focus({{ workspace = {json.dumps(workspace)} }})' in script
+    assert 'hl.dsp.window.move({' in script
+    assert 'workspace={json.dumps(workspace)}' in script
+    assert 'follow=false' in script
+    assert '"--new-window", url' in script
+    assert '"--class=' not in script
+    assert '"--user-data-dir"' not in script
+    assert 'MUSICA-YOUTUBE-MUSIC' in rules
+    assert 'class = "^zen$"' in rules
+    assert 'workspace = "name:Musica"' in rules
 
 
 def test_hyprland_special_workspace_without_numeric_id_is_stable() -> None:

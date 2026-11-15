@@ -26,6 +26,32 @@ hl.window_rule({
     suppress_event = "activate activatefocus",
 })
 
+-- Strawberry is the dedicated music player; always keep it on the music workspace.
+hl.window_rule({
+    name = "MUSICA-STRAWBERRY",
+    match = {
+        class = "^strawberry$",
+    },
+    workspace = "name:Musica",
+})
+
+hl.window_rule({
+    name = "MUSICA-STRAWBERRY-CLASS",
+    match = {
+        class = "^org\\.strawberrymusicplayer\\.strawberry$",
+    },
+    workspace = "name:Musica",
+})
+
+hl.window_rule({
+    name = "MUSICA-YOUTUBE-MUSIC",
+    match = {
+        class = "^zen$",
+        title = ".*YouTube Music.*",
+    },
+    workspace = "name:Musica",
+})
+
 -- Grouped-notifications card: kept under the notifications popup. A border or
 -- shadow would show around the popup while the card rests behind it. No
 -- animation by default (mapping and sinking it behind the popup are instant);

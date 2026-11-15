@@ -5,6 +5,11 @@
 # Runtime GTK / Python
 sudo pacman -S python-gobject python-cairo gtk3 gtk-layer-shell wtype
 
+# Red y punto de acceso: NetworkManager inicia su propia instancia de dnsmasq
+# para DHCP/DNS y configura NAT con nftables. No activar dnsmasq.service.
+sudo pacman -S networkmanager dnsmasq nftables iw
+# UFW activo: acomodador.py permite DHCP/DNS en Wi-Fi y la ruta al uplink.
+
 # Polkit authentication agent (obligatorio en Hyprland para pkexec / SDDM).
 # Sin esto, pkexec falla con «Not authorized» / journal «No session for cookie»
 # aunque el usuario esté en wheel y sudo funcione.

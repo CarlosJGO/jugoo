@@ -1,7 +1,7 @@
 """Geometry helpers for a popup that opens from a bar block.
 
-Hyprland places the window and plays its open and close animation. This module
-does not resize, restyle, or repaint the window.
+The open and close motion resizes that window from the block to the popup.
+This module only computes the rectangles.
 """
 
 from __future__ import annotations

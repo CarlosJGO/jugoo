@@ -149,10 +149,18 @@ class ControlCenterHotspotSection(ShellModule):
             count = len(hotspot.connected_clients)
             if not hotspot.active:
                 self._clients.set_text("")
+            elif not hotspot.clients_available:
+                self._clients.set_text("No se pudo consultar los dispositivos conectados")
             elif count == 1:
                 self._clients.set_text("1 dispositivo conectado")
             else:
                 self._clients.set_text(f"{count} dispositivos conectados")
+            if hotspot.active and hotspot.clients_available and hotspot.connected_clients:
+                details = [
+                    f"{client.mac_address} · {client.ip_address or 'IP aún no detectada'}"
+                    for client in hotspot.connected_clients
+                ]
+                self._clients.set_text(self._clients.get_text() + "\n" + "\n".join(details))
         finally:
             self._syncing = False
 

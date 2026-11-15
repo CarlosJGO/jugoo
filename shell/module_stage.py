@@ -22,6 +22,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk
 
 from .ui.door import _animation_duration_ms, _ease
+from .ui.shell_motion import MotionHold
 from .ui.theme import active_theme
 
 
@@ -62,6 +63,7 @@ class ModuleStage:
         self._anim_started_us = 0
         self._anim_duration_ms = 0
         self._on_anim_done: Callable[[], None] | None = None
+        self._motion = MotionHold()
 
     def remember_home(self, widget: Gtk.Widget) -> BarHome | None:
         home = capture_bar_home(widget)
@@ -115,6 +117,7 @@ class ModuleStage:
         self._anim_started_us = GLib.get_monotonic_time()
         self._on_anim_done = done
         self._tick_id = self._stage.add_tick_callback(self._on_tick)
+        self._motion.hold()
 
     def restore(self, widget: Gtk.Widget) -> None:
         """Reinsert ``widget`` at its remembered bar_position in the original Gtk.Box."""
@@ -176,6 +179,7 @@ class ModuleStage:
         if t < 1.0:
             return GLib.SOURCE_CONTINUE
         self._tick_id = 0
+        self._motion.release()
         callback = self._on_anim_done
         self._on_anim_done = None
         if callback is not None:
@@ -186,3 +190,4 @@ class ModuleStage:
         if self._tick_id:
             self._stage.remove_tick_callback(self._tick_id)
             self._tick_id = 0
+        self._motion.release()

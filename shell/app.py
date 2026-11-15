@@ -42,6 +42,8 @@ from .servicios.portapapeles.servicio import ClipboardService
 from .servicios.audio.audio import AudioService
 from .servicios.audio.audio_visualizer import AudioVisualizerService
 from .servicios.bluetooth.bluetooth import BluetoothService
+from .servicios.color.attach import attach_color_service, detach_color_service
+from .servicios.color.modes import color_mode, parse_manual_colors
 from .servicios.escritorio.hyprland import HyprlandService
 from .servicios.multimedia.media import MediaService
 from .servicios.red.network import NetworkService
@@ -157,6 +159,10 @@ class ShellApplication(Gtk.Window):
         self.set_resizable(True)
         self._configure_layer_shell()
         self.theme_manager.start()
+        # The TOML stays loaded as the base. color.mode, from settings, decides
+        # whether a palette replaces its colors. Off restores that theme once.
+        self.color_service = attach_color_service(self.event_bus, self.theme_manager)
+        self.connect("size-allocate", self._on_bar_allocated)
 
         self.layout = ShellLayout()
         monitor = _gdk_monitor()
@@ -303,6 +309,12 @@ class ShellApplication(Gtk.Window):
         )
         self.settings_manager.set_visualizer_sync_hook(self._sync_audio_visualizer)
         self.settings_manager.set_keyboard_cat_sync_hook(self._sync_keyboard_cat)
+        self.settings_manager.register_hook("color.monitor", self._apply_color_monitor)
+        self.settings_manager.register_hook("color.manual", self._apply_color_manual)
+        self.settings_manager.register_hook("color.chroma", self._apply_color_chroma)
+        self.settings_manager.register_hook("color.interval_s", self._apply_color_interval)
+        self.settings_manager.register_hook("color.mode", self._apply_color_mode)
+        self.settings_manager.set_color_restore_hook(self.color_service.restore_base_theme)
         # Load persisted overrides after live hooks exist so first apply is complete.
         self.settings_manager.start()
         self._sync_keyboard_cat()
@@ -615,8 +627,33 @@ class ShellApplication(Gtk.Window):
         GtkLayerShell.auto_exclusive_zone_enable(self)
         GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
 
+    def _apply_color_monitor(self, _manager: object, _definition: object, value: object) -> None:
+        self.color_service.set_monitor(str(value or ""))
+
+    def _apply_color_manual(self, _manager: object, _definition: object, value: object) -> None:
+        self.color_service.set_manual_colors(parse_manual_colors(str(value or "")))
+
+    def _apply_color_mode(self, _manager: object, _definition: object, value: object) -> None:
+        self.color_service.set_mode(color_mode(value))
+
+    def _apply_color_chroma(self, _manager: object, _definition: object, value: object) -> None:
+        self.color_service.set_chroma(int(value))
+
+    def _apply_color_interval(self, _manager: object, _definition: object, value: object) -> None:
+        try:
+            seconds = int(value)
+        except (TypeError, ValueError):
+            seconds = 2
+        self.color_service.set_sample_interval(seconds)
+
+    def _on_bar_allocated(self, _widget: Gtk.Widget, allocation: Gdk.Rectangle) -> None:
+        self.color_service.set_bar_inset(int(allocation.height))
+
     def _on_destroy(self, *_args) -> None:
         # No service may enqueue UI work once destruction starts.
+        # Color closes first: it still needs the theme manager's restore path
+        # only while alive, and it must drop THEME_CHANGED before the theme goes.
+        detach_color_service(self.color_service)
         self.theme_manager.close()
         self.settings_manager.close()
         self.event_bus.close()

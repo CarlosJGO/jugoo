@@ -11,6 +11,7 @@ gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gdk, GLib, Gtk
 
+from .ui.shell_motion import MotionHold
 from .ui.theme import active_theme
 
 T = TypeVar("T", bound=Gtk.Window)
@@ -32,11 +33,78 @@ def _popup_fade_step() -> float:
     return min(1.0, _POPUP_FADE_TICK_MS / theme.animation.duration)
 
 
+def _popup_motion(window: Gtk.Window) -> MotionHold:
+    hold = getattr(window, "_shell_motion_hold", None)
+    if hold is None:
+        hold = MotionHold()
+        setattr(window, "_shell_motion_hold", hold)
+        window.connect("destroy", lambda *_args: hold.release())
+    return hold
+
+
 def _cancel_popup_fade(window: Gtk.Window) -> None:
     source_id = getattr(window, "_shell_fade_source_id", 0)
     if source_id:
         GLib.source_remove(source_id)
         setattr(window, "_shell_fade_source_id", 0)
+    _popup_motion(window).release()
+
+
+def _abort_bar_emerge(window: Gtk.Window) -> None:
+    """Drop a stuck grow/shrink flight and put the real widgets back."""
+    window._jugoo_emerge_lock = False  # type: ignore[attr-defined]
+    setattr(window, "_jugoo_emerge_opened", None)
+    flight = getattr(window, "_jugoo_emerge_flight", None)
+    if flight is not None:
+        tick = getattr(flight, "_tick", 0)
+        if tick:
+            try:
+                window.remove_tick_callback(tick)
+            except Exception:
+                pass
+            try:
+                flight._tick = 0
+            except Exception:
+                pass
+        backup = getattr(flight, "_backup", 0)
+        if backup:
+            try:
+                GLib.source_remove(backup)
+            except Exception:
+                pass
+            try:
+                flight._backup = 0
+            except Exception:
+                pass
+        try:
+            flight._phase = ""
+        except Exception:
+            pass
+        motion = getattr(flight, "_motion", None)
+        if motion is not None:
+            try:
+                motion.release()
+            except Exception:
+                pass
+    stack = window.get_child()
+    if isinstance(stack, Gtk.Stack):
+        content = None
+        cover = None
+        for child in stack.get_children():
+            try:
+                name = stack.child_get_property(child, "name")
+            except Exception:
+                continue
+            if name == "content":
+                content = child
+            elif name == "cover":
+                cover = child
+        if content is not None:
+            stack.set_visible_child(content)
+            content.show()
+        if cover is not None:
+            cover.hide()
+    window.set_opacity(1.0)
 
 
 def _fade_in_tick(window: Gtk.Window) -> bool:
@@ -44,6 +112,7 @@ def _fade_in_tick(window: Gtk.Window) -> bool:
     window.set_opacity(next_opacity)
     if next_opacity >= 1.0:
         setattr(window, "_shell_fade_source_id", 0)
+        _popup_motion(window).release()
         return False
     return True
 
@@ -53,6 +122,7 @@ def _fade_out_tick(window: Gtk.Window) -> bool:
     window.set_opacity(next_opacity)
     if next_opacity <= 0.02:
         setattr(window, "_shell_fade_source_id", 0)
+        _popup_motion(window).release()
         window.hide()
         window.set_opacity(1.0)
         return False
@@ -68,13 +138,22 @@ def present_popup(window: Gtk.Window, *, fade: bool = True) -> None:
 
     Pass ``fade=False`` when the caller will animate content in itself (e.g. the
     notifications panel chrome should be visible immediately).
+
+    Bar-spawned popups keep opacity at 1: Hyprland already plays ``popin 70%``
+    from the spawn rule, and a GTK fade would hide that animation.
     """
     _cancel_popup_fade(window)
+    _abort_bar_emerge(window)
     if window.get_visible():
         window.set_opacity(1.0)
         return
     theme = active_theme()
-    if (not fade) or (theme is not None and not theme.animation.enabled):
+    hypr_owns_open = getattr(window, "_jugoo_bar_spawn", None) is not None
+    if (
+        hypr_owns_open
+        or (not fade)
+        or (theme is not None and not theme.animation.enabled)
+    ):
         window.set_opacity(1.0)
         window.show_all()
         window.present()
@@ -84,11 +163,13 @@ def present_popup(window: Gtk.Window, *, fade: bool = True) -> None:
     window.present()
     source_id = GLib.timeout_add(_POPUP_FADE_TICK_MS, _fade_in_tick, window)
     setattr(window, "_shell_fade_source_id", source_id)
+    _popup_motion(window).hold()
 
 
 def hide_popup(window: Gtk.Window) -> None:
     """Hide a popup with disintegration (preferred) or a short opacity fade."""
     _cancel_popup_fade(window)
+    _abort_bar_emerge(window)
     if not window.get_visible():
         window.hide()
         window.set_opacity(1.0)
@@ -106,6 +187,7 @@ def hide_popup(window: Gtk.Window) -> None:
         return
     source_id = GLib.timeout_add(_POPUP_FADE_TICK_MS, _fade_out_tick, window)
     setattr(window, "_shell_fade_source_id", source_id)
+    _popup_motion(window).hold()
 
 
 def _gdk_window_is_within(inner: Gdk.Window | None, outer: Gdk.Window | None) -> bool:

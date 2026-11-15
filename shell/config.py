@@ -5,6 +5,15 @@ from __future__ import annotations
 
 # Theme catalog entry from ``themes/<name>.toml``.
 ACTIVE_THEME = "space"
+# Adaptive color. ``off`` paints the TOML. Anything else replaces the theme
+# colors in the shell and leaves night mode, SDDM and workspace accents alone.
+COLOR_MODE = "wallpaper"
+COLOR_MONITOR = ""
+COLOR_MANUAL = ""
+# 0 flattens a colored bar toward gray. 100 keeps the source tint.
+COLOR_CHROMA = 85
+# Seconds between captures after the picture changes. A still frame stretches it.
+COLOR_INTERVAL_S = "2"
 HYPRLAND_THEME_EXPORT_PATH = "~/.config/hypr/config/jugoo_theme_generated.lua"
 
 # Settings Center overlay (same layer-shell family as Search/Clipboard/Emoji).

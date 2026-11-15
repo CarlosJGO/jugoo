@@ -77,6 +77,7 @@ class SettingsManager:
         self._animation_refresh = animation_refresh
         self._visualizer_sync: Callable[[], None] | None = None
         self._keyboard_cat_sync: Callable[[], None] | None = None
+        self._color_restore: Callable[[], None] | None = None
         self._hooks: dict[str, ApplyHook] = {}
         self._volume_osd_delay_setter: Callable[[int], None] | None = None
         self._workspace_hover_setter: Callable[[int], None] | None = None
@@ -152,6 +153,18 @@ class SettingsManager:
 
     def set_visualizer_sync_hook(self, callback: Callable[[], None]) -> None:
         self._visualizer_sync = callback
+
+    def set_color_restore_hook(self, callback: Callable[[], None]) -> None:
+        self._color_restore = callback
+
+    def restore_color_theme(self) -> bool:
+        """Turn adaptive color off and reload the TOML. Already off reloads once."""
+        if self.get("color.mode") != "off":
+            return self.set("color.mode", "off")
+        if self._color_restore is not None:
+            self._color_restore()
+            return True
+        return False
 
     def set_keyboard_cat_sync_hook(self, callback: Callable[[], None]) -> None:
         self._keyboard_cat_sync = callback

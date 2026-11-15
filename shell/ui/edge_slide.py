@@ -17,6 +17,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk
 
 from .door import symmetric_ease
+from .shell_motion import MotionHold
 from .theme import active_theme
 
 # Same bounds as the task-1 door: long enough to read as movement across a
@@ -65,6 +66,8 @@ class EdgeSlide(Gtk.Bin):
         self._duration_ms = 0
         self._on_complete: Callable[[bool], None] | None = None
         self._on_frame: Callable[[float], None] | None = None
+        self._motion = MotionHold()
+        self.connect("destroy", lambda *_args: self._motion.release())
 
     @property
     def progress(self) -> float:
@@ -89,6 +92,7 @@ class EdgeSlide(Gtk.Bin):
             self.remove_tick_callback(self._tick_id)
             self._tick_id = 0
         self._on_complete = None
+        self._motion.release()
 
     def slide_in(self, *, on_complete: Callable[[bool], None] | None = None) -> None:
         self._run(1.0, on_complete)
@@ -118,6 +122,7 @@ class EdgeSlide(Gtk.Bin):
         self._duration_ms = duration
         self._started_us = GLib.get_monotonic_time()
         self._tick_id = self.add_tick_callback(self._on_tick)
+        self._motion.hold()
 
     def _on_tick(self, _widget: Gtk.Widget, _clock: Gdk.FrameClock) -> bool:
         elapsed_ms = (GLib.get_monotonic_time() - self._started_us) / 1000.0
@@ -126,6 +131,7 @@ class EdgeSlide(Gtk.Bin):
         if t < 1.0:
             return GLib.SOURCE_CONTINUE
         self._tick_id = 0
+        self._motion.release()
         self._finish(self._to)
         return GLib.SOURCE_REMOVE
 

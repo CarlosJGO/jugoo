@@ -19,6 +19,7 @@ gi.require_version("Gdk", "3.0")
 
 from gi.repository import Gdk, GLib, Gtk
 
+from .shell_motion import MotionHold
 from .theme import active_theme
 
 # Keep the card allocation stable; only its drawing and opacity change per frame.
@@ -77,6 +78,8 @@ class BubblePop(Gtk.Bin):
         self._anim_duration_ms = 0
         self._on_complete: Callable[[bool], None] | None = None
         self._opening = True
+        self._motion = MotionHold()
+        self.connect("destroy", lambda *_args: self._motion.release())
 
     @property
     def progress(self) -> float:
@@ -102,6 +105,7 @@ class BubblePop(Gtk.Bin):
             self.remove_tick_callback(self._tick_id)
             self._tick_id = 0
         self._on_complete = None
+        self._motion.release()
 
     def seed_size(self, width: int, height: int) -> None:
         """Prime target size before the first real measure (avoids 1×1 first open)."""
@@ -239,6 +243,7 @@ class BubblePop(Gtk.Bin):
         self.apply(start)
         # VSync-aligned ticks beat a fixed 16 ms timeout under load.
         self._tick_id = self.add_tick_callback(self._on_tick)
+        self._motion.hold()
 
     def _on_tick(self, _widget: Gtk.Widget, _clock: Gdk.FrameClock) -> bool:
         elapsed_ms = (GLib.get_monotonic_time() - self._anim_started_us) / 1000.0
@@ -253,6 +258,7 @@ class BubblePop(Gtk.Bin):
         if t < 1.0:
             return GLib.SOURCE_CONTINUE
         self._tick_id = 0
+        self._motion.release()
         callback = self._on_complete
         self._on_complete = None
         if callback is not None:

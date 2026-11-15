@@ -369,6 +369,33 @@ def reposition_popup_live(window: Gtk.Window, *, title: str, x: int, y: int) -> 
         _hyprland_move_popup_fast(title, int(x), int(y))
 
 
+def popup_box_lua(title: str, x: int, y: int, width: int, height: int) -> str:
+    """One Hyprland turn: no compositor animation, then the box."""
+    window = _title_selector(title)
+    return (
+        f'hl.dispatch(hl.dsp.window.set_prop({{ window = {window}, prop = "no_anim", value = "1" }})) '
+        f"hl.dispatch(hl.dsp.window.move({{ window = {window}, x = {int(x)}, y = {int(y)}, relative = false }})) "
+        f"hl.dispatch(hl.dsp.window.resize({{ window = {window}, x = {int(width)}, y = {int(height)}, relative = false }}))"
+    )
+
+
+def place_popup_box(title: str, x: int, y: int, width: int, height: int) -> None:
+    """Move and resize a popup in one compositor turn, without windowsMove."""
+    if not is_wayland_session():
+        return
+    _hyprland_eval_fast(popup_box_lua(title, x, y, width, height))
+
+
+def silence_popup_animation(title: str) -> None:
+    """Stop Hyprland windowsIn/Out/Move on this popup for the next compositor turns."""
+    if not title or not is_wayland_session():
+        return
+    window = _title_selector(title)
+    _hyprland_eval_fast(
+        f'hl.dispatch(hl.dsp.window.set_prop({{ window = {window}, prop = "no_anim", value = "1" }}))'
+    )
+
+
 def schedule_hyprland_popup_move(title: str, x: int, y: int) -> None:
     """Move a floating shell popup through Hyprland after map.
 

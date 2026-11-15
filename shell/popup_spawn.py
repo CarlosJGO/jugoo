@@ -310,6 +310,7 @@ def publish_popup_spawn(
     """Compute spawn coordinates, publish them, and return the top edge used."""
     geometry = anchor_button_geometry(anchor)
     if geometry is None:
+        setattr(window, "_jugoo_bar_spawn", None)
         return None
 
     from .ui.bar_popup_motion import bar_motion_enabled
@@ -338,7 +339,9 @@ def publish_popup_spawn(
         floor_top=floor_top,
     )
     if placement is None:
+        setattr(window, "_jugoo_bar_spawn", None)
         return None
+    setattr(window, "_jugoo_bar_spawn", placement)
     write_spawn_payload(placement)
     if notify:
         notify_hyprland_spawn_reload()

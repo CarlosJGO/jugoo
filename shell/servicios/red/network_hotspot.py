@@ -6,6 +6,8 @@ D-Bus owner and snapshot publisher.
 
 from __future__ import annotations
 
+import ipaddress
+import re
 from typing import Any
 
 from gi.repository import GLib
@@ -50,6 +52,29 @@ HOTSPOT_STATUS_ACTIVE_NO_UPSTREAM = "active_no_upstream"
 HOTSPOT_STATUS_ACTIVE_NO_FORWARDING = "active_no_forwarding"
 HOTSPOT_STATUS_AUTH_ERROR = "auth_error"
 HOTSPOT_STATUS_CONFIG_ERROR = "config_error"
+
+
+def clients_from_station_dump(
+    stations: str, arp_table: str, interface: str,
+) -> tuple[HotspotClientSnapshot, ...]:
+    """Use associated stations, never nearby access points or stale ARP alone."""
+    addresses: dict[str, str] = {}
+    for line in arp_table.splitlines()[1:]:
+        fields = line.split()
+        if len(fields) != 6 or fields[5] != interface:
+            continue
+        try:
+            if int(fields[2], 16) & 0x2:
+                addresses[fields[3].lower()] = str(ipaddress.IPv4Address(fields[0]))
+        except ValueError:
+            continue
+    macs = {
+        match.group(1).lower()
+        for match in re.finditer(
+            r"^Station ([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})\b", stations, re.MULTILINE,
+        )
+    }
+    return tuple(HotspotClientSnapshot(mac, addresses.get(mac, "")) for mac in sorted(macs))
 
 
 def unpack_setting_value(value: Any) -> Any:
@@ -237,6 +262,7 @@ def assemble_hotspot_snapshot(
     last_error_message: str,
     wireless_hardware_enabled: bool,
     forwarding_enabled: bool = True,
+    clients_available: bool = False,
 ) -> HotspotSnapshot:
     caps = capabilities or WifiHotspotCapabilities()
     available = wifi is not None and bool(wifi.device_path) and wireless_hardware_enabled
@@ -309,6 +335,7 @@ def assemble_hotspot_snapshot(
         forwarding_enabled=forwarding_enabled,
         ethernet_upstream=ethernet_upstream,
         connected_clients=clients if active else (),
+        clients_available=clients_available if active else False,
         error_message=last_error_message if status in {
             HOTSPOT_STATUS_AUTH_ERROR,
             HOTSPOT_STATUS_CONFIG_ERROR,
