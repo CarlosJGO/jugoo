@@ -33,7 +33,16 @@ from shell.servicios.tareas.aidyc_mapping import (
     link_to_snapshot,
     parse_aidyc_local_id,
 )
-from shell.servicios.tareas.aidyc_provider import AidycTaskProvider
+from shell.servicios.tareas.aidyc_provider import (
+    AidycTaskProvider,
+    build_aidyc_provider_from_settings,
+)
+from shell.servicios.tareas.aidyc_session import (
+    AidycSession,
+    load_session,
+    save_session,
+    session_is_current,
+)
 from shell.settings.schema import build_settings_catalog
 
 
@@ -216,6 +225,73 @@ class AidycIntegrationTests(unittest.TestCase):
             self.assertFalse(provider.pull())
             self.assertFalse(provider.connected)
             self.assertEqual(len(provider.records()), 1)
+
+    def test_login_uses_bearer_and_not_the_password_again(self) -> None:
+        seen: list = []
+
+        def fake_urlopen(request, timeout=0):
+            del timeout
+            seen.append(request)
+            if request.full_url.endswith("/sesion"):
+                return _FakeHTTPResponse({
+                    "ok": True,
+                    "token": "tok-1",
+                    "expires": "2099-01-01T00:00:00",
+                    "usuario": {
+                        "usuario": "mina",
+                        "nombre": "Mina",
+                        "tipo": "auxiliar",
+                        "padre_db": "negocio",
+                    },
+                    "es_gestor": False,
+                })
+            return _FakeHTTPResponse({"ok": True, "tareas": [], "padre_db": "negocio"})
+
+        client = AidycClient(AidycClientConfig(base_url="https://aidyc.test", timeout_sec=2))
+        self.assertFalse(client.configured)
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            client.login("mina", "secreto")
+            client.list_tareas()
+        self.assertIsNone(seen[0].get_header("X-api-key"))
+        self.assertEqual(seen[1].get_header("Authorization"), "Bearer tok-1")
+        listed = seen[1].data.decode() if seen[1].data else ""
+        self.assertNotIn("secreto", listed)
+
+    def test_session_file_mode_and_expiry(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "aidyc_session.json"
+            session = AidycSession(
+                token="abc",
+                expires="2099-01-01T00:00:00",
+                usuario="mina",
+                nombre="Mina",
+                tipo="auxiliar",
+                padre_db="negocio",
+            )
+            save_session(session, path)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            loaded = load_session(path)
+            assert loaded is not None
+            self.assertEqual(loaded.usuario, "mina")
+            self.assertTrue(session_is_current(loaded))
+            self.assertFalse(session_is_current(AidycSession(token="abc", expires="2000-01-01T00:00:00")))
+
+    def test_provider_without_api_key_asks_for_login(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            provider = build_aidyc_provider_from_settings(
+                lambda key: {
+                    "aidyc.enabled": True,
+                    "aidyc.base_url": "",
+                    "aidyc.api_key": "",
+                    "aidyc.padre_db": "",
+                    "aidyc.timeout_sec": 8,
+                }[key],
+                cache_path=Path(folder) / "cache.json",
+                session_path=Path(folder) / "session.json",
+            )
+            assert provider is not None
+            self.assertTrue(provider.needs_login)
+            self.assertEqual(provider.client._config.base_url, "https://www.aidycsolutions.com")
 
     def test_settings_catalog_has_aidyc_keys(self) -> None:
         keys = {item.key for item in build_settings_catalog()}

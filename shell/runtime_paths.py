@@ -92,6 +92,11 @@ def aidyc_tasks_cache_path() -> Path:
     return xdg_data_dir() / "aidyc_tasks_cache.json"
 
 
+def aidyc_session_path() -> Path:
+    """AIDYC login token for Jugoo tasks. The password is never stored."""
+    return xdg_data_dir() / "aidyc_session.json"
+
+
 def notification_icons_dir() -> Path:
     return xdg_cache_dir() / "notification-icons"
 

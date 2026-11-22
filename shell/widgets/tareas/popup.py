@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+import threading
 
 import gi
 
@@ -15,7 +16,7 @@ from ...config import TASKS_POPUP_MAX_HEIGHT, TASKS_POPUP_OFFSET, TASKS_POPUP_WI
 from ...models import TASK_STATUS_COMPLETED, TASK_STATUS_MISSED, TaskSnapshot
 from ...popup_handle import hide_popup, pointer_inside_widget, present_popup
 from ...popup_spawn import publish_popup_spawn
-from ...servicios.tareas.aidyc_client import AidycConflictError
+from ...servicios.tareas.aidyc_client import AidycClientError, AidycConflictError
 from ...servicios.tareas.aidyc_mapping import assignee_label
 from ...servicios.tareas.aidyc_provider import (
     AidycTaskProvider,
@@ -104,6 +105,13 @@ class TasksPopup(Gtk.Window):
         self._sync_button.set_no_show_all(True)
         self._sync_button.hide()
         header.pack_start(self._sync_button, False, False, 0)
+        self._logout_button = Gtk.Button(label="Salir", relief=Gtk.ReliefStyle.NONE)
+        self._logout_button.get_style_context().add_class("tasks-popup-add")
+        self._logout_button.set_tooltip_text("Cerrar la sesión de AidyC")
+        self._logout_button.connect("clicked", self._on_logout_clicked)
+        self._logout_button.set_no_show_all(True)
+        self._logout_button.hide()
+        header.pack_start(self._logout_button, False, False, 0)
         self._add_button = Gtk.Button(label="Nueva", relief=Gtk.ReliefStyle.NONE)
         self._add_button.get_style_context().add_class("tasks-popup-add")
         self._add_button.connect("clicked", self._on_toggle_composer)
@@ -122,6 +130,39 @@ class TasksPopup(Gtk.Window):
         self._source_buttons[_SOURCE_LOCAL].set_active(True)
         outer.pack_start(sources, False, False, 0)
         outer.pack_start(self._status_label, False, False, 0)
+
+        self._login_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self._login_box.get_style_context().add_class("task-composer")
+        self._login_box.set_margin_start(8)
+        self._login_box.set_margin_end(8)
+        self._login_box.set_margin_top(8)
+        self._login_box.set_margin_bottom(8)
+        self._user_entry = Gtk.Entry()
+        self._user_entry.set_placeholder_text("Usuario")
+        self._pass_entry = Gtk.Entry()
+        self._pass_entry.set_placeholder_text("Contraseña")
+        self._pass_entry.set_visibility(False)
+        self._pass_entry.set_invisible_char("•")
+        self._pass_entry.connect("activate", self._on_login_clicked)
+        self._remember_check = Gtk.CheckButton(label="Recordarme")
+        login_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self._login_button = Gtk.Button(label="Entrar")
+        self._login_button.get_style_context().add_class("tasks-popup-add")
+        self._login_button.connect("clicked", self._on_login_clicked)
+        login_actions.pack_end(self._login_button, False, False, 0)
+        self._login_error = Gtk.Label(label="", xalign=0)
+        self._login_error.get_style_context().add_class("tasks-popup-status")
+        self._login_error.set_line_wrap(True)
+        self._login_error.set_no_show_all(True)
+        self._login_error.hide()
+        self._login_box.pack_start(self._user_entry, False, False, 0)
+        self._login_box.pack_start(self._pass_entry, False, False, 0)
+        self._login_box.pack_start(self._remember_check, False, False, 0)
+        self._login_box.pack_start(login_actions, False, False, 0)
+        self._login_box.pack_start(self._login_error, False, False, 0)
+        self._login_box.set_no_show_all(True)
+        self._login_box.hide()
+        outer.pack_start(self._login_box, False, False, 0)
 
         self._composer = TaskComposer(
             on_submit=self._on_composer_submit,
@@ -182,6 +223,7 @@ class TasksPopup(Gtk.Window):
         outer.pack_start(self._date_bar, False, False, 0)
 
         scrolled = Gtk.ScrolledWindow()
+        self._scrolled = scrolled
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scrolled.set_propagate_natural_height(True)
         scrolled.set_max_content_height(TASKS_POPUP_MAX_HEIGHT)
@@ -243,6 +285,43 @@ class TasksPopup(Gtk.Window):
             self._sync_button.hide()
         self._tabs_box.set_sensitive(not aidyc_mode)
         self._update_status_banner()
+
+        needs_login = aidyc_mode and self._aidyc is not None and self._aidyc.needs_login
+        self._login_box.set_no_show_all(not needs_login)
+        if needs_login:
+            self._login_box.show_all()
+            pending = self._login_error.get_text().strip()
+            server_error = (self._aidyc.last_error or "").strip() if self._aidyc else ""
+            if server_error == "Inicia sesión en AIDYC":
+                server_error = ""
+            if not pending and server_error:
+                self._login_error.set_text(server_error)
+                pending = server_error
+            if pending:
+                self._login_error.show()
+            else:
+                self._login_error.hide()
+        else:
+            self._login_box.hide()
+        self._add_button.set_sensitive(not needs_login)
+        session_on = aidyc_mode and self._aidyc is not None and self._aidyc.session_active
+        self._logout_button.set_no_show_all(not session_on)
+        if session_on:
+            self._logout_button.show()
+        else:
+            self._logout_button.hide()
+        self._scrolled.set_no_show_all(needs_login)
+        if needs_login:
+            self._scrolled.hide()
+        else:
+            self._scrolled.show()
+
+        if aidyc_mode and needs_login:
+            self._date_bar.hide()
+            self._list.show_all()
+            self.queue_resize()
+            self._reposition()
+            return
 
         if aidyc_mode:
             self._date_bar.hide()
@@ -454,14 +533,20 @@ class TasksPopup(Gtk.Window):
             return
         self._status_label.show()
         if self._aidyc is None:
-            self._status_label.set_text("AIDYC desactivado o sin configurar")
+            self._status_label.set_text("AIDYC desactivado en Ajustes")
+            return
+        if self._aidyc.needs_login:
+            self._status_label.set_text("Entra con tu usuario de AidyC")
             return
         if self._aidyc.connected:
+            who = self._aidyc.identity_label
+            scope = "equipo" if self._aidyc.es_gestor else "tus tareas"
+            prefix = f"{who} · {scope}" if who else scope
             sync = self._aidyc.last_sync or "—"
-            self._status_label.set_text(f"Conectado · sync {sync}")
-        else:
-            err = self._aidyc.last_error or "sin conexión"
-            self._status_label.set_text(f"Desconectado · {err}")
+            self._status_label.set_text(f"Conectado · {prefix} · sync {sync}")
+            return
+        err = self._aidyc.last_error or "sin conexión"
+        self._status_label.set_text(f"Desconectado · {err}")
 
     def _on_source_toggled(self, button: Gtk.ToggleButton, key: str) -> None:
         if not button.get_active():
@@ -480,9 +565,12 @@ class TasksPopup(Gtk.Window):
         self._hide_composer()
         if key == _SOURCE_AIDYC:
             self._ensure_aidyc_provider()
-            self._pull_aidyc_async()
-            self._load_aidyc_users()
-            self._assignee_row.show_all()
+            if self._aidyc is not None and not self._aidyc.needs_login:
+                self._pull_aidyc_async()
+                self._load_aidyc_users()
+                self._assignee_row.show_all()
+            else:
+                self._assignee_row.hide()
         else:
             self._assignee_row.hide()
         self.refresh()
@@ -649,6 +737,64 @@ class TasksPopup(Gtk.Window):
     def _on_sync_clicked(self, *_args) -> None:
         self._pull_aidyc_async()
 
+    def _on_login_clicked(self, *_args) -> None:
+        self._ensure_aidyc_provider()
+        provider = self._aidyc
+        if provider is None:
+            self._show_login_error("Activa la integración AIDYC en Ajustes")
+            return
+        username = self._user_entry.get_text().strip()
+        password = self._pass_entry.get_text()
+        if not username or not password:
+            self._show_login_error("Escribe usuario y contraseña")
+            return
+        remember = self._remember_check.get_active()
+        self._login_button.set_sensitive(False)
+        self._show_login_error("")
+
+        def _work() -> None:
+            error = ""
+            try:
+                provider.login(username, password, remember=remember)
+            except AidycClientError as exc:
+                error = str(exc) or "No se pudo iniciar sesión"
+            except Exception as exc:  # noqa: BLE001 — show the failure in the form
+                error = str(exc) or "No se pudo iniciar sesión"
+
+            def _done() -> bool:
+                self._login_button.set_sensitive(True)
+                self._pass_entry.set_text("")
+                if error:
+                    self._show_login_error(error)
+                    self.refresh()
+                    return False
+                self._show_login_error("")
+                self._pull_aidyc_async()
+                self._load_aidyc_users()
+                self._assignee_row.show_all()
+                self.refresh()
+                return False
+
+            GLib.idle_add(_done)
+
+        threading.Thread(target=_work, daemon=True, name="aidyc-task-login").start()
+
+    def _on_logout_clicked(self, *_args) -> None:
+        if self._aidyc is not None:
+            self._aidyc.logout()
+        self._pass_entry.set_text("")
+        self._assignee_row.hide()
+        self.refresh()
+
+    def _show_login_error(self, message: str) -> None:
+        text = (message or "").strip()
+        if not text:
+            self._login_error.hide()
+            self._login_error.set_text("")
+            return
+        self._login_error.set_text(text)
+        self._login_error.show()
+
     def _pull_aidyc_async(self) -> None:
         if self._aidyc is None:
             self._ensure_aidyc_provider()
@@ -674,7 +820,12 @@ class TasksPopup(Gtk.Window):
         seconds = max(15, min(seconds, 600))
 
         def _tick() -> bool:
-            if self._active_source == _SOURCE_AIDYC and self.get_visible():
+            if (
+                self._active_source == _SOURCE_AIDYC
+                and self.get_visible()
+                and self._aidyc is not None
+                and not self._aidyc.needs_login
+            ):
                 self._pull_aidyc_async()
             return True
 

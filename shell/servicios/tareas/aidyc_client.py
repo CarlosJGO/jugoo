@@ -52,12 +52,16 @@ class AidycNetworkError(AidycClientError):
     pass
 
 
+DEFAULT_AIDYC_URL = "https://www.aidycsolutions.com"
+
+
 @dataclass(frozen=True)
 class AidycClientConfig:
     base_url: str
-    api_key: str
+    api_key: str = ""
     padre_db: str = ""
     timeout_sec: float = 8.0
+    access_token: str = ""
 
 
 class AidycClient:
@@ -65,10 +69,49 @@ class AidycClient:
 
     def __init__(self, config: AidycClientConfig) -> None:
         self._config = config
+        self._access_token = config.access_token.strip()
+        self._padre_db = config.padre_db.strip()
 
     @property
     def configured(self) -> bool:
-        return bool(self._config.base_url.strip() and self._config.api_key.strip())
+        return bool(self._config.base_url.strip() and (self._access_token or self._config.api_key.strip()))
+
+    @property
+    def access_token(self) -> str:
+        return self._access_token
+
+    @property
+    def using_session(self) -> bool:
+        return bool(self._access_token)
+
+    @property
+    def padre_db(self) -> str:
+        return self._padre_db
+
+    def clear_session(self) -> None:
+        self._access_token = ""
+
+    def login(self, username: str, password: str, *, remember: bool = False) -> dict[str, Any]:
+        """Same credentials as AidyC-web. Stores the returned token, not the password."""
+        payload = self._request(
+            "POST",
+            "/api/integracion/jugoo/v1/sesion",
+            body={
+                "username": username.strip(),
+                "password": password,
+                "remember": bool(remember),
+            },
+            auth=False,
+        )
+        token = str(payload.get("token") or "").strip()
+        if not token:
+            raise AidycAuthError("El servidor no devolvió sesión", status=401, payload=payload)
+        user = payload.get("usuario") if isinstance(payload.get("usuario"), dict) else {}
+        self._access_token = token
+        padre = str(user.get("padre_db") or "").strip()
+        if padre:
+            self._padre_db = padre
+        return payload
 
     def health(self) -> dict[str, Any]:
         return self._request("GET", "/api/integracion/jugoo/v1/health", auth=False)
@@ -94,14 +137,14 @@ class AidycClient:
             params["asignado"] = asignado
         if since:
             params["since"] = since
-        if self._config.padre_db:
-            params["padre_db"] = self._config.padre_db
+        if self._padre_db:
+            params["padre_db"] = self._padre_db
         return self._request("GET", "/api/integracion/jugoo/v1/tareas", params=params)
 
     def get_tarea(self, tarea_id: int) -> dict[str, Any]:
         params = {}
-        if self._config.padre_db:
-            params["padre_db"] = self._config.padre_db
+        if self._padre_db:
+            params["padre_db"] = self._padre_db
         return self._request(
             "GET",
             f"/api/integracion/jugoo/v1/tareas/{int(tarea_id)}",
@@ -110,14 +153,14 @@ class AidycClient:
 
     def create_tarea(self, payload: dict[str, Any]) -> dict[str, Any]:
         body = dict(payload)
-        if self._config.padre_db and "padre_db" not in body:
-            body["padre_db"] = self._config.padre_db
+        if self._padre_db and "padre_db" not in body:
+            body["padre_db"] = self._padre_db
         return self._request("POST", "/api/integracion/jugoo/v1/tareas", body=body)
 
     def update_tarea(self, tarea_id: int, payload: dict[str, Any]) -> dict[str, Any]:
         body = dict(payload)
-        if self._config.padre_db and "padre_db" not in body:
-            body["padre_db"] = self._config.padre_db
+        if self._padre_db and "padre_db" not in body:
+            body["padre_db"] = self._padre_db
         return self._request(
             "PUT",
             f"/api/integracion/jugoo/v1/tareas/{int(tarea_id)}",
@@ -132,8 +175,8 @@ class AidycClient:
 
     def posponer(self, tarea_id: int, *, minutos: int = 15) -> dict[str, Any]:
         body: dict[str, Any] = {"minutos": minutos}
-        if self._config.padre_db:
-            body["padre_db"] = self._config.padre_db
+        if self._padre_db:
+            body["padre_db"] = self._padre_db
         return self._request(
             "POST",
             f"/api/integracion/jugoo/v1/tareas/{int(tarea_id)}/posponer",
@@ -142,8 +185,8 @@ class AidycClient:
 
     def list_usuarios(self) -> dict[str, Any]:
         params = {}
-        if self._config.padre_db:
-            params["padre_db"] = self._config.padre_db
+        if self._padre_db:
+            params["padre_db"] = self._padre_db
         return self._request(
             "GET",
             "/api/integracion/jugoo/v1/usuarios",
@@ -152,8 +195,8 @@ class AidycClient:
 
     def _action(self, tarea_id: int, action: str) -> dict[str, Any]:
         body: dict[str, Any] = {}
-        if self._config.padre_db:
-            body["padre_db"] = self._config.padre_db
+        if self._padre_db:
+            body["padre_db"] = self._padre_db
         return self._request(
             "POST",
             f"/api/integracion/jugoo/v1/tareas/{int(tarea_id)}/{action}",
@@ -170,7 +213,7 @@ class AidycClient:
         auth: bool = True,
     ) -> dict[str, Any]:
         if auth and not self.configured:
-            raise AidycAuthError("AIDYC no configurado (URL/API key)", status=401)
+            raise AidycAuthError("Inicia sesión en AIDYC", status=401)
 
         base = self._config.base_url.rstrip("/")
         url = f"{base}{path}"
@@ -182,7 +225,9 @@ class AidycClient:
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
-        if auth:
+        if auth and self._access_token:
+            headers["Authorization"] = f"Bearer {self._access_token}"
+        elif auth and self._config.api_key.strip():
             headers["X-API-Key"] = self._config.api_key
 
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
