@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from typing import Sequence, TypeVar
 
-APP_WHEEL_MAX_ITEMS = 12
+APP_WHEEL_MAX_ITEMS = 15
 APP_WHEEL_ITEM_SIZE = 64
 APP_WHEEL_ITEM_GAP = 18
 APP_WHEEL_MIN_RADIUS = 118.0
@@ -22,8 +22,13 @@ def wheel_applications(
     pinned: Sequence[_AppT],
     favorites: Sequence[_AppT] = (),
 ) -> tuple[_AppT, ...]:
-    """Apps shown on the wheel: dock pins first, launcher favorites as fallback."""
-    source = pinned if pinned else favorites
+    """Apps shown on the wheel, kept separate from the dock.
+
+    Launcher favorites are the wheel's own list, so the dock can stay small.
+    Dock pins are only a fallback when no favorites are set, so the wheel is
+    never empty on a fresh install.
+    """
+    source = favorites if favorites else pinned
     return tuple(source[:APP_WHEEL_MAX_ITEMS])
 
 

@@ -91,12 +91,19 @@ def test_item_top_left_is_centered_on_slot() -> None:
     )
 
 
-def test_wheel_applications_prefers_dock_pins_then_favorites() -> None:
+def test_wheel_applications_prefers_favorites_then_dock_pins() -> None:
     pinned = (_App("a"), _App("b"))
     favorites = (_App("x"),)
-    assert wheel_applications(pinned, favorites) == pinned
-    assert wheel_applications((), favorites) == favorites
+    # Wheel is its own list: favorites win, dock pins are only a fallback.
+    assert wheel_applications(pinned, favorites) == favorites
+    assert wheel_applications(pinned, ()) == pinned
     assert wheel_applications((), ()) == ()
+
+
+def test_wheel_holds_up_to_fifteen_apps() -> None:
+    assert APP_WHEEL_MAX_ITEMS == 15
+    favorites = tuple(_App(str(i)) for i in range(20))
+    assert len(wheel_applications((), favorites)) == 15
 
 
 def test_wheel_applications_is_capped() -> None:
