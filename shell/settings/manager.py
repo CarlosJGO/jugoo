@@ -42,6 +42,7 @@ class SettingsManager:
         theme_choices: Callable[[], tuple[tuple[str, str], ...]] | None = None,
         font_setter: Callable[[str], bool] | None = None,
         font_choices: Callable[[], tuple[tuple[str, str], ...]] | None = None,
+        corner_setter: Callable[[str], bool] | None = None,
     ) -> None:
         catalog = build_settings_catalog()
         # Inject default layout JSON so the key is never empty in a fresh store.
@@ -75,6 +76,7 @@ class SettingsManager:
         self._theme_choices = theme_choices
         self._font_setter = font_setter
         self._font_choices = font_choices
+        self._corner_setter = corner_setter
         self._hooks: dict[str, ApplyHook] = {}
         self._volume_osd_delay_setter: Callable[[int], None] | None = None
         self._workspace_hover_setter: Callable[[int], None] | None = None
@@ -210,6 +212,7 @@ class SettingsManager:
     def _register_builtin_hooks(self) -> None:
         self._hooks["tema.active"] = self._apply_theme
         self._hooks["apariencia.ui_font"] = self._apply_ui_font
+        self._hooks["apariencia.bordes"] = self._apply_borders
         self._hooks["popups.volume_osd_hide_ms"] = self._apply_volume_osd
         self._hooks["comportamiento.workspace_hover_delay_ms"] = self._apply_workspace_hover
         self._hooks["widgets.workspace_accent_colors_json"] = self._apply_workspace_accents
@@ -251,6 +254,14 @@ class SettingsManager:
         name = str(value)
         if not self._theme_setter(name):
             print(f"Jugoo settings: theme {name!r} rejected")
+
+    def _apply_borders(
+        self, _manager: SettingsManager, _definition: SettingDef, value: Any
+    ) -> None:
+        if self._corner_setter is None:
+            return
+        if not self._corner_setter(str(value)):
+            print(f"Jugoo settings: border style {value!r} rejected")
 
     def _apply_ui_font(
         self, _manager: SettingsManager, _definition: SettingDef, value: Any

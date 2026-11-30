@@ -271,6 +271,10 @@ class PopupOutsideDismiss:
     """
 
     _INSTALL_GRACE_USEC = 200_000
+    # Opening a detail window (stacked notifications) maps a new surface beside
+    # the popup. Focus and pointer events during that move must not close the
+    # list before the pointer can reach the detail.
+    _DETAIL_GRACE_USEC = 800_000
 
     def __init__(self) -> None:
         self._popup: Gtk.Window | None = None
@@ -294,6 +298,7 @@ class PopupOutsideDismiss:
         self._extra_enter_ids: list[int] = []
         self._extra_leave_ids: list[int] = []
         self._suspended = False
+        self._dismiss_on_pointer_leave = True
 
     def install(
         self,
@@ -303,9 +308,12 @@ class PopupOutsideDismiss:
         on_dismiss: Callable[[], None],
         event_bus=None,
         extra_windows: tuple[Gtk.Window, ...] = (),
+        *,
+        dismiss_on_pointer_leave: bool = True,
     ) -> None:
         self.uninstall()
         self._dismiss_generation += 1
+        self._dismiss_on_pointer_leave = dismiss_on_pointer_leave
         self._popup = popup
         self._shell_window = shell_window
         self._anchors = anchor_widgets
@@ -389,6 +397,7 @@ class PopupOutsideDismiss:
         self._event_bus = None
         self._active_window_handler = None
         self._suspended = False
+        self._dismiss_on_pointer_leave = True
 
     def suspend(self) -> None:
         """Keep the popup open while a drag crosses its surface."""
@@ -422,6 +431,11 @@ class PopupOutsideDismiss:
         self._extra_focus_out_ids = []
         self._extra_enter_ids = []
         self._extra_leave_ids = []
+        self._cancel_deferred_dismiss()
+        if extra_windows:
+            self._install_grace_until = (
+                GLib.get_monotonic_time() + self._DETAIL_GRACE_USEC
+            )
         for extra in extra_windows:
             focus_id = extra.connect("focus-out-event", self._on_focus_out)
             self._extra_focus_out_ids.append(focus_id)
@@ -489,6 +503,8 @@ class PopupOutsideDismiss:
         return False
 
     def _on_pointer_leave(self, _widget: Gtk.Widget, event: Gdk.EventCrossing | None) -> bool:
+        if not self._dismiss_on_pointer_leave:
+            return False
         if not is_pointer_leaving_surface(event):
             return False
         if GLib.get_monotonic_time() < self._install_grace_until:
@@ -498,8 +514,17 @@ class PopupOutsideDismiss:
         self._schedule_deferred_dismiss(restart=False)
         return False
 
+    def _detail_window_open(self) -> bool:
+        return any(extra.get_visible() for extra in self._extra_windows)
+
     def _on_focus_out(self, _widget: Gtk.Widget, _event: Gdk.EventFocus) -> bool:
+        if not self._dismiss_on_pointer_leave:
+            return False
         if GLib.get_monotonic_time() < self._install_grace_until:
+            return False
+        # A stacked-notification window maps beside the list and Hyprland may
+        # move focus there and straight back. That must not close the list.
+        if self._detail_window_open():
             return False
         if self._pointer_over_popup_or_anchor():
             return False
@@ -515,7 +540,11 @@ class PopupOutsideDismiss:
         return False
 
     def _on_active_window_changed(self, active_window: ActiveWindow) -> None:
+        if not self._dismiss_on_pointer_leave:
+            return
         if GLib.get_monotonic_time() < self._install_grace_until:
+            return
+        if self._detail_window_open():
             return
         if self._any_window_has_focus():
             return

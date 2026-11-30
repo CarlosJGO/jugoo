@@ -497,12 +497,98 @@ window#shell-pinned-overflow {
     background-color: transparent;
 }
 
+box.pinned-apps-add-panel {
+    min-width: 380px;
+    padding: 8px 10px 10px;
+}
+
+label.pinned-apps-add-label {
+    color: @shell_text_primary;
+    font-weight: 600;
+    margin: 2px 0 0;
+}
+
+entry.pinned-apps-search {
+    min-height: 36px;
+    min-width: 340px;
+    margin-top: 4px;
+}
+
+button.pinned-apps-add-row {
+    min-height: 36px;
+    padding: 4px 8px;
+    border-radius: 8px;
+}
+
+button.pinned-apps-add-row:hover {
+    background-color: @shell_hover_bg_soft;
+}
+
 flowbox.pinned-apps-overflow-content {
     background-color: @shell_bar_bg;
     border: 1px solid @shell_bar_border;
     border-radius: 0 0 14px 14px;
     padding: 6px 8px;
     box-shadow: 0 6px 16px @shell_shadow;
+}
+
+/* ==========================================================================
+   5c2. Widgets — Quick-access app wheel (Super+R)
+   ========================================================================== */
+
+window#shell-app-wheel {
+    background-color: transparent;
+}
+
+/* GtkEventBox and GtkFixed have the CSS node name "widget" in GTK3, so these
+   are class selectors (not eventbox.x / fixed.x). */
+.app-wheel-backdrop {
+    /* Light veil so the desktop stays readable behind the ring. */
+    background-color: alpha(@shell_backdrop, 0.35);
+}
+
+.app-wheel-stage {
+    background-color: transparent;
+}
+
+button.app-wheel-item {
+    min-width: 64px;
+    min-height: 64px;
+    padding: 0;
+    border-radius: 50%;
+    background-color: alpha(@shell_surface_bg_elevated, 0.92);
+    background-image: none;
+    border: 1px solid @shell_border_strong;
+    box-shadow: 0 8px 20px @shell_shadow;
+}
+
+button.app-wheel-item:hover,
+button.app-wheel-item:focus {
+    background-color: @shell_surface_bg_panel;
+    border-color: @shell_accent;
+    box-shadow: 0 10px 26px @shell_shadow_strong;
+}
+
+button.app-wheel-item:active {
+    background-color: @shell_accent_soft;
+}
+
+.app-wheel-hub {
+    background-color: alpha(@shell_surface_bg_elevated, 0.80);
+    border-radius: 50%;
+    border: 1px solid @shell_border_subtle;
+    box-shadow: 0 8px 24px @shell_shadow;
+}
+
+label.app-wheel-hub-name {
+    color: @shell_text_primary;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+label.app-wheel-hub-caption {
+    color: @shell_text_muted;
+    font-size: 11px;
 }
 
 /* ==========================================================================
@@ -943,14 +1029,30 @@ window#shell-ai-prompt {
     background-color: transparent;
 }
 
+window#shell-voice-listen {
+    background-color: transparent;
+}
+
 box.ai-prompt-card {
     padding: 10px 14px;
     min-height: 40px;
 }
 
-image.ai-prompt-icon {
+image.ai-prompt-icon,
+image.voice-listen-icon {
     color: @shell_accent;
     opacity: 0.9;
+}
+
+label.voice-listen-label {
+    color: @shell_text_primary;
+    font-size: 14px;
+}
+
+label.voice-listen-hint {
+    color: @shell_text_muted;
+    font-size: 11px;
+    opacity: 0.85;
 }
 
 entry.ai-prompt-entry,
@@ -1820,6 +1922,30 @@ box.volume-slider {
     min-width: 90px;
 }
 
+box.volume-widget {
+    margin: 0 2px;
+}
+
+box.volume-widget button.volume-mute-button {
+    padding: 0;
+    min-width: 0;
+    min-height: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: @shell_text_primary;
+}
+
+box.volume-widget.volume-muted button.volume-mute-button,
+box.volume-widget.volume-muted scale.audio-scale highlight {
+    color: @shell_text_muted;
+    opacity: 0.75;
+}
+
+box.volume-widget box.volume-slider {
+    min-width: 72px;
+}
+
 scale.audio-scale trough {
     background-color: @shell_border_medium;
     border-radius: 4px;
@@ -1937,6 +2063,44 @@ box.battery-widget.battery-low label.battery-percent {
 box.battery-widget.battery-critical image.battery-icon,
 box.battery-widget.battery-critical label.battery-percent {
     color: @shell_danger;
+}
+
+/* Phone indicator (KDE Connect; hidden while no phone is connected). */
+box.phone-widget {
+    margin: 0 2px;
+    min-height: 24px;
+}
+
+button.phone-button {
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+    box-shadow: none;
+    min-height: 24px;
+    padding: 2px 6px;
+}
+
+button.phone-button:hover {
+    background-color: @shell_hover_bg;
+}
+
+button.phone-button image.phone-icon,
+button.phone-button label.phone-battery {
+    color: @shell_text_primary;
+}
+
+button.phone-button label.phone-battery {
+    font-size: 11px;
+}
+
+button.phone-button.phone-charging image.phone-icon,
+button.phone-button.phone-charging label.phone-battery {
+    color: @shell_accent;
+}
+
+button.phone-button.phone-low image.phone-icon,
+button.phone-button.phone-low label.phone-battery {
+    color: @shell_warning;
 }
 
 
@@ -2249,6 +2413,12 @@ label.notification-group-row-summary {
     min-width: 0;
 }
 
+label.notification-group-row-body {
+    color: @shell_text_secondary;
+    font-size: 12px;
+    min-width: 0;
+}
+
 label.notification-group-row-badge {
     background-color: @shell_accent;
     color: @shell_text_primary;
@@ -2258,6 +2428,39 @@ label.notification-group-row-badge {
     padding: 2px 6px;
     min-width: 18px;
     min-height: 18px;
+}
+
+/* Notifications forwarded by the phone (KDE Connect). */
+box.notification-origin-badge {
+    background-color: @shell_accent_soft;
+    border-radius: 8px;
+    padding: 0 6px;
+}
+
+box.notification-origin-badge image,
+box.notification-origin-badge label {
+    color: @shell_text_primary;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+entry.notification-reply-entry {
+    background-color: alpha(@shell_surface_bg_elevated, 0.6);
+    border: 1px solid @shell_border_subtle;
+    border-radius: 8px;
+    box-shadow: none;
+    color: @shell_text_primary;
+    font-size: 12px;
+    min-height: 26px;
+    padding: 2px 8px;
+}
+
+entry.notification-reply-entry:focus {
+    border-color: @shell_accent;
+}
+
+entry.notification-reply-entry placeholder {
+    color: @shell_text_muted;
 }
 
 window#shell-notification-group-window {
@@ -2272,6 +2475,16 @@ box.notification-group-window-content {
     box-shadow:
         inset 0 1px 0 @shell_glass_highlight,
         0 8px 24px @shell_shadow;
+}
+
+box.notification-group-window-header {
+    padding: 2px 2px 6px 6px;
+}
+
+label.notification-group-window-title {
+    color: @shell_text_primary;
+    font-size: 12px;
+    font-weight: 700;
 }
 
 box.notification-group-window-list {
@@ -2805,6 +3018,59 @@ label.control-center-wifi-ssid {
 label.control-center-hotspot-sharing {
     color: @shell_text_primary;
     font-size: 12px;
+}
+
+window#shell-phone-panel,
+window#shell-phone-pair {
+    background-color: transparent;
+}
+
+box.phone-device-row image.phone-device-icon {
+    color: alpha(@shell_text_primary, 0.62);
+}
+
+box.phone-device-row.phone-device-connected image.phone-device-icon {
+    color: @shell_success;
+}
+
+label.phone-verification-key {
+    color: @shell_accent;
+    font-family: monospace;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+
+label.remote-control-url {
+    font-family: monospace;
+    font-size: 11px;
+    opacity: 0.75;
+}
+
+box.phone-pair-card {
+    background-color: @shell_surface_bg_elevated;
+    padding: 14px 16px;
+}
+
+label.phone-pair-title {
+    color: @shell_text_primary;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+image.phone-pair-icon {
+    color: @shell_accent;
+}
+
+label.phone-pair-key {
+    font-size: 22px;
+    letter-spacing: 4px;
+    padding: 6px 0;
+}
+
+button.phone-pair-accept {
+    background-color: @shell_accent_soft;
+    border-color: alpha(@shell_accent, 0.45);
 }
 
 

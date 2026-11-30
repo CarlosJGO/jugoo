@@ -47,6 +47,15 @@ def test_normalize_desktop_id_strips_suffix() -> None:
     assert normalize_desktop_id("  org.kde.dolphin  ") == "org.kde.dolphin"
 
 
+def test_pin_stops_at_ten() -> None:
+    pinned: tuple[str, ...] = ()
+    for index in range(12):
+        pinned = pin_application(pinned, f"app-{index}", limit=10)
+    assert len(pinned) == 10
+    assert pinned[-1] == "app-9"
+    assert pin_application(pinned, "extra", limit=10) == pinned
+
+
 def test_pin_appends_and_ignores_duplicates() -> None:
     pinned = pin_application((), "kitty")
     pinned = pin_application(pinned, "firefox.desktop")

@@ -351,8 +351,85 @@ def test_uninstall_leaves_no_orphan_timers() -> None:
     assert timers.removed == [timer_id]
 
 
+def test_focus_out_does_not_dismiss_while_detail_window_is_open() -> None:
+    closed, bus, dismiss = _install_dismiss(PopupOutsideDismiss())
+    popup = dismiss._popup
+    assert popup is not None
+    extra = _Connectable(title="Jugoo Notification Group")
+    timers = _FakeTimers()
+
+    with mock.patch("shell.popup_handle.pointer_inside_widget", return_value=False):
+        with mock.patch("shell.popup_handle.pointer_inside_window", return_value=False):
+            with mock.patch("shell.popup_handle.GLib.timeout_add", side_effect=timers.timeout_add):
+                with mock.patch(
+                    "shell.popup_handle.GLib.source_remove",
+                    side_effect=timers.source_remove,
+                ):
+                    dismiss.set_extra_windows((extra,))
+                    dismiss._install_grace_until = 0
+                    popup.emit("focus-out-event", object())
+                    extra.emit("focus-out-event", object())
+                    bus.emit(ACTIVE_WINDOW_CHANGED, _other_window())
+
+    assert closed == []
+    assert dismiss._deferred_dismiss_source_id == 0
+    assert timers.active == {}
+
+
+def test_opening_detail_cancels_pending_dismiss() -> None:
+    closed, _bus, dismiss = _install_dismiss(PopupOutsideDismiss())
+    popup = dismiss._popup
+    assert popup is not None
+    extra = _Connectable(title="Jugoo Notification Group")
+    timers = _FakeTimers()
+
+    with mock.patch("shell.popup_handle.pointer_inside_widget", return_value=False):
+        with mock.patch("shell.popup_handle.GLib.timeout_add", side_effect=timers.timeout_add):
+            with mock.patch(
+                "shell.popup_handle.GLib.source_remove",
+                side_effect=timers.source_remove,
+            ):
+                popup.emit("leave-notify-event", object())
+                pending = dismiss._deferred_dismiss_source_id
+                assert pending != 0
+                dismiss.set_extra_windows((extra,))
+
+    assert closed == []
+    assert dismiss._deferred_dismiss_source_id == 0
+    assert pending in timers.removed
+
+
 def test_config_grace_period_is_half_second() -> None:
     assert POPUP_OUTSIDE_DISMISS_GRACE_MS == 500
+
+
+def test_pointer_leave_can_be_disabled_for_a_picker() -> None:
+    """A list the pointer must travel to stays open until an outside click."""
+    dismiss = PopupOutsideDismiss()
+    closed: list[bool] = []
+    bus = _FakeEventBus()
+    popup = _Connectable()
+    shell = _Connectable(title="Shell")
+    anchor = _Connectable(title="Anchor")
+    dismiss.install(
+        popup,
+        shell,
+        (anchor,),
+        lambda: closed.append(True),
+        bus,
+        dismiss_on_pointer_leave=False,
+    )
+    dismiss._install_grace_until = 0
+    timers = _FakeTimers()
+
+    with mock.patch("shell.popup_handle.pointer_inside_widget", return_value=False):
+        with mock.patch("shell.popup_handle.GLib.timeout_add", side_effect=timers.timeout_add):
+            popup.emit("leave-notify-event", object())
+            popup.emit("focus-out-event", object())
+            bus.emit(ACTIVE_WINDOW_CHANGED, _other_window())
+
+    assert closed == []
+    assert timers.active == {}
 
 
 if __name__ == "__main__":
@@ -366,5 +443,8 @@ if __name__ == "__main__":
     test_focus_out_does_not_cancel_or_replace_pointer_timer()
     test_stale_timer_cannot_close_reopened_popup()
     test_uninstall_leaves_no_orphan_timers()
+    test_focus_out_does_not_dismiss_while_detail_window_is_open()
+    test_opening_detail_cancels_pending_dismiss()
     test_config_grace_period_is_half_second()
+    test_pointer_leave_can_be_disabled_for_a_picker()
     print("popup outside dismiss tests OK")

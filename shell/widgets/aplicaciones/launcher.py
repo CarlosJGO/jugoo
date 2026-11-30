@@ -22,6 +22,7 @@ from ...config import (
     LAUNCHER_ROW_ICON_SIZE,
 )
 from ...eventbus import EventBus
+from ...icons import add_user_icon_search_paths
 from ...identity import TITLE_APP_LAUNCHER
 from ...models import ApplicationsSnapshot, DesktopApplication, filter_applications
 from ...servicios.sistema.system import SystemStatsService
@@ -68,6 +69,7 @@ class LauncherAppRow(Gtk.ListBoxRow):
         content.get_style_context().add_class("launcher-row-content")
         self.add(content)
 
+        add_user_icon_search_paths(Gtk.IconTheme.get_default())
         icon = Gtk.Image.new_from_icon_name(application.icon, Gtk.IconSize.DIALOG)
         icon.set_pixel_size(LAUNCHER_ROW_ICON_SIZE)
         icon.get_style_context().add_class("launcher-row-icon")
@@ -528,8 +530,13 @@ class AppLauncherWindow(PickerOverlay):
         self._mode = destination
         self._update_mode_ui()
         if destination == SEARCH_DESTINATION:
+            # Settings open leaves focus_search_on_open=False; restore so map /
+            # idle focus behaves like the Super+Space path.
+            self._focus_search_on_open = True
             self.on_query_changed(self._search.get_text())
             self.focus_search()
+            # Apps may be stale: settings mode never refreshes the snapshot.
+            GLib.idle_add(self._refresh_after_present)
             return
         self._active_settings_category = destination
         self._show_settings_category(destination)

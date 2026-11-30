@@ -160,12 +160,9 @@ def test_empty_board_still_asks_llama(tmp_path: Path) -> None:
         which=lambda _name: "llama-cli",
         memory_path=tmp_path / "briefing.json",
     )
-    assert briefing.run() == "ai"
-    assert generator.calls == 1
-    assert "Tareas para hoy: 0" in generator.prompts[0]
-    assert "Tareas vencidas: 0" in generator.prompts[0]
-    assert bodies == ["Todo tranquilo. No tienes nada pendiente."]
-    assert bodies[0] != fallback_briefing_text(facts_from_provider(LocalTaskProvider(path)))
+    assert briefing.run() == "empty"
+    assert generator.calls == 0
+    assert bodies == []
 
 
 def test_briefing_with_tasks_passes_summary(tmp_path: Path) -> None:
@@ -201,15 +198,15 @@ def test_briefing_runs_only_once(tmp_path: Path) -> None:
         config=_config(tmp_path),
         which=lambda _name: "llama-cli",
     )
-    assert briefing.run() == "ai"
+    assert briefing.run() == "empty"
     assert briefing.run() == "already"
-    assert generator.calls == 1
+    assert generator.calls == 0
     assert briefing.schedule() is False
 
 
 def test_briefing_schedule_does_not_block_ui(tmp_path: Path) -> None:
     path = tmp_path / "tasks.json"
-    save_tasks(path, ())
+    save_tasks(path, (_record("a", "Estudiar X", date.today()),))
     started = threading.Event()
     release = threading.Event()
 
@@ -241,7 +238,7 @@ def test_briefing_schedule_does_not_block_ui(tmp_path: Path) -> None:
 
 def test_briefing_fallback_when_ai_not_viable(tmp_path: Path) -> None:
     path = tmp_path / "tasks.json"
-    save_tasks(path, ())
+    save_tasks(path, (_record("a", "Estudiar X", date.today()),))
     generator = _Generator()
     bodies: list[str] = []
     briefing = StartupTaskBriefing(
@@ -254,12 +251,12 @@ def test_briefing_fallback_when_ai_not_viable(tmp_path: Path) -> None:
     )
     assert briefing.run() == "fallback"
     assert generator.calls == 0
-    assert bodies == ["Todo limpio. No tienes tareas pendientes."]
+    assert bodies == ["Tienes 1 tarea pendiente para hoy."]
 
 
 def test_briefing_fallback_when_model_missing(tmp_path: Path) -> None:
     path = tmp_path / "tasks.json"
-    save_tasks(path, ())
+    save_tasks(path, (_record("a", "Estudiar X", date.today()),))
     generator = _Generator()
     briefing = StartupTaskBriefing(
         provider=LocalTaskProvider(path),
@@ -275,7 +272,7 @@ def test_briefing_fallback_when_model_missing(tmp_path: Path) -> None:
 
 def test_briefing_fallback_when_binary_missing(tmp_path: Path) -> None:
     path = tmp_path / "tasks.json"
-    save_tasks(path, ())
+    save_tasks(path, (_record("a", "Estudiar X", date.today()),))
     generator = _Generator()
     briefing = StartupTaskBriefing(
         provider=LocalTaskProvider(path),
@@ -291,7 +288,7 @@ def test_briefing_fallback_when_binary_missing(tmp_path: Path) -> None:
 
 def test_briefing_fallback_when_output_empty_or_invalid(tmp_path: Path) -> None:
     path = tmp_path / "tasks.json"
-    save_tasks(path, ())
+    save_tasks(path, (_record("a", "Estudiar X", date.today()),))
     bodies: list[str] = []
     generator = _Generator(None)
     briefing = StartupTaskBriefing(
@@ -304,7 +301,7 @@ def test_briefing_fallback_when_output_empty_or_invalid(tmp_path: Path) -> None:
     )
     assert briefing.run() == "fallback"
     assert generator.calls == 1
-    assert bodies == ["Todo limpio. No tienes tareas pendientes."]
+    assert bodies == ["Tienes 1 tarea pendiente para hoy."]
 
 
 def test_llama_empty_and_invalid_output(tmp_path: Path) -> None:

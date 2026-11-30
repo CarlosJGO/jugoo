@@ -7,7 +7,13 @@ from unittest import mock
 from shell.config import POPUP_OUTSIDE_DISMISS_GRACE_MS, VOLUME_OSD_HIDE_DELAY_MS
 from shell.eventbus import EventBus
 from shell.models import AudioSnapshot, SystemVolumeState
-from shell.servicios.audio.audio import AudioService, build_system_volume_state, friendly_device_description
+from shell.servicios.audio.audio import (
+    AudioService,
+    build_system_volume_state,
+    build_system_volume_state_from_wpctl,
+    coerce_mute_flag,
+    friendly_device_description,
+)
 from shell.widgets.audio.volume_osd import (
     volume_osd_bar_fraction,
     volume_osd_bar_text,
@@ -59,6 +65,26 @@ def test_build_system_volume_state_from_default_sink() -> None:
     assert state.percent == 72
     assert state.is_muted is False
     assert state.sink_description == "ALC897 Analog"
+
+
+def test_coerce_mute_flag_accepts_pulse_yes_no_strings() -> None:
+    assert coerce_mute_flag(False) is False
+    assert coerce_mute_flag("no") is False
+    assert coerce_mute_flag("yes") is True
+    assert coerce_mute_flag("false") is False
+    muted = build_system_volume_state(
+        [{**SAMPLE_SINK, "mute": "no"}],
+        SAMPLE_SINK["name"],
+    )
+    assert muted is not None
+    assert muted.is_muted is False
+
+
+def test_build_system_volume_state_from_wpctl_parses_muted() -> None:
+    playing = build_system_volume_state_from_wpctl("Volume: 0.81\n")
+    muted = build_system_volume_state_from_wpctl("Volume: 0.81 [MUTED]\n")
+    assert playing is not None and playing.percent == 81 and playing.is_muted is False
+    assert muted is not None and muted.is_muted is True
 
 
 def test_volume_osd_headline_and_mute() -> None:
@@ -214,6 +240,8 @@ if __name__ == "__main__":
     test_volume_osd_hide_delay_is_1200()
     test_friendly_device_description_skips_null()
     test_build_system_volume_state_from_default_sink()
+    test_coerce_mute_flag_accepts_pulse_yes_no_strings()
+    test_build_system_volume_state_from_wpctl_parses_muted()
     test_volume_osd_headline_and_mute()
     test_audio_service_includes_system_volume_in_snapshot()
     test_volume_osd_controller_updates_and_reuses_single_window()

@@ -43,6 +43,7 @@ from ...servicios.notificaciones.notifications import (
     NOTIFICATIONS_PAUSED_CHANGED,
     NOTIFICATIONS_SOUND_MUTE_CHANGED,
     NOTIFICATIONS_BLOCKED_CHANGED,
+    INLINE_REPLY_ACTION,
     NotificationService,
 )
 from ...settings.manager import SETTINGS_CHANGED
@@ -114,6 +115,7 @@ class NotificationsWidget(ShellModule):
         )
         self._outside_click = PopupOutsideDismiss()
         self._group_window: Gtk.Window | None = None
+        self._group_ids: tuple[int, ...] = ()
         self._refresh_source_id = 0
         self._sound_path = assets_dir() / Path(NOTIFICATIONS_SOUND_PATH).name
 
@@ -145,6 +147,7 @@ class NotificationsWidget(ShellModule):
             on_toggle_paused=self._toggle_paused,
             on_toggle_app_sound_mute=self._toggle_app_sound_mute,
             on_toggle_app_blocked=self._toggle_app_blocked,
+            on_reply=self._service.reply,
         )
 
     def _on_destroy(self, *_args) -> None:
@@ -347,10 +350,21 @@ class NotificationsWidget(ShellModule):
         self._service.dismiss_all()
 
     def _invoke_action(self, notification_id: int, action_key: str) -> None:
+        if action_key == INLINE_REPLY_ACTION:
+            # Toasts never take the keyboard; the reply entry lives in the popup.
+            if not self._popup.is_visible():
+                self._on_button_clicked()
+            popup = self._popup.maybe
+            if popup is not None:
+                popup.focus_reply(notification_id)
+            return
         self._service.invoke_action(notification_id, action_key)
 
     def _open_app(self, snapshot: NotificationSnapshot) -> None:
         from ...models import ApplicationsSnapshot
+
+        if snapshot.origin_device:
+            return
 
         shell = self._shell_window
         applications = getattr(shell, "applications", None)
@@ -379,6 +393,14 @@ class NotificationsWidget(ShellModule):
     ) -> None:
         from ..notificaciones.notification_group_window import NotificationGroupWindow
 
+        group_ids = tuple(snapshot.id for snapshot in group_snapshots)
+        if (
+            self._group_window is not None
+            and self._group_ids == group_ids
+            and self._group_window.get_visible()
+        ):
+            return
+
         if self._group_window is not None:
             self._group_window.hide_group()
 
@@ -389,18 +411,24 @@ class NotificationsWidget(ShellModule):
             on_invoke_action=self._invoke_action,
             on_dismiss=self._dismiss,
             on_open_app=self._open_app,
+            on_close=self._close_group_window,
             anchor=anchor,
             popup_window=popup,
             notifications_position=popup.position,
         )
         self._group_window = window
+        self._group_ids = group_ids
         self._outside_click.set_extra_windows((window,))
         window.present_group()
 
     def _close_group_window(self) -> None:
-        if self._group_window is not None:
-            self._group_window.hide_group()
-            self._group_window = None
+        window = self._group_window
+        self._group_window = None
+        self._group_ids = ()
+        if window is not None:
+            window.hide_group()
+        if self._outside_click._popup is not None:
+            self._outside_click.set_extra_windows(())
 
     def _toggle_paused(self) -> None:
         self._service.toggle_paused()

@@ -9,14 +9,19 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 from ...config import (
     PINNED_APP_ICON_SIZE,
     PINNED_APP_SPACING,
+    PINNED_APPS_MAX,
     PINNED_APPS_VISIBLE_LIMIT,
     PINNED_OVERFLOW_OFFSET,
 )
+
+_ADD_PANEL_WIDTH = 380
+_ADD_LIST_MIN_HEIGHT = 320
+_ADD_LIST_MAX_HEIGHT = 440
 from ...eventbus import EventBus
 from ...icons import FALLBACK_ICON
 from ...models import (
@@ -166,6 +171,19 @@ class PinnedAppButton(Gtk.Button):
         return True
 
 
+def _application_matches(application: DesktopApplication, query: str) -> bool:
+    haystack = " ".join(
+        (
+            application.name,
+            application.generic_name,
+            application.comment,
+            " ".join(application.keywords),
+            application.id,
+        )
+    )
+    return query in haystack.casefold()
+
+
 class PinnedAppsOverflowPopup(Gtk.Window):
     """Mini extension below the dock strip for pinned apps beyond the visible limit."""
 
@@ -178,7 +196,13 @@ class PinnedAppsOverflowPopup(Gtk.Window):
         register_shell_popup(self, shell_window)
         configure_toplevel(self, title=TITLE_PINNED_OVERFLOW)
         configure_passive_popup(self)
+        # The search field needs the keyboard. Other popups stay passive.
+        self.set_accept_focus(True)
+        self.set_can_focus(True)
 
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        column.get_style_context().add_class("pinned-apps-add-panel")
+        column.set_size_request(_ADD_PANEL_WIDTH, -1)
         self._content = Gtk.FlowBox()
         self._content.get_style_context().add_class("pinned-apps-overflow-content")
         self._content.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -187,9 +211,40 @@ class PinnedAppsOverflowPopup(Gtk.Window):
         self._content.set_column_spacing(PINNED_APP_SPACING)
         self._content.set_row_spacing(PINNED_APP_SPACING)
         self._content.set_homogeneous(True)
+        column.pack_start(self._content, False, False, 0)
+
+        self._add_label = Gtk.Label(label="Anclar")
+        self._add_label.set_halign(Gtk.Align.START)
+        self._add_label.get_style_context().add_class("pinned-apps-add-label")
+        column.pack_start(self._add_label, False, False, 0)
+
+        self._search = Gtk.SearchEntry()
+        self._search.set_placeholder_text("Buscar aplicación")
+        self._search.get_style_context().add_class("pinned-apps-search")
+        self._search.set_size_request(_ADD_PANEL_WIDTH - 24, 36)
+        self._search.connect("search-changed", self._on_search_changed)
+        self._search.connect("key-press-event", self._on_search_key)
+        column.pack_start(self._search, False, False, 0)
+
+        self._add_list = Gtk.ListBox()
+        self._add_list.set_selection_mode(Gtk.SelectionMode.NONE)
+        self._add_list.set_hexpand(True)
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scrolled.set_min_content_width(_ADD_PANEL_WIDTH - 24)
+        scrolled.set_min_content_height(_ADD_LIST_MIN_HEIGHT)
+        scrolled.set_max_content_height(_ADD_LIST_MAX_HEIGHT)
+        scrolled.set_propagate_natural_height(False)
+        scrolled.add(self._add_list)
+        column.pack_start(scrolled, True, True, 0)
+        self._on_add: Callable[[str], None] | None = None
+        self._request_close: Callable[[], None] | None = None
+        self._candidates: tuple[DesktopApplication, ...] = ()
+        self._candidates_full = False
+        self.connect("key-press-event", self._on_search_key)
         install_starfield(
             self,
-            self._content,
+            column,
             resolve_event_bus(shell_window),
             corner_radius=(0.0, 0.0, 14.0, 14.0),
         )
@@ -205,6 +260,7 @@ class PinnedAppsOverflowPopup(Gtk.Window):
         )
         present_popup(self)
         schedule_popup_position(self._position_after_show)
+        GLib.idle_add(self._search.grab_focus)
 
     def close_popup(self) -> None:
         self._anchor = None
@@ -221,9 +277,94 @@ class PinnedAppsOverflowPopup(Gtk.Window):
             _detach_widget(button)
             self._content.insert(button, -1)
             button.show()
-        self._content.show_all()
+        self._content.set_no_show_all(not bool(buttons))
+        if buttons:
+            self._content.show_all()
+        else:
+            self._content.hide()
         if self.get_visible():
             schedule_popup_position(self._position_after_show)
+
+    def set_close_handler(self, handler: Callable[[], None]) -> None:
+        self._request_close = handler
+
+    def set_candidates(
+        self,
+        applications: tuple[DesktopApplication, ...],
+        on_add: Callable[[str], None],
+        *,
+        full: bool,
+        reset_query: bool = False,
+    ) -> None:
+        """List applications that can still be pinned, up to the dock limit."""
+        self._on_add = on_add
+        self._candidates = applications
+        self._candidates_full = full
+        self._search.set_sensitive(not full)
+        if reset_query and self._search.get_text():
+            self._search.set_text("")
+            return
+        self._rebuild_candidates()
+
+    def _on_search_changed(self, _entry: Gtk.SearchEntry) -> None:
+        self._rebuild_candidates()
+
+    def _on_search_key(self, _widget: Gtk.Widget, event: Gdk.EventKey) -> bool:
+        key_name = Gdk.keyval_name(event.keyval) or ""
+        if key_name in {"Escape", "Esc"} and self._request_close is not None:
+            self._request_close()
+            return True
+        return False
+
+    def _rebuild_candidates(self) -> None:
+        for row in list(self._add_list.get_children()):
+            self._add_list.remove(row)
+        if self._candidates_full:
+            note = Gtk.Label(
+                label=f"Ya hay {PINNED_APPS_MAX} ancladas. Clic derecho en un icono para quitar una."
+            )
+            note.set_line_wrap(True)
+            note.set_max_width_chars(36)
+            note.set_halign(Gtk.Align.START)
+            self._add_list.add(note)
+        else:
+            query = self._search.get_text().strip().casefold()
+            matches = tuple(
+                application
+                for application in self._candidates
+                if not query or _application_matches(application, query)
+            )
+            if not matches:
+                empty = "Ninguna aplicación coincide" if query else "No hay más aplicaciones"
+                self._add_list.add(Gtk.Label(label=empty))
+            else:
+                for application in matches:
+                    self._add_list.add(self._candidate_row(application))
+        self._add_list.show_all()
+        if self.get_visible():
+            schedule_popup_position(self._position_after_show)
+
+    def _candidate_row(self, application: DesktopApplication) -> Gtk.Button:
+        button = Gtk.Button()
+        button.set_relief(Gtk.ReliefStyle.NONE)
+        button.get_style_context().add_class("pinned-apps-add-row")
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        image = Gtk.Image.new_from_icon_name(application.icon or FALLBACK_ICON, Gtk.IconSize.MENU)
+        image.set_pixel_size(PINNED_APP_ICON_SIZE)
+        label = Gtk.Label(label=application.name)
+        label.set_halign(Gtk.Align.START)
+        label.set_ellipsize(Pango.EllipsizeMode.END)
+        label.set_width_chars(28)
+        label.set_max_width_chars(40)
+        row.pack_start(image, False, False, 0)
+        row.pack_start(label, True, True, 0)
+        button.add(row)
+        button.connect("clicked", lambda *_args, app_id=application.id: self._emit_add(app_id))
+        return button
+
+    def _emit_add(self, app_id: str) -> None:
+        if self._on_add is not None:
+            self._on_add(app_id)
 
     def _position_after_show(self) -> bool:
         if self._anchor is None:
@@ -336,18 +477,13 @@ class PinnedAppsWidget(ShellModule):
         if overflow_popup is not None:
             overflow_popup.host_buttons(self._overflow_buttons(overflow_ids))
 
-        if self._snapshot.pinned_ids:
-            self.set_no_show_all(False)
-            self.show_all()
-            if has_overflow:
-                self._expand_button.show()
-                self._expand_icon.show()
-            else:
-                self._close_overflow()
-                self._expand_button.hide()
-        else:
-            self._close_overflow()
-            self.hide()
+        self.set_no_show_all(False)
+        self.show_all()
+        self._expand_button.show()
+        self._expand_icon.show()
+        self._expand_button.set_tooltip_text("Anclar aplicaciones")
+        if self._overflow_open:
+            self._fill_open_drawer(overflow_ids)
         self._sync_send_to_extras(visible_ids, has_overflow)
         self._sync_expand_button()
 
@@ -418,19 +554,47 @@ class PinnedAppsWidget(ShellModule):
         for app_id, button in self._buttons.items():
             button.set_can_send_to_extras(has_overflow and app_id in visible)
 
+    def _unpinned_applications(self) -> tuple[DesktopApplication, ...]:
+        pinned = set(self._snapshot.pinned_ids)
+        return tuple(
+            application
+            for application in self._snapshot.applications
+            if application.id not in pinned
+        )
+
+    def _fill_open_drawer(self, overflow_ids: tuple[str, ...]) -> None:
+        popup = self._overflow.maybe
+        if popup is None:
+            return
+        popup.host_buttons(self._overflow_buttons(overflow_ids))
+        popup.set_candidates(
+            self._unpinned_applications(),
+            self._on_pin_from_drawer,
+            full=len(self._snapshot.pinned_ids) >= PINNED_APPS_MAX,
+        )
+
+    def _on_pin_from_drawer(self, app_id: str) -> None:
+        if len(self._snapshot.pinned_ids) >= PINNED_APPS_MAX:
+            return
+        self._event_bus.emit(APP_PIN_TOGGLE_REQUESTED, app_id)
+
     def _on_toggle_expand(self, *_args) -> None:
-        _, overflow_ids, has_overflow = split_pinned_dock(
+        _, overflow_ids, _has_overflow = split_pinned_dock(
             self._snapshot.pinned_ids,
             PINNED_APPS_VISIBLE_LIMIT,
         )
-        if not has_overflow:
-            self._close_overflow()
-            return
         if self._overflow_open:
             self._close_overflow()
             return
         popup = self._overflow.get()
         popup.host_buttons(self._overflow_buttons(overflow_ids))
+        popup.set_close_handler(self._close_overflow)
+        popup.set_candidates(
+            self._unpinned_applications(),
+            self._on_pin_from_drawer,
+            full=len(self._snapshot.pinned_ids) >= PINNED_APPS_MAX,
+            reset_query=True,
+        )
         popup.open_for(self._expand_button)
         self._overflow_open = True
         self._outside_click.install(
@@ -439,6 +603,7 @@ class PinnedAppsWidget(ShellModule):
             (self._expand_button,),
             self._close_overflow,
             self._event_bus,
+            dismiss_on_pointer_leave=False,
         )
         self._sync_expand_button()
 

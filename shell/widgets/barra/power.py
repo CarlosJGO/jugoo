@@ -189,6 +189,8 @@ class PowerConfirmDialog(Gtk.Window):
         cancel.get_style_context().add_class("power-confirm-cancel")
         cancel.connect("clicked", self._handle_cancel)
         actions.pack_start(cancel, False, False, 0)
+        self._cancel_button = cancel
+        self.connect("key-press-event", self._on_key_press)
 
         self._confirm_button = Gtk.Button()
         self._confirm_button.get_style_context().add_class("power-confirm-action")
@@ -219,6 +221,7 @@ class PowerConfirmDialog(Gtk.Window):
             offset=POWER_MENU_OFFSET,
         )
         present_popup(self)
+        self._cancel_button.grab_focus()
         schedule_popup_position(self._position_after_show)
 
     def close_dialog(self) -> None:
@@ -231,6 +234,12 @@ class PowerConfirmDialog(Gtk.Window):
 
     def _handle_cancel(self, *_args) -> None:
         self._on_cancelled()
+
+    def _on_key_press(self, _widget: Gtk.Widget, event: Gdk.EventKey) -> bool:
+        if event.keyval == Gdk.KEY_Escape:
+            self._on_cancelled()
+            return True
+        return False
 
     def _handle_confirm(self, *_args) -> None:
         self._on_confirmed()
@@ -311,7 +320,7 @@ class PowerWidget(ShellModule):
         return False
 
     def _toggle_power_menu(self) -> None:
-        if self._menu.is_visible():
+        if self._menu.is_visible() or self._confirm.is_visible():
             self.close_menu()
             return
         self._ensure_shell_press_handler()
@@ -333,6 +342,9 @@ class PowerWidget(ShellModule):
         if action in _CONFIRM_COPY:
             message, confirm_label = _CONFIRM_COPY[action]
             self._pending_action = action
+            # The confirm stays open until Cancel/Escape/bar click: hover and
+            # focus dismissal would close it before the pointer can reach it.
+            self._outside_click.uninstall()
             menu = self._menu.maybe
             if menu is not None:
                 menu.close_menu()
@@ -342,13 +354,6 @@ class PowerWidget(ShellModule):
                 message,
                 confirm_label,
                 destructive=True,
-            )
-            self._outside_click.install(
-                confirm,
-                self._shell_window,
-                (self._button,),
-                self._on_confirm_cancelled,
-                self._shell_window.event_bus,
             )
             return
 

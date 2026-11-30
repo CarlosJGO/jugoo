@@ -297,7 +297,9 @@ class PickerOverlay(Gtk.Window):
     def set_search_row_visible(self, visible: bool) -> None:
         self._search_row.set_no_show_all(not visible)
         if visible:
-            self._search_row.show()
+            # show_all so the SearchEntry is visible after the row was hide()'d
+            # while Configuraciones was active.
+            self._search_row.show_all()
         else:
             self._search_row.hide()
 
@@ -425,7 +427,9 @@ class PickerOverlay(Gtk.Window):
             self._door.apply(1.0)
 
     def focus_search(self) -> None:
-        self._focus_search()
+        # Defer past the activating click (e.g. nav "Buscar"): GTK would otherwise
+        # leave focus on the button after a synchronous grab_focus().
+        GLib.idle_add(self._focus_search)
 
     def _animations_enabled(self) -> bool:
         theme = active_theme()

@@ -46,6 +46,9 @@ def test_dispatch_music_action_uses_strawberry_transport() -> None:
         def volume_down_player(self) -> None:
             calls.append("volume_down_player")
 
+        def mute_toggle_player(self) -> None:
+            calls.append("mute_toggle_player")
+
     class Shell:
         media_service = MediaService()
 
@@ -57,13 +60,17 @@ def test_dispatch_music_action_uses_strawberry_transport() -> None:
     calls.clear()
     assert dispatch_action("musicVolumeUp", Shell()) is None
     assert dispatch_action("musicVolumeDown", Shell()) is None
-    assert calls == ["volume_up_player", "volume_down_player"]
+    assert dispatch_action("musicMuteToggle", Shell()) is None
+    assert calls == ["volume_up_player", "volume_down_player", "mute_toggle_player"]
 
 
 def test_resolve_music_volume_actions() -> None:
     assert resolve_actions_from_argv(["action", "musicVolumeUp"]) == ("musicVolumeUp",)
     assert resolve_actions_from_argv(["action", "musicVolumeDown"]) == (
         "musicVolumeDown",
+    )
+    assert resolve_actions_from_argv(["action", "musicMuteToggle"]) == (
+        "musicMuteToggle",
     )
 
 
@@ -76,6 +83,25 @@ def test_dispatch_media_action_toggles_popup() -> None:
 
     assert dispatch_action("media", Shell()) is None
     assert calls == ["toggle_media_popup"]
+
+
+def test_dispatch_phone_and_session_actions() -> None:
+    calls: list[str] = []
+
+    class Shell:
+        def __getattr__(self, name: str):
+            return lambda: calls.append(name)
+
+    for name in ("lock", "suspend", "shutdown", "reboot", "phone", "remote"):
+        assert dispatch_action(name, Shell()) is None
+    assert calls == [
+        "lock_session",
+        "suspend_session",
+        "shutdown_session",
+        "reboot_session",
+        "toggle_phone_panel",
+        "toggle_remote_control",
+    ]
 
 
 def test_resolve_dedupes_and_preserves_order() -> None:

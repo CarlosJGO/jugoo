@@ -40,6 +40,7 @@ from ...window_identity import (
     anchor_button_geometry,
 )
 from .notification_grouping import group_notification_snapshots
+from .origin_badge import origin_device_badge
 
 _URGENCY_LABELS = {
     0: "Baja",
@@ -116,6 +117,8 @@ class NotificationItemRow(Gtk.EventBox):
             f"<span alpha='70%'>{_escape_markup(_format_timestamp(snapshot.timestamp))}</span>"
         )
         app_line.pack_start(app_label, True, True, 0)
+        if snapshot.origin_device:
+            app_line.pack_start(origin_device_badge(snapshot.origin_device), False, False, 0)
         if snapshot.urgency in _URGENCY_LABELS:
             urgency = Gtk.Label(label=_URGENCY_LABELS[snapshot.urgency])
             urgency.get_style_context().add_class("notification-item-urgency")
@@ -259,9 +262,15 @@ class NotificationPopup(Gtk.Window):
         on_toggle_paused: Callable[[], None],
         on_toggle_app_sound_mute: Callable[[str], None],
         on_toggle_app_blocked: Callable[[str], None],
+        on_reply: Callable[[int, str], bool] | None = None,
     ) -> None:
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
 
+        self._on_reply = on_reply
+        # Rows are rebuilt on every store change; drafts survive the rebuild.
+        self._reply_drafts: dict[int, str] = {}
+        self._reply_focus_id: int | None = None
+        self._rebuilding = False
         self._shell_window = shell_window
         self._service = notification_service
         self._on_mark_read = on_mark_read
@@ -373,6 +382,13 @@ class NotificationPopup(Gtk.Window):
         return self._position
 
     def refresh(self) -> None:
+        self._rebuilding = True
+        try:
+            self._refresh_rows()
+        finally:
+            self._rebuilding = False
+
+    def _refresh_rows(self) -> None:
         self._sync_paused_ui()
         self._sync_muted_apps_ui()
         self._sync_blocked_apps_ui()
@@ -412,14 +428,44 @@ class NotificationPopup(Gtk.Window):
                 on_toggle_app_sound_mute=self._on_toggle_app_sound_mute,
                 on_toggle_app_blocked=self._on_toggle_app_blocked,
                 on_open_group_window=self._on_open_group_window,
+                on_reply=self._send_reply if self._on_reply is not None else None,
+                reply_draft=self._reply_drafts.get(representative.id, ""),
+                on_reply_draft=self._store_reply_draft,
             )
             self._list_box.pack_start(row, False, False, 0)
+            if representative.id == self._reply_focus_id:
+                row.grab_reply_focus()
 
+        live_ids = {snapshot.id for snapshot in snapshots}
+        for notification_id in [key for key in self._reply_drafts if key not in live_ids]:
+            del self._reply_drafts[notification_id]
         self._list_box.show_all()
         self._scrolled.queue_resize()
         self._list_box.get_parent().queue_resize()
         if self.get_visible() and self._anchor_button is not None:
             schedule_popup_position(self._position_after_show)
+
+    def focus_reply(self, notification_id: int) -> None:
+        self._reply_focus_id = notification_id
+        self.refresh()
+
+    def _store_reply_draft(self, notification_id: int, text: str, focused: bool) -> None:
+        if text:
+            self._reply_drafts[notification_id] = text
+        else:
+            self._reply_drafts.pop(notification_id, None)
+        if focused:
+            self._reply_focus_id = notification_id
+        elif self._reply_focus_id == notification_id and not self._rebuilding:
+            self._reply_focus_id = None
+
+    def _send_reply(self, notification_id: int, text: str) -> bool:
+        if self._on_reply is None or not self._on_reply(notification_id, text):
+            return False
+        self._reply_drafts.pop(notification_id, None)
+        if self._reply_focus_id == notification_id:
+            self._reply_focus_id = None
+        return True
 
     def _sync_paused_ui(self) -> None:
         paused = self._service.paused
@@ -550,9 +596,13 @@ class NotificationGroupRow(Gtk.EventBox):
         on_open_group_window: Callable[
             [list[NotificationSnapshot], Gtk.Widget, Gtk.Window], None
         ],
+        on_reply: Callable[[int, str], bool] | None = None,
+        reply_draft: str = "",
+        on_reply_draft: Callable[[int, str, bool], None] | None = None,
     ) -> None:
         super().__init__()
 
+        self._reply_entry: Gtk.Entry | None = None
         self._group_snapshots = group_snapshots
         self._representative = group_snapshots[0]
         self._on_invoke_action = on_invoke_action
@@ -586,15 +636,19 @@ class NotificationGroupRow(Gtk.EventBox):
         if self._default_action is not None or self._representative.desktop_entry:
             self.connect("button-press-event", self._on_row_clicked)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        content.get_style_context().add_class("notification-group-row")
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        card.get_style_context().add_class("notification-group-row")
         if not self._representative.read:
-            content.get_style_context().add_class("notification-group-row-unread")
+            card.get_style_context().add_class("notification-group-row-unread")
         if self._representative.urgency == 2:
-            content.get_style_context().add_class("notification-group-row-critical")
+            card.get_style_context().add_class("notification-group-row-critical")
         elif self._representative.urgency == 0:
-            content.get_style_context().add_class("notification-group-row-low")
-        self.add(content)
+            card.get_style_context().add_class("notification-group-row-low")
+        if self._representative.origin_device:
+            card.get_style_context().add_class("notification-from-device")
+        self.add(card)
+        content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        card.pack_start(content, False, False, 0)
 
         icon_slot = Gtk.Box()
         icon_slot.set_size_request(
@@ -623,6 +677,13 @@ class NotificationGroupRow(Gtk.EventBox):
             f"<span alpha='70%'>{_escape_markup(_format_timestamp(self._representative.timestamp))}</span>"
         )
         app_line.pack_start(app_label, True, True, 0)
+        if self._representative.origin_device:
+            app_line.pack_start(
+                origin_device_badge(self._representative.origin_device),
+                False,
+                False,
+                0,
+            )
         if self._representative.urgency in _URGENCY_LABELS:
             urgency = Gtk.Label(label=_URGENCY_LABELS[self._representative.urgency])
             urgency.get_style_context().add_class("notification-group-row-urgency")
@@ -643,6 +704,16 @@ class NotificationGroupRow(Gtk.EventBox):
             summary.set_single_line_mode(True)
             summary.set_ellipsize(Pango.EllipsizeMode.END)
             meta.pack_start(summary, False, False, 0)
+
+        if self._representative.body:
+            body = Gtk.Label(label=self._representative.body, xalign=0)
+            body.get_style_context().add_class("notification-group-row-body")
+            body.set_hexpand(True)
+            body.set_line_wrap(True)
+            body.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            body.set_selectable(True)
+            body.set_max_width_chars(42)
+            meta.pack_start(body, False, False, 0)
 
         content.pack_start(meta, True, True, 0)
 
@@ -716,6 +787,57 @@ class NotificationGroupRow(Gtk.EventBox):
         actions.pack_start(dismiss_button, False, False, 0)
         content.pack_start(actions, False, False, 0)
 
+        if on_reply is not None and self._representative.can_reply:
+            card.pack_start(
+                self._build_reply_entry(on_reply, reply_draft, on_reply_draft),
+                False,
+                False,
+                0,
+            )
+
+    def grab_reply_focus(self) -> None:
+        if self._reply_entry is None:
+            return
+        entry = self._reply_entry
+
+        def focus() -> bool:
+            entry.grab_focus()
+            entry.set_position(-1)
+            return False
+
+        GLib.idle_add(focus)
+
+    def _build_reply_entry(
+        self,
+        on_reply: Callable[[int, str], bool],
+        draft: str,
+        on_draft: Callable[[int, str, bool], None] | None,
+    ) -> Gtk.Widget:
+        notification_id = self._representative.id
+        entry = Gtk.Entry()
+        entry.get_style_context().add_class("notification-reply-entry")
+        entry.set_placeholder_text(self._representative.reply_placeholder)
+        entry.set_text(draft)
+        entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "mail-send-symbolic")
+        entry.set_icon_tooltip_text(Gtk.EntryIconPosition.SECONDARY, "Enviar")
+
+        def send(*_args) -> None:
+            text = entry.get_text().strip()
+            if text and on_reply(notification_id, text):
+                entry.set_text("")
+
+        def report(focused: bool) -> None:
+            if on_draft is not None:
+                on_draft(notification_id, entry.get_text(), focused)
+
+        entry.connect("activate", send)
+        entry.connect("icon-press", send)
+        entry.connect("changed", lambda *_args: report(entry.has_focus()))
+        entry.connect("focus-in-event", lambda *_args: report(True) or False)
+        entry.connect("focus-out-event", lambda *_args: report(False) or False)
+        self._reply_entry = entry
+        return entry
+
     def _on_enter_notify(self, _widget: Gtk.Widget, event: Gdk.EventCrossing) -> bool:
         if event.window != self.get_window():
             return False
@@ -761,6 +883,19 @@ class NotificationGroupRow(Gtk.EventBox):
     def _on_row_clicked(self, _widget: Gtk.Widget, event: Gdk.EventButton) -> bool:
         if event.button != 1:
             return False
+        target = Gtk.get_event_widget(event)
+        while target is not None and target is not self:
+            if target is self._reply_entry:
+                return False
+            if isinstance(target, Gtk.Label) and target.get_selectable():
+                return False
+            if isinstance(target, Gtk.Button):
+                return False
+            target = target.get_parent()
+
+        if len(self._group_snapshots) > 1:
+            self._open_group_window()
+            return True
 
         snapshot = self._representative
         if self._default_action is not None:

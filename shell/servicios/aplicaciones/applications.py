@@ -8,7 +8,7 @@ import subprocess
 import threading
 from typing import Callable, Sequence
 
-from ...config import PINNED_APPS_VISIBLE_LIMIT
+from ...config import PINNED_APPS_MAX, PINNED_APPS_VISIBLE_LIMIT
 from ...eventbus import EventBus
 from ...models import (
     ApplicationsSnapshot,
@@ -21,6 +21,7 @@ from ...models import (
     unpin_application,
 )
 from ...runtime_paths import pinned_apps_path
+from .aidyc_install import aidyc_is_installed, begin_aidyc_install, open_synaptic
 from .desktop import desktop_directories_stamp, scan_desktop_applications, strip_exec_field_codes
 from .store import load_application_prefs, save_application_prefs
 
@@ -91,7 +92,9 @@ class ApplicationsService:
         return snapshot
 
     def pin(self, app_id: str) -> None:
-        self._set_pinned(pin_application(self.snapshot.pinned_ids, app_id))
+        self._set_pinned(
+            pin_application(self.snapshot.pinned_ids, app_id, limit=PINNED_APPS_MAX)
+        )
 
     def unpin(self, app_id: str) -> None:
         self._set_pinned(unpin_application(self.snapshot.pinned_ids, app_id))
@@ -132,6 +135,12 @@ class ApplicationsService:
             self.favorite(ident)
 
     def launch(self, app_id: str) -> None:
+        ident = normalize_desktop_id(app_id)
+        if ident.casefold() == "aidyc" and not aidyc_is_installed():
+            begin_aidyc_install()
+            return
+        if ident.casefold() == "synaptic" and open_synaptic(self._executor):
+            return
         application = self.snapshot.app_by_id(app_id)
         if application is None:
             ident = normalize_desktop_id(app_id)

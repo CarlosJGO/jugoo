@@ -10,7 +10,9 @@ local function jugoo_cmd(args)
 end
 
 hl.bind(mainMod .. " + Return", jugoo_cmd("action ask"))
+hl.bind(mainMod .. " + I", jugoo_cmd("action listen"))
 hl.bind(mainMod .. " + Space", jugoo_cmd("action launcher"))
+hl.bind(mainMod .. " + R", jugoo_cmd("action app-wheel"))
 hl.bind(mainMod .. " + period", jugoo_cmd("action emoji"))
 hl.bind(mainMod .. " + V", jugoo_cmd("action clipboard"))
 hl.bind(mainMod .. " + Z", jugoo_cmd("action settings"))
@@ -20,13 +22,7 @@ hl.bind(mainMod .. " + ALT + C", jugoo_cmd("action session"))
 
 hl.bind(mainMod .. " + F10", jugoo_cmd("action playStopMusic"), { locked = true })
 hl.bind(mainMod .. " + SHIFT + F10", jugoo_cmd("action media"), { locked = true })
-hl.bind(
-    mainMod .. " + SHIFT + F9",
-    jugoo_cmd("action musicVolumeDown"),
-    { locked = true, repeating = true }
-)
-hl.bind(
-    mainMod .. " + SHIFT + F11",
-    jugoo_cmd("action musicVolumeUp"),
-    { locked = true, repeating = true }
-)
+-- Music volume (bare F-keys; no Fn modifier — firmware may remap Fn+F* to XF86*).
+hl.bind("F1", jugoo_cmd("action musicVolumeDown"), { locked = true, repeating = true })
+hl.bind("F2", jugoo_cmd("action musicVolumeUp"), { locked = true, repeating = true })
+hl.bind("F3", jugoo_cmd("action musicMuteToggle"), { locked = true })

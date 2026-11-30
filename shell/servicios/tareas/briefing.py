@@ -581,6 +581,10 @@ class StartupTaskBriefing:
         )
         previous = facts.previous_message or "(none)"
         _briefing_diag(f"previous: {_clip_diag(previous, limit=240)}")
+        if facts.empty:
+            _briefing_diag("skipped (no pending tasks)")
+            _briefing_diag("END")
+            return "empty"
         fallback = fallback_briefing_text(facts)
         _briefing_diag(f"fallback_candidate: {fallback!r}")
         use_ai, reason = self._ai_is_viable()

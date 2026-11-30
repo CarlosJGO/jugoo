@@ -13,6 +13,7 @@ import time
 from typing import Any
 
 from ...eventbus import EventBus
+from .ventanas import send_window_action
 from ...icons import DESKTOP_ICON, application_for_window, icon_for_window
 from ...models import (
     ActiveWindow,
@@ -35,6 +36,8 @@ ACTIVE_WINDOW_CHANGED = "active_window_changed"
 WINDOW_OPENED = "window_opened"
 WINDOW_CLOSED = "window_closed"
 WINDOW_FOCUS_REQUESTED = "window_focus_requested"
+WINDOW_MOVE_REQUESTED = "window_move_requested"
+WINDOW_ACTION_REQUESTED = "window_action_requested"
 FULLSCREEN_CHANGED = "fullscreen_changed"
 MONITOR_CHANGED = "monitor_changed"
 FLOATING_LAYOUT_CHANGED = "floating_layout_changed"
@@ -73,6 +76,16 @@ class HyprlandService:
         self._event_bus.subscribe(
             WINDOW_FOCUS_REQUESTED,
             self._on_window_focus_requested,
+            on_main=False,
+        )
+        self._event_bus.subscribe(
+            WINDOW_MOVE_REQUESTED,
+            self._on_window_move_requested,
+            on_main=False,
+        )
+        self._event_bus.subscribe(
+            WINDOW_ACTION_REQUESTED,
+            self._on_window_action_requested,
             on_main=False,
         )
 
@@ -128,6 +141,8 @@ class HyprlandService:
             self._on_workspace_reorder_requested,
         )
         self._event_bus.unsubscribe(WINDOW_FOCUS_REQUESTED, self._on_window_focus_requested)
+        self._event_bus.unsubscribe(WINDOW_MOVE_REQUESTED, self._on_window_move_requested)
+        self._event_bus.unsubscribe(WINDOW_ACTION_REQUESTED, self._on_window_action_requested)
         with self._socket_lock:
             if self._socket is not None:
                 try:
@@ -169,11 +184,20 @@ class HyprlandService:
 
     def _on_window_focus_requested(self, address: Any) -> None:
         """Focus a mapped client off GTK's main thread."""
+        workspace_id: int | None = None
+        if isinstance(address, dict):
+            try:
+                workspace_id = int(address.get("workspace_id"))
+            except (TypeError, ValueError):
+                workspace_id = None
+            address = address.get("address")
         if self._stop_event.is_set() or not isinstance(address, str) or not address.strip():
             return
 
         def worker() -> None:
             try:
+                if workspace_id is not None and workspace_id > 0:
+                    self._dispatch("workspace", str(workspace_id))
                 self._focus_window(address.strip())
             except HyprlandError as error:
                 print(f"shell: {error}")
@@ -191,8 +215,49 @@ class HyprlandService:
         command_thread.start()
 
     def _focus_window(self, address: str) -> None:
-        escaped_address = address.replace("\\", "\\\\").replace('"', '\\"')
-        self._dispatch_lua(f'hl.dsp.focus({{ window = "address:{escaped_address}" }})')
+        self._dispatch("focuswindow", f"address:{address}")
+
+    def _on_window_action_requested(self, payload: Any) -> None:
+        """Window-manager actions (taskbar toggle, snap, arrange) via ``ventanas``."""
+        if self._stop_event.is_set() or not isinstance(payload, dict):
+            return
+        action = payload.get("action")
+        address = payload.get("address")
+        if not isinstance(action, str):
+            return
+        if not isinstance(address, str) or not address.strip():
+            address = None
+        if not send_window_action(action, address.strip() if address else None):
+            print(f"shell: window action '{action}' failed")
+
+    def _on_window_move_requested(self, payload: Any) -> None:
+        if self._stop_event.is_set() or not isinstance(payload, dict):
+            return
+        address = payload.get("address")
+        try:
+            workspace_id = int(payload["workspace_id"])
+        except (KeyError, TypeError, ValueError):
+            return
+        if not isinstance(address, str) or not address.strip() or workspace_id < 1:
+            return
+
+        def worker() -> None:
+            try:
+                self._move_window(address.strip(), workspace_id)
+            except HyprlandError as error:
+                print(f"shell: {error}")
+            finally:
+                with self._command_threads_lock:
+                    self._command_threads.discard(threading.current_thread())
+
+        command_thread = threading.Thread(
+            target=worker,
+            name="hyprland-window-move",
+            daemon=True,
+        )
+        with self._command_threads_lock:
+            self._command_threads.add(command_thread)
+        command_thread.start()
 
     def _on_workspace_reorder_requested(self, payload: Any) -> None:
         """Move or swap windows between two normal workspaces off GTK's thread."""
@@ -258,14 +323,7 @@ class HyprlandService:
         )
 
     def _move_window(self, address: str, workspace: int) -> None:
-        escaped_address = address.replace("\\", "\\\\").replace('"', '\\"')
-        self._dispatch_lua(
-            'hl.dsp.window.move({'
-            f'window="address:{escaped_address}", '
-            f'workspace="{workspace}", '
-            'follow=false'
-            '})'
-        )
+        self._dispatch("movetoworkspacesilent", f"{workspace},address:{address}")
 
     def _handle_workspace_requested(self, workspace_id: Any) -> None:
         try:
@@ -584,23 +642,20 @@ class HyprlandService:
         is_special: bool,
     ) -> None:
         if is_special:
-            expression = self._special_workspace_expression(workspace_name)
-            self._dispatch_lua(expression)
+            self._toggle_special_workspace(workspace_name)
             return
 
         for special_name in self._get_visible_special_workspace_names():
-            self._dispatch_lua(self._special_workspace_expression(special_name))
+            self._toggle_special_workspace(special_name)
 
-        self._dispatch_lua(f"hl.dsp.focus({{ workspace = {workspace_id} }})")
+        self._dispatch("workspace", workspace_name or str(workspace_id))
 
-    @staticmethod
-    def _special_workspace_expression(workspace_name: str | None) -> str:
+    def _toggle_special_workspace(self, workspace_name: str | None) -> None:
         if not workspace_name or workspace_name == "special:special":
-            return "hl.dsp.workspace.toggle_special()"
-        if workspace_name.startswith("special:"):
-            suffix = workspace_name.split(":", 1)[1]
-            return f'hl.dsp.workspace.toggle_special("{suffix}")'
-        return f'hl.dsp.focus({{ workspace = "{workspace_name}" }})'
+            self._dispatch("togglespecialworkspace")
+            return
+        suffix = workspace_name.split(":", 1)[1] if workspace_name.startswith("special:") else workspace_name
+        self._dispatch("togglespecialworkspace", suffix)
 
     def _get_visible_special_workspace_names(self) -> tuple[str, ...]:
         try:
@@ -620,10 +675,13 @@ class HyprlandService:
         return workspace_name in self._get_visible_special_workspace_names()
 
     @staticmethod
-    def _dispatch_lua(expression: str) -> None:
+    def _dispatch(dispatcher: str, argument: str | None = None) -> None:
+        command = ["hyprctl", "dispatch", dispatcher]
+        if argument:
+            command.append(argument)
         try:
             subprocess.run(
-                ["hyprctl", "dispatch", expression],
+                command,
                 check=True,
                 capture_output=True,
                 text=True,
@@ -634,7 +692,7 @@ class HyprlandService:
             if isinstance(error, subprocess.CalledProcessError):
                 stderr = (error.stderr or error.stdout or "").strip()
             detail = f": {stderr}" if stderr else ""
-            raise HyprlandError(f"could not execute Hyprland dispatch{detail}") from error
+            raise HyprlandError(f"could not execute Hyprland {dispatcher} dispatch{detail}") from error
 
     @staticmethod
     def _json(command: str) -> Any:
@@ -662,4 +720,3 @@ class HyprlandService:
             raise HyprlandError("HYPRLAND_INSTANCE_SIGNATURE is not set")
         runtime_dir = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
         return runtime_dir / "hypr" / signature / ".socket2.sock"
-

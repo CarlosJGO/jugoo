@@ -19,10 +19,11 @@ from ...config import (
 )
 from ...models import NotificationSnapshot
 from ...popup_handle import is_pointer_leaving_surface, pointer_inside_widget
-from ...servicios.notificaciones.notifications import NotificationService
+from ...servicios.notificaciones.notifications import INLINE_REPLY_ACTION, NotificationService
 from ...ui.disfraces import WindowRole, dress_content
 from ...ui.notification_icon import apply_notification_icon
 from ...ui.starfield import install_starfield, resolve_event_bus
+from .origin_badge import origin_device_badge
 
 ToastDismissReason = Literal["timeout", "click", "cancel"]
 
@@ -109,6 +110,10 @@ class NotificationToast(Gtk.EventBox):
         self._app_label.set_ellipsize(Pango.EllipsizeMode.END)
         self._app_label.set_single_line_mode(True)
         meta_box.pack_start(self._app_label, True, True, 0)
+
+        self._origin_slot = Gtk.Box()
+        self._origin_slot.set_no_show_all(True)
+        meta_box.pack_start(self._origin_slot, False, False, 0)
 
         self._urgency_badge = Gtk.Label(xalign=0)
         self._urgency_badge.get_style_context().add_class("notification-toast-urgency")
@@ -197,6 +202,14 @@ class NotificationToast(Gtk.EventBox):
 
         urgency_text = _URGENCY_LABELS.get(snapshot.urgency)
         self._app_label.set_text(snapshot.app_name or "Notificación")
+        for child in self._origin_slot.get_children():
+            child.destroy()
+        if snapshot.origin_device:
+            self._origin_slot.pack_start(origin_device_badge(snapshot.origin_device), False, False, 0)
+            self._origin_slot.set_no_show_all(False)
+        else:
+            self._origin_slot.set_no_show_all(True)
+            self._origin_slot.hide()
         if urgency_text:
             self._urgency_badge.set_text(urgency_text)
             self._urgency_badge.show()
@@ -213,10 +226,14 @@ class NotificationToast(Gtk.EventBox):
         for child in self._actions_box.get_children():
             self._actions_box.remove(child)
 
-        action_list = [a for a in snapshot.actions if a.key != "default"][:2]
+        action_list = sorted(
+            (a for a in snapshot.actions if a.key != "default"),
+            key=lambda a: a.key != INLINE_REPLY_ACTION,
+        )[:2]
         if action_list:
             for action in action_list:
-                btn = Gtk.Button(label=action.label, relief=Gtk.ReliefStyle.NONE)
+                label = "Responder" if action.key == INLINE_REPLY_ACTION else action.label
+                btn = Gtk.Button(label=label, relief=Gtk.ReliefStyle.NONE)
                 btn.get_style_context().add_class("notification-toast-action-btn")
                 btn.connect(
                     "clicked",

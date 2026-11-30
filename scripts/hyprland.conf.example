@@ -50,21 +50,22 @@ input {
 
 bind = SUPER, Return, exec, xfce4-terminal
 bind = SUPER, Space, exec, jugoo action launcher
+bind = SUPER, I, exec, jugoo action listen
 bind = SUPER, E, exec, thunar
 bind = SUPER, B, exec, firefox
 bind = SUPER, Q, killactive,
 bind = SUPER SHIFT, E, exit,
 
-bind = SUPER, 1, workspace, 1
-bind = SUPER, 2, workspace, 2
-bind = SUPER, 3, workspace, 3
-bind = SUPER, 4, workspace, 4
-bind = SUPER, 5, workspace, 5
+# Windows-style windows (float, snap, Ctrl+Alt arrange, minimize):
+# installed by acomodador.py. Title bars: bash scripts/setup-hyprbars.sh
+source = ~/.config/hypr/config/jugoo_ventanas.conf
+
+# Navigate workspaces in numeric order. Hyprland creates the next workspace
+# when moving right past the last one; moving left returns to the previous ID.
+bind = SUPER, RIGHT, workspace, +1
+bind = SUPER, LEFT, workspace, -1
 bind = SUPER SHIFT, 1, movetoworkspace, 1
 bind = SUPER SHIFT, 2, movetoworkspace, 2
 bind = SUPER SHIFT, 3, movetoworkspace, 3
 bind = SUPER SHIFT, 4, movetoworkspace, 4
 bind = SUPER SHIFT, 5, movetoworkspace, 5
-
-bindm = SUPER, mouse:272, movewindow
-bindm = SUPER, mouse:273, resizewindow

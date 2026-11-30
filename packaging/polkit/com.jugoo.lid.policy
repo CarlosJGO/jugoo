@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/software/polkit-1/policyconfig-1.dtd">
+<policyconfig>
+  <vendor>Jugoo</vendor>
+  <vendor_url>https://github.com/carlosjgo/jugoo</vendor_url>
+  <action id="com.jugoo.lid.apply">
+    <description>Configure the laptop lid action</description>
+    <message>Authentication is required to change the system lid action</message>
+    <icon_name>preferences-system-power</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/jugoo/jugoo-lid-helper</annotate>
+  </action>
+</policyconfig>

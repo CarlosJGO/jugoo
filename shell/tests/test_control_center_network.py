@@ -13,14 +13,25 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk
 
 from shell.eventbus import EventBus
-from shell.models import NetworkConnectivitySnapshot, NetworkInterfaceSnapshot, NetworkSnapshot, WifiAccessPointSnapshot
+from shell.models import (
+    NetworkConnectivitySnapshot,
+    NetworkInterfaceSnapshot,
+    NetworkSnapshot,
+    WifiAccessPointSnapshot,
+    WifiCredentials,
+)
 from shell.servicios.red.network import (
     NetworkService,
     _decode_ssid,
     _wifi_connection_settings_variant,
     _wifi_settings_with_password,
     compose_network_snapshot,
+    merge_access_points_by_ssid,
+    nmcli_wifi_error_message,
+    parse_nmcli_wifi_credentials,
     read_wireless_radio_state,
+    wifi_qr_payload,
+    wifi_qr_security,
     wifi_scan_allowed,
 )
 from shell.servicios.red.network_hotspot import NM_802_11_MODE_AP, assemble_hotspot_snapshot
@@ -210,6 +221,155 @@ def test_wifi_settings_with_password_preserves_profile_and_updates_security() ->
     security = unpacked["802-11-wireless-security"]
     assert security["key-mgmt"] == "wpa-psk"
     assert security["psk"] == "new-secret"
+
+
+def test_parse_nmcli_wifi_credentials() -> None:
+    credentials = parse_nmcli_wifi_credentials("Cafe: 2\nwpa-psk\nno\npa:ss\\word\n")
+    assert credentials == WifiCredentials(
+        ssid="Cafe: 2",
+        password="pa:ss\\word",
+        security="WPA",
+        hidden=False,
+    )
+    assert parse_nmcli_wifi_credentials("") is None
+
+
+def test_nmcli_wifi_error_message_detects_bad_password() -> None:
+    message = nmcli_wifi_error_message(
+        "Home",
+        "Error: Connection activation failed: Secrets were required, but not provided.\n",
+    )
+    assert "contraseña" in message
+    assert nmcli_wifi_error_message("Home", "Error: No network with SSID 'Home' found.\n") == (
+        "No se pudo conectar a Home: No network with SSID 'Home' found."
+    )
+
+
+def test_connect_wifi_uses_saved_profile_or_recreates_with_password() -> None:
+    import shell.servicios.red.network as network
+
+    calls: list[tuple[list[list[str]], int]] = []
+    original = network.run_nmcli_chain
+    network.run_nmcli_chain = lambda commands, _done, ignore_failures=0: calls.append(
+        (commands, ignore_failures),
+    )
+    try:
+        service = NetworkService(EventBus())
+        service._snapshot = compose_network_snapshot(
+            (_iface(interface="wlo1", device_type="wifi", state="disconnected"),),
+            connectivity=NetworkConnectivitySnapshot(level="none"),
+            wireless_enabled=True,
+        )
+        service._saved_wifi_profiles = lambda: {"Home": ("uuid-1",)}
+
+        service.connect_wifi("/ap/1", "", "Home")
+        service.connect_wifi("/ap/1", "secret123", "Home")
+        service.connect_wifi("/ap/2", "", "Cafe")
+    finally:
+        network.run_nmcli_chain = original
+
+    assert calls[0][0] == [["--wait", "30", "connection", "up", "uuid", "uuid-1", "ifname", "wlo1"]]
+    assert calls[1][0] == [
+        ["connection", "delete", "uuid", "uuid-1"],
+        ["--wait", "30", "device", "wifi", "connect", "Home", "ifname", "wlo1", "password", "secret123"],
+    ]
+    assert calls[1][1] == 1
+    assert calls[2][0] == [["--wait", "30", "device", "wifi", "connect", "Cafe", "ifname", "wlo1"]]
+
+
+def test_merge_access_points_dedupes_ssid_and_marks_saved() -> None:
+    points = merge_access_points_by_ssid(
+        [
+            WifiAccessPointSnapshot("/ap/1", "Home", 40, True, 2412),
+            WifiAccessPointSnapshot("/ap/2", "Home", 70, True, 5180),
+            WifiAccessPointSnapshot("/ap/3", "Cafe", 90, False, 2412),
+            WifiAccessPointSnapshot("/ap/4", "Office", 20, True, 2412, active=True),
+        ],
+        saved_ssids={"Home", "Office"},
+    )
+    assert [point.ssid for point in points] == ["Office", "Home", "Cafe"]
+    assert points[1].path == "/ap/2"
+    assert points[1].saved is True
+    assert points[2].saved is False
+
+
+def test_wifi_qr_payload_escapes_special_characters() -> None:
+    payload = wifi_qr_payload(
+        WifiCredentials(ssid='My;Net', password='p:a"ss\\', security="WPA"),
+    )
+    assert payload == 'WIFI:T:WPA;S:My\\;Net;P:p\\:a\\"ss\\\\;;'
+    assert wifi_qr_payload(WifiCredentials(ssid="Open", security="nopass")) == (
+        "WIFI:T:nopass;S:Open;;"
+    )
+    assert wifi_qr_security("sae") == "SAE"
+    assert wifi_qr_security("wpa-psk") == "WPA"
+    assert wifi_qr_security("") == "nopass"
+
+
+def _section(**callbacks):
+    from shell.widgets.centro_control.network_section import ControlCenterNetworkSection
+
+    defaults = {
+        "on_toggle_ethernet": lambda: None,
+        "on_toggle_wireless": lambda _enabled: None,
+        "on_request_wifi_scan": lambda: None,
+        "on_connect_wifi": lambda *_args: None,
+        "on_disconnect_wifi": lambda: None,
+        "on_toggle_hotspot": lambda *_args: None,
+        "on_apply_hotspot": lambda *_args: None,
+    }
+    defaults.update(callbacks)
+    return ControlCenterNetworkSection(NetworkService(EventBus()), **defaults)
+
+
+def test_saved_secured_wifi_connects_without_password_prompt() -> None:
+    connects: list[tuple[str, ...]] = []
+    section = _section(on_connect_wifi=lambda *args: connects.append(args))
+    access_point = WifiAccessPointSnapshot("/ap/saved", "Home", 80, True, 2412, saved=True)
+
+    section._on_wifi_row_connect(access_point)
+
+    assert connects == [("/ap/saved", "", "Home")]
+    assert section._wifi_password_row.get_visible() is False
+
+
+def test_failed_saved_wifi_prompts_for_password() -> None:
+    section = _section()
+    snapshot = compose_network_snapshot(
+        (_iface(interface="wlan0", device_type="wifi", state="failed"),),
+        connectivity=NetworkConnectivitySnapshot(level="none"),
+        wireless_enabled=True,
+        wifi_access_points=(
+            WifiAccessPointSnapshot("/ap/home", "Home", 80, True, 2412, saved=True),
+        ),
+        wifi_connection_target="Home",
+        wifi_connection_error="No se pudo conectar a Home. Comprueba la contraseña.",
+    )
+
+    section.refresh(snapshot)
+
+    assert section._wifi_password_row.get_visible() is True
+    assert section._pending_ap_path == "/ap/home"
+
+
+def test_share_panel_shows_credentials_and_qr() -> None:
+    def provide(callback) -> None:
+        callback(WifiCredentials(ssid="Home", password="secret123"), "")
+
+    section = _section(on_request_wifi_credentials=provide)
+    section._on_wifi_share_clicked()
+
+    assert section._share_panel.get_visible() is True
+    assert "Home" in section._share_ssid.get_text()
+    assert "secret123" not in section._share_password.get_text()
+    section._share_reveal.set_active(True)
+    assert "secret123" in section._share_password.get_text()
+    if section._qr_matrix is not None:
+        assert section._share_qr.get_visible() is True
+
+    section._close_share_panel()
+    assert section._share_panel.get_visible() is False
+    assert section._shared_credentials is None
 
 
 def test_network_section_refresh_updates_ethernet_labels() -> None:
@@ -474,6 +634,11 @@ def _make_controller_stub(*, network_visible: bool = False, full_visible: bool =
             "close_popup": lambda: None,
         })(),
     })()
+    controller._phone_widget = None
+    controller._phone_panel = type("PopupHandle", (), {
+        "is_visible": lambda self: False,
+        "maybe": None,
+    })()
     for name in (
         "close_popup",
         "toggle_network_panel",
@@ -517,6 +682,14 @@ if __name__ == "__main__":
     test_set_wireless_enabled_uses_dbus_properties_set()
     test_wifi_connection_settings_variant_includes_security()
     test_wifi_settings_with_password_preserves_profile_and_updates_security()
+    test_parse_nmcli_wifi_credentials()
+    test_nmcli_wifi_error_message_detects_bad_password()
+    test_connect_wifi_uses_saved_profile_or_recreates_with_password()
+    test_merge_access_points_dedupes_ssid_and_marks_saved()
+    test_wifi_qr_payload_escapes_special_characters()
+    test_saved_secured_wifi_connects_without_password_prompt()
+    test_failed_saved_wifi_prompts_for_password()
+    test_share_panel_shows_credentials_and_qr()
     test_network_section_refresh_updates_ethernet_labels()
     test_network_section_shows_password_row_for_secured_wifi()
     test_network_section_shows_wifi_connection_error()

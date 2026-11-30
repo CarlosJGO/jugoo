@@ -8,17 +8,35 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 from .hotspot_section import ControlCenterHotspotSection
-from ...models import NetworkSnapshot, WifiAccessPointSnapshot
+from ...models import NetworkSnapshot, WifiAccessPointSnapshot, WifiCredentials
 from ...servicios.red.network import (
     NetworkService,
     build_ethernet_tooltip,
     ethernet_icon_name,
     format_link_speed,
+    wifi_qr_payload,
 )
 from ...ui import ShellModule
+
+try:
+    import qrcode
+except ImportError:
+    qrcode = None
+
+_QR_SIZE_PX = 180
+_PASSWORD_MASK = "••••••••"
+
+
+def wifi_qr_matrix(payload: str) -> list[list[bool]] | None:
+    if qrcode is None:
+        return None
+    code = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    code.add_data(payload)
+    code.make(fit=True)
+    return code.get_matrix()
 
 
 class ControlCenterNetworkSection(ShellModule):
@@ -31,10 +49,14 @@ class ControlCenterNetworkSection(ShellModule):
         on_toggle_ethernet: Callable[[], None],
         on_toggle_wireless: Callable[[bool], None],
         on_request_wifi_scan: Callable[[], None],
-        on_connect_wifi: Callable[[str, str], None],
+        on_connect_wifi: Callable[[str, str, str], None],
         on_disconnect_wifi: Callable[[], None],
         on_toggle_hotspot: Callable[[bool, str, str, str], None],
         on_apply_hotspot: Callable[[str, str, str], None],
+        on_forget_wifi: Callable[[str], None] | None = None,
+        on_request_wifi_credentials: (
+            Callable[[Callable[[WifiCredentials | None, str], None]], None] | None
+        ) = None,
     ) -> None:
         super().__init__("control-center-network-section", spacing=0)
         self._service = network_service
@@ -43,7 +65,13 @@ class ControlCenterNetworkSection(ShellModule):
         self._on_request_wifi_scan = on_request_wifi_scan
         self._on_connect_wifi = on_connect_wifi
         self._on_disconnect_wifi = on_disconnect_wifi
+        self._on_forget_wifi = on_forget_wifi
+        self._on_request_wifi_credentials = on_request_wifi_credentials
         self._pending_ap_path: str | None = None
+        self._pending_ssid = ""
+        self._prompted_error = ""
+        self._shared_credentials: WifiCredentials | None = None
+        self._qr_matrix: list[list[bool]] | None = None
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         outer.get_style_context().add_class("control-center-section")
@@ -122,6 +150,11 @@ class ControlCenterNetworkSection(ShellModule):
 
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         actions.set_halign(Gtk.Align.END)
+        self._wifi_share_button = Gtk.Button(label="Compartir", relief=Gtk.ReliefStyle.NONE)
+        self._wifi_share_button.get_style_context().add_class("control-center-action")
+        self._wifi_share_button.set_tooltip_text("Ver contraseña y código QR de la red actual")
+        self._wifi_share_button.connect("clicked", self._on_wifi_share_clicked)
+        actions.pack_start(self._wifi_share_button, False, False, 0)
         self._wifi_disconnect_button = Gtk.Button(label="Desconectar", relief=Gtk.ReliefStyle.NONE)
         self._wifi_disconnect_button.get_style_context().add_class("control-center-action")
         self._wifi_disconnect_button.connect("clicked", lambda *_args: self._on_disconnect_wifi())
@@ -132,6 +165,8 @@ class ControlCenterNetworkSection(ShellModule):
         scan_button.connect("clicked", lambda *_args: self._on_request_wifi_scan())
         actions.pack_start(scan_button, False, False, 0)
         box.pack_start(actions, False, False, 0)
+
+        box.pack_start(self._build_share_panel(), False, False, 0)
 
         self._wifi_list = Gtk.ListBox()
         self._wifi_list.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -144,14 +179,67 @@ class ControlCenterNetworkSection(ShellModule):
         self._wifi_password_entry.set_placeholder_text("Contraseña Wi-Fi")
         self._wifi_password_entry.set_hexpand(True)
         password_row.pack_start(self._wifi_password_entry, True, True, 0)
+        self._wifi_password_entry.connect("activate", self._on_wifi_password_connect)
+        self._wifi_password_reveal = Gtk.ToggleButton(label="Mostrar")
+        self._wifi_password_reveal.set_relief(Gtk.ReliefStyle.NONE)
+        self._wifi_password_reveal.connect("toggled", self._on_password_reveal)
+        password_row.pack_start(self._wifi_password_reveal, False, False, 0)
         self._wifi_password_button = Gtk.Button(label="Conectar", relief=Gtk.ReliefStyle.NONE)
         self._wifi_password_button.get_style_context().add_class("control-center-action")
         self._wifi_password_button.connect("clicked", self._on_wifi_password_connect)
         password_row.pack_start(self._wifi_password_button, False, False, 0)
         self._wifi_password_row = password_row
         box.pack_start(self._wifi_password_row, False, False, 0)
-        self._wifi_password_row.hide()
+        _hide_until_requested(self._wifi_password_row)
         return box
+
+    def _build_share_panel(self) -> Gtk.Widget:
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        panel.get_style_context().add_class("control-center-wifi-share")
+
+        self._share_ssid = Gtk.Label(xalign=0)
+        self._share_ssid.get_style_context().add_class("control-center-detail")
+        self._share_ssid.set_selectable(True)
+        panel.pack_start(self._share_ssid, False, False, 0)
+
+        password_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self._share_password = Gtk.Label(xalign=0)
+        self._share_password.get_style_context().add_class("control-center-detail")
+        self._share_password.set_selectable(True)
+        self._share_password.set_hexpand(True)
+        password_row.pack_start(self._share_password, True, True, 0)
+        self._share_reveal = Gtk.ToggleButton(label="Mostrar")
+        self._share_reveal.set_relief(Gtk.ReliefStyle.NONE)
+        self._share_reveal.connect("toggled", lambda *_args: self._sync_share_password())
+        password_row.pack_start(self._share_reveal, False, False, 0)
+        self._share_copy = Gtk.Button(label="Copiar", relief=Gtk.ReliefStyle.NONE)
+        self._share_copy.get_style_context().add_class("control-center-action")
+        self._share_copy.connect("clicked", self._on_share_copy)
+        password_row.pack_start(self._share_copy, False, False, 0)
+        panel.pack_start(password_row, False, False, 0)
+
+        self._share_qr = Gtk.DrawingArea()
+        self._share_qr.set_size_request(_QR_SIZE_PX, _QR_SIZE_PX)
+        self._share_qr.set_halign(Gtk.Align.CENTER)
+        self._share_qr.connect("draw", self._on_draw_qr)
+        panel.pack_start(self._share_qr, False, False, 0)
+
+        self._share_hint = Gtk.Label(xalign=0)
+        self._share_hint.get_style_context().add_class("control-center-detail-muted")
+        self._share_hint.set_line_wrap(True)
+        panel.pack_start(self._share_hint, False, False, 0)
+
+        close_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        close_row.set_halign(Gtk.Align.END)
+        close_button = Gtk.Button(label="Cerrar", relief=Gtk.ReliefStyle.NONE)
+        close_button.get_style_context().add_class("control-center-action")
+        close_button.connect("clicked", lambda *_args: self._close_share_panel())
+        close_row.pack_start(close_button, False, False, 0)
+        panel.pack_start(close_row, False, False, 0)
+
+        self._share_panel = panel
+        _hide_until_requested(panel)
+        return panel
 
     def _sync_ethernet(self, snapshot: NetworkSnapshot) -> None:
         ethernet = snapshot.ethernet
@@ -223,9 +311,13 @@ class ControlCenterNetworkSection(ShellModule):
             }
             self._wifi_status.set_text(labels.get(wifi.state, wifi.state))
 
-        self._wifi_disconnect_button.set_sensitive(
-            wifi is not None and wifi.connected and not snapshot.hotspot.active,
+        wifi_connected = wifi is not None and wifi.connected and not snapshot.hotspot.active
+        self._wifi_disconnect_button.set_sensitive(wifi_connected)
+        self._wifi_share_button.set_sensitive(
+            wifi_connected and self._on_request_wifi_credentials is not None,
         )
+        if not wifi_connected:
+            self._close_share_panel()
 
         for child in self._wifi_list.get_children():
             self._wifi_list.remove(child)
@@ -233,6 +325,8 @@ class ControlCenterNetworkSection(ShellModule):
         if not snapshot.wireless_enabled:
             self._wifi_password_row.hide()
             return
+
+        self._maybe_prompt_password_after_error(snapshot)
 
         if not snapshot.wifi_access_points:
             empty = Gtk.Label(label="No se encontraron redes", xalign=0)
@@ -243,6 +337,10 @@ class ControlCenterNetworkSection(ShellModule):
 
         for access_point in snapshot.wifi_access_points:
             self._wifi_list.add(self._wifi_row(access_point))
+            if access_point.active and access_point.ssid == self._pending_ssid:
+                self._pending_ap_path = None
+                self._pending_ssid = ""
+                self._wifi_password_row.hide()
         self._wifi_list.show_all()
 
     def _wifi_row(self, access_point: WifiAccessPointSnapshot) -> Gtk.Widget:
@@ -262,7 +360,7 @@ class ControlCenterNetworkSection(ShellModule):
         text_box.set_hexpand(True)
         title = Gtk.Label(xalign=0)
         title.get_style_context().add_class("control-center-wifi-ssid")
-        title.set_markup(f"<b>{access_point.ssid}</b>")
+        title.set_markup(f"<b>{GLib.markup_escape_text(access_point.ssid)}</b>")
         text_box.pack_start(title, False, False, 0)
 
         meta_parts = [f"{access_point.strength}%"]
@@ -270,12 +368,28 @@ class ControlCenterNetworkSection(ShellModule):
             meta_parts.append(f"{access_point.frequency_mhz} MHz")
         if access_point.secured:
             meta_parts.append("Protegida")
+        if access_point.saved:
+            meta_parts.append("Guardada")
         meta = Gtk.Label(label=" · ".join(meta_parts), xalign=0)
         meta.get_style_context().add_class("control-center-detail-muted")
         text_box.pack_start(meta, False, False, 0)
         box.pack_start(text_box, True, True, 0)
 
-        button = Gtk.Button(label="Conectar", relief=Gtk.ReliefStyle.NONE)
+        if access_point.saved and self._on_forget_wifi is not None:
+            forget = Gtk.Button(label="Olvidar", relief=Gtk.ReliefStyle.NONE)
+            forget.get_style_context().add_class("control-center-action")
+            forget.set_tooltip_text("Borrar la contraseña guardada de esta red")
+            forget.connect(
+                "clicked",
+                lambda _btn, ssid=access_point.ssid: self._on_forget_wifi(ssid),
+            )
+            box.pack_start(forget, False, False, 0)
+
+        button = Gtk.Button(
+            label="Conectado" if access_point.active else "Conectar",
+            relief=Gtk.ReliefStyle.NONE,
+        )
+        button.set_sensitive(not access_point.active)
         button.get_style_context().add_class("control-center-action")
         button.connect(
             "clicked",
@@ -289,24 +403,153 @@ class ControlCenterNetworkSection(ShellModule):
 
     def _on_wifi_row_connect(self, access_point: WifiAccessPointSnapshot) -> None:
         self._wifi_status.set_text(f"Preparando conexión a {access_point.ssid}…")
-        if access_point.secured:
-            self._pending_ap_path = access_point.path
-            self._wifi_password_entry.set_text("")
-            self._wifi_password_entry.set_placeholder_text(
-                f"Contraseña de {access_point.ssid}",
-            )
-            self._wifi_password_row.show_all()
-            self._wifi_password_entry.grab_focus()
+        if access_point.secured and not access_point.saved:
+            self._show_password_prompt(access_point)
             return
         self._pending_ap_path = None
         self._wifi_password_row.hide()
-        self._on_connect_wifi(access_point.path, "")
+        self._on_connect_wifi(access_point.path, "", access_point.ssid)
+
+    def _show_password_prompt(self, access_point: WifiAccessPointSnapshot) -> None:
+        self._pending_ap_path = access_point.path
+        self._pending_ssid = access_point.ssid
+        self._wifi_password_entry.set_text("")
+        self._wifi_password_entry.set_placeholder_text(
+            f"Contraseña de {access_point.ssid}",
+        )
+        self._wifi_password_row.show()
+        self._wifi_password_entry.grab_focus()
+
+    def _maybe_prompt_password_after_error(self, snapshot: NetworkSnapshot) -> None:
+        """A saved profile with a wrong/stale key fails: ask for the key once per error."""
+        error = snapshot.wifi_connection_error
+        if not error:
+            self._prompted_error = ""
+            return
+        if error == self._prompted_error:
+            return
+        target = snapshot.wifi_connection_target
+        for access_point in snapshot.wifi_access_points:
+            if access_point.ssid == target and access_point.secured:
+                self._prompted_error = error
+                self._show_password_prompt(access_point)
+                return
+
+    def _on_wifi_share_clicked(self, *_args) -> None:
+        if self._on_request_wifi_credentials is None:
+            return
+        self._shared_credentials = None
+        self._qr_matrix = None
+        self._share_reveal.set_active(False)
+        self._share_ssid.set_text("Leyendo datos de la red…")
+        self._share_password.set_text("")
+        self._share_hint.set_text("")
+        self._share_copy.set_sensitive(False)
+        self._share_qr.hide()
+        self._share_panel.show()
+        self._on_request_wifi_credentials(self._on_wifi_credentials_ready)
+
+    def _on_wifi_credentials_ready(
+        self,
+        credentials: WifiCredentials | None,
+        error: str,
+    ) -> None:
+        if not self._share_panel.get_visible():
+            return
+        if credentials is None:
+            self._share_ssid.set_text(error or "No se pudo leer la red")
+            return
+        self._shared_credentials = credentials
+        self._share_ssid.set_markup(
+            f"Red: <b>{GLib.markup_escape_text(credentials.ssid)}</b>",
+        )
+        self._share_copy.set_sensitive(bool(credentials.password))
+        self._sync_share_password()
+        self._qr_matrix = wifi_qr_matrix(wifi_qr_payload(credentials))
+        if self._qr_matrix is None:
+            self._share_hint.set_text("Instala python-qrcode para ver el código QR.")
+        else:
+            self._share_hint.set_text("Escanea con la cámara del teléfono para conectarte.")
+            self._share_qr.show()
+            self._share_qr.queue_draw()
+
+    def _sync_share_password(self) -> None:
+        credentials = self._shared_credentials
+        visible = self._share_reveal.get_active()
+        self._share_reveal.set_label("Ocultar" if visible else "Mostrar")
+        if credentials is None:
+            return
+        if not credentials.password:
+            self._share_password.set_text("Red abierta (sin contraseña)")
+            self._share_reveal.set_sensitive(False)
+            return
+        self._share_reveal.set_sensitive(True)
+        shown = credentials.password if visible else _PASSWORD_MASK
+        self._share_password.set_text(f"Contraseña: {shown}")
+
+    def _on_share_copy(self, *_args) -> None:
+        credentials = self._shared_credentials
+        if credentials is None or not credentials.password:
+            return
+        clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        clipboard.set_text(credentials.password, -1)
+        clipboard.store()
+        self._share_hint.set_text("Contraseña copiada al portapapeles.")
+
+    def _close_share_panel(self) -> None:
+        self._shared_credentials = None
+        self._qr_matrix = None
+        self._share_password.set_text("")
+        self._share_panel.hide()
+
+    def _on_draw_qr(self, area: Gtk.DrawingArea, cr) -> bool:
+        matrix = self._qr_matrix
+        if not matrix:
+            return False
+        size = min(area.get_allocated_width(), area.get_allocated_height())
+        modules = len(matrix)
+        cell = size / modules
+        offset_x = (area.get_allocated_width() - size) / 2
+        offset_y = (area.get_allocated_height() - size) / 2
+        cr.set_source_rgb(1, 1, 1)
+        cr.rectangle(offset_x, offset_y, size, size)
+        cr.fill()
+        cr.set_source_rgb(0, 0, 0)
+        for row_index, row in enumerate(matrix):
+            for col_index, dark in enumerate(row):
+                if dark:
+                    cr.rectangle(
+                        offset_x + col_index * cell,
+                        offset_y + row_index * cell,
+                        cell + 0.5,
+                        cell + 0.5,
+                    )
+        cr.fill()
+        return False
 
     def _on_wifi_password_connect(self, *_args) -> None:
         if self._pending_ap_path is None:
             return
+        password = self._wifi_password_entry.get_text()
+        if not password:
+            self._wifi_status.set_text("Escribe la contraseña de la red Wi-Fi")
+            self._wifi_password_entry.grab_focus()
+            return
         self._wifi_status.set_text("Conectando…")
         self._on_connect_wifi(
             self._pending_ap_path,
-            self._wifi_password_entry.get_text(),
+            password,
+            self._pending_ssid,
         )
+
+    def _on_password_reveal(self, button: Gtk.ToggleButton) -> None:
+        visible = button.get_active()
+        self._wifi_password_entry.set_visibility(visible)
+        button.set_label("Ocultar" if visible else "Mostrar")
+
+
+def _hide_until_requested(widget: Gtk.Widget) -> None:
+    """Keep the popup's window.show_all() from revealing on-demand rows."""
+    widget.show_all()
+    widget.hide()
+    widget.set_no_show_all(True)

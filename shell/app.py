@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import sys
+import threading
+import time
+from os import environ
 from pathlib import Path
 
 import gi
@@ -24,10 +27,12 @@ from .config import (
 )
 from .controllers.applications import ApplicationsController
 from .controllers.ai_prompt import AiPromptController
+from .controllers.voice_listen import VoiceListenController
 from .controllers.bar_retract import BarRetractController
 from .controllers.control_center import ControlCenterController
 from .controllers.pickers import PickersController
 from .controllers.media import MediaController
+from .controllers.phone import PhonePairController
 from .controllers.settings import SettingsController
 from .controllers.volume_osd import VolumeOsdController
 from .controllers.workspace_interaction import WorkspaceInteractionController
@@ -39,11 +44,23 @@ from .servicios.aplicaciones.applications import ApplicationsService
 from .servicios.portapapeles.servicio import ClipboardService
 from .servicios.audio.audio import AudioService
 from .servicios.audio.audio_visualizer import AudioVisualizerService
-from .servicios.escritorio.hyprland import HyprlandService
+from .servicios.escritorio.hyprland import (
+    ACTIVE_WINDOW_CHANGED,
+    HyprlandService,
+    WINDOW_FOCUS_REQUESTED,
+    WORKSPACE_CHANGED,
+)
 from .servicios.escritorio.desktop_icons import DesktopIconsService
+from .servicios.movil.kdeconnect import PhoneService
+from .servicios.movil.remoto.bridge import RemoteDesktopBridge
+from .servicios.movil.remoto.servidor import RemoteControlService
 from .servicios.multimedia.media import MediaService
 from .servicios.red.network import NetworkService
-from .servicios.notificaciones.notifications import NotificationService
+from .servicios.notificaciones.notifications import (
+    NOTIFICATION_RECEIVED,
+    NOTIFICATIONS_CHANGED,
+    NotificationService,
+)
 from .servicios.energia.power import PowerService
 from .servicios.energia.battery import BatteryService
 from .servicios.sistema.system import SystemStatsService
@@ -60,12 +77,14 @@ from .widgets.barra.ethernet import EthernetWidget
 from .widgets.barra.battery import BatteryWidget
 from .widgets.barra.keyboard_cat import KeyboardCatWidget
 from .widgets.barra.notifications import NotificationsWidget
+from .widgets.barra.phone import PhoneWidget
 from .widgets.barra.pinned_apps import PinnedAppsWidget
 from .widgets.barra.power import PowerWidget
 from .widgets.barra.settings import SettingsWidget
 from .widgets.barra.stats import StatsWidget
 from .widgets.barra.tasks import TasksWidget
 from .widgets.barra.tray import SystemTrayWidget
+from .widgets.barra.volume import VolumeWidget
 from .widgets.barra.workspace import WorkspaceWidget
 from .widgets.escritorio.layer import DesktopIconsLayer
 from .ui.starfield import StarfieldBackground
@@ -73,15 +92,85 @@ from .ui.theme import ThemeManager
 from .window_identity import APPLICATION_ID, TITLE_BAR, configure_toplevel, init_window_identity
 
 APP_ID = "shell"
+_STARTUP_STARTED_AT = time.perf_counter()
+_STARTUP_LOG_PATH = Path(
+    environ.get("XDG_STATE_HOME", str(Path.home() / ".local" / "state"))
+) / "jugoo" / "startup.log"
+
+
+def _startup_log(event: str) -> None:
+    elapsed_ms = (time.perf_counter() - _STARTUP_STARTED_AT) * 1000
+    message = f"Jugoo startup: {event} at {elapsed_ms:.1f} ms"
+    print(message, flush=True)
+    try:
+        _STARTUP_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with _STARTUP_LOG_PATH.open("a", encoding="utf-8") as log:
+            log.write(message + "\n")
+    except OSError as error:
+        print(f"Jugoo startup: could not write log: {error}", flush=True)
+
+
+def _hypr_focused_monitor_geometry() -> tuple[int, int, int, int] | None:
+    """Return x,y,w,h of the Hyprland-focused monitor, if hyprctl is available."""
+    import json
+    import subprocess
+
+    try:
+        raw = subprocess.check_output(
+            ["hyprctl", "-j", "monitors"],
+            text=True,
+            timeout=2,
+            stderr=subprocess.DEVNULL,
+        )
+        for item in json.loads(raw):
+            if item.get("focused"):
+                return (
+                    int(item["x"]),
+                    int(item["y"]),
+                    int(item["width"]),
+                    int(item["height"]),
+                )
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+        return None
+    return None
 
 
 def _gdk_monitor() -> Gdk.Monitor | None:
-    """GDK often leaves the only output unmarked as primary on wlroots."""
+    """Prefer the focused / external output; GDK often leaves primary unset on wlroots."""
     display = Gdk.Display.get_default()
     if display is None:
         return None
+    count = display.get_n_monitors()
+    if count <= 0:
+        return None
+
+    focused = _hypr_focused_monitor_geometry()
+    if focused is not None:
+        fx, fy, fw, fh = focused
+        for index in range(count):
+            candidate = display.get_monitor(index)
+            geometry = candidate.get_geometry()
+            if (
+                geometry.x == fx
+                and geometry.y == fy
+                and geometry.width == fw
+                and geometry.height == fh
+            ):
+                return candidate
+
+    # Prefer anything that does not look like the laptop panel.
+    for index in range(count):
+        candidate = display.get_monitor(index)
+        connector = ""
+        if hasattr(candidate, "get_connector"):
+            connector = candidate.get_connector() or ""
+        label = f"{connector} {candidate.get_model() or ''}".lower()
+        if any(token in label for token in ("edp", "lvds", "internal")):
+            continue
+        return candidate
+
     monitor = display.get_primary_monitor()
-    if monitor is None and display.get_n_monitors() > 0:
+    if monitor is None:
         monitor = display.get_monitor(0)
     return monitor
 
@@ -108,6 +197,7 @@ class ShellApplication(Gtk.Window):
             theme_choices=self._theme_choices,
             font_setter=self.theme_manager.set_ui_font,
             font_choices=self._font_choices,
+            corner_setter=self.theme_manager.set_corner_style,
         )
         self.hyprland = HyprlandService(self.event_bus, PERSISTENT_WORKSPACES)
         self.applications = ApplicationsService(self.event_bus)
@@ -131,6 +221,16 @@ class ShellApplication(Gtk.Window):
             notifications=self.notification_service,
         )
         self.network_service = NetworkService(self.event_bus)
+        self.phone_service = PhoneService(self.event_bus)
+        self.notification_service.set_phone_reply(
+            lambda snapshot, message: self.phone_service.send_notification_reply(
+                app_name=snapshot.app_name,
+                title=snapshot.summary,
+                body=snapshot.body,
+                message=message,
+            )
+        )
+        self.remote_service = RemoteControlService(self.event_bus)
         self.media_service = MediaService(self.event_bus)
         self.keyboard_activity = KeyboardActivityService(self.event_bus)
         self.audio_visualizer = AudioVisualizerService(
@@ -190,6 +290,7 @@ class ShellApplication(Gtk.Window):
 
         self.ethernet_widget = EthernetWidget(self.event_bus, self.network_service)
         self.battery_widget = BatteryWidget(self.event_bus, self.battery_service)
+        self.volume_widget = VolumeWidget(self.event_bus, self.audio_service)
         self.tray_widget = SystemTrayWidget(self.tray_service)
         self.layout.right.add(self.tray_widget)
         self.notifications_widget = NotificationsWidget(
@@ -198,7 +299,10 @@ class ShellApplication(Gtk.Window):
             self,
         )
         self.layout.right.add(self.notifications_widget)
+        self.phone_widget = PhoneWidget(self.event_bus, self.phone_service)
+        self.layout.right.add(self.phone_widget)
         self.layout.right.add(self.ethernet_widget)
+        self.layout.right.add(self.volume_widget)
         self.layout.right.add(self.battery_widget)
         self.stats_widget = StatsWidget(self.system_stats, self, self.event_bus)
         self.layout.right.add(self.stats_widget)
@@ -215,6 +319,14 @@ class ShellApplication(Gtk.Window):
             self.network_service,
             self.ethernet_widget,
             self.power_widget,
+            self,
+            phone_service=self.phone_service,
+            phone_widget=self.phone_widget,
+            remote_service=self.remote_service,
+        )
+        self.phone_pair_controller = PhonePairController(
+            self.event_bus,
+            self.phone_service,
             self,
         )
 
@@ -264,6 +376,53 @@ class ShellApplication(Gtk.Window):
             self.notification_service,
             close_other_overlays=self._close_overlays_for_ai_prompt,
         )
+        self.remote_service.bind_bridge(
+            RemoteDesktopBridge(
+                get_hyprland_snapshot=lambda: self.hyprland.snapshot,
+                focus_window=lambda address: self.event_bus.emit(
+                    WINDOW_FOCUS_REQUESTED, address
+                ),
+                list_notifications=lambda: tuple(
+                    item
+                    for item in self.notification_service.history_snapshots
+                    if not item.dismissed
+                )[:30],
+                dismiss_notification=self.notification_service.dismiss,
+                reply_notification=self.notification_service.reply,
+                ask_jugoo=self.ai_prompt_controller.ask,
+                list_launchables=self._remote_launchables,
+                launch_app=self._remote_launch_app,
+                run_action=self._remote_run_action,
+                get_stats=self._remote_machine_stats,
+            )
+        )
+        self.event_bus.subscribe(
+            WORKSPACE_CHANGED,
+            lambda _payload: self.remote_service.push_desktop_sync(),
+            on_main=False,
+        )
+        self.event_bus.subscribe(
+            ACTIVE_WINDOW_CHANGED,
+            lambda _payload: self.remote_service.push_desktop_sync(),
+            on_main=False,
+        )
+        self.event_bus.subscribe(
+            NOTIFICATIONS_CHANGED,
+            lambda _payload: self.remote_service.push_desktop_sync(),
+            on_main=False,
+        )
+        self.event_bus.subscribe(
+            NOTIFICATION_RECEIVED,
+            self.remote_service.push_notification,
+            on_main=False,
+        )
+        self.voice_listen_controller = VoiceListenController(
+            self,
+            self.notification_service,
+            launch_application=self.applications.launch,
+            event_bus=self.event_bus,
+            close_other_overlays=self._close_overlays_for_voice_listen,
+        )
         self.settings_controller = SettingsController(
             open_settings=self.applications_controller.open_settings,
             close_center=self.applications_controller.close_control_center,
@@ -271,8 +430,8 @@ class ShellApplication(Gtk.Window):
         self.settings_manager.set_volume_osd_delay_hook(
             self.volume_osd_controller.set_hide_delay_ms
         )
-        # Load persisted overrides after live hooks exist so first apply is complete.
-        self.settings_manager.start()
+        # Settings and desktop icon persistence are loaded after the first frame.
+        # Hooks are already connected, so persisted values still apply completely.
 
         self.desktop_icons_layer = DesktopIconsLayer(
             application,
@@ -282,33 +441,71 @@ class ShellApplication(Gtk.Window):
         self.settings_manager.set_desktop_icons_enabled_hook(
             self.desktop_icons_layer.set_enabled
         )
+        self.connect("destroy", self._on_destroy)
+        self._startup_phase = 0
+        self._startup_queue = (
+            ("P1-core", (self._start_settings_and_icons, self.applications.start,
+                          self.hyprland.start, self.clipboard_service.start,
+                          self.audio_service.start, self.battery_service.start,
+                          self.volume_osd_controller.start, self.bar_retract_controller.start,
+                          self.keyboard_activity.start)),
+            ("P2-services", (self.network_service.start, self.notification_service.start,
+                              self.media_service.start, self.phone_service.start,
+                              self.remote_service.start, self.audio_visualizer.start,
+                              self.tasks_service.start, self.task_watcher_bridge.start)),
+            ("P3-background", (self._ensure_task_watcher, self._warm_launcher)),
+        )
+        self.connect("realize", self._on_startup_realize)
+        self.connect("draw", self._on_startup_draw)
+        self.show_all()
+        _startup_log("P0 window shown")
+        GLib.idle_add(self._start_next_phase_item)
+        GLib.timeout_add(700, self._startup_briefing.schedule)
+        GLib.timeout_add(120, self.pickers_controller.warm)
+
+    def _on_startup_realize(self, *_args) -> None:
+        _startup_log("window realized")
+
+    def _on_startup_draw(self, *_args) -> None:
+        if getattr(self, "_first_draw_logged", False):
+            return
+        self._first_draw_logged = True
+        _startup_log("TTI candidate: first GTK draw")
+
+    def _start_settings_and_icons(self) -> None:
+        # Settings hooks must be live before applying persisted values.
+        self.settings_manager.start()
         self.desktop_icons.start()
         enabled = bool(self.settings_manager.get("escritorio.icons_enabled"))
         self.desktop_icons_layer.set_enabled(enabled)
         if enabled:
             self.desktop_icons_layer.show_all()
 
-        self.connect("destroy", self._on_destroy)
+    def _warm_launcher(self) -> bool:
+        self.applications_controller.warm()
+        return False
 
-        self.applications.start()
-        self.clipboard_service.start()
-        self.hyprland.start()
-        self.battery_service.start()
-        self.audio_service.start()
-        self.volume_osd_controller.start()
-        self.bar_retract_controller.start()
-        self.network_service.start()
-        self.media_service.start()
-        self.audio_visualizer.start()
-        self.notification_service.start()
-        self.tasks_service.start()
-        self.task_watcher_bridge.start()
-        self.keyboard_activity.start()
-        GLib.idle_add(self._ensure_task_watcher)
-        GLib.timeout_add(700, self._startup_briefing.schedule)
-        self.show_all()
-        GLib.idle_add(self.applications_controller.warm)
-        GLib.timeout_add(120, self.pickers_controller.warm)
+    def _start_next_phase_item(self) -> bool:
+        if not getattr(self, "_startup_queue", None):
+            return False
+        phases = self._startup_queue
+        while self._startup_phase < len(phases):
+            phase, callbacks = phases[self._startup_phase]
+            index = getattr(self, "_startup_item", 0)
+            if index == 0:
+                _startup_log(f"{phase} started")
+            if index < len(callbacks):
+                callback = callbacks[index]
+                self._startup_item = index + 1
+                try:
+                    callback()
+                except Exception as error:  # noqa: BLE001
+                    print(f"Jugoo startup: {phase} task failed: {error}", flush=True)
+                return True
+            _startup_log(f"{phase} complete")
+            self._startup_phase += 1
+            self._startup_item = 0
+        return False
 
     # Public API for keybindings or external triggers
     def toggle_workspace_panel(self, workspace_id: int) -> None:
@@ -329,26 +526,105 @@ class ShellApplication(Gtk.Window):
     def toggle_session(self) -> None:
         self.power_widget.toggle_menu()
 
+    def lock_session(self) -> None:
+        self.power_service.lock()
+
+    def suspend_session(self) -> None:
+        # Suspend waits for hyprlock; keep the GTK loop responsive.
+        threading.Thread(
+            target=self.power_service.suspend,
+            daemon=True,
+            name="jugoo-suspend",
+        ).start()
+
+    def shutdown_session(self) -> None:
+        threading.Thread(
+            target=self.power_service.shutdown,
+            daemon=True,
+            name="jugoo-shutdown",
+        ).start()
+
+    def reboot_session(self) -> None:
+        threading.Thread(
+            target=self.power_service.reboot,
+            daemon=True,
+            name="jugoo-reboot",
+        ).start()
+
+    def toggle_phone_panel(self) -> None:
+        self.control_center_controller.toggle_phone_panel()
+
+    def toggle_remote_control(self) -> None:
+        self.remote_service.set_enabled(not self.remote_service.snapshot.enabled)
+
+    def _remote_machine_stats(self) -> tuple[float | None, float | None]:
+        stats = self.system_stats.read()
+        return stats.cpu.usage_percent, stats.memory.usage_percent
+
+    def _remote_launchables(self):
+        from .actions import remote_launchable_actions
+        from .servicios.atajos.user_apps import load_user_app_shortcuts
+        from .servicios.movil.remoto.bridge import launchables_payload
+
+        return launchables_payload(
+            apps_snapshot=self.applications.snapshot,
+            shortcuts=load_user_app_shortcuts(),
+            actions=remote_launchable_actions(),
+        )
+
+    def _remote_launch_app(self, app_id: str) -> bool:
+        try:
+            self.applications.launch(app_id)
+            return True
+        except Exception as error:  # noqa: BLE001
+            print(f"shell: remote launch failed: {error}", flush=True)
+            return False
+
+    def _remote_run_action(self, name: str) -> bool:
+        error = dispatch_action(name, self)
+        return error is None
+
     def toggle_launcher(self) -> None:
         self.ai_prompt_controller.close()
+        self.voice_listen_controller.close()
         self.pickers_controller.close_pickers()
         self.applications_controller.toggle_launcher()
 
+    def toggle_app_wheel(self) -> None:
+        self.ai_prompt_controller.close()
+        self.voice_listen_controller.close()
+        self.pickers_controller.close_pickers()
+        self.applications_controller.toggle_app_wheel()
+
     def toggle_ai_prompt(self) -> None:
+        self.voice_listen_controller.close()
         self.ai_prompt_controller.toggle()
 
+    def toggle_voice_listen(self) -> None:
+        self.ai_prompt_controller.close()
+        self.voice_listen_controller.toggle()
+
     def _close_overlays_for_ai_prompt(self) -> None:
+        self.voice_listen_controller.close()
+        self.pickers_controller.close_pickers()
+        self.applications_controller.close_control_center()
+        self.applications_controller.close_launcher()
+
+    def _close_overlays_for_voice_listen(self) -> None:
+        self.ai_prompt_controller.close()
         self.pickers_controller.close_pickers()
         self.applications_controller.close_control_center()
         self.applications_controller.close_launcher()
 
     def toggle_clipboard_picker(self) -> None:
         self.ai_prompt_controller.close()
+        self.voice_listen_controller.close()
         self.applications_controller.close_control_center()
         self.pickers_controller.toggle_clipboard()
 
     def toggle_emoji_picker(self) -> None:
         self.ai_prompt_controller.close()
+        self.voice_listen_controller.close()
         self.applications_controller.close_control_center()
         self.pickers_controller.toggle_emoji()
 
@@ -357,6 +633,7 @@ class ShellApplication(Gtk.Window):
 
     def toggle_settings(self) -> None:
         self.ai_prompt_controller.close()
+        self.voice_listen_controller.close()
         self.pickers_controller.close_pickers()
         self.settings_controller.toggle()
 
@@ -434,6 +711,9 @@ class ShellApplication(Gtk.Window):
         GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, TOP_MARGIN)
         GtkLayerShell.auto_exclusive_zone_enable(self)
         GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
+        monitor = _gdk_monitor()
+        if monitor is not None:
+            GtkLayerShell.set_monitor(self, monitor)
 
     def _on_destroy(self, *_args) -> None:
         # No service may enqueue UI work once destruction starts.
@@ -445,6 +725,9 @@ class ShellApplication(Gtk.Window):
         self.bar_retract_controller.close()
         self.audio_service.close()
         self.network_service.close()
+        self.phone_pair_controller.close()
+        self.phone_service.close()
+        self.remote_service.close()
         self.battery_service.close()
         self.media_service.close()
         self.audio_visualizer.close()
@@ -584,6 +867,14 @@ def main() -> None:
 
         raise SystemExit(run_sddm_cli(sys.argv[2]))
 
+    global _STARTUP_STARTED_AT
+    _STARTUP_STARTED_AT = time.perf_counter()
+    try:
+        _STARTUP_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _STARTUP_LOG_PATH.write_text("", encoding="utf-8")
+    except OSError as error:
+        print(f"Jugoo startup: could not initialize log: {error}", flush=True)
+    _startup_log("process entry")
     init_window_identity()
     app = ShellGtkApplication()
     raise SystemExit(app.run(sys.argv))

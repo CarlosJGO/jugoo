@@ -147,7 +147,15 @@ class BatteryService:
             self._signal_id = 0
 
     def _on_upower_properties_changed(self, _proxy, _changed, _invalidated) -> None:
-        GLib.idle_add(self.refresh)
+        # GLib keeps an idle source alive when its callback returns a truthy
+        # value. refresh() returns a BatterySnapshot (always truthy), so
+        # scheduling it directly creates a tight refresh loop after the first
+        # UPower property change.
+        GLib.idle_add(self._refresh_from_upower_signal)
+
+    def _refresh_from_upower_signal(self) -> bool:
+        self.refresh()
+        return False
 
     def _publish(self, snapshot: BatterySnapshot) -> None:
         if self._emitted_once and snapshot == self._snapshot:

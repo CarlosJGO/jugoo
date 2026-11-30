@@ -44,7 +44,12 @@ from ...runtime_paths import (
     notifications_history_path,
 )
 from .notification_app import notification_app_key
-from .notification_hints import normalize_hints, resolve_icon_fields, urgency_from_hints
+from .notification_hints import (
+    forwarded_notification_fields,
+    normalize_hints,
+    resolve_icon_fields,
+    urgency_from_hints,
+)
 from .notification_persistence import (
     load_history,
     save_history,
@@ -56,6 +61,7 @@ NOTIFICATIONS_CHANGED = "notifications_changed"
 NOTIFICATION_RECEIVED = "notification_received"
 NOTIFICATION_DISMISSED = "notification_dismissed"
 NOTIFICATION_ACTION_INVOKED = "notification_action_invoked"
+NOTIFICATION_REPLIED = "notification_replied"
 NOTIFICATIONS_PAUSED_CHANGED = "notifications_paused_changed"
 NOTIFICATIONS_SOUND_MUTE_CHANGED = "notifications_sound_mute_changed"
 NOTIFICATIONS_BLOCKED_CHANGED = "notifications_blocked_changed"
@@ -70,7 +76,13 @@ _SERVER_CAPABILITIES = (
     "body-markup",
     "icon-static",
     "persistence",
+    # KDE extensions (KDE Connect / KNotifications): real title + phone app
+    # name as a hint, origin device, and replies via NotificationReplied.
+    "inline-reply",
+    "x-kde-display-appname",
+    "x-kde-origin-name",
 )
+INLINE_REPLY_ACTION = "inline-reply"
 _SERVER_INFORMATION = ("shell", "waybar-shell", "0.1.0", "1.2")
 
 _INTROSPECTION_XML = """
@@ -113,6 +125,10 @@ _INTROSPECTION_XML = """
     <signal name="NotificationClosed">
       <arg type="u" name="id"/>
       <arg type="u" name="reason"/>
+    </signal>
+    <signal name="NotificationReplied">
+      <arg type="u" name="id"/>
+      <arg type="s" name="text"/>
     </signal>
   </interface>
 </node>
@@ -200,6 +216,8 @@ class NotificationStore:
         kind: str = NOTIFICATION_KIND_NORMAL,
         meta: str = "",
         source: str = "",
+        origin_device: str = "",
+        reply_placeholder: str = "",
     ) -> NotificationSnapshot:
         notification_id = (
             replaces_id if replaces_id and replaces_id in self._items else self._next_id
@@ -228,6 +246,8 @@ class NotificationStore:
             kind=kind or NOTIFICATION_KIND_NORMAL,
             meta=meta or "",
             source=source or "",
+            origin_device=origin_device or "",
+            reply_placeholder=reply_placeholder or "",
         )
         self._items[notification_id] = snapshot
         return snapshot
@@ -310,6 +330,7 @@ class NotificationService:
         *,
         history_path: Path | None = None,
         icon_cache_dir: Path | None = None,
+        phone_reply: Callable[[NotificationSnapshot, str], bool] | None = None,
     ) -> None:
         self._event_bus = event_bus
         self._shell_dir = Path(__file__).resolve().parent.parent
@@ -324,6 +345,7 @@ class NotificationService:
         self._paused = NOTIFICATIONS_PAUSED_DEFAULT
         self._sound_muted_apps: set[str] = set()
         self._blocked_apps: set[str] = set()
+        self._phone_reply = phone_reply
         self._bus: Gio.DBusConnection | None = None
         self._primary_owner_id = 0
         self._fallback_owner_id = 0
@@ -656,6 +678,45 @@ class NotificationService:
         self._emit_changed()
         return True
 
+    def set_phone_reply(
+        self,
+        phone_reply: Callable[[NotificationSnapshot, str], bool] | None,
+    ) -> None:
+        """Optional hook: forward replies to kdeconnectd ``sendReply``."""
+        self._phone_reply = phone_reply
+
+    def reply(self, notification_id: int, text: str) -> bool:
+        """Send an inline reply to the notification's sender.
+
+        Emits ``NotificationReplied`` for generic clients, and when the
+        notification came from a phone (KDE Connect) also calls ``sendReply``
+        on kdeconnectd — that is what actually delivers WhatsApp replies.
+        """
+        message = (text or "").strip()
+        item = self._store.get(notification_id)
+        if not message or item is None or not item.can_reply:
+            return False
+        phone_ok = True
+        if item.origin_device and self._phone_reply is not None:
+            try:
+                phone_ok = bool(self._phone_reply(item, message))
+            except Exception as error:  # noqa: BLE001
+                self._log(f"phone reply failed id={notification_id}: {error}")
+                phone_ok = False
+            if not phone_ok:
+                self._log(f"kdeconnect sendReply missed id={notification_id}")
+                return False
+        self._store.mark_read(notification_id)
+        self._persist_state()
+        self._log(f"Reply id={notification_id} len={len(message)}")
+        self._event_bus.emit(NOTIFICATION_REPLIED, (notification_id, message))
+        self._emit_signal(
+            "NotificationReplied",
+            GLib.Variant("(us)", (notification_id, message)),
+        )
+        self._emit_changed()
+        return True
+
     def resolve_display_timeout_ms(self, snapshot: NotificationSnapshot) -> int:
         return self._resolve_expire_timeout_ms(snapshot)
 
@@ -974,7 +1035,14 @@ class NotificationService:
         ) = parameters.unpack()
         hints = normalize_hints(dict(hints_variant) if hints_variant else {})
         replaces_id = int(replaces_id or 0)
-        app_name_text = str(app_name or "")
+        forwarded = forwarded_notification_fields(
+            app_name=str(app_name or ""),
+            summary=str(summary or ""),
+            body=str(body or ""),
+            actions=list(actions or []),
+            hints=hints,
+        )
+        app_name_text = forwarded.app_name
         app_icon_text = str(app_icon or "")
         app_key = notification_app_key(app_name=app_name_text, app_icon=app_icon_text)
         if self.is_app_blocked(app_key):
@@ -999,11 +1067,13 @@ class NotificationService:
             icon_name=icon_name,
             image_path=image_path,
             desktop_entry=desktop_entry,
-            summary=str(summary or ""),
-            body=str(body or ""),
+            summary=forwarded.summary,
+            body=forwarded.body,
             actions=parse_notification_actions(list(actions or [])),
             urgency=urgency_from_hints(hints),
             expire_timeout_ms=int(expire_timeout if expire_timeout is not None else -1),
+            origin_device=forwarded.origin_device,
+            reply_placeholder=forwarded.reply_placeholder,
         )
         self._persist_state()
         self._schedule_expiration(snapshot)

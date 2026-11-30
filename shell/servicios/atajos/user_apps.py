@@ -37,6 +37,12 @@ PROTECTED_KEY_SIGNATURES: frozenset[str] = frozenset(
         "SUPER+SPACE",
         "SUPER+ENTER",
         "SUPER+E",  # existing file manager bind in the stock conf
+        "SUPER+I",  # voice listen (jugoo action listen)
+        "F1",  # music volume down
+        "F2",  # music volume up
+        "F3",  # music mute toggle
+        "SUPER+F10",  # play/pause music
+        "SUPER+SHIFT+F10",  # media popup
     }
 )
 

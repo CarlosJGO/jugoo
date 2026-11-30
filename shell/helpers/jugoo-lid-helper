@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Narrow privileged helper for configuring systemd-logind lid behavior."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+HELPER_DEST = Path("/usr/lib/jugoo/jugoo-lid-helper")
+POLICY_DEST = Path("/usr/share/polkit-1/actions/com.jugoo.lid.policy")
+DROPIN = Path("/etc/systemd/logind.conf.d/90-jugoo-lid.conf")
+ALLOWED = {"suspend", "hibernate", "poweroff", "ignore"}
+
+
+def emit(ok: bool, message: str) -> None:
+    print(json.dumps({"ok": ok, "message": message}, ensure_ascii=False))
+
+
+def main() -> int:
+    if os.geteuid() != 0:
+        emit(False, "El helper debe ejecutarse como administrador mediante Polkit.")
+        return 1
+    parser = argparse.ArgumentParser(prog="jugoo-lid-helper")
+    sub = parser.add_subparsers(dest="command", required=True)
+    apply_parser = sub.add_parser("apply")
+    apply_parser.add_argument("action", choices=sorted(ALLOWED))
+    install = sub.add_parser("install-helper")
+    install.add_argument("helper_source", type=Path)
+    install.add_argument("policy_source", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.command == "apply":
+            return apply_action(args.action)
+        return install_helper(args.helper_source, args.policy_source)
+    except Exception as error:  # noqa: BLE001
+        emit(False, str(error))
+        return 1
+
+
+def apply_action(action: str) -> int:
+    if action not in ALLOWED:
+        raise ValueError("Acción no permitida.")
+    DROPIN.parent.mkdir(parents=True, exist_ok=True)
+    content = (
+        "# Managed by Jugoo Settings. Changes take effect after reboot.\n"
+        "[Login]\n"
+        f"HandleLidSwitch={action}\n"
+        f"HandleLidSwitchExternalPower={action}\n"
+    )
+    fd, temporary = tempfile.mkstemp(prefix=".90-jugoo-lid-", dir=DROPIN.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, DROPIN)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+    emit(True, f"Acción configurada: {action}. Reinicia el equipo para activarla.")
+    return 0
+
+
+def install_helper(helper_source: Path, policy_source: Path) -> int:
+    helper_source = helper_source.resolve()
+    policy_source = policy_source.resolve()
+    if not helper_source.is_file() or not policy_source.is_file():
+        raise FileNotFoundError("No se encontraron los archivos del helper de tapa.")
+    HELPER_DEST.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(helper_source, HELPER_DEST)
+    HELPER_DEST.chmod(0o755)
+    POLICY_DEST.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(policy_source, POLICY_DEST)
+    POLICY_DEST.chmod(0o644)
+    emit(True, "Helper de tapa y política Polkit instalados.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

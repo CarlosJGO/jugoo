@@ -73,6 +73,17 @@ def test_theme_radius_scales_structural_radii() -> None:
     assert "border-radius: 8px 0 16px 0" in css
 
 
+def test_square_corners_zero_small_radii() -> None:
+    theme = load_theme(SPACE_PATH)
+    css = compile_gtk_css(theme, "box { border-radius: 8px; } .pill { border-radius: 999px; }", radius=0)
+    assert "border-radius: 0px" in css
+    assert "border-radius: 999px" in css
+    with tempfile.TemporaryDirectory() as directory:
+        destination = Path(directory) / "jugoo_theme_generated.lua"
+        export_hypr_theme(theme, destination, radius=0)
+        assert "rounding = 0" in destination.read_text(encoding="utf-8")
+
+
 def test_theme_color_converts_for_cairo() -> None:
     assert color_to_rgb("#FF8000") == (1.0, 128 / 255.0, 0.0)
 
@@ -95,5 +106,6 @@ if __name__ == "__main__":
     test_structural_css_contains_no_palette_literals()
     test_compiled_space_css_parses_in_gtk3()
     test_theme_radius_scales_structural_radii()
+    test_square_corners_zero_small_radii()
     test_theme_color_converts_for_cairo()
     test_hyprland_export_uses_semantic_theme()

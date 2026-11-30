@@ -39,6 +39,7 @@ class UserAppShortcutsTests(unittest.TestCase):
             "SUPER+SPACE",
             "SUPER+ENTER",
             "SUPER+W",
+            "SUPER+I",
         ):
             self.assertIn(signature, PROTECTED_KEY_SIGNATURES)
 

@@ -51,20 +51,33 @@ def friendly_device_description(item: dict[str, Any], *, fallback: str = "") -> 
     return fallback or "Salida de audio"
 
 
+def coerce_mute_flag(value: Any) -> bool:
+    """Parse pactl/wpctl mute fields that may be bool, int, or yes/no strings."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    text = str(value or "").strip().casefold()
+    if text in {"1", "true", "yes", "on", "muted"}:
+        return True
+    if text in {"", "0", "false", "no", "off", "unmuted"}:
+        return False
+    return False
+
+
 def build_system_volume_state(
     sinks: list[dict[str, Any]],
     default_sink_name: str,
 ) -> SystemVolumeState | None:
     """Resolve default-sink volume/mute from pactl sink list JSON."""
-    if not default_sink_name:
-        return None
-    target = default_sink_name.strip()
+    target = str(default_sink_name or "").strip()
     selected: dict[str, Any] | None = None
-    for item in sinks:
-        name = str(item.get("name", "")).strip()
-        if name == target:
-            selected = item
-            break
+    if target:
+        for item in sinks:
+            name = str(item.get("name", "")).strip()
+            if name == target:
+                selected = item
+                break
     if selected is None and sinks:
         selected = sinks[0]
     if selected is None:
@@ -74,7 +87,32 @@ def build_system_volume_state(
         sink_name=name,
         sink_description=friendly_device_description(selected, fallback=name),
         volume=AudioService._volume_from_item(selected),
-        is_muted=bool(selected.get("mute", False)),
+        is_muted=coerce_mute_flag(selected.get("mute", False)),
+    )
+
+
+def build_system_volume_state_from_wpctl(output: str) -> SystemVolumeState | None:
+    """Parse `wpctl get-volume` text such as ``Volume: 0.81`` or ``Volume: 0.81 [MUTED]``."""
+    text = str(output or "").strip()
+    if not text:
+        return None
+    lowered = text.casefold()
+    muted = "[muted]" in lowered or lowered.endswith("muted")
+    volume = None
+    for token in text.replace("[", " ").replace("]", " ").split():
+        try:
+            volume = float(token)
+            break
+        except ValueError:
+            continue
+    if volume is None:
+        return None
+    clamped = max(0.0, min(1.5, volume))
+    return SystemVolumeState(
+        sink_name="@DEFAULT_AUDIO_SINK@",
+        sink_description="Salida de audio",
+        volume=min(1.0, clamped),
+        is_muted=muted,
     )
 
 
@@ -170,6 +208,64 @@ class AudioService:
                 self._update_stream_volume_local(stream_id, clamped_volume)
 
         self._start_operation("audio-set-volume", _exec_set)
+
+    def set_system_volume(self, volume: float) -> None:
+        """Set default-sink volume (0.0 to 1.0) for the global bar/OSD control."""
+        clamped_volume = max(0.0, min(1.0, volume))
+        vol_pct = f"{int(round(clamped_volume * 100))}%"
+
+        def _exec_set() -> None:
+            succeeded = self._run_command(
+                ["pactl", "set-sink-volume", "@DEFAULT_SINK@", vol_pct],
+            )
+            if not succeeded:
+                succeeded = self._run_command(
+                    ["wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", str(clamped_volume)],
+                )
+            if succeeded and not self._stop_event.is_set():
+                self._apply_system_volume_local(volume=clamped_volume)
+                self._refresh_audio()
+
+        self._start_operation("audio-set-system-volume", _exec_set)
+
+    def toggle_system_mute(self) -> None:
+        """Toggle mute on the default sink."""
+
+        def _exec_toggle() -> None:
+            succeeded = self._run_command(
+                ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"],
+            )
+            if not succeeded:
+                succeeded = self._run_command(
+                    ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
+                )
+            if succeeded and not self._stop_event.is_set():
+                self._apply_system_volume_local(toggle_mute=True)
+                self._refresh_audio()
+
+        self._start_operation("audio-toggle-system-mute", _exec_toggle)
+
+    def _apply_system_volume_local(
+        self,
+        *,
+        volume: float | None = None,
+        toggle_mute: bool = False,
+    ) -> None:
+        """Optimistic UI update before pactl subscribe / poll refreshes."""
+        with self._snapshot_lock:
+            current = self._snapshot.system_volume
+            if current is None:
+                return
+            muted = (not current.is_muted) if toggle_mute else current.is_muted
+            next_volume = current.volume if volume is None else max(0.0, min(1.0, volume))
+            updated = replace(
+                current,
+                volume=next_volume,
+                is_muted=muted,
+            )
+            self._snapshot = replace(self._snapshot, system_volume=updated)
+            snapshot = self.snapshot
+        self._event_bus.emit(AUDIO_CHANGED, snapshot)
 
     def toggle_stream_mute(self, stream_id: str) -> None:
         """Toggle mute state for a playback or capture stream."""
@@ -287,6 +383,9 @@ class AudioService:
             sinks_raw,
             self._query_default_sink_name(),
         )
+        if system_volume is None:
+            # pipewire-pulse/pactl may be down while native PipeWire (wpctl) works.
+            system_volume = self._query_system_volume_wpctl()
         new_snapshot = AudioSnapshot(
             workspaces_audio=tuple(mapped_states.values()),
             output_devices=tuple(output_devices),
@@ -315,6 +414,22 @@ class AudioService:
             return result.stdout.strip()
         except (OSError, subprocess.TimeoutExpired):
             return ""
+
+    def _query_system_volume_wpctl(self) -> SystemVolumeState | None:
+        """Read default sink volume/mute via wpctl when pactl JSON is unavailable."""
+        try:
+            result = subprocess.run(
+                ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
+                capture_output=True,
+                text=True,
+                timeout=1.0,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if result.returncode != 0:
+            return None
+        return build_system_volume_state_from_wpctl(result.stdout)
 
     def _query_pactl_json(self, target: str) -> list[dict[str, Any]]:
         try:
@@ -483,7 +598,7 @@ class AudioService:
         )
         app_pid = props.get("application.process.id")
         corked = item.get("corked", False)
-        is_muted = bool(item.get("mute", False))
+        is_muted = coerce_mute_flag(item.get("mute", False))
         vol_val = self._volume_from_item(item)
 
         device_id = str(item.get(device_key, ""))

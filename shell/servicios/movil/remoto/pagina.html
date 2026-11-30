@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#11131a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AidyC-OS Móvil">
+<meta name="application-name" content="AidyC-OS Móvil">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<title>AidyC-OS Móvil</title>
+<style>
+  :root {
+    --bg: #11131a; --panel: #1b1e28; --pad: #232736; --line: #2f3446;
+    --text: #e6e8ef; --muted: #8b90a3; --accent: #7aa2f7; --ok: #9ece6a; --bad: #f7768e;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) 10px env(safe-area-inset-bottom); gap: 8px; user-select: none; -webkit-user-select: none; }
+  header { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
+  header h1 { font-size: 16px; margin: 0; flex: 1; font-weight: 600; }
+  #status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  #status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+  #status.ok::before { background: var(--ok); }
+  .icon-btn { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 6px 10px; font-size: 14px; }
+  .tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .tabs button { background: var(--panel); border: 1px solid var(--line); color: var(--muted); border-radius: 12px; padding: 10px 2px; font-size: 11px; }
+  .list .group { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; margin: 6px 2px 2px; }
+  .badge { font-size: 11px; font-weight: 600; }
+  .badge.trabajando, .badge.avanzo { color: var(--ok); }
+  .badge.espera, .badge.quieto { color: var(--muted); }
+  .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .meter { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .meter b { float: right; }
+  .bar { height: 6px; margin-top: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--accent); }
+  .tabs button.active { color: var(--text); border-color: var(--accent); background: #242838; }
+  .panel { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 8px; }
+  .panel.active { display: flex; }
+  #pad { flex: 1; min-height: 160px; background: var(--pad); border: 1px solid var(--line); border-radius: 18px; touch-action: none; position: relative; overflow: hidden; }
+  #pad .hint { position: absolute; inset: auto 0 12px; text-align: center; color: var(--muted); font-size: 12px; pointer-events: none; }
+  #pad.dragging { outline: 2px solid var(--accent); }
+  .buttons { display: grid; grid-template-columns: 2fr 1fr 2fr; gap: 8px; height: 52px; }
+  .buttons button, .keys button, .targets button, .list button, .reply-send {
+    background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 12px; font-size: 14px; touch-action: manipulation;
+  }
+  .buttons button.active, .keys button:active, .targets button.active { background: var(--accent); color: #11131a; }
+  #typing, .ask-row, .reply-row { display: flex; gap: 8px; }
+  #live, #ask-text, .reply-input {
+    flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 12px; padding: 12px; font-size: 16px;
+    user-select: text; -webkit-user-select: text;
+  }
+  #live:focus, #ask-text:focus, .reply-input:focus { outline: 2px solid var(--accent); }
+  .keys { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .keys button { height: 38px; padding: 0; }
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+  details summary { color: var(--muted); font-size: 13px; }
+  details label { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
+  details input[type=range] { flex: 1; }
+  .list { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 6px; -webkit-overflow-scrolling: touch; }
+  .list button, .notif {
+    text-align: left; padding: 12px; display: flex; flex-direction: column; gap: 4px; width: 100%;
+  }
+  .list button .title, .notif .title { font-weight: 600; font-size: 14px; }
+  .list button .sub, .notif .sub, .empty, #ask-status { color: var(--muted); font-size: 12px; }
+  .list button.focused { border-color: var(--accent); }
+  .notif { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+  .notif .actions { display: flex; gap: 6px; margin-top: 6px; }
+  .notif .actions button { flex: 1; height: 36px; font-size: 13px; }
+  .targets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .targets button { height: 44px; }
+  #ask-text { min-height: 96px; resize: none; }
+  #ask-send { height: 48px; background: var(--accent); color: #11131a; border: 0; border-radius: 12px; font-weight: 600; font-size: 15px; }
+  #locked { display: none; position: fixed; inset: 0; background: var(--bg); padding: 32px 24px; text-align: center; flex-direction: column; justify-content: center; gap: 12px; z-index: 20; }
+  #locked.show { display: flex; }
+  #locked p { color: var(--muted); }
+  .toast { position: fixed; left: 12px; right: 12px; bottom: 18px; background: #2a3144; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; display: none; z-index: 15; }
+  .toast.show { display: block; }
+  #install { display: none; background: var(--accent); color: #11131a; border: 0; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; }
+  #install.show { display: inline-block; }
+  #trust { display: none; background: #2a3144; border: 1px solid var(--line); border-radius: 14px; padding: 12px; gap: 8px; flex-direction: column; }
+  #trust.show { display: flex; }
+  #trust a { color: var(--accent); word-break: break-all; }
+  #trust button { background: var(--accent); color: #11131a; border: 0; border-radius: 10px; padding: 10px; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AidyC-OS Móvil</h1>
+  <button id="install" type="button">Instalar</button>
+  <span id="status">Conectando…</span>
+  <button class="icon-btn" id="fullscreen" aria-label="Pantalla completa">⛶</button>
+</header>
+
+<div id="trust">
+  <strong>Para instalar la app</strong>
+  <span class="sub" style="color:var(--muted);font-size:12px">
+    Chrome no deja instalar si el certificado no es de confianza. Instala una vez el certificado de AidyC-OS y vuelve a abrir esta página.
+  </span>
+  <button type="button" id="trust-download">1. Descargar certificado CA</button>
+  <span class="sub" style="color:var(--muted);font-size:12px">
+    2. Android: Ajustes → Seguridad → Más ajustes de seguridad → Cifrado y credenciales → Instalar un certificado → Certificado de CA.
+    Luego vuelve aquí y usa Instalar / Añadir a inicio.
+  </span>
+  <a id="trust-link" href="/ca.crt">Abrir /ca.crt</a>
+</div>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="pad" class="active">Touch</button>
+  <button data-tab="status">Estado</button>
+  <button data-tab="launch">Abrir</button>
+  <button data-tab="apps">Ventanas</button>
+  <button data-tab="notifs">Avisos</button>
+  <button data-tab="ask">IA</button>
+</nav>
+
+<section class="panel active" id="tab-pad">
+  <div id="pad"><div class="hint">Toca: clic · 2 dedos: clic derecho / desplazar · doble toque y mantén: arrastrar</div></div>
+  <div class="buttons">
+    <button data-button="left">Izquierdo</button>
+    <button data-button="middle">Medio</button>
+    <button data-button="right">Derecho</button>
+  </div>
+  <div id="typing">
+    <input id="live" type="text" placeholder="Escribe aquí…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
+  </div>
+  <div class="keys">
+    <button data-key="escape">Esc</button>
+    <button data-key="tab">Tab</button>
+    <button data-key="up">↑</button>
+    <button data-key="backspace">⌫</button>
+    <button data-key="enter">⏎</button>
+    <button data-key="super">❖</button>
+    <button data-key="home">Inicio</button>
+    <button data-key="left">←</button>
+    <button data-key="down">↓</button>
+    <button data-key="right">→</button>
+    <button data-key="end">Fin</button>
+    <button data-key="delete">Supr</button>
+    <button data-key="copy">Copiar</button>
+    <button data-key="paste">Pegar</button>
+    <button data-key="undo">Deshacer</button>
+    <button data-key="select_all">Todo</button>
+    <button data-key="page_up">RePág</button>
+    <button data-key="page_down">AvPág</button>
+    <button data-key="mute">🔇</button>
+    <button data-key="volume_down">🔉</button>
+    <button data-key="volume_up">🔊</button>
+    <button data-key="previous">⏮</button>
+    <button data-key="play_pause">⏯</button>
+    <button data-key="next">⏭</button>
+  </div>
+  <details>
+    <summary>Ajustes</summary>
+    <label>Velocidad <input id="speed" type="range" min="0.5" max="4" step="0.1"></label>
+    <label>Desplazamiento <input id="scrollspeed" type="range" min="0.3" max="3" step="0.1"></label>
+    <label><input id="invert" type="checkbox"> Invertir desplazamiento</label>
+  </details>
+</section>
+
+<section class="panel" id="tab-status">
+  <div class="list" id="status-list"><div class="empty">Esperando el estado del PC…</div></div>
+</section>
+
+<section class="panel" id="tab-launch">
+  <div class="list" id="launch-list"><div class="empty">Cargando apps…</div></div>
+</section>
+
+<section class="panel" id="tab-apps">
+  <div class="list" id="apps-list"><div class="empty">Sin ventanas todavía</div></div>
+</section>
+
+<section class="panel" id="tab-notifs">
+  <div class="list" id="notifs-list"><div class="empty">Sin notificaciones</div></div>
+</section>
+
+<section class="panel" id="tab-ask">
+  <div class="targets" id="ask-targets">
+    <button data-to="cursor" class="active">Cursor</button>
+    <button data-to="chatgpt">ChatGPT</button>
+    <button data-to="jugoo">Jugoo</button>
+  </div>
+  <textarea id="ask-text" placeholder="Escribe la orden…" maxlength="2000"></textarea>
+  <button id="ask-send">Enviar orden</button>
+  <div id="ask-status">Cursor debe estar abierto en el PC. Se abrirá el chat y se pegará el texto.</div>
+</section>
+
+<div id="locked">
+  <h2>Sin acceso</h2>
+  <p id="locked-text">Escanea el código QR de AidyC-OS Móvil desde el centro de control del PC para vincular este teléfono.</p>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+  const store = window.localStorage;
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (hash.get("k")) {
+    store.setItem("jugoo-remote-key", hash.get("k"));
+    history.replaceState(null, "", location.pathname);
+  }
+  const key = store.getItem("jugoo-remote-key");
+  const settings = {
+    speed: parseFloat(store.getItem("jugoo-speed") || "1.6"),
+    scroll: parseFloat(store.getItem("jugoo-scroll") || "1"),
+    invert: store.getItem("jugoo-invert") === "1",
+  };
+
+  const statusEl = document.getElementById("status");
+  const locked = document.getElementById("locked");
+  const pad = document.getElementById("pad");
+  const appsList = document.getElementById("apps-list");
+  const launchList = document.getElementById("launch-list");
+  const notifsList = document.getElementById("notifs-list");
+  const toast = document.getElementById("toast");
+  let ws = null, ready = false, retry = 500, rejected = false;
+  let windows = [], notifs = [], launchables = [], askTo = "cursor", toastTimer = 0;
+  const groupLabels = { dock: "Barra / dock", favoritos: "Favoritos", atajo: "Atajos", jugoo: "Acciones Jugoo" };
+
+  function setStatus(text, ok) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle("ok", !!ok);
+  }
+  function showLocked(text) {
+    if (text) document.getElementById("locked-text").textContent = text;
+    locked.classList.add("show");
+  }
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+  }
+  function send(message) {
+    if (ready && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+  }
+  function escapeHtml(value) {
+    return String(value || "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+  }
+  function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
+
+  // Tabs
+  document.querySelectorAll("#tabs button").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === button));
+      document.querySelectorAll(".panel").forEach((panel) => {
+        panel.classList.toggle("active", panel.id === `tab-${button.dataset.tab}`);
+      });
+      if (button.dataset.tab !== "pad" && ready) send({ t: "sync" });
+    });
+  });
+
+  function renderActivity(msg) {
+    const list = document.getElementById("status-list");
+    const meter = (label, value) => {
+      const pct = value == null ? 0 : Math.max(0, Math.min(100, value));
+      const text = value == null ? "—" : Math.round(value) + "%";
+      return `<div class="meter"><span>${label}</span> <b>${text}</b><div class="bar"><span style="width:${pct}%"></span></div></div>`;
+    };
+    const watch = (msg.watch || []).map((item) => `
+      <button type="button">
+        <span class="title">${escapeHtml(item.app || item.n)} <span class="badge ${escapeHtml(item.state)}">${escapeHtml(item.label || "")}</span></span>
+        <span class="sub">${escapeHtml(item.t || "sin título")} · CPU ${item.cpu ?? 0}%</span>
+      </button>`).join("");
+    const events = (msg.events || []).slice(0, 8).map((item) => `
+      <button type="button">
+        <span class="title">${escapeHtml(item.n || "")}</span>
+        <span class="sub">${escapeHtml(item.was || "")} → ${escapeHtml(item.t || "")}</span>
+      </button>`).join("");
+    const procs = (msg.procs || []).map((item) => `
+      <button type="button"><span class="title">${escapeHtml(item.n)}</span><span class="sub">${item.cpu}%</span></button>`).join("");
+    list.innerHTML = `
+      <div class="meters">${meter("CPU", msg.cpu)}${meter("RAM", msg.ram)}</div>
+      <div class="group">Cursor, ChatGPT y navegador</div>
+      ${watch || '<div class="empty">No hay ninguna de esas ventanas abierta</div>'}
+      <div class="group">Cambios de título</div>
+      ${events || '<div class="empty">Todavía no cambió ningún título</div>'}
+      <div class="group">Procesos con más CPU</div>
+      ${procs || '<div class="empty">Sin procesos destacados</div>'}
+      <div class="empty">Si el título cambia, avanzó. Si la CPU de esa app está alta, sigue trabajando. Si queda quieto un rato, probablemente terminó o está esperando.</div>`;
+  }
+
+  function renderApps() {
+    if (!windows.length) {
+      appsList.innerHTML = '<div class="empty">No hay ventanas abiertas</div>';
+      return;
+    }
+    appsList.innerHTML = windows.map((item) => `
+      <button data-address="${escapeHtml(item.a)}" class="${item.f ? "focused" : ""}">
+        <span class="title">${escapeHtml(item.n)}</span>
+        <span class="sub">Escritorio ${item.w}${item.t ? " · " + escapeHtml(item.t) : ""}</span>
+      </button>`).join("");
+    appsList.querySelectorAll("button[data-address]").forEach((button) => {
+      button.addEventListener("click", () => {
+        vibrate(8);
+        send({ t: "focus", a: button.dataset.address });
+        showToast("Enfocando…");
+      });
+    });
+  }
+
+  function renderLaunchables() {
+    if (!launchables.length) {
+      launchList.innerHTML = '<div class="empty">No hay apps ancladas ni atajos. Fija apps en la barra o crea atajos en Jugoo.</div>';
+      return;
+    }
+    const order = ["dock", "favoritos", "atajo", "jugoo"];
+    const byGroup = {};
+    launchables.forEach((item) => {
+      const group = item.g || "dock";
+      (byGroup[group] = byGroup[group] || []).push(item);
+    });
+    let html = "";
+    order.forEach((group) => {
+      const rows = byGroup[group];
+      if (!rows || !rows.length) return;
+      html += `<div class="group">${escapeHtml(groupLabels[group] || group)}</div>`;
+      html += rows.map((item) => `
+        <button data-launch="${escapeHtml(item.id)}">
+          <span class="title">${escapeHtml(item.n)}</span>
+          <span class="sub">${item.k ? escapeHtml(item.k) : escapeHtml(item.id)}</span>
+        </button>`).join("");
+    });
+    launchList.innerHTML = html;
+    launchList.querySelectorAll("button[data-launch]").forEach((button) => {
+      button.addEventListener("click", () => {
+        vibrate(8);
+        send({ t: "launch", id: button.dataset.launch });
+        showToast("Abriendo…");
+      });
+    });
+  }
+
+  function renderNotifs() {
+    if (!notifs.length) {
+      notifsList.innerHTML = '<div class="empty">Sin notificaciones activas</div>';
+      return;
+    }
+    notifsList.innerHTML = notifs.map((item) => `
+      <div class="notif" data-id="${item.id}">
+        <span class="title">${escapeHtml(item.app)}${item.origin ? " · " + escapeHtml(item.origin) : ""}</span>
+        <span class="sub">${escapeHtml(item.sum)}</span>
+        ${item.body ? `<span class="sub">${escapeHtml(item.body)}</span>` : ""}
+        ${item.can ? `<div class="reply-row"><input class="reply-input" type="text" placeholder="${escapeHtml(item.ph || "Responder…")}" enterkeyhint="send"><button class="reply-send" data-reply="${item.id}">Enviar</button></div>` : ""}
+        <div class="actions">
+          <button data-dismiss="${item.id}">Descartar</button>
+        </div>
+      </div>`).join("");
+    notifsList.querySelectorAll("[data-dismiss]").forEach((button) => {
+      button.addEventListener("click", () => send({ t: "dismiss", id: Number(button.dataset.dismiss) }));
+    });
+    notifsList.querySelectorAll("[data-reply]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const card = button.closest(".notif");
+        const input = card && card.querySelector(".reply-input");
+        const text = input ? input.value.trim() : "";
+        if (!text) return;
+        send({ t: "reply", id: Number(button.dataset.reply), s: text });
+        input.value = "";
+        showToast("Respuesta enviada");
+      });
+    });
+    notifsList.querySelectorAll(".reply-input").forEach((input) => {
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          const button = input.parentElement.querySelector("[data-reply]");
+          if (button) button.click();
+        }
+      });
+    });
+  }
+
+  function upsertNotif(item) {
+    const index = notifs.findIndex((n) => n.id === item.id);
+    if (index >= 0) notifs[index] = item;
+    else notifs.unshift(item);
+    notifs = notifs.slice(0, 30);
+    renderNotifs();
+  }
+
+  function connect() {
+    if (!key) { showLocked(); return; }
+    setStatus("Conectando…", false);
+    ws = new WebSocket(`wss://${location.host}/ws`);
+    ws.onopen = () => ws.send(JSON.stringify({ t: "auth", k: key }));
+    ws.onmessage = (event) => {
+      let msg; try { msg = JSON.parse(event.data); } catch { return; }
+      if (msg.t === "auth") {
+        if (msg.ok) { ready = true; retry = 500; setStatus("Conectado", true); }
+        else { rejected = true; store.removeItem("jugoo-remote-key");
+          showLocked("El acceso fue revocado. Escanea el nuevo código QR de AidyC-OS Móvil."); }
+        return;
+      }
+      if (msg.t === "windows") { windows = msg.items || []; renderApps(); return; }
+      if (msg.t === "activity") { renderActivity(msg); return; }
+      if (msg.t === "launchables") { launchables = msg.items || []; renderLaunchables(); return; }
+      if (msg.t === "notifs") { notifs = msg.items || []; renderNotifs(); return; }
+      if (msg.t === "notif") { upsertNotif(msg); return; }
+      if (msg.t === "launch_ok") {
+        showToast(msg.ok ? (msg.msg || "Listo") : (msg.msg || "No se pudo abrir"));
+        return;
+      }
+      if (msg.t === "dismiss_ok" && msg.ok) {
+        notifs = notifs.filter((n) => n.id !== msg.id);
+        renderNotifs();
+        return;
+      }
+      if (msg.t === "reply_ok") {
+        showToast(msg.ok ? "Respuesta enviada" : "No se pudo responder");
+        return;
+      }
+      if (msg.t === "ask_ok") {
+        document.getElementById("ask-status").textContent = msg.msg || (msg.ok ? "Enviado" : "Falló");
+        showToast(msg.msg || (msg.ok ? "Orden enviada" : "No se pudo enviar"));
+        if (msg.ok) document.getElementById("ask-text").value = "";
+        return;
+      }
+      if (msg.t === "focus_ok" && msg.ok) showToast("Ventana enfocada");
+    };
+    ws.onclose = () => {
+      ready = false;
+      if (rejected) { setStatus("Sin acceso", false); return; }
+      setStatus("Reconectando…", false);
+      setTimeout(connect, retry);
+      retry = Math.min(retry * 2, 8000);
+    };
+  }
+  setInterval(() => send({ t: "ping" }), 20000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && (!ws || ws.readyState > 1) && !rejected) connect();
+  });
+
+  // Touchpad
+  const pointers = new Map();
+  let gesture = null, lastTap = 0, dragging = false;
+  let pendingMove = [0, 0], pendingScroll = [0, 0], frame = 0;
+  function flush() {
+    frame = 0;
+    if (pendingMove[0] || pendingMove[1]) {
+      send({ t: "move", dx: pendingMove[0], dy: pendingMove[1] });
+      pendingMove = [0, 0];
+    }
+    if (pendingScroll[0] || pendingScroll[1]) {
+      send({ t: "scroll", dx: pendingScroll[0], dy: pendingScroll[1] });
+      pendingScroll = [0, 0];
+    }
+  }
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(flush); };
+  pad.addEventListener("pointerdown", (event) => {
+    pad.setPointerCapture(event.pointerId);
+    const now = performance.now();
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, t: now });
+    if (pointers.size === 1) {
+      gesture = { start: now, count: 1, travel: 0 };
+      if (now - lastTap < 280) {
+        dragging = true;
+        pad.classList.add("dragging");
+        send({ t: "button", b: "left", a: "down" });
+      }
+    } else if (gesture) gesture.count = Math.max(gesture.count, pointers.size);
+  });
+  pad.addEventListener("pointermove", (event) => {
+    const point = pointers.get(event.pointerId);
+    if (!point || !gesture) return;
+    const now = performance.now();
+    const dx = event.clientX - point.x, dy = event.clientY - point.y;
+    const dt = Math.max(now - point.t, 1);
+    point.x = event.clientX; point.y = event.clientY; point.t = now;
+    gesture.travel += Math.hypot(dx, dy);
+    if (pointers.size === 1) {
+      const velocity = Math.min(Math.hypot(dx, dy) / dt, 3);
+      const gain = settings.speed * (1 + velocity * 0.8);
+      pendingMove[0] += dx * gain; pendingMove[1] += dy * gain;
+    } else if (pointers.size === 2) {
+      const sign = settings.invert ? -1 : 1;
+      pendingScroll[0] += (dx / 2) * settings.scroll * sign;
+      pendingScroll[1] += (dy / 2) * settings.scroll * sign;
+    }
+    schedule();
+  });
+  function endPointer(event) {
+    if (!pointers.delete(event.pointerId) || pointers.size || !gesture) return;
+    const now = performance.now();
+    const tap = gesture.travel < 10 && now - gesture.start < 250;
+    if (dragging) {
+      dragging = false;
+      pad.classList.remove("dragging");
+      send({ t: "button", b: "left", a: "up" });
+      lastTap = 0;
+    } else if (tap) {
+      const button = gesture.count >= 3 ? "middle" : gesture.count === 2 ? "right" : "left";
+      send({ t: "button", b: button, a: "click" });
+      vibrate(8);
+      lastTap = button === "left" ? now : 0;
+    }
+    gesture = null;
+  }
+  pad.addEventListener("pointerup", endPointer);
+  pad.addEventListener("pointercancel", endPointer);
+
+  document.querySelectorAll("[data-button]").forEach((button) => {
+    const name = button.dataset.button;
+    button.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      button.classList.add("active");
+      vibrate(8);
+      send({ t: "button", b: name, a: "down" });
+    });
+    const release = () => {
+      if (!button.classList.contains("active")) return;
+      button.classList.remove("active");
+      send({ t: "button", b: name, a: "up" });
+    };
+    button.addEventListener("pointerup", release);
+    button.addEventListener("pointercancel", release);
+  });
+  document.querySelectorAll("[data-key]").forEach((button) => {
+    button.addEventListener("click", () => { vibrate(6); send({ t: "key", k: button.dataset.key }); });
+  });
+
+  const live = document.getElementById("live");
+  let sent = "";
+  live.addEventListener("input", () => {
+    const value = live.value;
+    let common = 0;
+    while (common < sent.length && common < value.length && sent[common] === value[common]) common++;
+    for (let i = 0; i < sent.length - common; i++) send({ t: "key", k: "backspace" });
+    const added = value.slice(common);
+    if (added) send({ t: "text", s: added });
+    sent = value;
+    if (value.length > 200) { live.value = ""; sent = ""; }
+  });
+  live.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); send({ t: "key", k: "enter" }); live.value = ""; sent = ""; }
+    else if (event.key === "Backspace" && !live.value) send({ t: "key", k: "backspace" });
+  });
+  live.addEventListener("blur", () => { live.value = ""; sent = ""; });
+
+  const speed = document.getElementById("speed");
+  const scrollspeed = document.getElementById("scrollspeed");
+  const invert = document.getElementById("invert");
+  speed.value = settings.speed; scrollspeed.value = settings.scroll; invert.checked = settings.invert;
+  speed.addEventListener("input", () => { settings.speed = +speed.value; store.setItem("jugoo-speed", speed.value); });
+  scrollspeed.addEventListener("input", () => { settings.scroll = +scrollspeed.value; store.setItem("jugoo-scroll", scrollspeed.value); });
+  invert.addEventListener("change", () => { settings.invert = invert.checked; store.setItem("jugoo-invert", invert.checked ? "1" : "0"); });
+
+  // Ask / IA
+  const hints = {
+    cursor: "Cursor debe estar abierto. Se enfoca, abre el chat (Ctrl+L) y pega la orden.",
+    chatgpt: "ChatGPT (web o app) debe estar abierto. Se enfoca y pega la orden en el chat.",
+    jugoo: "Se envía al asistente local de Jugoo, como Super+Ask."
+  };
+  document.querySelectorAll("#ask-targets button").forEach((button) => {
+    button.addEventListener("click", () => {
+      askTo = button.dataset.to;
+      document.querySelectorAll("#ask-targets button").forEach((b) => b.classList.toggle("active", b === button));
+      document.getElementById("ask-status").textContent = hints[askTo];
+    });
+  });
+  document.getElementById("ask-send").addEventListener("click", () => {
+    const text = document.getElementById("ask-text").value.trim();
+    if (!text) { showToast("Escribe una orden"); return; }
+    vibrate(8);
+    document.getElementById("ask-status").textContent = "Enviando…";
+    send({ t: "ask", to: askTo, s: text });
+  });
+
+  document.getElementById("fullscreen").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  });
+
+  // PWA install + CA trust
+  let deferredInstall = null;
+  const installBtn = document.getElementById("install");
+  const trustBox = document.getElementById("trust");
+  const showTrustHelp = () => {
+    // Standalone PWAs and already-trusted origins don't need the banner.
+    const standalone = window.matchMedia("(display-mode: standalone)").matches
+      || window.navigator.standalone === true;
+    if (!standalone) trustBox.classList.add("show");
+  };
+  showTrustHelp();
+  document.getElementById("trust-download").addEventListener("click", () => {
+    location.href = "/ca.crt";
+  });
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstall = event;
+    installBtn.classList.add("show");
+    trustBox.classList.remove("show");
+  });
+  installBtn.addEventListener("click", async () => {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    await deferredInstall.userChoice;
+    deferredInstall = null;
+    installBtn.classList.remove("show");
+  });
+  window.addEventListener("appinstalled", () => {
+    installBtn.classList.remove("show");
+    trustBox.classList.remove("show");
+    showToast("App instalada en la pantalla de inicio");
+  });
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  connect();
+})();
+</script>
+</body>
+</html>

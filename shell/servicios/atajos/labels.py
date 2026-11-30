@@ -13,12 +13,15 @@ _ACTIONS_BY_NAME = {action.name: action for action in ACTIONS}
 # Spanish labels for Jugoo shell actions (ACTIONS descriptions stay English for CLI).
 _JUGOO_LABELS: dict[str, str] = {
     "ask": "Abrir prompt de IA",
+    "listen": "Escuchar comando de voz",
     "launcher": "Lanzador de aplicaciones",
+    "app-wheel": "Rueda de aplicaciones",
     "clipboard": "Historial del portapapeles",
     "emoji": "Selector de emoji",
     "playStopMusic": "Reproducir / pausar música",
     "musicVolumeUp": "Subir volumen del reproductor",
     "musicVolumeDown": "Bajar volumen del reproductor",
+    "musicMuteToggle": "Silenciar / restaurar volumen del reproductor",
     "media": "Panel multimedia",
     "settings": "Configuraciones",
     "control-center": "Centro de control",
@@ -32,12 +35,15 @@ _JUGOO_LABELS: dict[str, str] = {
 
 _JUGOO_CATEGORIES: dict[str, str] = {
     "ask": "Jugoo",
+    "listen": "Jugoo",
     "launcher": "Aplicaciones",
+    "app-wheel": "Aplicaciones",
     "clipboard": "Jugoo",
     "emoji": "Jugoo",
     "playStopMusic": "Multimedia",
     "musicVolumeUp": "Multimedia",
     "musicVolumeDown": "Multimedia",
+    "musicMuteToggle": "Multimedia",
     "media": "Multimedia",
     "settings": "Jugoo",
     "control-center": "Jugoo",
@@ -57,7 +63,16 @@ _DISPATCHER_LABELS: dict[tuple[str, str], tuple[str, str, ShortcutSource]] = {
     ("exit", ""): ("Salir de Hyprland", "Sistema", "system"),
     ("layoutmsg", "cyclenext"): ("Siguiente ventana", "Navegación", "hyprland"),
     ("layoutmsg", "cycleprev"): ("Ventana anterior", "Navegación", "hyprland"),
+    ("layoutmsg", "togglesplit"): ("Alternar orientación del split", "Ventanas", "hyprland"),
+    ("movefocus", ""): ("Mover foco", "Navegación", "hyprland"),
+    ("movewindow", ""): ("Mover ventana", "Ventanas", "hyprland"),
     ("bringactivetotop", ""): ("Traer al frente", "Ventanas", "hyprland"),
+}
+
+# Matched via classify_bind for hyprctl keyword layout toggles (arg may vary).
+_LAYOUT_TOGGLE_HINTS: dict[str, tuple[str, str]] = {
+    "dwindle": ("Dividir pantallas (dwindle)", "Ventanas"),
+    "monocle": ("Expandir / apilar (monocle)", "Ventanas"),
 }
 
 # Display-only note when SUPER+J/K compose layoutmsg + bringactivetotop (FASE C.1.1).
@@ -163,6 +178,14 @@ def _classify_exec(raw_arg: str) -> tuple[str, str, ShortcutSource, str]:
         category = _JUGOO_CATEGORIES.get(jugoo_name, "Jugoo")
         return label, category, "jugoo", jugoo_name
 
+    layout_name = _extract_hypr_layout_keyword(raw_arg)
+    if layout_name is not None:
+        label, category = _LAYOUT_TOGGLE_HINTS.get(
+            layout_name,
+            (f"Layout Hyprland: {layout_name}", "Ventanas"),
+        )
+        return label, category, "hyprland", f"layout:{layout_name}"
+
     basename = _exec_basename(raw_arg)
     if basename in _APP_BASENAME_LABELS:
         return _APP_BASENAME_LABELS[basename], "Aplicaciones", "application", basename
@@ -183,6 +206,19 @@ def _extract_jugoo_action(raw_arg: str) -> str | None:
         if simple:
             return simple.group(1)
     return None
+
+
+_HYPR_LAYOUT_RE = re.compile(
+    r"hyprctl\s+keyword\s+general:layout\s+(\S+)",
+    re.IGNORECASE,
+)
+
+
+def _extract_hypr_layout_keyword(raw_arg: str) -> str | None:
+    match = _HYPR_LAYOUT_RE.search(raw_arg or "")
+    if not match:
+        return None
+    return match.group(1).strip().strip("\"'")
 
 
 def _exec_basename(raw_arg: str) -> str:

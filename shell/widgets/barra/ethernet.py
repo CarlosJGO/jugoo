@@ -1,4 +1,4 @@
-"""Compact ethernet indicator driven by NetworkService snapshots."""
+"""Compact network indicator driven by NetworkService snapshots."""
 
 from __future__ import annotations
 
@@ -16,15 +16,15 @@ from ...servicios.red.network import (
     NETWORK_CHANGED,
     NETWORK_ETHERNET_CLICKED,
     NetworkService,
-    build_ethernet_tooltip,
-    ethernet_icon_name,
-    ethernet_visual_state,
+    build_network_bar_tooltip,
+    network_bar_icon_name,
+    network_bar_visual_state,
 )
 from ...ui import ShellModule
 
 
 class EthernetWidget(ShellModule):
-    """Bar indicator for wired network; left click opens the network panel."""
+    """Bar indicator for network; left click opens the network panel."""
 
     def __init__(
         self,
@@ -70,16 +70,11 @@ class EthernetWidget(ShellModule):
 
     def _apply_snapshot(self, snapshot: NetworkSnapshot) -> bool:
         self._snapshot = snapshot
-        icon_name = ethernet_icon_name(snapshot)
-        if icon_name is None:
-            self._stop_pulse()
-            self.hide()
-            return False
-
+        icon_name = network_bar_icon_name(snapshot)
         self._icon.set_from_icon_name(icon_name, Gtk.IconSize.MENU)
         self._icon.set_pixel_size(NETWORK_ICON_SIZE)
-        self._button.set_tooltip_text(build_ethernet_tooltip(snapshot))
-        self._apply_visual_state(ethernet_visual_state(snapshot))
+        self._button.set_tooltip_text(build_network_bar_tooltip(snapshot))
+        self._apply_visual_state(network_bar_visual_state(snapshot))
         self.show_all()
         return False
 
@@ -127,6 +122,7 @@ class EthernetWidget(ShellModule):
             self._event_bus.emit(NETWORK_ETHERNET_CLICKED, self._snapshot.ethernet)
             return True
         if event.button == 3:
-            self._service.toggle_ethernet()
+            if self._snapshot.ethernet is not None:
+                self._service.toggle_ethernet()
             return True
         return False

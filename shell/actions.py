@@ -38,9 +38,18 @@ ACTIONS: tuple[ShellAction, ...] = (
         legacy_flags=("--toggle-ask",),
     ),
     ShellAction(
+        "listen",
+        "Listen for a voice shortcut (Super+I; Escape cancels)",
+        legacy_flags=("--toggle-listen",),
+    ),
+    ShellAction(
         "launcher",
         "Toggle application launcher / Search",
         legacy_flags=("--toggle-launcher",),
+    ),
+    ShellAction(
+        "app-wheel",
+        "Toggle quick-access app wheel around the pointer (dock pins)",
     ),
     ShellAction(
         "clipboard",
@@ -63,6 +72,10 @@ ACTIONS: tuple[ShellAction, ...] = (
     ShellAction(
         "musicVolumeDown",
         "Lower Strawberry player volume",
+    ),
+    ShellAction(
+        "musicMuteToggle",
+        "Mute or unmute Strawberry player volume",
     ),
     ShellAction(
         "media",
@@ -89,6 +102,35 @@ ACTIONS: tuple[ShellAction, ...] = (
         "session",
         "Toggle session / power menu",
         legacy_flags=("--toggle-session",),
+    ),
+    ShellAction(
+        "lock",
+        "Lock the session (hyprlock via loginctl)",
+        recommend_global_bind=False,
+    ),
+    ShellAction(
+        "suspend",
+        "Lock, then suspend the PC",
+        recommend_global_bind=False,
+    ),
+    ShellAction(
+        "shutdown",
+        "Power off the PC",
+        recommend_global_bind=False,
+    ),
+    ShellAction(
+        "reboot",
+        "Reboot the PC",
+        recommend_global_bind=False,
+    ),
+    ShellAction(
+        "phone",
+        "Toggle phone panel (KDE Connect devices)",
+    ),
+    ShellAction(
+        "remote",
+        "Turn the phone touchpad/keyboard server on or off",
+        recommend_global_bind=False,
     ),
     ShellAction(
         "tasks",
@@ -136,6 +178,23 @@ _UNSUPPORTED_FLAGS = {
 
 def known_action_names() -> tuple[str, ...]:
     return tuple(action.name for action in ACTIONS)
+
+
+# Actions the phone remote may show even though they are not global binds.
+_PHONE_EXTRA_ACTIONS = frozenset({"lock", "suspend", "shutdown", "reboot", "settings", "tasks", "remote"})
+# Actions that are bound on the PC but make no sense as a phone button: they
+# act on the desktop screen next to the PC (e.g. the wheel around the pointer).
+_PHONE_HIDDEN_ACTIONS = frozenset({"app-wheel"})
+
+
+def remote_launchable_actions() -> tuple[ShellAction, ...]:
+    """Actions offered in the phone remote's launcher list."""
+    return tuple(
+        action
+        for action in ACTIONS
+        if (action.recommend_global_bind or action.name in _PHONE_EXTRA_ACTIONS)
+        and action.name not in _PHONE_HIDDEN_ACTIONS
+    )
 
 
 def resolve_actions_from_argv(arguments: Sequence[str]) -> tuple[str, ...]:
@@ -203,17 +262,26 @@ def dispatch_action(name: str, shell) -> str | None:
 
     handlers: dict[str, Callable[[], None]] = {
         "ask": lambda: shell.toggle_ai_prompt(),
+        "listen": lambda: shell.toggle_voice_listen(),
         "launcher": lambda: shell.toggle_launcher(),
+        "app-wheel": lambda: shell.toggle_app_wheel(),
         "clipboard": lambda: shell.toggle_clipboard_picker(),
         "emoji": lambda: shell.toggle_emoji_picker(),
         "playStopMusic": lambda: shell.media_service.play_pause_player(),
         "musicVolumeUp": lambda: shell.media_service.volume_up_player(),
         "musicVolumeDown": lambda: shell.media_service.volume_down_player(),
+        "musicMuteToggle": lambda: shell.media_service.mute_toggle_player(),
         "media": lambda: shell.toggle_media_popup(),
         "settings": lambda: shell.toggle_settings(),
         "control-center": lambda: shell.toggle_control_center(),
         "notifications": lambda: shell.toggle_notifications(),
         "session": lambda: shell.toggle_session(),
+        "lock": lambda: shell.lock_session(),
+        "suspend": lambda: shell.suspend_session(),
+        "shutdown": lambda: shell.shutdown_session(),
+        "reboot": lambda: shell.reboot_session(),
+        "phone": lambda: shell.toggle_phone_panel(),
+        "remote": lambda: shell.toggle_remote_control(),
         "tasks": lambda: shell.open_tasks_panel(),
         "reload-theme": lambda: shell.reload_theme(),
         "sddm-apply": lambda: shell.apply_sddm_theme(),

@@ -154,7 +154,70 @@ def build_category_page(
         page.pack_start(note, False, False, 0)
         page.pack_start(_sddm_actions_editor(manager), False, False, 0)
 
+    if category is CategoryId.COMPORTAMIENTO:
+        page.pack_start(_lid_actions_editor(manager), False, False, 0)
+
     return page
+
+
+def _lid_actions_editor(manager: SettingsManager) -> Gtk.Widget:
+    """Explicitly apply the selected lid action to systemd-logind via Polkit."""
+    from gi.repository import GLib
+
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    box.get_style_context().add_class("settings-sddm-actions")
+    status = Gtk.Label(xalign=0)
+    status.get_style_context().add_class("settings-page-note")
+    status.set_line_wrap(True)
+    status.set_max_width_chars(60)
+
+    def refresh_status() -> None:
+        try:
+            from ...servicios.energia.lid import LidActionService
+
+            status.set_text(LidActionService().status().message)
+        except Exception as error:  # noqa: BLE001
+            status.set_text(f"Tapa: {error}")
+
+    refresh_status()
+    box.pack_start(status, False, False, 0)
+    apply_btn = Gtk.Button(label="Aplicar acción de la tapa")
+    apply_btn.set_tooltip_text(
+        "Guarda el comportamiento de cierre en systemd-logind (pide autorización)."
+    )
+    apply_btn.get_style_context().add_class("settings-browse-button")
+
+    def on_done(result) -> bool:
+        apply_btn.set_sensitive(True)
+        status.set_text(result.message)
+        return False
+
+    def on_apply(_button: Gtk.Button) -> None:
+        from ...servicios.energia.lid import LidActionService
+
+        action = str(manager.get("comportamiento.lid_action"))
+        apply_btn.set_sensitive(False)
+        status.set_text("Aplicando… espera el diálogo de autenticación.")
+        started = LidActionService().apply_async(
+            action,
+            lambda result: GLib.idle_add(on_done, result),
+        )
+        if not started:
+            apply_btn.set_sensitive(True)
+
+    apply_btn.connect("clicked", on_apply)
+    box.pack_start(apply_btn, False, False, 0)
+    hint = Gtk.Label(
+        label=(
+            "Afecta a batería y corriente. El cambio se guarda en systemd-logind "
+            "y entra en vigor al reiniciar el equipo."
+        ),
+        xalign=0,
+    )
+    hint.get_style_context().add_class("settings-page-note")
+    hint.set_line_wrap(True)
+    box.pack_start(hint, False, False, 0)
+    return box
 
 
 def _sddm_actions_editor(manager: SettingsManager) -> Gtk.Widget:

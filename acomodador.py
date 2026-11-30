@@ -50,6 +50,7 @@ REQUIRED_PACKAGES = (
 OPTIONAL_PACKAGES = (
     "strawberry",
     "swaybg",
+    "python-qrcode",
 )
 
 MARKER_BEGIN = "-- >>> jugoo-acomodador begin"
@@ -71,6 +72,12 @@ MANAGED_LUA = (
     "jugoo_popup_place.lua",
     "jugoo_autostart.lua",
 )
+
+# Window management (classic hyprland.conf): title-bar actions, snap, arrange.
+HYPR_SCRIPTS_DIR = HYPR_CONFIG_HOME / "scripts"
+VENTANAS_SCRIPTS = ("ventanas.py", "ventanas", "decoraciones.py")
+VENTANAS_CONF = HYPR_LUA_DIR / "jugoo_ventanas.conf"
+VENTANAS_SOURCE_LINE = "source = ~/.config/hypr/config/jugoo_ventanas.conf"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -111,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
 
     _install_hyprland_snippets(dry_run=args.dry_run)
     _ensure_hyprland_lua(dry_run=args.dry_run)
+    _sync_classic_shell_binds(dry_run=args.dry_run)
+    _install_ventanas(dry_run=args.dry_run)
     _export_theme(dry_run=args.dry_run)
 
     print()
@@ -244,6 +253,46 @@ def _ensure_hyprland_lua(*, dry_run: bool) -> None:
         )
     HYPRLAND_LUA.write_text(text.rstrip() + "\n" + addition + "\n", encoding="utf-8")
     print("  appended jugoo require block")
+
+
+def _sync_classic_shell_binds(*, dry_run: bool) -> None:
+    """Ensure F-keys / shell actions exist in classic hyprland.conf (not only Lua)."""
+    conf = HYPR_CONFIG_HOME / "hyprland.conf"
+    print(f"• classic shell binds → {conf}")
+    if dry_run:
+        print("  dry-run: sync_shell_binds_to_hypr")
+        return
+    if not conf.is_file():
+        print("  aviso: no hay hyprland.conf; se omite sync clásico")
+        return
+    from shell.servicios.atajos.shell_binds import sync_shell_binds_to_hypr
+
+    path = sync_shell_binds_to_hypr(conf_path=conf, reload=False)
+    print(f"  wrote managed block in {path}")
+
+
+def _install_ventanas(*, dry_run: bool) -> None:
+    """Install the window manager helper and source its binds from hyprland.conf."""
+    conf = HYPR_CONFIG_HOME / "hyprland.conf"
+    print(f"• ventanas → {HYPR_SCRIPTS_DIR}, {VENTANAS_CONF}")
+    if dry_run:
+        print("  dry-run: copy ventanas.py / ventanas / jugoo_ventanas.conf")
+        return
+    HYPR_SCRIPTS_DIR.mkdir(parents=True, exist_ok=True)
+    for name in VENTANAS_SCRIPTS:
+        dest = HYPR_SCRIPTS_DIR / name
+        shutil.copy2(PACKAGING_HYPR / name, dest)
+        dest.chmod(0o755)
+    VENTANAS_CONF.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(PACKAGING_HYPR / "jugoo_ventanas.conf", VENTANAS_CONF)
+    if not conf.is_file():
+        print("  aviso: no hay hyprland.conf; añade a mano:", VENTANAS_SOURCE_LINE)
+        return
+    text = conf.read_text(encoding="utf-8")
+    if VENTANAS_SOURCE_LINE not in text.splitlines():
+        conf.write_text(text.rstrip() + "\n\n" + VENTANAS_SOURCE_LINE + "\n", encoding="utf-8")
+        print("  añadido source de jugoo_ventanas.conf")
+    print("  barra de título: bash scripts/setup-hyprbars.sh")
 
 
 def _export_theme(*, dry_run: bool) -> None:

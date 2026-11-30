@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -27,6 +28,7 @@ from ...models import (
     NetworkInterfaceSnapshot,
     NetworkSnapshot,
     WifiAccessPointSnapshot,
+    WifiCredentials,
     WifiHotspotCapabilities,
 )
 from .network_hotspot import (
@@ -124,6 +126,13 @@ _ETHERNET_DISCONNECTED_ICON = "network-wired-disconnected-symbolic"
 _ETHERNET_CONNECTING_ICON = "network-wired-acquiring-symbolic"
 _ETHERNET_NO_INTERNET_ICON = "network-wired-no-route-symbolic"
 _ETHERNET_UNAVAILABLE_ICON = "network-wired-no-route-symbolic"
+_WIFI_CONNECTED_ICON = "network-wireless-symbolic"
+# Adwaita has no network-wireless-disconnected-symbolic; offline is the real glyph.
+_WIFI_DISCONNECTED_ICON = "network-wireless-offline-symbolic"
+_WIFI_CONNECTING_ICON = "network-wireless-acquiring-symbolic"
+_WIFI_NO_INTERNET_ICON = "network-wireless-no-route-symbolic"
+_WIFI_DISABLED_ICON = "network-wireless-disabled-symbolic"
+_NETWORK_OFFLINE_ICON = "network-offline-symbolic"
 
 _logger = logging.getLogger(__name__)
 
@@ -214,7 +223,7 @@ def format_link_speed(speed_mbps: int | None) -> str:
 
 
 def ethernet_icon_name(snapshot: NetworkSnapshot) -> str | None:
-    """Return the bar icon for the current ethernet snapshot, or None to hide the widget."""
+    """Return the ethernet-only icon, or None when no wired interface exists."""
     ethernet = snapshot.ethernet
     if ethernet is None:
         return None
@@ -243,6 +252,65 @@ def ethernet_visual_state(snapshot: NetworkSnapshot) -> str | None:
             return "connected"
         return "no-internet"
     return "disconnected"
+
+
+def _bar_network_interface(snapshot: NetworkSnapshot) -> NetworkInterfaceSnapshot | None:
+    """Prefer the active primary link; fall back to wifi, then ethernet."""
+    primary = snapshot.primary
+    if primary is not None and primary.connected:
+        return primary
+    wifi = snapshot.wifi
+    if wifi is not None and wifi.connected:
+        return wifi
+    ethernet = snapshot.ethernet
+    if ethernet is not None and ethernet.connected:
+        return ethernet
+    if primary is not None:
+        return primary
+    if wifi is not None:
+        return wifi
+    return ethernet
+
+
+def network_bar_icon_name(snapshot: NetworkSnapshot) -> str:
+    """Always-visible bar icon for opening network management."""
+    iface = _bar_network_interface(snapshot)
+    if iface is None:
+        return _NETWORK_OFFLINE_ICON
+
+    if iface.device_type == "wifi":
+        if not snapshot.wireless_enabled or not snapshot.wireless_hardware_enabled:
+            return _WIFI_DISABLED_ICON
+        if iface.state in {"connecting", "disconnecting"}:
+            return _WIFI_CONNECTING_ICON
+        if iface.state == "connected":
+            if snapshot.connectivity.has_internet:
+                return _WIFI_CONNECTED_ICON
+            return _WIFI_NO_INTERNET_ICON
+        # unavailable/unmanaged/disconnected/failed: keep a real Adwaita glyph
+        # (never network-wireless-disconnected-symbolic — it does not exist).
+        return _WIFI_DISCONNECTED_ICON
+
+    wired = ethernet_icon_name(snapshot)
+    return wired if wired is not None else _ETHERNET_DISCONNECTED_ICON
+
+
+def network_bar_visual_state(snapshot: NetworkSnapshot) -> str:
+    """Compact visual state for the always-visible network bar button."""
+    iface = _bar_network_interface(snapshot)
+    if iface is None:
+        return "disconnected"
+    if iface.device_type == "wifi":
+        if not snapshot.wireless_enabled:
+            return "disconnected"
+        if iface.state in {"connecting", "disconnecting"}:
+            return "connecting"
+        if iface.state == "connected":
+            if snapshot.connectivity.has_internet:
+                return "connected"
+            return "no-internet"
+        return "disconnected"
+    return ethernet_visual_state(snapshot) or "disconnected"
 
 
 def connectivity_state_label(state: str) -> str:
@@ -282,6 +350,28 @@ def build_ethernet_tooltip(snapshot: NetworkSnapshot) -> str:
         lines.append(f"Interfaz: {ethernet.interface}")
 
     return "\n".join(lines)
+
+
+def build_network_bar_tooltip(snapshot: NetworkSnapshot) -> str:
+    """Tooltip for the bar network button (wifi, ethernet, or offline)."""
+    iface = _bar_network_interface(snapshot)
+    if iface is None:
+        return "Red\nSin conexión\nClic para gestionar"
+    if iface.device_type == "wifi":
+        lines = ["Wi-Fi"]
+        if not snapshot.wireless_enabled:
+            lines.append("Desactivado")
+        elif iface.state == "connected":
+            ssid = iface.connection_name or iface.interface or "red"
+            lines.append(f"Conectado a {ssid} · {snapshot.connectivity.summary_label}")
+            if iface.ip_address:
+                lines.append(f"IP: {iface.ip_address}")
+        else:
+            lines.append(connectivity_state_label(iface.state))
+        lines.append("Clic para gestionar")
+        return "\n".join(lines)
+    tooltip = build_ethernet_tooltip(snapshot)
+    return f"{tooltip}\nClic para gestionar"
 
 
 def select_primary_interface(
@@ -434,9 +524,140 @@ def read_access_point_snapshot(
     )
 
 
+def merge_access_points_by_ssid(
+    points: list[WifiAccessPointSnapshot] | tuple[WifiAccessPointSnapshot, ...],
+    *,
+    saved_ssids: frozenset[str] | set[str] = frozenset(),
+) -> tuple[WifiAccessPointSnapshot, ...]:
+    """Collapse BSSIDs of the same SSID into one row (active first, then strongest)."""
+    best: dict[str, WifiAccessPointSnapshot] = {}
+    for point in points:
+        current = best.get(point.ssid)
+        if (
+            current is None
+            or (point.active and not current.active)
+            or (point.active == current.active and point.strength > current.strength)
+        ):
+            best[point.ssid] = point
+    merged = [
+        replace(point, saved=point.ssid in saved_ssids)
+        for point in best.values()
+    ]
+    merged.sort(key=lambda item: (not item.active, not item.saved, -item.strength, item.ssid.lower()))
+    return tuple(merged)
+
+
+def _escape_wifi_qr_field(value: str) -> str:
+    escaped = []
+    for char in value:
+        if char in '\\;,:"':
+            escaped.append("\\")
+        escaped.append(char)
+    return "".join(escaped)
+
+
+def wifi_qr_payload(credentials: WifiCredentials) -> str:
+    """Standard `WIFI:` URI understood by Android/iOS camera apps."""
+    parts = [f"T:{credentials.security}", f"S:{_escape_wifi_qr_field(credentials.ssid)}"]
+    if credentials.security != "nopass":
+        parts.append(f"P:{_escape_wifi_qr_field(credentials.password)}")
+    if credentials.hidden:
+        parts.append("H:true")
+    return "WIFI:" + ";".join(parts) + ";;"
+
+
+def wifi_qr_security(key_mgmt: str) -> str:
+    key_mgmt = (key_mgmt or "").strip().lower()
+    if not key_mgmt or key_mgmt == "owe":
+        return "nopass"
+    if key_mgmt == "none":
+        return "WEP"
+    if key_mgmt == "sae":
+        return "SAE"
+    return "WPA"
+
+
+NMCLI_AUTH_MARKERS = (
+    "secrets were required",
+    "se requerían secretos",
+    "802-1x supplicant",
+    "property is missing",
+    "invalid passphrase",
+    "psk: property is invalid",
+)
+
+
+def run_nmcli_chain(
+    commands: list[list[str]],
+    on_done: Callable[[bool, str, str], None],
+    *,
+    ignore_failures: int = 0,
+) -> None:
+    """Run nmcli commands sequentially without blocking GTK; report the last result.
+
+    The first `ignore_failures` commands may fail without stopping the chain.
+    """
+    if not commands:
+        on_done(True, "", "")
+        return
+    argv = ["nmcli", "--escape", "no", *commands[0]]
+    try:
+        process = Gio.Subprocess.new(
+            argv,
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
+        )
+    except GLib.Error as exc:
+        on_done(False, "", exc.message)
+        return
+
+    def finished(proc: Gio.Subprocess, result: Gio.AsyncResult) -> None:
+        try:
+            _ok, stdout, stderr = proc.communicate_utf8_finish(result)
+        except GLib.Error as exc:
+            stdout, stderr = "", exc.message
+        success = proc.get_successful()
+        if not success:
+            _logger.warning("nmcli %s failed: %s", commands[0][:3], (stderr or "").strip())
+        if len(commands) > 1 and (success or ignore_failures > 0):
+            run_nmcli_chain(commands[1:], on_done, ignore_failures=max(0, ignore_failures - 1))
+            return
+        on_done(success, stdout or "", stderr or "")
+
+    process.communicate_utf8_async(None, None, finished)
+
+
+def nmcli_wifi_error_message(ssid: str, stderr: str) -> str:
+    detail = (stderr or "").strip().splitlines()
+    text = detail[-1] if detail else ""
+    if text.lower().startswith("error:"):
+        text = text[6:].strip()
+    lowered = (stderr or "").lower()
+    if any(marker in lowered for marker in NMCLI_AUTH_MARKERS):
+        return f"No se pudo conectar a {ssid}: contraseña incorrecta o requerida."
+    if not text:
+        return f"No se pudo conectar a {ssid}."
+    return f"No se pudo conectar a {ssid}: {text}"
+
+
+def parse_nmcli_wifi_credentials(stdout: str) -> WifiCredentials | None:
+    """Parse `nmcli -g ssid,key-mgmt,hidden,psk connection show` (one value per line)."""
+    lines = stdout.split("\n")
+    if len(lines) < 4 or not lines[0].strip():
+        return None
+    ssid, key_mgmt, hidden, password = lines[0], lines[1].strip(), lines[2].strip(), lines[3]
+    return WifiCredentials(
+        ssid=ssid,
+        password=password,
+        security=wifi_qr_security(key_mgmt),
+        hidden=hidden.lower() in {"yes", "sí", "si", "true"},
+    )
+
+
 def read_wifi_access_points(
     bus: Gio.DBusConnection,
     device_path: str,
+    *,
+    saved_ssids: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[WifiAccessPointSnapshot, ...]:
     try:
         wireless_proxy = Gio.DBusProxy.new_sync(
@@ -470,8 +691,7 @@ def read_wifi_access_points(
         )
         if snapshot is not None:
             points.append(snapshot)
-    points.sort(key=lambda item: (-item.strength, item.ssid.lower()))
-    return tuple(points)
+    return merge_access_points_by_ssid(points, saved_ssids=saved_ssids)
 
 
 def _wifi_connection_settings_variant(ssid: str, password: str) -> GLib.Variant:
@@ -489,18 +709,29 @@ def _wifi_connection_settings_variant(ssid: str, password: str) -> GLib.Variant:
             {
                 "ssid": GLib.Variant("ay", ssid.encode("utf-8")),
                 "mode": GLib.Variant("s", "infrastructure"),
+                **(
+                    {
+                        "security": GLib.Variant(
+                            "s",
+                            "802-11-wireless-security",
+                        ),
+                    }
+                    if password
+                    else {}
+                ),
             },
         ),
         ("ipv4", {"method": GLib.Variant("s", "auto")}),
         ("ipv6", {"method": GLib.Variant("s", "auto")}),
     ]
     if password:
+        # key-mgmt is left out so NetworkManager completes it from the AP (WPA2 vs WPA3/SAE).
         sections.append(
             (
                 "802-11-wireless-security",
                 {
-                    "key-mgmt": GLib.Variant("s", "wpa-psk"),
                     "psk": GLib.Variant("s", password),
+                    "psk-flags": GLib.Variant("u", 0),
                 },
             ),
         )
@@ -509,17 +740,20 @@ def _wifi_connection_settings_variant(ssid: str, password: str) -> GLib.Variant:
 
 
 def _wifi_settings_with_password(
-    settings: dict[str, Any],
+    settings: dict[str, dict[str, GLib.Variant]],
     password: str,
 ) -> GLib.Variant:
-    updated_settings = dict(settings)
-    security = settings.get("802-11-wireless-security", {})
-    if isinstance(security, GLib.Variant):
-        security = security.unpack()
-    security = dict(security) if isinstance(security, dict) else {}
-    security["key-mgmt"] = GLib.Variant("s", "wpa-psk")
+    """Return profile settings with a new PSK; every inner value must be a GLib.Variant."""
+    updated_settings = {name: dict(values) for name, values in settings.items()}
+    security = updated_settings.setdefault("802-11-wireless-security", {})
+    key_mgmt = security.get("key-mgmt")
+    current_key_mgmt = key_mgmt.unpack() if isinstance(key_mgmt, GLib.Variant) else ""
+    if current_key_mgmt not in {"wpa-psk", "sae"}:
+        security["key-mgmt"] = GLib.Variant("s", "wpa-psk")
     security["psk"] = GLib.Variant("s", password)
-    updated_settings["802-11-wireless-security"] = security
+    security["psk-flags"] = GLib.Variant("u", 0)
+    wireless = updated_settings.setdefault("802-11-wireless", {})
+    wireless["security"] = GLib.Variant("s", "802-11-wireless-security")
     return GLib.Variant("a{sa{sv}}", updated_settings)
 
 
@@ -841,11 +1075,115 @@ class NetworkService:
     def request_wifi_scan(self) -> None:
         GLib.idle_add(self._request_wifi_scan_idle)
 
-    def connect_wifi(self, access_point_path: str, password: str = "") -> None:
-        GLib.idle_add(self._connect_wifi_idle, access_point_path, password)
+    def connect_wifi(self, access_point_path: str, password: str = "", ssid: str = "") -> None:
+        """Connect via nmcli: reuse the saved profile, or (re)create it when a password is given."""
+        if not ssid and self._bus is not None:
+            access_point = read_access_point_snapshot(self._bus, access_point_path)
+            ssid = access_point.ssid if access_point is not None else ""
+        wifi = self._snapshot.wifi
+        if not ssid or wifi is None or not wifi.interface:
+            self._wifi_connection_error = "La red seleccionada ya no está visible. Busca redes de nuevo."
+            self._schedule_refresh()
+            return
+        self._cancel_wifi_connection_timeout()
+        self._wifi_connection_target = ssid
+        self._wifi_connection_error = ""
+        self._schedule_refresh()
+
+        saved = self._saved_wifi_profiles().get(ssid, ())
+        connect_new = [
+            "--wait", "30", "device", "wifi", "connect", ssid, "ifname", wifi.interface,
+        ]
+        if password:
+            commands = []
+            if saved:
+                commands.append(["connection", "delete", *(arg for uuid in saved for arg in ("uuid", uuid))])
+            commands.append([*connect_new, "password", password])
+        elif saved:
+            commands = [["--wait", "30", "connection", "up", "uuid", saved[0], "ifname", wifi.interface]]
+        else:
+            commands = [connect_new]
+
+        def done(ok: bool, _stdout: str, stderr: str) -> None:
+            if self._wifi_connection_target != ssid:
+                return
+            if ok:
+                self._wifi_connection_target = ""
+                self._wifi_connection_error = ""
+                self._schedule_connectivity_followup(trigger="wifi-connect")
+            else:
+                self._wifi_connection_error = nmcli_wifi_error_message(ssid, stderr)
+            self._schedule_refresh()
+
+        run_nmcli_chain(commands, done, ignore_failures=len(commands) - 1)
 
     def disconnect_wifi(self) -> None:
-        GLib.idle_add(self._disconnect_wifi_idle)
+        wifi = self._snapshot.wifi
+        if wifi is None or not wifi.interface:
+            return
+        self._cancel_wifi_connection_timeout()
+        self._wifi_connection_target = ""
+        self._wifi_connection_error = ""
+        run_nmcli_chain(
+            [["device", "disconnect", wifi.interface]],
+            lambda *_args: self._schedule_refresh(),
+        )
+
+    def forget_wifi(self, ssid: str) -> None:
+        saved = self._saved_wifi_profiles().get(ssid, ())
+        if not saved:
+            return
+        if self._wifi_connection_target == ssid:
+            self._wifi_connection_target = ""
+            self._wifi_connection_error = ""
+        run_nmcli_chain(
+            [["connection", "delete", *(arg for uuid in saved for arg in ("uuid", uuid))]],
+            lambda *_args: self._schedule_refresh(),
+        )
+
+    def request_active_wifi_credentials(
+        self,
+        callback: Callable[[WifiCredentials | None, str], None],
+    ) -> None:
+        """Read SSID + PSK of the active Wi-Fi profile; callback(credentials, error)."""
+        wifi = self._snapshot.wifi
+        if wifi is None or not wifi.connected or not wifi.interface:
+            callback(None, "No hay una red Wi-Fi conectada")
+            return
+
+        def on_uuid(ok: bool, stdout: str, stderr: str) -> None:
+            lines = stdout.splitlines()
+            uuid = lines[0].strip() if ok and lines else ""
+            if not uuid:
+                callback(None, stderr.strip() or "No hay una red Wi-Fi conectada")
+                return
+            run_nmcli_chain(
+                [[
+                    "--show-secrets",
+                    "--get-values",
+                    "802-11-wireless.ssid,802-11-wireless-security.key-mgmt,"
+                    "802-11-wireless.hidden,802-11-wireless-security.psk",
+                    "connection", "show", "uuid", uuid,
+                ]],
+                on_profile,
+            )
+
+        def on_profile(ok: bool, stdout: str, stderr: str) -> None:
+            if not ok:
+                callback(None, f"No se pudo leer la contraseña: {stderr.strip()}")
+                return
+            credentials = parse_nmcli_wifi_credentials(stdout)
+            if credentials is None:
+                callback(None, "No se pudo leer el perfil de la red")
+            elif credentials.security != "nopass" and not credentials.password:
+                callback(None, "La contraseña no está guardada en el sistema")
+            else:
+                callback(credentials, "")
+
+        run_nmcli_chain(
+            [["--get-values", "GENERAL.CON-UUID", "device", "show", wifi.interface]],
+            on_uuid,
+        )
 
     def set_hotspot_enabled(
         self,
@@ -930,133 +1268,21 @@ class NetworkService:
                 _logger.warning("RequestScan failed: %s", exc.message)
         return False
 
-    def _connect_wifi_idle(self, access_point_path: str, password: str) -> bool:
-        access_point = None
-        if self._bus is not None:
-            access_point = read_access_point_snapshot(self._bus, access_point_path)
-        if access_point is not None:
-            self._wifi_connection_target = access_point.ssid
-            self._wifi_connection_error = ""
-            self._cancel_wifi_connection_timeout()
-            self._schedule_refresh()
-        if self._connect_wifi_access_point(access_point_path, password):
-            self._wifi_connection_timeout_source_id = GLib.timeout_add(
-                NETWORK_WIFI_CONNECT_TIMEOUT_MS,
-                self._wifi_connection_timeout,
-            )
-            self._schedule_connectivity_followup(trigger="wifi-connect")
-        else:
-            if access_point is not None:
-                self._wifi_connection_error = (
-                    f"No se pudo conectar a {access_point.ssid}. Comprueba la contraseña."
-                )
-            self._schedule_refresh()
-        return False
-
-    def _disconnect_wifi_idle(self) -> bool:
-        device_path = self._wifi_device_path()
-        if device_path is None:
-            return False
-        self._disconnect_device(device_path)
-        self._cancel_wifi_connection_timeout()
-        self._wifi_connection_target = ""
-        self._wifi_connection_error = ""
-        self._schedule_refresh()
-        return False
-
-    def _connect_wifi_access_point(self, access_point_path: str, password: str) -> bool:
-        if self._bus is None or self._nm_proxy is None:
-            return False
-        device_path = self._wifi_device_path()
-        if device_path is None:
-            return False
-
-        ap = read_access_point_snapshot(self._bus, access_point_path)
-        if ap is None:
-            return False
-
-        try:
-            device_proxy = Gio.DBusProxy.new_sync(
-                self._bus,
-                Gio.DBusProxyFlags.NONE,
-                None,
-                NM_BUS_NAME,
-                device_path,
-                NM_DEVICE_INTERFACE,
-                None,
-            )
-            available = _cached_property(device_proxy, "AvailableConnections", ())
-            for connection_path in available:
-                settings_proxy = Gio.DBusProxy.new_sync(
-                    self._bus,
-                    Gio.DBusProxyFlags.NONE,
-                    None,
-                    NM_BUS_NAME,
-                    str(connection_path),
-                    "org.freedesktop.NetworkManager.Settings.Connection",
-                    None,
-                )
-                settings = settings_proxy.call_sync(
-                    "GetSettings",
-                    None,
-                    Gio.DBusCallFlags.NONE,
-                    NETWORK_DBUS_TIMEOUT_MS,
-                    None,
-                ).unpack()[0]
-                wireless = settings.get("802-11-wireless", {})
-                ssid_value = wireless.get("ssid")
-                if isinstance(ssid_value, GLib.Variant):
-                    ssid_value = ssid_value.unpack()
-                ssid = _decode_ssid(ssid_value)
-                if ssid == ap.ssid:
-                    if password:
-                        settings_proxy.call_sync(
-                            "Update",
-                            GLib.Variant.new_tuple(
-                                _wifi_settings_with_password(settings, password),
-                            ),
-                            Gio.DBusCallFlags.NONE,
-                            NETWORK_DBUS_TIMEOUT_MS,
-                            None,
-                        )
-                    self._nm_proxy.call_sync(
-                        "ActivateConnection",
-                        GLib.Variant(
-                            "(ooo)",
-                            (str(connection_path), device_path, access_point_path),
-                        ),
-                        Gio.DBusCallFlags.NONE,
-                        NETWORK_DBUS_TIMEOUT_MS,
-                        None,
-                    )
-                    return True
-
-            if ap.secured and not password:
-                _logger.info("Wi-Fi network %s requires a password", ap.ssid)
-                return False
-
-            self._nm_proxy.call_sync(
-                "AddAndActivateConnection",
-                GLib.Variant(
-                    "(a{sa{sv}}oo)",
-                    (
-                        _wifi_connection_settings_variant(ap.ssid, password),
-                        device_path,
-                        "/",
-                    ),
-                ),
-                Gio.DBusCallFlags.NONE,
-                NETWORK_DBUS_TIMEOUT_MS,
-                None,
-            )
-            return True
-        except GLib.Error as exc:
-            _logger.warning(
-                "Failed to connect to Wi-Fi access point %s: %s",
-                access_point_path,
-                exc.message,
-            )
-            return False
+    def _saved_wifi_profiles(self) -> dict[str, tuple[str, ...]]:
+        """Map SSID -> UUIDs of saved client (non-hotspot) Wi-Fi profiles."""
+        profiles: dict[str, list[str]] = {}
+        for path in self._list_connection_paths():
+            settings = self._get_connection_settings(path)
+            if settings is None or connection_is_hotspot(settings):
+                continue
+            connection = unpack_settings_map(settings.get("connection"))
+            if str(connection.get("type") or "") != "802-11-wireless":
+                continue
+            ssid = ssid_from_wireless_settings(unpack_settings_map(settings.get("802-11-wireless")))
+            uuid = str(connection.get("uuid") or "").strip()
+            if ssid and uuid:
+                profiles.setdefault(ssid, []).append(uuid)
+        return {ssid: tuple(uuids) for ssid, uuids in profiles.items()}
 
     def _set_hotspot_enabled_idle(
         self,
@@ -2007,6 +2233,7 @@ class NetworkService:
             wifi_access_points = read_wifi_access_points(
                 self._bus,
                 wifi_iface.device_path,
+                saved_ssids=frozenset(self._saved_wifi_profiles()),
             )
 
         hotspot = self._read_hotspot_snapshot(

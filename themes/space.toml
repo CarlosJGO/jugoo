@@ -29,5 +29,5 @@ opacity = 0.94
 radius = 12
 
 [animation]
-enabled = true
+enabled = false
 duration = 160

@@ -55,6 +55,11 @@ POPUP_OUTSIDE_DISMISS_GRACE_MS = 500
 # Volume OSD auto-hide delay after the last default-sink volume/mute/output change.
 VOLUME_OSD_HIDE_DELAY_MS = 1200
 
+# Compact system-volume control on the top bar.
+VOLUME_BAR_SLIDER_WIDTH = 72
+VOLUME_BAR_ICON_SIZE = 16
+VOLUME_BAR_SCROLL_STEP = 0.05
+
 # GTK 3 exposes these through widget APIs rather than its CSS property set.
 WORKSPACE_BUTTON_SPACING = 4
 APPLICATION_ICON_SPACING = 6
@@ -258,18 +263,19 @@ MEDIA_STRAWBERRY_PLAY_POLL_MAX_MS = 15_000
 MEDIA_STRAWBERRY_PLAY_RETRY_MS = 500
 # Coalesce MPRIS Volume writes while dragging the popup slider.
 MEDIA_VOLUME_FLUSH_MS = 40
-# Strawberry volume step for global binds (MainMod+Shift+F9/F11).
+# Strawberry volume step for global binds (F1/F2).
 MEDIA_STRAWBERRY_VOLUME_STEP = 0.05
 
 # Pinned application dock (in-bar; overflow drops below the strip).
-PINNED_APPS_VISIBLE_LIMIT = 9
+PINNED_APPS_VISIBLE_LIMIT = 10
+PINNED_APPS_MAX = 10
 PINNED_APP_ICON_SIZE = 20
 PINNED_APP_SPACING = 2
 PINNED_OVERFLOW_OFFSET = 4
 PINNED_APPS_PATH = "pinned-apps.json"
 
 # Desktop icons layer (GtkLayerShell BOTTOM; independent of wallpaper / dock).
-DESKTOP_ICONS_ENABLED = True
+DESKTOP_ICONS_ENABLED = False
 DESKTOP_ICONS_PATH = "desktop-icons.json"
 DESKTOP_ICON_SIZE = 48
 DESKTOP_ICON_LABEL_WIDTH = 96

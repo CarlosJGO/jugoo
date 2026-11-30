@@ -20,12 +20,15 @@ from shell.servicios.red.network import (
     NM_DEVICE_STATE_UNAVAILABLE,
     NetworkService,
     build_ethernet_tooltip,
+    build_network_bar_tooltip,
     compose_network_snapshot,
     connectivity_label,
     device_state_label,
     ethernet_icon_name,
     ethernet_visual_state,
     format_link_speed,
+    network_bar_icon_name,
+    network_bar_visual_state,
     read_manager_connectivity,
     select_ethernet_interface,
     select_primary_interface,
@@ -237,6 +240,39 @@ def test_ethernet_icon_hidden_without_ethernet() -> None:
         connectivity=NetworkConnectivitySnapshot(level="unknown"),
     )
     assert ethernet_icon_name(snapshot) is None
+
+
+def test_network_bar_icon_always_visible_without_interfaces() -> None:
+    snapshot = compose_network_snapshot(
+        (),
+        connectivity=NetworkConnectivitySnapshot(level="unknown"),
+    )
+    assert network_bar_icon_name(snapshot) == "network-offline-symbolic"
+    assert network_bar_visual_state(snapshot) == "disconnected"
+    assert "gestionar" in build_network_bar_tooltip(snapshot).lower()
+
+
+def test_network_bar_icon_prefers_wifi_when_connected() -> None:
+    wifi = NetworkInterfaceSnapshot(
+        interface="wlan0",
+        device_type="wifi",
+        state="connected",
+        connection_name="Casa",
+        ip_address="192.168.1.20",
+        link_up=True,
+        speed_mbps=None,
+        mac_address="aa:bb:cc:dd:ee:ff",
+    )
+    snapshot = compose_network_snapshot(
+        (wifi,),
+        connectivity=NetworkConnectivitySnapshot.from_nm_label("full"),
+        wireless_enabled=True,
+    )
+    assert network_bar_icon_name(snapshot) == "network-wireless-symbolic"
+    assert network_bar_visual_state(snapshot) == "connected"
+    tooltip = build_network_bar_tooltip(snapshot)
+    assert "Wi-Fi" in tooltip
+    assert "Casa" in tooltip
 
 
 def test_compose_network_snapshot_prefers_connected_ethernet() -> None:
@@ -497,6 +533,8 @@ if __name__ == "__main__":
     test_ethernet_icon_connected_without_internet()
     test_ethernet_icon_disconnected_and_transition()
     test_ethernet_icon_hidden_without_ethernet()
+    test_network_bar_icon_always_visible_without_interfaces()
+    test_network_bar_icon_prefers_wifi_when_connected()
     test_compose_network_snapshot_prefers_connected_ethernet()
     test_select_ethernet_ignores_wifi()
     test_build_ethernet_tooltip_connected_with_internet()

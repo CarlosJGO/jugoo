@@ -38,7 +38,7 @@ class CategoryId(str, Enum):
 
 CATEGORY_META: dict[CategoryId, tuple[str, str]] = {
     CategoryId.GENERAL: ("General", "Preferencias básicas de Jugoo"),
-    CategoryId.APARIENCIA: ("Apariencia", "Densidad, tipografía y superficies"),
+    CategoryId.APARIENCIA: ("Apariencia", "Tipografía, bordes y superficies"),
     CategoryId.TEMA: ("Tema", "Identidad visual (separada de preferencias)"),
     CategoryId.BARRA: ("Barra", "Posición, márgenes y módulos de la barra"),
     CategoryId.WIDGETS: ("Widgets", "Opciones por módulo"),
@@ -323,6 +323,18 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             choices=(),  # filled at runtime from system fonts
             tier="A",
             section="Tipografía",
+        ),
+        SettingDef(
+            key="apariencia.bordes",
+            category=CategoryId.APARIENCIA,
+            label="Bordes de las ventanas",
+            description="Curvos usa el radio del tema. Cuadrados deja las esquinas rectas.",
+            value_type="choice",
+            default="curvos",
+            apply=APPLY_LIVE,
+            choices=(("curvos", "Curvos"), ("cuadrados", "Cuadrados")),
+            tier="A",
+            section="Forma",
         ),
         SettingDef(
             key="apariencia.animations_follow_theme",
@@ -931,6 +943,26 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             section="Horario",
         ),
         # —— Comportamiento ——
+        SettingDef(
+            key="comportamiento.lid_action",
+            category=CategoryId.COMPORTAMIENTO,
+            label="Acción al cerrar la tapa",
+            description=(
+                "Acción del sistema al cerrar la tapa. Se aplica a batería y corriente; "
+                "requiere autorización y reiniciar el equipo."
+            ),
+            value_type="choice",
+            default="suspend",
+            apply=APPLY_RESTART,
+            choices=(
+                ("suspend", "Suspender"),
+                ("hibernate", "Hibernar"),
+                ("poweroff", "Apagar"),
+                ("ignore", "No hacer nada"),
+            ),
+            tier="A",
+            section="Energía",
+        ),
         SettingDef(
             key="comportamiento.workspace_hover_delay_ms",
             category=CategoryId.COMPORTAMIENTO,

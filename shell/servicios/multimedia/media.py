@@ -328,6 +328,8 @@ class MediaService:
         self._volume_flush_source_id = 0
         self._volume_write_generation = 0
         self._volume_inflight = False
+        # Last non-zero Strawberry volume before mute-to-zero (F3 toggle).
+        self._strawberry_unmute_volume: float | None = None
 
     @property
     def snapshot(self) -> MediaSnapshot:
@@ -499,6 +501,31 @@ class MediaService:
         """Bar/global bind: lower Strawberry MPRIS volume."""
         self.adjust_strawberry_volume(-MEDIA_STRAWBERRY_VOLUME_STEP)
 
+    def mute_toggle_player(self) -> None:
+        """Bar/global bind: mute Strawberry to 0 or restore the pre-mute level."""
+        if self.ensure_strawberry_running(want_play=False):
+            return
+        self._mark_strawberry_managed()
+        bus_name = find_strawberry_bus_name(self._snapshot.players)
+        if bus_name is None:
+            return
+        player = next(
+            (item for item in self._snapshot.players if item.bus_name == bus_name),
+            None,
+        )
+        if player is None or not player.can_control:
+            return
+        current = max(0.0, min(1.0, float(player.volume)))
+        if current > 0.0005:
+            self._strawberry_unmute_volume = current
+            target = 0.0
+        else:
+            restored = self._strawberry_unmute_volume
+            if restored is None or restored <= 0.0005:
+                restored = 0.5
+            target = max(0.0, min(1.0, float(restored)))
+        self._queue_strawberry_volume(bus_name, target)
+
     def adjust_strawberry_volume(self, delta: float) -> None:
         """Change Strawberry player volume (not the system sink)."""
         if self.ensure_strawberry_running(want_play=False):
@@ -516,6 +543,12 @@ class MediaService:
         clamped = max(0.0, min(1.0, float(player.volume) + float(delta)))
         if abs(clamped - float(player.volume)) < 0.0005:
             return
+        if clamped > 0.0005:
+            self._strawberry_unmute_volume = clamped
+        self._queue_strawberry_volume(bus_name, clamped)
+
+    def _queue_strawberry_volume(self, bus_name: str, volume: float) -> None:
+        clamped = max(0.0, min(1.0, float(volume)))
         self._pending_volume = (bus_name, clamped)
         self._apply_volume_optimistically(bus_name, clamped)
         self._event_bus.emit(MEDIA_CHANGED, self._snapshot)

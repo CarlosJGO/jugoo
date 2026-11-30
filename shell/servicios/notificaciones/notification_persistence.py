@@ -153,6 +153,8 @@ def _snapshot_to_dict(snapshot: NotificationSnapshot) -> dict[str, Any]:
         "kind": snapshot.kind or NOTIFICATION_KIND_NORMAL,
         "meta": snapshot.meta or "",
         "source": snapshot.source or "",
+        "origin_device": snapshot.origin_device or "",
+        "reply_placeholder": snapshot.reply_placeholder or "",
     }
 
 
@@ -193,6 +195,8 @@ def _snapshot_from_dict(raw: Any) -> NotificationSnapshot | None:
             kind=str(raw.get("kind", NOTIFICATION_KIND_NORMAL) or NOTIFICATION_KIND_NORMAL),
             meta=str(raw.get("meta", "") or ""),
             source=str(raw.get("source", "") or ""),
+            origin_device=str(raw.get("origin_device", "") or ""),
+            reply_placeholder=str(raw.get("reply_placeholder", "") or ""),
         )
     except (KeyError, TypeError, ValueError):
         return None

@@ -19,10 +19,9 @@ def compute_bar_retract_px(
 ) -> int:
     """Return how many pixels to pull the bar upward (0 … bar_height).
 
-    A floating window whose top edge enters the bar strip causes the bar to
-    retract just enough that the visible bar bottom clears that top edge
-    (minus ``gap_px``). Pushing the window fully into the strip retracts the
-    whole bar.
+    Only a window that sits inside the bar strip retracts it. A normal
+    application hangs below the bar; opening one must not hide the bar, even
+    when its top edge covers that strip.
     """
     if bar_height <= 0 or bar_width <= 0:
         return 0
@@ -47,6 +46,10 @@ def compute_bar_retract_px(
             continue
         if client_bottom <= bar_top or client.y >= bar_bottom:
             continue
+        # The window continues down the screen: it is an open application,
+        # not something parked in the bar. Leave the bar where it is.
+        if client_bottom > bar_bottom:
+            continue
 
         # Clear the window's top edge with a small breathing gap.
         clear_y = client.y - gap
@@ -57,6 +60,13 @@ def compute_bar_retract_px(
     if needed <= 0:
         return 0
     return min(int(needed), bar_height)
+
+
+def revealed_retract_px(*, overlap_px: int, held_open: bool) -> int:
+    """Keep the bar visible once the pointer has touched the top edge."""
+    if held_open or overlap_px <= 0:
+        return 0
+    return max(0, int(overlap_px))
 
 
 def step_retract_px(*, current: float, target: float) -> float:

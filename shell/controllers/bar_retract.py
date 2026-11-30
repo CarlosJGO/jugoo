@@ -8,13 +8,17 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("GLib", "2.0")
 gi.require_version("GtkLayerShell", "0.1")
 
-from gi.repository import GLib, Gtk, GtkLayerShell
+from gi.repository import Gdk, GLib, Gtk, GtkLayerShell
 
 from .. import config as shell_config
 from ..eventbus import EventBus
 from ..identity import WAYLAND_APP_ID
 from ..models import FloatingClient
-from ..servicios.escritorio.bar_retract import compute_bar_retract_px, step_retract_px
+from ..servicios.escritorio.bar_retract import (
+    compute_bar_retract_px,
+    revealed_retract_px,
+    step_retract_px,
+)
 from ..servicios.escritorio.hyprland import (
     ACTIVE_WINDOW_CHANGED,
     FLOATING_LAYOUT_CHANGED,
@@ -45,6 +49,10 @@ class BarRetractController:
         self._anim_source_id = 0
         self._applied_retract_px = 0
         self._auto_exclusive = True
+        self._held_open = False
+        self._reveal_strip = _TopRevealStrip(self._on_top_contact)
+        self._shell.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK)
+        self._shell.connect("enter-notify-event", self._on_top_contact)
 
         self._event_bus.subscribe(FLOATING_LAYOUT_CHANGED, self._on_layout_hint)
         self._event_bus.subscribe(WORKSPACE_CHANGED, self._on_layout_hint)
@@ -67,6 +75,7 @@ class BarRetractController:
         self._event_bus.unsubscribe(MONITOR_CHANGED, self._on_layout_hint)
         self._stop_poll()
         self._stop_anim()
+        self._reveal_strip.destroy()
         self._current_retract = 0.0
         self._target_retract = 0.0
         self._apply_retract(0)
@@ -82,8 +91,7 @@ class BarRetractController:
 
         clients = self._relevant_clients()
         self._sync_poll(clients)
-        target = self._compute_target(clients)
-        self._set_target(target)
+        self._set_target(self._desired_target(clients))
         return False
 
     def _relevant_clients(self) -> tuple[FloatingClient, ...]:
@@ -153,8 +161,21 @@ class BarRetractController:
         if not clients and self._target_retract <= 0 and self._current_retract <= 0:
             self._poll_source_id = 0
             return False
-        self._set_target(self._compute_target(clients))
+        self._set_target(self._desired_target(clients))
         return True
+
+    def _on_top_contact(self, *_args) -> bool:
+        """Pointer reached the screen edge or the bar: bring the bar back."""
+        self._held_open = True
+        self._reveal_strip.set_armed(False)
+        self._set_target(0)
+        return False
+
+    def _desired_target(self, clients: tuple[FloatingClient, ...]) -> int:
+        overlap = self._compute_target(clients)
+        if overlap <= 0:
+            self._held_open = False
+        return revealed_retract_px(overlap_px=overlap, held_open=self._held_open)
 
     def _set_target(self, target: int) -> None:
         target = max(0, int(target))
@@ -204,7 +225,36 @@ class BarRetractController:
         if retract_px <= 0:
             GtkLayerShell.auto_exclusive_zone_enable(self._shell)
             self._auto_exclusive = True
+            self._reveal_strip.set_armed(False)
             return
         visible = max(0, bar_height - retract_px)
         GtkLayerShell.set_exclusive_zone(self._shell, visible)
         self._auto_exclusive = False
+        self._reveal_strip.set_armed(retract_px > 0 and not self._held_open)
+
+
+class _TopRevealStrip(Gtk.Window):
+    """Invisible strip on the screen edge that brings a hidden bar back."""
+
+    def __init__(self, on_contact) -> None:
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_decorated(False)
+        self.set_app_paintable(True)
+        self.set_accept_focus(False)
+        self.set_size_request(-1, 6)
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_namespace(self, "jugoo-bar-reveal")
+        for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
+            GtkLayerShell.set_anchor(self, edge, True)
+        GtkLayerShell.set_exclusive_zone(self, 0)
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
+        self.set_opacity(0.02)
+        self.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK)
+        self.connect("enter-notify-event", on_contact)
+
+    def set_armed(self, armed: bool) -> None:
+        if armed and not self.get_visible():
+            self.show_all()
+        elif not armed and self.get_visible():
+            self.hide()

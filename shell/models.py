@@ -302,6 +302,89 @@ class BatterySnapshot:
         return f"{max(0, min(100, int(self.percentage)))}%"
 
 
+PHONE_PAIR_NONE = 0
+PHONE_PAIR_REQUESTED = 1
+PHONE_PAIR_REQUESTED_BY_PEER = 2
+PHONE_PAIR_PAIRED = 3
+
+
+@dataclass(frozen=True)
+class PhoneDevice:
+    """One KDE Connect device as seen by kdeconnectd."""
+
+    id: str
+    name: str
+    device_type: str = "phone"  # phone | tablet | desktop | laptop | tv
+    reachable: bool = False
+    pair_state: int = PHONE_PAIR_NONE
+    verification_key: str = ""
+    battery_charge: int | None = None
+    battery_charging: bool = False
+    plugins: tuple[str, ...] = ()
+
+    @property
+    def paired(self) -> bool:
+        return self.pair_state == PHONE_PAIR_PAIRED
+
+    @property
+    def pair_requested_by_peer(self) -> bool:
+        return self.pair_state == PHONE_PAIR_REQUESTED_BY_PEER
+
+    @property
+    def connected(self) -> bool:
+        return self.paired and self.reachable
+
+    @property
+    def battery_label(self) -> str:
+        if self.battery_charge is None:
+            return ""
+        return f"{max(0, min(100, int(self.battery_charge)))}%"
+
+
+@dataclass(frozen=True)
+class PhoneSnapshot:
+    """kdeconnectd state: ``available`` is False when the daemon is not running."""
+
+    available: bool
+    devices: tuple[PhoneDevice, ...] = ()
+
+    @staticmethod
+    def unavailable() -> "PhoneSnapshot":
+        return PhoneSnapshot(available=False)
+
+    @property
+    def primary(self) -> PhoneDevice | None:
+        """Connected device shown in the bar (phones before other device types)."""
+        connected = [device for device in self.devices if device.connected]
+        if not connected:
+            return None
+        connected.sort(key=lambda device: (device.device_type != "phone", device.name.casefold()))
+        return connected[0]
+
+    @property
+    def pending_pair_requests(self) -> tuple[PhoneDevice, ...]:
+        return tuple(device for device in self.devices if device.pair_requested_by_peer)
+
+    def get(self, device_id: str) -> PhoneDevice | None:
+        for device in self.devices:
+            if device.id == device_id:
+                return device
+        return None
+
+
+@dataclass(frozen=True)
+class RemoteControlSnapshot:
+    """Phone touchpad server: ``url`` carries the pairing token in its fragment."""
+
+    enabled: bool = False
+    running: bool = False
+    url: str = ""
+    clients: int = 0
+    error: str = ""
+    fingerprint: str = ""
+    ca_url: str = ""
+
+
 @dataclass(frozen=True)
 class NetworkInterfaceSnapshot:
     """Immutable view of one network interface for bar modules and control center."""
@@ -331,6 +414,17 @@ class WifiAccessPointSnapshot:
     secured: bool
     frequency_mhz: int
     active: bool = False
+    saved: bool = False
+
+
+@dataclass(frozen=True)
+class WifiCredentials:
+    """Credentials of a saved Wi-Fi profile, read on demand for sharing."""
+
+    ssid: str
+    password: str = ""
+    security: str = "WPA"
+    hidden: bool = False
 
 
 @dataclass(frozen=True)
@@ -458,6 +552,14 @@ class NotificationSnapshot:
     kind: str = NOTIFICATION_KIND_NORMAL
     meta: str = ""
     source: str = ""
+    # Device that forwarded it (KDE Connect ``x-kde-origin-name``), e.g. "Redmi 12".
+    origin_device: str = ""
+    # Non-empty when the sender accepts an inline reply (``inline-reply`` action).
+    reply_placeholder: str = ""
+
+    @property
+    def can_reply(self) -> bool:
+        return bool(self.reply_placeholder) and not self.dismissed
 
 
 def reorder_workspace_order(
@@ -835,13 +937,23 @@ def normalize_desktop_id(value: str) -> str:
     return ident
 
 
-def pin_application(pinned_ids: Sequence[str], app_id: str) -> tuple[str, ...]:
-    """Append ``app_id`` if missing; keep existing order otherwise."""
+def pin_application(
+    pinned_ids: Sequence[str],
+    app_id: str,
+    *,
+    limit: int | None = None,
+) -> tuple[str, ...]:
+    """Append ``app_id`` if missing; keep existing order otherwise.
+
+    ``limit`` refuses a new pin once that many applications are already pinned.
+    """
     ident = normalize_desktop_id(app_id)
     if not ident:
         return tuple(pinned_ids)
     ordered = tuple(normalize_desktop_id(item) for item in pinned_ids if normalize_desktop_id(item))
     if ident in ordered:
+        return ordered
+    if limit is not None and len(ordered) >= limit:
         return ordered
     return ordered + (ident,)
 

@@ -49,6 +49,9 @@ class SettingsStoreTests(unittest.TestCase):
         self.assertIn("escritorio.wallpaper_fill", settings_by_key())
         self.assertIn("notificaciones.grouping_mode", settings_by_key())
         self.assertIn("notificaciones.grouping_exceptions", settings_by_key())
+        borders = settings_by_key()["apariencia.bordes"]
+        self.assertEqual(borders.default, "curvos")
+        self.assertEqual({item for item, _label in borders.choices}, {"curvos", "cuadrados"})
 
     def test_layout_defaults_include_settings_slot(self) -> None:
         ids = {slot.id for slot in DEFAULT_LAYOUT}

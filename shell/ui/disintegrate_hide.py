@@ -37,6 +37,7 @@ _NAME_HINTS = (
 # Fullscreen door pickers — never steal their puerta close animation.
 _DOOR_LAYER_NAMES = (
     "shell-app-launcher",
+    "shell-app-wheel",
     "shell-clipboard-picker",
     "shell-emoji-picker",
 )

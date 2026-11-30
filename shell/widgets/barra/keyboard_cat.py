@@ -24,6 +24,7 @@ from ...servicios.teclado.actividad import (
     KEYBOARD_ACTIVITY,
     KEYBOARD_LISTENER_STATUS,
 )
+from ...controllers.voice_listen import VOICE_LISTEN_STATUS
 
 _STANDY = "keyboard_standy.svg"
 _FRAME1 = "keyboard_frame1.svg"
@@ -89,15 +90,25 @@ class KeyboardCatWidget(Gtk.Box):
         )
         self._event_bus.subscribe(KEYBOARD_ACTIVITY, self._on_keyboard_activity)
         self._event_bus.subscribe(KEYBOARD_LISTENER_STATUS, self._on_listener_status)
+        self._event_bus.subscribe(VOICE_LISTEN_STATUS, self._on_voice_status)
         self.connect("destroy", self._on_destroy)
         GLib.idle_add(self._fit_to_bar)
 
     def _on_destroy(self, *_args) -> None:
         self._event_bus.unsubscribe(KEYBOARD_ACTIVITY, self._on_keyboard_activity)
         self._event_bus.unsubscribe(KEYBOARD_LISTENER_STATUS, self._on_listener_status)
+        self._event_bus.unsubscribe(VOICE_LISTEN_STATUS, self._on_voice_status)
         if self._bar_allocate_id:
             self._bar_host.disconnect(self._bar_allocate_id)
             self._bar_allocate_id = 0
+
+    def _on_voice_status(self, status: object) -> None:
+        if status == "listening":
+            self.set_tooltip_text("Gato teclado — escuchando comando de voz")
+        elif status == "processing":
+            self.set_tooltip_text("Gato teclado — procesando voz")
+        elif status == "idle":
+            self.set_tooltip_text("Gato teclado")
 
     def _on_listener_status(self, status: object) -> None:
         if status == "listening":

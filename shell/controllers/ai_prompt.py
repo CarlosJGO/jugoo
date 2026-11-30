@@ -42,6 +42,10 @@ class AiPromptController:
     def close(self) -> None:
         self._overlay.close_prompt()
 
+    def ask(self, text: str) -> None:
+        """Submit a prompt without opening the overlay (used by phone remote)."""
+        self._on_submit(text)
+
     def _on_submit(self, text: str) -> None:
         cleaned = text.strip()
         if not cleaned or self._busy:

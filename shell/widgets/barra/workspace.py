@@ -32,6 +32,9 @@ from ...models import (
 )
 from ...ui.workspace_accents import accent_class_for_workspace
 
+from ...servicios.escritorio.hyprland import WINDOW_ACTION_REQUESTED, WINDOW_MOVE_REQUESTED
+from ..aplicaciones.context_menu import MenuEntry, popup_application_menu
+
 WORKSPACE_CHANGED = "workspace_changed"
 WORKSPACE_REQUESTED = "workspace_requested"
 WORKSPACE_REORDER_REQUESTED = "workspace_reorder_requested"
@@ -44,6 +47,8 @@ WORKSPACE_AUDIO_REQUESTED = "workspace_audio_requested"
 WORKSPACE_ACCENTS_CHANGED = "workspace_accents_changed"
 AUDIO_CHANGED = "audio_changed"
 _WORKSPACE_DRAG_THRESHOLD_PX = 8
+_WINDOW_DRAG_TARGET = "application/x-jugoo-window-address"
+MINIMIZED_WORKSPACE = "special:minimizados"
 _ACCENT_CLASS_PREFIX = "ws-accent-"
 
 
@@ -60,14 +65,22 @@ class WorkspaceButton(Gtk.Button):
         workspace_id: int,
         on_activate: Callable[[int], None],
         on_audio_request: Callable[[int, Gtk.Widget], None],
+        on_window_activate: Callable[[int, str], None],
+        on_window_move: Callable[[str, int], None],
+        on_window_action: Callable[[str, str], None],
     ) -> None:
         super().__init__()
         self.workspace_id = workspace_id
         self._workspace: Workspace | None = None
+        self._on_activate = on_activate
         self._on_audio_request = on_audio_request
+        self._on_window_activate = on_window_activate
+        self._on_window_move = on_window_move
+        self._on_window_action = on_window_action
         self.get_style_context().add_class("workspace-button")
-        self.connect("clicked", self._activate, on_activate)
+        self.connect("clicked", self._activate)
         self.connect("button-press-event", self._on_button_press)
+        self._configure_window_drop(self)
 
         # Gtk.Button does not reliably receive enter/leave when the pointer moves
         # over child widgets. Track hover on an inner EventBox that wraps all content.
@@ -82,6 +95,7 @@ class WorkspaceButton(Gtk.Button):
         self._hover_surface.connect("enter-notify-event", self._on_pointer_enter)
         self._hover_surface.connect("leave-notify-event", self._on_pointer_leave)
         self._hover_surface.connect("button-press-event", self._on_hover_surface_press)
+        self._configure_window_drop(self._hover_surface)
 
         self._content = Gtk.Stack()
         self._content.set_transition_type(Gtk.StackTransitionType.NONE)
@@ -95,8 +109,8 @@ class WorkspaceButton(Gtk.Button):
         self.add(self._hover_surface)
         self._content.show_all()
 
-    def _activate(self, _button: Gtk.Button, on_activate: Callable[[int], None]) -> None:
-        on_activate(self.workspace_id)
+    def _activate(self, *_args) -> None:
+        self._on_activate(self.workspace_id)
 
     def _on_button_press(self, _widget: Gtk.Widget, event: Gdk.EventButton) -> bool:
         if event.button == 3:
@@ -109,6 +123,27 @@ class WorkspaceButton(Gtk.Button):
             self._on_audio_request(self.workspace_id, self)
             return True
         return False
+
+    def _configure_window_drop(self, widget: Gtk.Widget) -> None:
+        targets = [Gtk.TargetEntry.new(_WINDOW_DRAG_TARGET, Gtk.TargetFlags.SAME_APP, 0)]
+        widget.drag_dest_set(Gtk.DestDefaults.ALL, targets, Gdk.DragAction.MOVE)
+        widget.connect("drag-data-received", self._on_window_drop)
+
+    def _on_window_drop(
+        self,
+        _widget: Gtk.Widget,
+        context: Gdk.DragContext,
+        _x: int,
+        _y: int,
+        selection: Gtk.SelectionData,
+        _info: int,
+        timestamp: int,
+    ) -> None:
+        address = selection.get_text()
+        success = bool(address and self.workspace_id > 0)
+        if success:
+            self._on_window_move(address, self.workspace_id)
+        Gtk.drag_finish(context, success, False, timestamp)
 
     def _on_pointer_enter(self, _widget: Gtk.Widget, _event: Gdk.EventCrossing) -> bool:
         self.emit("workspace-entered", self.workspace_id)
@@ -207,6 +242,10 @@ class WorkspaceButton(Gtk.Button):
                 window,
                 icon,
                 window.address == workspace.focused_window_address,
+                on_activate=self._on_window_activate,
+                on_action=self._on_window_action,
+                workspace_id=self.workspace_id,
+                minimized=workspace.name == MINIMIZED_WORKSPACE,
             )
             self._icons.pack_start(application_icon, False, False, 0)
         hidden_count = len(workspace.windows) - len(visible_pairs)
@@ -225,9 +264,24 @@ class WorkspaceApplicationIcon(Gtk.EventBox):
         "application-left": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
     }
 
-    def __init__(self, window: Window, icon_name: str, focused: bool) -> None:
+    def __init__(
+        self,
+        window: Window,
+        icon_name: str,
+        focused: bool,
+        *,
+        on_activate: Callable[[int, str], None],
+        on_action: Callable[[str, str], None],
+        workspace_id: int,
+        minimized: bool = False,
+    ) -> None:
         super().__init__()
         self._window_address = window.address
+        self._workspace_id = workspace_id
+        self._on_activate = on_activate
+        self._on_action = on_action
+        self._minimized = minimized
+        self._dragging = False
         context = self.get_style_context()
         context.add_class("workspace-application-icon")
         if focused:
@@ -236,8 +290,21 @@ class WorkspaceApplicationIcon(Gtk.EventBox):
         image = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.MENU)
         image.set_pixel_size(FOCUSED_APPLICATION_ICON_SIZE if focused else APPLICATION_ICON_SIZE)
         self.add(image)
+        self.add_events(
+            Gdk.EventMask.ENTER_NOTIFY_MASK
+            | Gdk.EventMask.LEAVE_NOTIFY_MASK
+            | Gdk.EventMask.BUTTON_PRESS_MASK
+            | Gdk.EventMask.BUTTON_RELEASE_MASK
+        )
         self.connect("enter-notify-event", self._on_pointer_enter)
         self.connect("leave-notify-event", self._on_pointer_leave)
+        self.connect("button-press-event", self._on_button_press)
+        self.connect("button-release-event", self._on_button_release)
+        targets = [Gtk.TargetEntry.new(_WINDOW_DRAG_TARGET, Gtk.TargetFlags.SAME_APP, 0)]
+        self.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, targets, Gdk.DragAction.MOVE)
+        self.connect("drag-data-get", self._on_drag_data_get)
+        self.connect("drag-begin", self._on_drag_begin)
+        self.connect("drag-end", self._on_drag_end)
 
     def _on_pointer_enter(self, _icon: Gtk.EventBox, _event: object) -> bool:
         self.emit("application-entered", self._window_address)
@@ -246,6 +313,55 @@ class WorkspaceApplicationIcon(Gtk.EventBox):
     def _on_pointer_leave(self, _icon: Gtk.EventBox, _event: object) -> bool:
         self.emit("application-left", self._window_address)
         return False
+
+    def _on_button_press(self, _icon: Gtk.EventBox, event: Gdk.EventButton) -> bool:
+        if event.button != 3:
+            return False
+        popup_application_menu(event, self._menu_entries())
+        return True
+
+    def _menu_entries(self) -> list[MenuEntry]:
+        def run(action: str) -> Callable[[], None]:
+            return lambda: self._on_action(action, self._window_address)
+
+        return [
+            ("Restaurar" if self._minimized else "Minimizar", run("minimize")),
+            ("Maximizar / restaurar tamaño", run("max")),
+            ("Mitad izquierda", run("left")),
+            ("Mitad derecha", run("right")),
+            None,
+            ("Dividir en 2", run("split2")),
+            ("Dividir en 4", run("split4")),
+            ("Mosaico", run("grid")),
+            ("Cascada", run("cascade")),
+            ("Restaurar todas las minimizadas", run("restore-all")),
+            None,
+            ("Cerrar", run("close")),
+        ]
+
+    def _on_button_release(self, _icon: Gtk.EventBox, event: Gdk.EventButton) -> bool:
+        if event.button != 1:
+            return False
+        if self._dragging:
+            return True
+        self._on_activate(self._workspace_id, self._window_address)
+        return True
+
+    def _on_drag_begin(self, *_args) -> None:
+        self._dragging = True
+
+    def _on_drag_end(self, *_args) -> None:
+        self._dragging = False
+
+    def _on_drag_data_get(
+        self,
+        _icon: Gtk.Widget,
+        _context: Gdk.DragContext,
+        selection: Gtk.SelectionData,
+        _info: int,
+        _timestamp: int,
+    ) -> None:
+        selection.set_text(self._window_address, -1)
 
 
 class WorkspaceBlockWidget(Gtk.EventBox):
@@ -498,6 +614,9 @@ class WorkspaceWidget(Gtk.Box):
                 workspace_id,
                 self._on_button_clicked,
                 self._on_audio_requested,
+                self._on_window_icon_clicked,
+                self._on_window_dropped,
+                self._on_window_action,
             )
             button.connect("workspace-entered", self._on_workspace_entered)
             button.connect("workspace-left", self._on_workspace_left)
@@ -508,6 +627,25 @@ class WorkspaceWidget(Gtk.Box):
         if self._suppress_workspace_click:
             return
         self._event_bus.emit(WORKSPACE_REQUESTED, workspace_id)
+
+    def _on_window_icon_clicked(self, _workspace_id: int, address: str) -> None:
+        """Taskbar click: restore if minimized, minimize if focused, else focus."""
+        if self._suppress_workspace_click:
+            return
+        self._on_window_action("focus", address)
+
+    def _on_window_action(self, action: str, address: str) -> None:
+        if address:
+            self._event_bus.emit(
+                WINDOW_ACTION_REQUESTED,
+                {"action": action, "address": address},
+            )
+
+    def _on_window_dropped(self, address: str, workspace_id: int) -> None:
+        self._event_bus.emit(
+            WINDOW_MOVE_REQUESTED,
+            {"address": address, "workspace_id": workspace_id},
+        )
 
     def _on_audio_requested(self, workspace_id: int, widget: Gtk.Widget) -> None:
         self._event_bus.emit(

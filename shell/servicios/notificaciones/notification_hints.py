@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,49 @@ def normalize_hints(raw_hints: dict[Any, Any] | None) -> dict[str, Any]:
     for key, value in raw_hints.items():
         normalized[str(key)] = _unpack_variant(value)
     return normalized
+
+
+@dataclass(frozen=True)
+class ForwardedFields:
+    app_name: str
+    summary: str
+    body: str
+    origin_device: str = ""
+    reply_placeholder: str = ""
+
+
+def forwarded_notification_fields(
+    *,
+    app_name: str,
+    summary: str,
+    body: str,
+    actions: list[str],
+    hints: dict[str, Any],
+) -> ForwardedFields:
+    """Apply KDE hints: real app name, origin device and inline-reply support.
+
+    KDE Connect sends ``app_name="KDE Connect"`` for every phone app and puts
+    the phone app ("WhatsApp") in ``x-kde-display-appname``; using it keeps
+    grouping, mute and block per phone app. Forwarded bodies arrive
+    HTML-escaped because we advertise ``body-markup``; labels render plain text.
+    """
+    display_app = _hint_string(hints, "x-kde-display-appname")
+    origin = _hint_string(hints, "x-kde-origin-name")
+    if display_app:
+        app_name = html.unescape(display_app)
+    if origin:
+        body = html.unescape(body)
+    action_keys = {str(key) for key in actions[0::2]}
+    placeholder = ""
+    if "inline-reply" in action_keys:
+        placeholder = _hint_string(hints, "x-kde-reply-placeholder-text") or "Responder…"
+    return ForwardedFields(
+        app_name=app_name,
+        summary=summary,
+        body=body,
+        origin_device=origin,
+        reply_placeholder=placeholder,
+    )
 
 
 def urgency_from_hints(hints: dict[str, Any]) -> int:

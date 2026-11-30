@@ -30,7 +30,7 @@ SAMPLE_CONF = """
 # comment
 bind = SUPER, Return, exec, /usr/bin/xfce4-terminal
 bind = SUPER, Space, exec, jugoo action launcher
-bind = SUPER, W, exec, /usr/bin/env MOZ_ENABLE_WAYLAND=1 /usr/bin/firefox --new-instance
+bind = SUPER, W, exec, /usr/bin/env MOZ_ENABLE_WAYLAND=1 /usr/bin/firefox --new-window
 bind = SUPER, Q, killactive,
 bind = SUPER SHIFT, Q, exit,
 bind = SUPER, 1, workspace, 1
@@ -208,11 +208,20 @@ class ShortcutRegistryTests(unittest.TestCase):
 
         desc, category, source, action = classify_bind(
             "exec",
-            "/usr/bin/env MOZ_ENABLE_WAYLAND=1 /usr/bin/firefox --new-instance",
+            "/usr/bin/env MOZ_ENABLE_WAYLAND=1 /usr/bin/firefox --new-window",
         )
         self.assertEqual(source, "application")
         self.assertEqual(action, "firefox")
         self.assertIn("Firefox", desc)
+
+        desc, category, source, action = classify_bind(
+            "exec",
+            "hyprctl keyword general:layout dwindle",
+        )
+        self.assertEqual(source, "hyprland")
+        self.assertEqual(action, "layout:dwindle")
+        self.assertEqual(category, "Ventanas")
+        self.assertIn("Dividir", desc)
 
         desc, category, source, action = classify_bind("exit", "")
         self.assertEqual(source, "system")

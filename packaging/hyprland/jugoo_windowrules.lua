@@ -35,9 +35,10 @@ hl.window_rule({
     float = true,
     center = false,
     persistent_size = false,
-    no_focus = false,
-    no_initial_focus = false,
-    focus_on_activate = true,
+    no_focus = true,
+    no_initial_focus = true,
+    focus_on_activate = false,
+    suppress_event = "activate activatefocus",
 })
 
 local interactive = {
@@ -46,6 +47,7 @@ local interactive = {
     { "SHELL-EMOJI-PICKER", "^Jugoo Emoji$" },
     { "SHELL-SETTINGS", "^Jugoo Configuraciones$" },
     { "SHELL-TASKS", "^Jugoo Tasks$" },
+    { "SHELL-NOTIFICATIONS", "^Jugoo Notifications$" },
 }
 
 for _, entry in ipairs(interactive) do

@@ -16,6 +16,21 @@ sudo pacman -S hyprpolkitagent
 # Tras esto, cierra sesión para que el grupo surta efecto.
 # sudo usermod -aG input "$USER"
 
+# Opcional: código QR para compartir la red Wi-Fi conectada (Centro de control → Red)
+# sudo pacman -S python-qrcode
+
+# Opcional: teléfono como extensión de Jugoo (batería, notificaciones, archivos,
+# buscar teléfono, comandos remotos). Jugoo arranca kdeconnectd vía D-Bus.
+# En el teléfono: app «KDE Connect» (Play Store / F-Droid), misma red Wi-Fi.
+# Firewall: abrir 1714-1764 TCP/UDP.
+# sudo pacman -S kdeconnect
+# Debian/Ubuntu: sudo apt install --no-install-recommends kdeconnect
+
+# Opcional: control remoto propio (touchpad + teclado desde el navegador del móvil).
+# Necesita openssl (certificado HTTPS), wtype (texto) y acceso a /dev/uinput:
+# bash scripts/setup-remote-input.sh
+# Firewall: abrir 8765 TCP en la red local.
+
 # Opcional: reproductor multimedia integrado
 # sudo pacman -S strawberry
 
