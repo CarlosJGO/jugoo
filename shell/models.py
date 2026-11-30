@@ -386,6 +386,40 @@ class RemoteControlSnapshot:
 
 
 @dataclass(frozen=True)
+class BluetoothDeviceSnapshot:
+    """One BlueZ device (paired, connected, or discovered)."""
+
+    path: str
+    address: str
+    name: str
+    alias: str = ""
+    icon: str = ""
+    paired: bool = False
+    connected: bool = False
+    trusted: bool = False
+    connecting: bool = False
+    battery_percent: int | None = None
+
+
+@dataclass(frozen=True)
+class BluetoothSnapshot:
+    """Adapter + device list for the Bluetooth control-center section."""
+
+    available: bool = False
+    powered: bool = False
+    discovering: bool = False
+    adapter_name: str = ""
+    adapter_address: str = ""
+    devices: tuple["BluetoothDeviceSnapshot", ...] = ()
+    status_message: str = ""
+    error_message: str = ""
+
+    @classmethod
+    def unavailable(cls, message: str = "Bluetooth no disponible") -> "BluetoothSnapshot":
+        return cls(available=False, status_message=message)
+
+
+@dataclass(frozen=True)
 class NetworkInterfaceSnapshot:
     """Immutable view of one network interface for bar modules and control center."""
 

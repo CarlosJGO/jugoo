@@ -10,11 +10,17 @@ from gi.repository import Gio, GLib, Gtk
 
 from ..eventbus import EventBus
 from ..popup_handle import PopupHandle, PopupOutsideDismiss
+from ..servicios.bluetooth.service import (
+    BLUETOOTH_CHANGED,
+    BLUETOOTH_CLICKED,
+    BluetoothService,
+)
 from ..servicios.movil.kdeconnect import PHONE_CHANGED, PHONE_PANEL_REQUESTED, PhoneService
 from ..servicios.movil.remoto.servidor import REMOTE_CHANGED, RemoteControlService
 from ..servicios.red.network import NETWORK_CHANGED, NETWORK_ETHERNET_CLICKED, NetworkService
 from ..widgets.centro_control.popup import ControlCenterPopup
 from ..widgets.centro_control.views import ControlCenterView
+from ..widgets.barra.bluetooth import BluetoothWidget
 from ..widgets.barra.ethernet import EthernetWidget
 from ..widgets.barra.phone import PhoneWidget
 from ..widgets.barra.power import POWER_CONTROL_CENTER_REQUESTED, PowerWidget
@@ -31,6 +37,8 @@ class ControlCenterController:
         power_widget: PowerWidget,
         shell_window: Gtk.Window,
         *,
+        bluetooth_service: BluetoothService | None = None,
+        bluetooth_widget: BluetoothWidget | None = None,
         phone_service: PhoneService | None = None,
         phone_widget: PhoneWidget | None = None,
         remote_service: RemoteControlService | None = None,
@@ -38,6 +46,7 @@ class ControlCenterController:
         self._event_bus = event_bus
         self._service = network_service
         self._ethernet_widget = ethernet_widget
+        self._bluetooth_widget = bluetooth_widget
         self._power_widget = power_widget
         self._phone_widget = phone_widget
         self._shell_window = shell_window
@@ -47,6 +56,15 @@ class ControlCenterController:
                 shell_window,
                 network_service,
                 view=ControlCenterView.NETWORK,
+                bluetooth_service=bluetooth_service,
+            ),
+        )
+        self._bluetooth_panel = PopupHandle(
+            lambda: ControlCenterPopup(
+                shell_window,
+                network_service,
+                view=ControlCenterView.BLUETOOTH,
+                bluetooth_service=bluetooth_service,
             ),
         )
         self._full_center = PopupHandle(
@@ -54,6 +72,7 @@ class ControlCenterController:
                 shell_window,
                 network_service,
                 view=ControlCenterView.FULL,
+                bluetooth_service=bluetooth_service,
                 phone_service=phone_service,
                 remote_service=remote_service,
             ),
@@ -71,18 +90,25 @@ class ControlCenterController:
         self._active_anchor: Gtk.Widget | None = None
 
         self._event_bus.subscribe(NETWORK_ETHERNET_CLICKED, self._on_network_panel_requested)
+        self._event_bus.subscribe(BLUETOOTH_CLICKED, self._on_bluetooth_panel_requested)
         self._event_bus.subscribe(
             POWER_CONTROL_CENTER_REQUESTED,
             self._on_full_control_center_requested,
         )
         self._event_bus.subscribe(NETWORK_CHANGED, self._on_section_state_changed)
+        self._event_bus.subscribe(BLUETOOTH_CHANGED, self._on_section_state_changed)
         self._event_bus.subscribe(PHONE_PANEL_REQUESTED, self._on_phone_panel_requested)
         self._event_bus.subscribe(PHONE_CHANGED, self._on_section_state_changed)
         self._event_bus.subscribe(REMOTE_CHANGED, self._on_section_state_changed)
 
     def close_popup(self) -> None:
         self._outside_click.uninstall()
-        for handle in (self._network_panel, self._full_center, self._phone_panel):
+        for handle in (
+            self._network_panel,
+            self._bluetooth_panel,
+            self._full_center,
+            self._phone_panel,
+        ):
             popup = handle.maybe
             if popup is not None:
                 popup.close_popup()
@@ -91,6 +117,14 @@ class ControlCenterController:
 
     def toggle_network_panel(self) -> None:
         self._toggle_panel(self._network_panel, self._ethernet_widget.get_anchor_button())
+
+    def toggle_bluetooth_panel(self) -> None:
+        anchor = (
+            self._bluetooth_widget.get_anchor_button()
+            if self._bluetooth_widget is not None
+            else self._ethernet_widget.get_anchor_button()
+        )
+        self._toggle_panel(self._bluetooth_panel, anchor)
 
     def toggle_full_control_center(self) -> None:
         self._power_widget.close_menu()
@@ -132,6 +166,13 @@ class ControlCenterController:
         self.toggle_network_panel()
         return False
 
+    def _on_bluetooth_panel_requested(self, _snapshot) -> None:
+        GLib.idle_add(self._handle_bluetooth_panel_requested)
+
+    def _handle_bluetooth_panel_requested(self) -> bool:
+        self.toggle_bluetooth_panel()
+        return False
+
     def _on_full_control_center_requested(self, _anchor_button) -> None:
         GLib.idle_add(self._handle_full_control_center_requested)
 
@@ -150,7 +191,12 @@ class ControlCenterController:
         GLib.idle_add(self._handle_section_state_changed)
 
     def _handle_section_state_changed(self) -> bool:
-        for handle in (self._network_panel, self._full_center, self._phone_panel):
+        for handle in (
+            self._network_panel,
+            self._bluetooth_panel,
+            self._full_center,
+            self._phone_panel,
+        ):
             popup = handle.maybe
             if popup is not None and popup.get_visible():
                 popup.refresh()

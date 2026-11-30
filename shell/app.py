@@ -55,6 +55,7 @@ from .servicios.movil.kdeconnect import PhoneService
 from .servicios.movil.remoto.bridge import RemoteDesktopBridge
 from .servicios.movil.remoto.servidor import RemoteControlService
 from .servicios.multimedia.media import MediaService
+from .servicios.bluetooth.service import BluetoothService
 from .servicios.red.network import NetworkService
 from .servicios.notificaciones.notifications import (
     NOTIFICATION_RECEIVED,
@@ -73,6 +74,7 @@ from .servicios.teclado.actividad import KeyboardActivityService
 from .settings.manager import SettingsManager
 from .widgets.barra.active_window import ActiveWindowWidget
 from .widgets.barra.clock import ClockWidget
+from .widgets.barra.bluetooth import BluetoothWidget
 from .widgets.barra.ethernet import EthernetWidget
 from .widgets.barra.battery import BatteryWidget
 from .widgets.barra.keyboard_cat import KeyboardCatWidget
@@ -221,6 +223,7 @@ class ShellApplication(Gtk.Window):
             notifications=self.notification_service,
         )
         self.network_service = NetworkService(self.event_bus)
+        self.bluetooth_service = BluetoothService(self.event_bus)
         self.phone_service = PhoneService(self.event_bus)
         self.notification_service.set_phone_reply(
             lambda snapshot, message: self.phone_service.send_notification_reply(
@@ -289,6 +292,7 @@ class ShellApplication(Gtk.Window):
         self.layout.left.add(self.keyboard_cat_widget)
 
         self.ethernet_widget = EthernetWidget(self.event_bus, self.network_service)
+        self.bluetooth_widget = BluetoothWidget(self.event_bus, self.bluetooth_service)
         self.battery_widget = BatteryWidget(self.event_bus, self.battery_service)
         self.volume_widget = VolumeWidget(self.event_bus, self.audio_service)
         self.tray_widget = SystemTrayWidget(self.tray_service)
@@ -302,6 +306,7 @@ class ShellApplication(Gtk.Window):
         self.phone_widget = PhoneWidget(self.event_bus, self.phone_service)
         self.layout.right.add(self.phone_widget)
         self.layout.right.add(self.ethernet_widget)
+        self.layout.right.add(self.bluetooth_widget)
         self.layout.right.add(self.volume_widget)
         self.layout.right.add(self.battery_widget)
         self.stats_widget = StatsWidget(self.system_stats, self, self.event_bus)
@@ -320,6 +325,8 @@ class ShellApplication(Gtk.Window):
             self.ethernet_widget,
             self.power_widget,
             self,
+            bluetooth_service=self.bluetooth_service,
+            bluetooth_widget=self.bluetooth_widget,
             phone_service=self.phone_service,
             phone_widget=self.phone_widget,
             remote_service=self.remote_service,
@@ -449,7 +456,7 @@ class ShellApplication(Gtk.Window):
                           self.audio_service.start, self.battery_service.start,
                           self.volume_osd_controller.start, self.bar_retract_controller.start,
                           self.keyboard_activity.start)),
-            ("P2-services", (self.network_service.start, self.notification_service.start,
+            ("P2-services", (self.network_service.start, self.bluetooth_service.start, self.notification_service.start,
                               self.media_service.start, self.phone_service.start,
                               self.remote_service.start, self.audio_visualizer.start,
                               self.tasks_service.start, self.task_watcher_bridge.start)),
@@ -725,6 +732,7 @@ class ShellApplication(Gtk.Window):
         self.bar_retract_controller.close()
         self.audio_service.close()
         self.network_service.close()
+        self.bluetooth_service.close()
         self.phone_pair_controller.close()
         self.phone_service.close()
         self.remote_service.close()

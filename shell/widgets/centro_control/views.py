@@ -13,3 +13,4 @@ class ControlCenterView(str, Enum):
     AUDIO = "audio"
     MEDIA = "media"
     PHONE = "phone"
+    BLUETOOTH = "bluetooth"

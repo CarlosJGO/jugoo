@@ -29,11 +29,15 @@ from ...window_identity import (
 )
 from ...servicios.movil.kdeconnect import PhoneService
 from ...servicios.movil.remoto.servidor import RemoteControlService
+from ...servicios.bluetooth.service import BluetoothService
+from .bluetooth_section import ControlCenterBluetoothSection
 from .network_section import ControlCenterNetworkSection
 from .phone_section import ControlCenterPhoneSection
 from .placeholder_section import ControlCenterPlaceholderSection
 from .remote_section import ControlCenterRemoteSection
 from .views import ControlCenterView
+
+TITLE_BLUETOOTH_PANEL = "Bluetooth"
 
 _VIEW_WINDOW_NAMES = {
     ControlCenterView.FULL: "shell-control-center",
@@ -41,6 +45,7 @@ _VIEW_WINDOW_NAMES = {
     ControlCenterView.AUDIO: "shell-audio-panel",
     ControlCenterView.MEDIA: "shell-media-panel",
     ControlCenterView.PHONE: "shell-phone-panel",
+    ControlCenterView.BLUETOOTH: "shell-bluetooth-panel",
 }
 
 _VIEW_TITLES = {
@@ -49,6 +54,7 @@ _VIEW_TITLES = {
     ControlCenterView.AUDIO: TITLE_CONTROL_CENTER,
     ControlCenterView.MEDIA: TITLE_CONTROL_CENTER,
     ControlCenterView.PHONE: TITLE_PHONE_PANEL,
+    ControlCenterView.BLUETOOTH: TITLE_BLUETOOTH_PANEL,
 }
 
 _VIEW_HEADINGS = {
@@ -57,6 +63,7 @@ _VIEW_HEADINGS = {
     ControlCenterView.AUDIO: "Audio",
     ControlCenterView.MEDIA: "Media",
     ControlCenterView.PHONE: "Teléfono",
+    ControlCenterView.BLUETOOTH: "Bluetooth",
 }
 
 
@@ -71,6 +78,7 @@ class ControlCenterPopup(Gtk.Window):
         view: ControlCenterView = ControlCenterView.FULL,
         phone_service: PhoneService | None = None,
         remote_service: RemoteControlService | None = None,
+        bluetooth_service: BluetoothService | None = None,
     ) -> None:
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
 
@@ -84,6 +92,8 @@ class ControlCenterPopup(Gtk.Window):
         self._fixed_popup_top: int | None = None
         self._network_section: ControlCenterNetworkSection | None = None
         self._phone_section: ControlCenterPhoneSection | None = None
+        self._bluetooth_service = bluetooth_service
+        self._bluetooth_section: ControlCenterBluetoothSection | None = None
 
         self.set_name(_VIEW_WINDOW_NAMES[view])
         register_shell_popup(self, shell_window)
@@ -140,6 +150,20 @@ class ControlCenterPopup(Gtk.Window):
             )
             body.pack_start(self._network_section, False, False, 0)
 
+        if bluetooth_service is not None and view in (
+            ControlCenterView.FULL,
+            ControlCenterView.NETWORK,
+            ControlCenterView.BLUETOOTH,
+        ):
+            self._bluetooth_section = ControlCenterBluetoothSection(
+                on_toggle_powered=bluetooth_service.set_powered,
+                on_request_discovery=bluetooth_service.request_discovery,
+                on_connect=bluetooth_service.connect_device,
+                on_disconnect=bluetooth_service.disconnect_device,
+                on_forget=bluetooth_service.forget_device,
+            )
+            body.pack_start(self._bluetooth_section, False, False, 0)
+
         if phone_service is not None and view in (
             ControlCenterView.FULL,
             ControlCenterView.PHONE,
@@ -194,6 +218,12 @@ class ControlCenterPopup(Gtk.Window):
             self._remote_service.refresh_address()
         self.refresh()
         if (
+            self._bluetooth_section is not None
+            and self._bluetooth_service is not None
+            and self._bluetooth_service.snapshot.powered
+        ):
+            self._bluetooth_service.request_discovery()
+        if (
             self._network_section is not None
             and wifi_scan_allowed(self._service.snapshot)
         ):
@@ -222,6 +252,8 @@ class ControlCenterPopup(Gtk.Window):
             self._phone_section.refresh(self._phone_service.snapshot)
         if self._remote_section is not None and self._remote_service is not None:
             self._remote_section.refresh(self._remote_service.snapshot)
+        if self._bluetooth_section is not None and self._bluetooth_service is not None:
+            self._bluetooth_section.refresh(self._bluetooth_service.snapshot)
 
     def _position_after_show(self) -> bool:
         if self._anchor_button is None:

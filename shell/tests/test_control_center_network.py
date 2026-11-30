@@ -635,6 +635,11 @@ def _make_controller_stub(*, network_visible: bool = False, full_visible: bool =
         })(),
     })()
     controller._phone_widget = None
+    controller._bluetooth_widget = None
+    controller._bluetooth_panel = type("PopupHandle", (), {
+        "is_visible": lambda self: False,
+        "maybe": None,
+    })()
     controller._phone_panel = type("PopupHandle", (), {
         "is_visible": lambda self: False,
         "maybe": None,
@@ -700,3 +705,67 @@ if __name__ == "__main__":
     test_power_right_click_event_opens_full_control_center()
     test_power_event_constant_is_registered()
     print("control center network tests OK")
+
+
+def test_bluetooth_popup_uses_bluetooth_view() -> None:
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        return
+
+    from shell.servicios.bluetooth.service import BluetoothService
+    from shell.widgets.centro_control.popup import ControlCenterPopup
+
+    shell = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+    network = NetworkService(EventBus())
+    bluetooth = BluetoothService(EventBus())
+    anchor = Gtk.Button(label="Bluetooth")
+    shell.add(anchor)
+
+    popup = ControlCenterPopup(
+        shell,
+        network,
+        view=ControlCenterView.BLUETOOTH,
+        bluetooth_service=bluetooth,
+    )
+    assert popup.view is ControlCenterView.BLUETOOTH
+    assert popup.get_name() == "shell-bluetooth-panel"
+    assert popup.get_title() == "Bluetooth"
+    assert popup._bluetooth_section is not None
+
+    popup.open_for(anchor)
+    while Gtk.events_pending():
+        Gtk.main_iteration()
+    assert popup.get_visible()
+
+    popup.close_popup()
+    shell.destroy()
+    popup.destroy()
+
+
+def test_full_control_center_shows_bluetooth_and_phone_together() -> None:
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        return
+
+    from shell.servicios.bluetooth.service import BluetoothService
+    from shell.servicios.movil.kdeconnect import PhoneService
+    from shell.widgets.centro_control.popup import ControlCenterPopup
+
+    shell = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+    network = NetworkService(EventBus())
+    bluetooth = BluetoothService(EventBus())
+    phone = PhoneService(EventBus())
+    anchor = Gtk.Button(label="Power")
+    shell.add(anchor)
+
+    popup = ControlCenterPopup(
+        shell,
+        network,
+        view=ControlCenterView.FULL,
+        bluetooth_service=bluetooth,
+        phone_service=phone,
+    )
+    assert popup._bluetooth_section is not None
+    assert popup._phone_section is not None
+
+    popup.close_popup()
+    shell.destroy()
+    popup.destroy()
