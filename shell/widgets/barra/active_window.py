@@ -550,7 +550,15 @@ class ActiveWindowWidget(Gtk.EventBox):
         self._player_artist.set_no_show_all(False)
 
     def _render_window(self, active_window: ActiveWindow) -> None:
-        self._icon.set_from_icon_name(active_window.icon, Gtk.IconSize.MENU)
+        if active_window.icon.startswith("/"):
+            from gi.repository import GdkPixbuf
+            try:
+                self._icon.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                    active_window.icon, ACTIVE_WINDOW_ICON_SIZE, ACTIVE_WINDOW_ICON_SIZE, True))
+            except GLib.Error:
+                self._icon.set_from_icon_name("applications-games-symbolic", Gtk.IconSize.MENU)
+        else:
+            self._icon.set_from_icon_name(active_window.icon, Gtk.IconSize.MENU)
         self._icon.set_pixel_size(ACTIVE_WINDOW_ICON_SIZE)
         self._primary.set_text(window_bar_primary(active_window))
         self._status.set_text("")

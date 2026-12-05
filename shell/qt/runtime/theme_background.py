@@ -1,0 +1,208 @@
+"""Qt presentation of Jugoo's original shared Space/Matrix Cairo scenery."""
+from __future__ import annotations
+
+import json
+import math
+from types import SimpleNamespace
+import weakref
+
+import cairo
+from PyQt6 import sip
+from PyQt6.QtCore import QObject, QTimer, QPointF, pyqtProperty, pyqtSignal
+from PyQt6.QtGui import QImage
+from PyQt6.QtQuick import QQuickPaintedItem
+from PyQt6.QtQml import qmlRegisterType
+
+from ...ui.background_paint import (
+    _generate_stars, _generate_matrix, _path_rounded_rect,
+    _paint_flat_background, _paint_space_background, _paint_matrix_background, _rim_rgb,
+)
+
+
+class _SceneClock(QObject):
+    """One timer for all visible themed surfaces; no idle window repaint loop."""
+    def __init__(self):
+        super().__init__()
+        self.items = weakref.WeakSet()
+        self.elapsed = 0
+        self.timer = QTimer(self)
+        self.timer.setInterval(48)
+        self.timer.timeout.connect(self.tick)
+
+    def sync(self):
+        # Window detach signals can arrive after Qt has deleted the clock's
+        # child timer during application/interpreter teardown.
+        if sip.isdeleted(self.timer):
+            return
+        if any(item.needs_tick() for item in self.items):
+            if not self.timer.isActive():
+                self.timer.start()
+        else:
+            self.timer.stop()
+
+    def tick(self):
+        self.elapsed += 48
+        for item in tuple(self.items):
+            if item.needs_tick():
+                item._elapsed = self.elapsed
+                item.update()
+        self.sync()
+
+
+_clock = None
+_registered = False
+
+
+class ThemeBackground(QQuickPaintedItem):
+    themeJsonChanged = pyqtSignal()
+    radiusChanged = pyqtSignal()
+    drawRimChanged = pyqtSignal()
+    sceneHeightChanged = pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        global _clock
+        if _clock is None:
+            _clock = _SceneClock()
+        _clock.items.add(self)
+        self._json = "{}"
+        self._theme = None
+        self._starfield = True
+        self._scene_height = 0.0
+        self._radius = 0.0
+        self._rim = False
+        self._elapsed = 0
+        self._key = None
+        self._stars, self._matrix = (), ()
+        self._window = None
+        self.setAntialiasing(True)
+        self.widthChanged.connect(self.update)
+        self.heightChanged.connect(self.update)
+        self.visibleChanged.connect(_clock.sync)
+        self.windowChanged.connect(self._on_window)
+
+    def _on_window(self, window):
+        if self._window is not None:
+            try:
+                self._window.visibleChanged.disconnect(_clock.sync)
+            except (RuntimeError, TypeError):
+                pass
+        self._window = window
+        if window is not None:
+            window.visibleChanged.connect(_clock.sync)
+        _clock.sync()
+
+    def needs_tick(self):
+        try:
+            window = self.window()
+            return bool(self._starfield and self._theme and self._theme.animation.enabled
+                        and self.isVisible() and window and window.isVisible())
+        except RuntimeError:  # QML may delete a surface between animation ticks.
+            return False
+
+    @pyqtProperty(str, notify=themeJsonChanged)
+    def themeJson(self):
+        return self._json
+
+    @themeJson.setter
+    def themeJson(self, value):
+        if value == self._json:
+            return
+        try:
+            data = json.loads(value)
+            colors = data.get("colors", {})
+            # Theme.qml supplies the complete validated palette, including fallbacks.
+            if not all(isinstance(colors.get(key), str) and len(colors[key]) == 7
+                       for key in ("background", "primary", "border_active")):
+                return
+            theme = SimpleNamespace(colors=SimpleNamespace(**colors),
+                    effects=SimpleNamespace(**data.get("effects", {})),
+                    animation=SimpleNamespace(**data.get("animation", {})))
+            theme.animation.enabled = bool(data.get("animation", {}).get("enabled", True))
+            self._starfield = bool(data.get("starfield", True))
+        except (ValueError, TypeError):
+            return
+        self._json, self._theme = value, theme
+        self.themeJsonChanged.emit()
+        self.update()
+        _clock.sync()
+
+    @pyqtProperty(float, notify=sceneHeightChanged)
+    def sceneHeight(self):
+        return self._scene_height
+
+    @sceneHeight.setter
+    def sceneHeight(self, value):
+        value = max(0.0, value)
+        if value != self._scene_height:
+            self._scene_height = value
+            self.sceneHeightChanged.emit()
+            self.update()
+
+    @pyqtProperty(float, notify=radiusChanged)
+    def radius(self):
+        return self._radius
+
+    @radius.setter
+    def radius(self, value):
+        value = max(0, value)
+        if value != self._radius:
+            self._radius = value
+            self.radiusChanged.emit()
+            self.update()
+
+    @pyqtProperty(bool, notify=drawRimChanged)
+    def drawRim(self):
+        return self._rim
+
+    @drawRim.setter
+    def drawRim(self, value):
+        if value != self._rim:
+            self._rim = value
+            self.drawRimChanged.emit()
+            self.update()
+
+    def paint(self, painter):
+        width, height = self.width(), self.height()
+        if width < 1 or height < 1 or self._theme is None:
+            return
+        scene_height = self._scene_height or height
+        key = (max(1, math.ceil(width)), max(1, math.ceil(scene_height)))
+        if key != self._key:
+            self._key = key
+            self._stars = _generate_stars(*key)
+            self._matrix = _generate_matrix(*key)
+        dpr = self.window().devicePixelRatio() if self.window() else 1.0
+        pw, ph = math.ceil(width * dpr), math.ceil(height * dpr)
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw, ph)
+        context = cairo.Context(surface)
+        context.scale(dpr, dpr)
+        _path_rounded_rect(context, 0, 0, width, height, (self._radius,) * 4)
+        context.clip()
+        if not self._starfield:
+            _paint_flat_background(context, width, scene_height, self._theme)
+        elif getattr(self._theme.effects, "background", "space") == "matrix":
+            _paint_matrix_background(context, width, scene_height, self._theme, self._matrix, self._elapsed)
+        else:
+            _paint_space_background(context, width, scene_height, self._theme, self._stars, self._elapsed)
+        if self._rim:
+            context.set_source_rgba(*_rim_rgb(self._theme), 0.9)
+            context.set_line_width(2)
+            context.move_to(0, height - 1)
+            context.line_to(width - 1, height - 1)
+            context.line_to(width - 1, 0)
+            context.stroke()
+        surface.flush()
+        image = QImage(surface.get_data(), pw, ph, surface.get_stride(), QImage.Format.Format_ARGB32_Premultiplied)
+        image.setDevicePixelRatio(dpr)
+        painter.save()
+        painter.setOpacity(float(getattr(self._theme.effects, "opacity", 1.0)))
+        painter.drawImage(QPointF(0, 0), image)
+        painter.restore()
+
+
+def register_theme_background():
+    global _registered
+    if not _registered:
+        qmlRegisterType(ThemeBackground, "Jugoo.Theme", 1, 0, "NativeThemeBackground")
+        _registered = True

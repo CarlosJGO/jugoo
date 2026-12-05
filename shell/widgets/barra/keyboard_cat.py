@@ -11,9 +11,10 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 
-from gi.repository import GdkPixbuf, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 from ...config import KEYBOARD_CAT_VERTICAL_INSET
 from ...eventbus import EventBus
@@ -32,6 +33,9 @@ _FRAME2 = "keyboard_frame2.svg"
 _PROVISIONAL_SIZE = 22
 # Safety ceiling only (SVG blow-up guard). Real size tracks the bar height.
 _MAX_PIXEL_SIZE = 96
+_IDLE_DELAY_MS = 180
+# The typing assets include the lowered paw and marks below the bar floor.
+_TYPING_FLOOR = 207 / 299
 
 
 def keyboard_cat_assets_dir() -> Path:
@@ -68,15 +72,19 @@ class KeyboardCatWidget(Gtk.Box):
         self._frame_index = 0
         self._next_frame = 0
         self._pressed_codes: set[int] = set()
+        self._idle_source_id = 0
+        self._typing = False
+        self._shown_pixbuf: GdkPixbuf.Pixbuf | None = None
         self._bar_allocate_id = 0
         self._standy: GdkPixbuf.Pixbuf | None = None
         self._frames: tuple[GdkPixbuf.Pixbuf, ...] = ()
 
-        self._image = Gtk.Image()
+        self._image = Gtk.DrawingArea()
         self._image.get_style_context().add_class("keyboard-cat-image")
         self._image.set_valign(Gtk.Align.END)
         self._image.set_halign(Gtk.Align.CENTER)
         self._image.set_size_request(_PROVISIONAL_SIZE, _PROVISIONAL_SIZE)
+        self._image.connect("draw", self._draw_cat)
         self.pack_start(self._image, False, False, 0)
 
         self.set_tooltip_text("Gato teclado")
@@ -90,9 +98,13 @@ class KeyboardCatWidget(Gtk.Box):
         self._event_bus.subscribe(KEYBOARD_ACTIVITY, self._on_keyboard_activity)
         self._event_bus.subscribe(KEYBOARD_LISTENER_STATUS, self._on_listener_status)
         self.connect("destroy", self._on_destroy)
-        GLib.idle_add(self._fit_to_bar)
+        self._fit_source_id = GLib.idle_add(self._fit_to_bar)
 
     def _on_destroy(self, *_args) -> None:
+        self._cancel_idle()
+        if self._fit_source_id:
+            GLib.source_remove(self._fit_source_id)
+            self._fit_source_id = 0
         self._event_bus.unsubscribe(KEYBOARD_ACTIVITY, self._on_keyboard_activity)
         self._event_bus.unsubscribe(KEYBOARD_LISTENER_STATUS, self._on_listener_status)
         if self._bar_allocate_id:
@@ -100,6 +112,8 @@ class KeyboardCatWidget(Gtk.Box):
             self._bar_allocate_id = 0
 
     def _on_listener_status(self, status: object) -> None:
+        if status != "listening":
+            self._return_to_standy()
         if status == "listening":
             self.set_tooltip_text("Gato teclado")
         elif status == "no_permission":
@@ -114,6 +128,7 @@ class KeyboardCatWidget(Gtk.Box):
         self._apply_bar_height(int(allocation.height))
 
     def _fit_to_bar(self) -> bool:
+        self._fit_source_id = 0
         height = int(self._bar_host.get_allocated_height())
         if height > 1:
             self._apply_bar_height(height)
@@ -132,7 +147,7 @@ class KeyboardCatWidget(Gtk.Box):
             return
         self._pixel_size = size
         self._reload_pixbufs(size)
-        if self._pressed_codes:
+        if self._typing:
             self._show_frame(self._frame_index)
         else:
             self._show_standy()
@@ -191,6 +206,7 @@ class KeyboardCatWidget(Gtk.Box):
         if code < 0 or code in self._pressed_codes:
             return
         self._pressed_codes.add(code)
+        self._schedule_idle()
         if not self._frames:
             return
         # Every new physical press alternates paws (fast typing included).
@@ -202,16 +218,53 @@ class KeyboardCatWidget(Gtk.Box):
         if code < 0:
             return
         self._pressed_codes.discard(code)
-        if not self._pressed_codes:
-            self._show_standy()
+        if self._typing:
+            self._schedule_idle()
+
+    def _cancel_idle(self) -> None:
+        if self._idle_source_id:
+            GLib.source_remove(self._idle_source_id)
+            self._idle_source_id = 0
+
+    def _schedule_idle(self) -> None:
+        self._cancel_idle()
+        self._idle_source_id = GLib.timeout_add(_IDLE_DELAY_MS, self._return_to_standy)
+
+    def _return_to_standy(self) -> bool:
+        self._cancel_idle()
+        # Releases can be lost when an evdev node is reopened or unplugged.
+        self._pressed_codes.clear()
+        self._show_standy()
+        return False
 
     def _show_standy(self) -> None:
+        self._typing = False
+        self._event_bus.emit("keyboard_cat_frame")
         if self._standy is not None:
-            self._image.set_from_pixbuf(self._standy)
+            self._shown_pixbuf = self._standy
+            self._image.queue_draw()
 
     def _show_frame(self, index: int) -> None:
         if not self._frames:
             self._show_standy()
             return
-        pixbuf = self._frames[index % len(self._frames)]
-        self._image.set_from_pixbuf(pixbuf)
+        self._typing = True
+        self._event_bus.emit("keyboard_cat_frame")
+        self._shown_pixbuf = self._frames[index % len(self._frames)]
+        self._image.queue_draw()
+
+    def _draw_cat(self, area: Gtk.DrawingArea, cr) -> bool:
+        pixbuf = self._shown_pixbuf
+        if pixbuf is None:
+            return False
+        width, height = area.get_allocated_width(), area.get_allocated_height()
+        floor = _TYPING_FLOOR if self._typing else 1.0
+        x = (width - pixbuf.get_width()) / 2
+        y = height - pixbuf.get_height() * floor
+        cr.save()
+        cr.rectangle(0, 0, width, height)
+        cr.clip()
+        Gdk.cairo_set_source_pixbuf(cr, pixbuf, x, y)
+        cr.paint()
+        cr.restore()
+        return False

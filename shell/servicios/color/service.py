@@ -397,7 +397,9 @@ class AdaptiveColorService:
     def note_motion(self, busy: bool) -> None:
         """Hold a palette change while a shell animation (door, radial, deck) is moving."""
         self._motion_held = busy
-        if not busy:
+        if busy:
+            self._gate.motion_started()
+        else:
             self._gate.motion_ended()
 
     def pause(self, reason: str = "user") -> None:

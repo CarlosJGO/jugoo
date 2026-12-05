@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from shell.controllers.settings import SettingsController
 from shell.settings.schema import CategoryId, settings_by_key
-from shell.widgets.configuraciones.pane import SEARCH_DESTINATION, ordered_categories
+from shell.settings.categories import SEARCH_DESTINATION, ordered_categories
 
 
 class _FakeManager:

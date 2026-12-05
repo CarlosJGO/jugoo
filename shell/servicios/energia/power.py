@@ -37,10 +37,14 @@ _LOCK_WAIT_TIMEOUT_S = 2.0
 _LOCK_PAINT_SLACK_S = 0.15
 _LOCKER_BIN = "hyprlock"
 _LOCKER_WRAPPER_NAME = "hyprlock-random-bg"
+_JUGOO_BIN = "jugoo"
 
 
 def _locker_wrapper_path() -> str | None:
-    """Optional custom locker in ``$XDG_BIN_HOME`` / ``~/.local/bin`` / ``PATH``."""
+    """Prefer ``jugoo --hyprlock``; fall back to the legacy random wrapper."""
+    jugoo = _jugoo_bin_path()
+    if jugoo is not None:
+        return jugoo
     candidates: list[Path] = []
     xdg_bin = os.environ.get("XDG_BIN_HOME")
     if xdg_bin:
@@ -50,6 +54,18 @@ def _locker_wrapper_path() -> str | None:
         if path.is_file() and os.access(path, os.X_OK):
             return str(path)
     return shutil.which(_LOCKER_WRAPPER_NAME)
+
+
+def _jugoo_bin_path() -> str | None:
+    candidates: list[Path] = []
+    xdg_bin = os.environ.get("XDG_BIN_HOME")
+    if xdg_bin:
+        candidates.append(Path(xdg_bin) / _JUGOO_BIN)
+    candidates.append(Path.home() / ".local" / "bin" / _JUGOO_BIN)
+    for path in candidates:
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path)
+    return shutil.which(_JUGOO_BIN)
 
 
 class PowerError(RuntimeError):
@@ -203,12 +219,17 @@ def _wait_for_lock_screen(timeout_s: float = _LOCK_WAIT_TIMEOUT_S) -> None:
 
 def _spawn_hyprlock() -> None:
     """Fallback when loginctl did not bring hyprlock up in time."""
-    binary = _locker_wrapper_path() or shutil.which(_LOCKER_BIN)
-    if binary is None:
-        return
+    jugoo = _jugoo_bin_path()
+    if jugoo is not None:
+        argv = [jugoo, "--hyprlock"]
+    else:
+        binary = _locker_wrapper_path() or shutil.which(_LOCKER_BIN)
+        if binary is None:
+            return
+        argv = [binary]
     try:
         subprocess.Popen(
-            [binary],
+            argv,
             start_new_session=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

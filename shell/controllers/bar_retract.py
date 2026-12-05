@@ -117,6 +117,10 @@ class BarRetractController:
         )
 
     def _bar_monitor_geometry(self) -> tuple[int, int, int, int] | None:
+        bar = getattr(self._shell, "qt_bar", None)
+        if bar is not None and bar.ready and bar.geometry is not None:
+            x, y, _width, _height = bar.monitor_geometry or bar.geometry
+            return x, y, bar.geometry[2], bar.geometry[3]
         window = self._shell.get_window()
         display = self._shell.get_display()
         if window is None or display is None:
@@ -197,6 +201,10 @@ class BarRetractController:
         return True
 
     def _apply_retract(self, retract_px: int) -> None:
+        bar = getattr(self._shell, "qt_bar", None)
+        if bar is not None and bar.ready:
+            bar.set_retract(retract_px)
+            return
         bar_height = max(1, int(self._shell.get_allocated_height()))
         retract_px = max(0, min(retract_px, bar_height))
         if retract_px == self._applied_retract_px and (

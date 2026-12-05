@@ -490,6 +490,8 @@ def _make_controller_stub(*, network_visible: bool = False, full_visible: bool =
     for name in (
         "close_popup",
         "toggle_network_panel",
+        "_toggle_qt_panel",
+        "toggle_power_panel",
         "toggle_bluetooth_panel",
         "toggle_full_control_center",
         "_open_panel",
@@ -502,10 +504,28 @@ def _make_controller_stub(*, network_visible: bool = False, full_visible: bool =
 
 
 def test_ethernet_click_opens_network_panel_only() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock, patch
+    from shell.window_identity import AnchorButtonGeometry
+
     controller, opened = _make_controller_stub()
+    qt = SimpleNamespace(current_view="search", is_visible=False, hide=Mock(), toggle=Mock())
+    shell = SimpleNamespace(qt_center=qt, ai_prompt_controller=Mock(), pickers_controller=Mock(),
+                            steam_controller=Mock(), applications_controller=Mock())
+    controller._shell_window = shell
+    with patch("shell.window_identity.anchor_button_geometry", return_value=AnchorButtonGeometry(100, 0, 26, 49, 113, 49)):
+        controller._handle_network_panel_requested()
+    qt.toggle.assert_called_once_with(view="network", anchor=dict(x=100, y=0, width=26, height=49))
+    assert not opened["full"] and not opened["network"]  # No GTK panel is created.
+    qt.current_view = "network"
+    qt.is_visible = True
     controller._handle_network_panel_requested()
-    assert opened["network"] is True
-    assert opened["full"] is False
+    qt.hide.assert_called_once()
+    qt.is_visible = False
+    with patch("shell.window_identity.anchor_button_geometry", return_value=AnchorButtonGeometry(130, 0, 26, 49, 143, 49)):
+        controller._handle_bluetooth_panel_requested()
+    qt.toggle.assert_called_with(view="bluetooth", anchor=dict(x=130, y=0, width=26, height=49))
+    assert not opened["bluetooth"]
 
 
 def test_power_right_click_event_opens_full_control_center() -> None:

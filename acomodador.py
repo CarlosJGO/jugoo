@@ -50,6 +50,10 @@ REQUIRED_PACKAGES = (
     "dnsmasq",
     "nftables",
     "iw",
+    "python-pyqt6",
+    "qt6-declarative",
+    "qt6-wayland",
+    "layer-shell-qt",
 )
 
 OPTIONAL_PACKAGES = (
@@ -72,6 +76,7 @@ require("config.jugoo_theme_generated").apply()
 
 MANAGED_LUA = (
     "jugoo_binds.lua",
+    "jugoo_gaming.lua",
     "jugoo_windowrules.lua",
     "jugoo_popup_place.lua",
     "jugoo_autostart.lua",

@@ -152,6 +152,7 @@ def verify_lock_spawn_uses_random_bg_wrapper() -> None:
     captured: list[list[str]] = []
     wrapper = str(Path.home() / ".local" / "bin" / "hyprlock-random-bg")
 
+    original_jugoo = power_mod._jugoo_bin_path
     original_wrapper = power_mod._locker_wrapper_path
     original_popen = power_mod.subprocess.Popen
 
@@ -159,11 +160,13 @@ def verify_lock_spawn_uses_random_bg_wrapper() -> None:
         captured.append(list(argv))
         return object()
 
+    power_mod._jugoo_bin_path = lambda: None
     power_mod._locker_wrapper_path = lambda: wrapper  # type: ignore[method-assign]
     power_mod.subprocess.Popen = fake_popen  # type: ignore[method-assign]
     try:
         power_mod._spawn_hyprlock()
     finally:
+        power_mod._jugoo_bin_path = original_jugoo
         power_mod._locker_wrapper_path = original_wrapper  # type: ignore[method-assign]
         power_mod.subprocess.Popen = original_popen  # type: ignore[method-assign]
 
@@ -177,35 +180,6 @@ def verify_power_menu_imports() -> None:
     assert power_widget.ACTION_SUSPEND == "suspend"
 
 
-def verify_power_widget_reads_menu_confirmation_state() -> None:
-    import shell.widgets.barra.power as power_widget
-
-    class _Menu:
-        def get_needs_confirmation(self, action: str) -> bool:
-            return action == "logout"
-
-    widget = power_widget.PowerWidget.__new__(power_widget.PowerWidget)
-    widget._menu = type("Holder", (), {"maybe": _Menu()})()
-
-    assert widget.get_needs_confirmation("logout") is True
-    assert widget.get_needs_confirmation("lock") is False
-
-
-def verify_power_confirmation_executes_action_once() -> None:
-    import shell.widgets.barra.power as power_widget
-
-    widget = power_widget.PowerWidget.__new__(power_widget.PowerWidget)
-    executed: list[str] = []
-    closed: list[bool] = []
-    widget._execute_action = executed.append
-    widget.close_menu = lambda: closed.append(True)
-
-    widget._on_menu_action_selected("confirm:reboot")
-
-    assert executed == ["reboot"]
-    assert closed == [True]
-
-
 if __name__ == "__main__":
     verify_power_service_dry_run()
     verify_mock_executor()
@@ -217,6 +191,4 @@ if __name__ == "__main__":
     verify_logout_prefers_session_id({"USER": "aidyc"})
     verify_logout_prefers_session_id(None)
     verify_power_menu_imports()
-    verify_power_widget_reads_menu_confirmation_state()
-    verify_power_confirmation_executes_action_once()
     print("power verification OK (no destructive actions executed)")

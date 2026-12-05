@@ -5,6 +5,12 @@
 # Runtime GTK / Python
 sudo pacman -S python-gobject python-cairo gtk3 gtk-layer-shell wtype
 
+# Menú central Qt (Task 12): proceso aparte PyQt6 + QML. También qt6-declarative y
+# qt6-wayland (suele venir ya con el stack Qt6). Sin sudo se puede usar el vendor
+# local: `uv pip install --python /usr/bin/python3 --target .vendor 'PyQt6>=6.6'`.
+sudo pacman -S python-pyqt6 qt6-declarative qt6-wayland layer-shell-qt
+# layer-shell-qt conserva la capa overlay y el teclado exclusivo del radial QML.
+
 # Red y punto de acceso: NetworkManager inicia su propia instancia de dnsmasq
 # para DHCP/DNS y configura NAT con nftables. No activar dnsmasq.service.
 sudo pacman -S networkmanager dnsmasq nftables iw
@@ -30,7 +36,7 @@ sudo pacman -S bluez bluez-utils bluez-obex
 # sudo usermod -aG input "$USER"
 
 # Opcional: reproductor multimedia integrado
-# sudo pacman -S strawberry
+sudo pacman -S strawberry
 
 # Opcional AUR: overview visual / Super+Tab
 # yay -S quickshell-overview-git

@@ -15,6 +15,22 @@ if "--task-watcher" in sys.argv[1:]:
 
     raise SystemExit(run_task_watcher())
 
+if "--hyprlock" in sys.argv[1:]:
+    from .runtime_paths import settings_path
+    from .servicios.energia.lock_wallpaper import run_hyprlock, settings_for_lock
+    from .settings.schema import build_settings_catalog
+    from .settings.store import SettingsStore
+
+    store = SettingsStore(settings_path(), catalog=build_settings_catalog())
+    store.load()
+    mode, path = settings_for_lock(store.get)
+    raise SystemExit(run_hyprlock(mode=mode, fixed_path=path))
+
+if "--qt-center" in sys.argv[1:]:
+    from .qt.__main__ import main as qt_center_main
+
+    raise SystemExit(qt_center_main())
+
 from .app import main
 
 #Jugoo

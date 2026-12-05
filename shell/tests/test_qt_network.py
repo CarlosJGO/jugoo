@@ -1,0 +1,179 @@
+"""Qt network presentation preserves service actions, drafts and window lifecycle."""
+import json
+import os
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import pytest
+from PyQt6.QtCore import QObject, QUrl, Qt
+from PyQt6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
+from PyQt6.QtTest import QTest
+
+from shell.models import (NetworkSnapshot, NetworkInterfaceSnapshot, NetworkConnectivitySnapshot,
+                          WifiAccessPointSnapshot, HotspotSnapshot, HotspotClientSnapshot)
+from shell.qt.bridge.protocol import Message, BridgeError, encode_message
+from shell.qt.host.network import QtNetworkPanel, network_payload
+from shell.qt.runtime.api import CenterApi
+
+
+def snapshot():
+    ethernet = NetworkInterfaceSnapshot("enp1s0", "ethernet", "connected", "Cable", "192.168.1.2", True, 1000, "aa:bb:cc:dd:ee:ff", "/eth")
+    wifi = replace(ethernet, interface="wlan0", device_type="wifi", state="disconnected", device_path="/wifi")
+    return NetworkSnapshot(ethernet, wifi, ethernet, NetworkConnectivitySnapshot("full"), True, True,
+        (WifiAccessPointSnapshot("/ap/1", "Casa <&>", 85, True, 5200), WifiAccessPointSnapshot("/ap/2", "Abierta", 48, False, 2412)),
+        hotspot=HotspotSnapshot("off", available=True, supports_ap=True, supports_2_4ghz=True, ssid="Jugoo", password_configured=True))
+
+
+def test_payload_preserves_all_sections_without_secrets():
+    data = network_payload(snapshot())
+    assert data["ethernet_speed"] == "1 Gbps"
+    assert data["connectivity_label"] == "Internet"
+    assert data["scan_allowed"]
+    assert data["wifi_access_points"][0]["ssid"] == "Casa <&>"
+    assert "password" not in data["hotspot"]
+    hotspot = replace(snapshot().hotspot, active=True, connected_clients=(HotspotClientSnapshot("aa", "10.0.0.2"),), clients_available=True)
+    data = network_payload(replace(snapshot(), hotspot=hotspot))
+    assert not data["scan_allowed"]
+    assert data["hotspot"]["connected_clients"][0]["ip_address"] == "10.0.0.2"
+
+
+@pytest.fixture
+def panel():
+    host = SimpleNamespace(_show_generation=7, is_visible=True, current_view="network")
+    service = Mock(snapshot=snapshot())
+    return QtNetworkPanel(host, service)
+
+
+@pytest.mark.parametrize("kind, data, method, args, kwargs", [
+    ("ethernet", {}, "toggle_ethernet", (), {}),
+    ("wireless", {"enabled": False}, "set_wireless_enabled", (False,), {}),
+    ("scan", {}, "request_wifi_scan", (), {}),
+    ("connect", {"path": "/ap/1", "password": "test-only"}, "connect_wifi", ("/ap/1", "test-only"), {}),
+    ("disconnect", {}, "disconnect_wifi", (), {}),
+    ("hotspot", {"enabled": True, "ssid": "Jugoo", "password": "test-only", "band": "auto"}, "set_hotspot_enabled", (True,), dict(ssid="Jugoo", password="test-only", band="auto")),
+    ("hotspot_apply", {"ssid": "Jugoo", "password": "", "band": "2.4"}, "apply_hotspot_config", ("Jugoo", "", "2.4"), {}),
+])
+def test_actions_reuse_network_service(panel, kind, data, method, args, kwargs):
+    payload = dict(data, kind=kind, session=7)
+    encode_message(Message(op="network.action", payload=payload))
+    assert panel.handle(payload) == {"ok": True}
+    getattr(panel.service, method).assert_called_once_with(*args, **kwargs)
+
+
+def test_obsolete_sessions_and_missing_access_points_are_rejected(panel):
+    assert not panel.handle(dict(kind="ethernet", session=6))["ok"]
+    assert not panel.handle(dict(kind="connect", path="/gone", session=7))["ok"]
+    panel.host.current_view = "settings"
+    assert not panel.handle(dict(kind="ethernet", session=7))["ok"]
+    assert not panel.service.mock_calls
+
+
+@pytest.mark.parametrize("payload", [
+    dict(kind="shell", session=1), dict(kind="scan", session="1"),
+    dict(kind="wireless", session=1, enabled=1), dict(kind="connect", session=1),
+    dict(kind="hotspot", session=1, enabled=True, band="6"),
+    dict(kind="hotspot_apply", session=1, band="auto"),
+    dict(kind="connect", session=1, path="/ap/1", password=123),
+])
+def test_protocol_rejects_invalid_network_actions(payload):
+    with pytest.raises(BridgeError):
+        encode_message(Message(op="network.action", payload=payload))
+
+
+def test_qml_panel_actions_drafts_and_lifecycle(tmp_path):
+    from shell.tests.qt_support import gui_application
+    from shell.qt.runtime.icons_provider import ThemeIconProvider
+    app = gui_application()
+    api = CenterApi()
+    requests = []
+    api._safe_request = lambda op, payload: (dict(network_payload(snapshot()), session=7) if op == "network.snapshot" else (requests.append((op, payload)) or {"ok": True}))
+    qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CenterApi", api)
+    engine = QQmlApplicationEngine()
+    root = Path(__file__).resolve().parents[1] / "qt" / "qml"
+    engine.addImportPath(str(root))
+    from shell.qt.runtime.layer_shell import configure_layer_shell
+    configure_layer_shell(engine)
+    engine.addImageProvider("themeIcon", ThemeIconProvider())
+    warnings = []
+    engine.warnings.connect(lambda items: warnings.extend(item.toString() for item in items))
+    engine.load(QUrl.fromLocalFile(str(root / "NetworkWindow.qml")))
+    assert engine.rootObjects(), warnings
+    win = engine.rootObjects()[0]
+    data = dict(network_payload(snapshot()), session=7)
+    api._apply_network(data)
+    api._handle_push(Message(op="show", payload={"view": "network", "anchor": {"popup_width": 460, "popup_height": 620}}))
+    QTest.qWait(60)
+    assert win.isVisible() and api.view == "network"
+    win.setProperty("tab", 1)
+    # Secure AP opens the password form, never an immediate network request.
+    win.connect(data["wifi_access_points"][0])
+    field = win.findChild(QObject, "network-wifi-password")
+    assert field is not None
+    field.setProperty("text", "test-only")
+    win.submitWifi()
+    assert requests[-1] == ("network.action", dict(kind="connect", session=7, path="/ap/1", password="test-only"))
+    assert field.property("text") == ""
+    win.setProperty("tab", 2)
+    ssid = win.findChild(QObject, "network-hotspot-ssid")
+    ssid.setProperty("text", "Borrador")
+    win.setProperty("hotspotDirty", True)
+    api._apply_network(data)
+    assert ssid.property("text") == "Borrador"
+    QTest.qWait(30)
+    assert win.grabWindow().save(str(tmp_path / "network-hotspot.png"))
+    # Snapshot state never controls input without a user gesture.
+    assert len([op for op, _ in requests if op == "network.action"]) == 1
+    api._handle_push(Message(op="hide", payload={"immediate": True}))
+    assert not win.isVisible()
+    assert field.property("text") == ""
+    api._handle_push(Message(op="show", payload={"view": "network"}))
+    QTest.qWait(20)
+    assert win.isVisible()
+    api._handle_push(Message(op="show", payload={"view": "search"}))
+    assert not win.isVisible()
+    assert not warnings, warnings
+    win.hide()
+    engine.deleteLater()
+    api.deleteLater()
+    app.processEvents()
+
+
+@pytest.mark.parametrize("monitor, anchor", [
+    ((0, 0, 1920, 1080), dict(x=1890, y=0, width=26, height=49)),
+    ((-1280, 0, 1280, 720), dict(x=-1270, y=0, width=26, height=49)),
+    ((0, -720, 1280, 720), dict(x=700, y=-720, width=26, height=49)),
+    ((0, 0, 853, 480), dict(x=700, y=0, width=26, height=49)),
+])
+def test_placement_fits_logical_monitor_without_xdg_spawn_repairs(panel, monkeypatch, monitor, anchor):
+    from shell.window_identity import MonitorRect
+    from shell.identity import TITLE_QT_NETWORK, qt_compositor_title
+    mon = MonitorRect(*monitor)
+    monkeypatch.setattr("shell.window_identity.monitor_containing_point", lambda *_: mon)
+    publish = Mock()
+    schedule = Mock()
+    monkeypatch.setattr("shell.popup_spawn.publish_absolute_spawn", publish)
+    monkeypatch.setattr("shell.window_identity.schedule_hyprland_popup_box", schedule)
+    panel.host._native_entry_enabled = lambda: True
+    placement = panel.place(anchor)
+    rect = panel.geometry
+    assert mon.x <= rect["x"] and rect["x"] + rect["width"] <= mon.x + mon.width
+    assert rect["y"] >= anchor["y"] + anchor["height"]
+    assert rect["y"] + rect["height"] <= mon.y + mon.height
+    assert placement["popup_height"] == rect["height"]
+    assert (placement["popup_x"], placement["popup_y"]) == (rect["x"], rect["y"])
+    publish.assert_not_called()
+    schedule.assert_not_called()
+
+
+def test_network_push_only_updates_the_active_panel(panel):
+    panel.host._server = SimpleNamespace(broadcast=Mock())
+    panel.changed()
+    message = panel.host._server.broadcast.call_args.args[0]
+    assert message.op == "network.changed" and message.payload["session"] == 7
+    panel.host.current_view = "search"
+    panel.host._server.broadcast.reset_mock()
+    panel.changed()
+    panel.host._server.broadcast.assert_not_called()

@@ -216,6 +216,30 @@ def test_center_move_retries_until_the_window_exists() -> None:
     assert run.call_count >= 2
 
 
+def test_popup_moves_are_off_thread_and_replaced_requests_are_discarded() -> None:
+    from shell import window_identity
+
+    title = "Jugoo Test Position"
+    jobs = []
+    with (
+        mock.patch.object(window_identity._popup_move_executor, "submit", side_effect=jobs.append),
+        mock.patch.object(window_identity, "_hyprland_move_popup") as move,
+    ):
+        window_identity.schedule_hyprland_popup_move(title, 10, 20)
+        old_sources = tuple(window_identity._popup_move_sources[title])
+        window_identity.schedule_hyprland_popup_move(title, 30, 40)
+        move.assert_not_called()
+        for source_id in old_sources:
+            assert window_identity.GLib.MainContext.default().find_source_by_id(source_id) is None
+        jobs[0]()
+        move.assert_not_called()
+        jobs[1]()
+        move.assert_called_once_with(title, 30, 40)
+        window_identity.cancel_hyprland_popup_move(title)
+        jobs[1]()
+        assert move.call_count == 1
+
+
 def test_emerge_rect_runs_from_the_block_to_the_popup() -> None:
     from shell.ui.bar_emerge import emerge_rect
 
@@ -236,6 +260,21 @@ def test_popup_box_lua_disables_compositor_animation() -> None:
     assert "x = 360" in lua
     assert "y = 480" in lua
     assert "popin" not in lua
+    assert lua.index("window.resize") < lua.index("window.move")
+
+
+def test_qt_popup_resize_uses_address_selector_and_restores_top_left() -> None:
+    from shell import window_identity
+    with (
+        mock.patch.object(window_identity, "_client_address_by_title_prefix", return_value="0xabc"),
+        mock.patch.object(window_identity, "_hyprland_eval_fast") as evaluate,
+        mock.patch.object(window_identity.subprocess, "run") as run,
+    ):
+        assert window_identity.place_window_by_title_prefix("Jugoo Qt Notifications", 20, 65, 360, 110)
+    lua = evaluate.call_args.args[0]
+    assert 'window = "address:0xabc"' in lua
+    assert lua.index("window.resize") < lua.index("window.move")
+    assert [call.args[0][2] for call in run.call_args_list] == ["resizewindowpixel", "movewindowpixel"]
 
 
 def test_notify_hyprland_spawn_reload_is_eval_not_move() -> None:
@@ -268,3 +307,44 @@ def _run() -> None:
 
 if __name__ == "__main__":
     _run()
+
+
+def test_qt_spawn_animation_gate_survives_other_window_mapping(tmp_path: Path):
+    import json
+    import os
+    import shutil
+    import subprocess
+    import pytest
+
+    lua = shutil.which("lua")
+    if not lua:
+        pytest.skip("Lua interpreter is not installed")
+    runtime = tmp_path / "jugoo"
+    runtime.mkdir()
+    state = runtime / "popup-spawn.json"
+    state.write_text(json.dumps({
+        "Jugoo Qt Notifications": {"x": 10, "y": 60, "no_anim": 0},
+        "Jugoo Qt Notification Toast Slot 0": {"x": 10, "y": 70, "no_anim": 1},
+    }))
+    source = Path(__file__).parents[2] / "packaging/hyprland/jugoo_popup_place.lua"
+    harness = '''
+local rules = {}
+local open_early
+hl = {
+    window_rule = function(rule) rules[rule.name] = rule end,
+    on = function(event, callback) open_early = callback end,
+}
+dofile(arg[1])
+jugoo_reload_popup_spawns()
+assert(rules["jugoo-spawn-Jugoo-Qt-Notifications"].no_anim == false)
+assert(rules["jugoo-spawn-Jugoo-Qt-Notification-Toast-Slot-0"].no_anim == true)
+open_early({title = "Jugoo Qt Notifications"})
+rules = {}
+jugoo_reload_popup_spawns()
+assert(rules["jugoo-spawn-Jugoo-Qt-Notification-Toast-Slot-0"].no_anim == true)
+'''
+    result = subprocess.run([lua, "-", str(source)], input=harness, text=True,
+        capture_output=True, env=dict(os.environ, XDG_RUNTIME_DIR=str(tmp_path)))
+    assert result.returncode == 0, result.stderr
+    remaining = json.loads(state.read_text())
+    assert remaining["Jugoo Qt Notification Toast Slot 0"]["no_anim"] == 1

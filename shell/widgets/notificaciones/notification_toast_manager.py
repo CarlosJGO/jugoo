@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Any, Callable, Literal
 
 import gi
 
@@ -13,13 +13,19 @@ from gi.repository import Gtk
 from ...config import (
     NOTIFICATIONS_MAX_VISIBLE_TOASTS,
     NOTIFICATIONS_WHISPER_MAX_VISIBLE,
+    NOTIFICATIONS_WHISPER_TIMEOUT_MS,
+    NOTIFICATIONS_WHISPER_CRITICAL_TIMEOUT_MS,
 )
 from ...models import NotificationSnapshot
 from ...servicios.notificaciones.notifications import NotificationService
-from .notification_toast import NotificationToast, ToastDismissReason
-from .notification_toast_layer import NotificationToastLayer
-from .notification_whisper import NotificationWhisper
+from ...qt.host.toasts import (
+    QtToast as NotificationToast,
+    QtToastLayer as NotificationToastLayer,
+    QtWhisper as NotificationWhisper,
+)
 from .toast_presentation_queue import ToastPresentationQueue
+
+ToastDismissReason = Literal["timeout", "click", "cancel"]
 
 ToastWidget = NotificationToast | NotificationWhisper
 
@@ -49,6 +55,7 @@ class NotificationToastManager:
         self._queue = ToastPresentationQueue(self._normal_max_visible)
         self._toasts: dict[int, ToastWidget] = {}
         self._snapshots: dict[int, NotificationSnapshot] = {}
+        self._minimum_read_ms: dict[int, int] = {}
         self._layer = NotificationToastLayer(shell_window)
 
     @property
@@ -76,16 +83,28 @@ class NotificationToastManager:
         active = bool(active)
         if active == self._fullscreen:
             return
+        snapshots = [self._resolve_snapshot(ident) for ident in
+                     self._queue.visible_ids + self._queue.pending_ids]
+        minimums = dict(self._minimum_read_ms)
         self._fullscreen = active
         self.clear_presentations()
+        self._minimum_read_ms = minimums
         max_visible = (
             NOTIFICATIONS_WHISPER_MAX_VISIBLE if active else self._normal_max_visible
         )
         self._queue = ToastPresentationQueue(max_visible)
         self._layer.set_placement("whisper" if active else "bell")
+        for snapshot in snapshots:
+            if snapshot is not None:
+                self.enqueue(snapshot)
 
     def enqueue(self, snapshot: NotificationSnapshot) -> None:
         self._snapshots[snapshot.id] = snapshot
+        if self._fullscreen:
+            self._minimum_read_ms[snapshot.id] = (
+                NOTIFICATIONS_WHISPER_CRITICAL_TIMEOUT_MS if snapshot.urgency == 2
+                else NOTIFICATIONS_WHISPER_TIMEOUT_MS
+            )
         if snapshot.id in self._toasts:
             # If already visible, update existing card in place
             self._toasts[snapshot.id].show_notification(snapshot)
@@ -104,6 +123,7 @@ class NotificationToastManager:
         """Hide visible toasts and drop the pending queue without touching history."""
         self._queue.clear()
         self._snapshots.clear()
+        self._minimum_read_ms.clear()
         for toast in list(self._toasts.values()):
             toast.dismiss("cancel", emit=False)
             toast.destroy()
@@ -131,6 +151,7 @@ class NotificationToastManager:
             toast = self._toasts.pop(notification_id, None)
             self._queue.drop(notification_id)
             self._snapshots.pop(notification_id, None)
+            self._minimum_read_ms.pop(notification_id, None)
             if toast is not None:
                 toast.dismiss("cancel", emit=False)
                 self._layer.remove_toast(toast)
@@ -143,6 +164,19 @@ class NotificationToastManager:
     def destroy(self) -> None:
         self.clear_presentations()
         self._layer.destroy()
+
+    def payload(self) -> dict[str, Any]:
+        return self._layer.payload()
+
+    def toast_title(self, note_id: int) -> str:
+        from ...identity import qt_toast_title
+        return qt_toast_title(self._toasts[note_id].slot)
+
+    def handle_event(self, payload: dict[str, Any]) -> None:
+        toast = self._toasts.get(int(payload["id"]))
+        if toast is not None:
+            toast.event(str(payload["kind"]), inside=bool(payload.get("inside")),
+                        action=str(payload.get("action") or ""))
 
     def _create_toast(self) -> ToastWidget:
         if self._fullscreen:
@@ -160,7 +194,7 @@ class NotificationToastManager:
         )
 
     def _promote(self) -> None:
-        for _slot, notification_id in self._queue.promote():
+        for slot, notification_id in self._queue.promote():
             snapshot = self._resolve_snapshot(notification_id)
             if snapshot is None:
                 self._queue.release(notification_id)
@@ -170,7 +204,9 @@ class NotificationToastManager:
             else:
                 toast = self._create_toast()
                 self._toasts[notification_id] = toast
+                toast.slot = slot
                 self._layer.add_toast(toast)
+            toast.minimum_timeout_ms = self._minimum_read_ms.get(notification_id, 0)
             toast.show_notification(snapshot)
         if self._queue.visible_count():
             self._layer.show_for(self._anchor_button)
@@ -197,10 +233,12 @@ class NotificationToastManager:
         if reason == "cancel":
             self._queue.release(snapshot.id)
             self._snapshots.pop(snapshot.id, None)
+            self._minimum_read_ms.pop(snapshot.id, None)
             return
 
         self._queue.release(snapshot.id)
         self._snapshots.pop(snapshot.id, None)
+        self._minimum_read_ms.pop(snapshot.id, None)
 
         if reason == "timeout":
             self._service.expire(snapshot.id)

@@ -42,7 +42,9 @@ class SettingsStoreTests(unittest.TestCase):
         keys = [item.key for item in catalog]
         self.assertEqual(len(keys), len(set(keys)))
         self.assertIn(CategoryId.MODO_NOCHE, {item.category for item in catalog})
+        self.assertIn(CategoryId.PANTALLA_BLOQUEO, {item.category for item in catalog})
         self.assertIn("tema.active", settings_by_key())
+        self.assertIn("pantalla.lock_timeout_min", settings_by_key())
         self.assertIn("notificaciones.grouping_mode", settings_by_key())
         self.assertIn("notificaciones.grouping_exceptions", settings_by_key())
 

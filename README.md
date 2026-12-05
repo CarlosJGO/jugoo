@@ -153,3 +153,21 @@ jugoo --reload-theme
 | **Origen**      | Waybar → proyecto independiente |
 | **Significado** | JGO + Universe + Orbit          |
 | **Tema**        | Space                           |
+
+
+### Recomendaciones y estadísticas de Steam
+
+Abre el panel con MainMod+ALT+S y elige **Para ti**. Allí aparecen sugerencias explicadas, tu top de jugados y unas pocas curiosidades. **Otras ideas** cambia las sugerencias y **Actualizar** relee los datos locales. Los cálculos se consumen desde el proyecto SteamAnalytics enlazado; Jugoo mantiene su catálogo de instalados habitual.
+
+
+### Notas / post-it
+
+Abre el tablero con **MainMod+Alt+A** o `jugoo action notes`. Pulsa **+** para crear una nota; haz clic en una tarjeta para editarla. El campo **Grupo** permite escribir un grupo nuevo (por ejemplo, Rutina) y el selector del tablero muestra solo ese grupo. Los cambios se guardan automáticamente en `notas/` dentro de Jugoo.
+
+En **Personalizar** puedes cambiar papel, tinta, líneas y pin mediante color hexadecimal o selector, además de fuente, tamaño, interlineado, inclinación, esquinas y visibilidad del rayado/pin. Escape vuelve al tablero y una segunda pulsación lo cierra. **Borrar** activa el modo papelera: cada clic elimina esa nota y su archivo; Escape sale de ese modo.
+
+El campo Grupo despliega los grupos existentes y filtra mientras escribes. Las notas de un grupo se presentan juntas y más pequeñas en el mismo lienzo; cambiar un color actualiza ese color en las demás notas del grupo. Las nuevas notas heredan la paleta del grupo y reciben una inclinación aleatoria entre −20° y +20°.
+
+Para mantener una nota a la vista, **arrastra su tarjeta fuera del panel y suéltala**. El tablero se cierra y aparece una ventana de nota rápida; la original sigue en el panel. Puedes moverla desde la cabecera, cambiar su tamaño desde la esquina inferior derecha y editar su texto. **×** cierra solo la ventana flotante. El tablero aprovecha primero el ancho de la pantalla y usa scroll cuando necesita más espacio.
+
+**MainMod+T** abre directamente una nota rápida vacía, lista para escribir (sustituye el anterior atajo del editor). Si la cierras sin título ni texto, se descarta; los espacios solos tampoco la guardan. Si escribes contenido, se guarda automáticamente y aparece en el tablero. Si borras todo y cierras, también se descarta esa nota rápida.

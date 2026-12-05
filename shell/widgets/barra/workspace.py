@@ -53,7 +53,7 @@ AUDIO_CHANGED = "audio_changed"
 _WORKSPACE_DRAG_THRESHOLD_PX = 8
 _ACCENT_CLASS_PREFIX = "ws-accent-"
 _NAMED_WORKSPACE_PRESENTATION = {
-    "gaming": ("Juegos", "applications-games-symbolic"),
+    "gaming": ("Juegos", "input-keyboard-symbolic"),
     "Musica": ("Música", "audio-x-generic-symbolic"),
     "special:minimizados": ("Minimizados", "window-minimize-symbolic"),
     "special:scratch": ("Scratch", "view-restore-symbolic"),
@@ -300,7 +300,16 @@ class WorkspaceApplicationIcon(Gtk.EventBox):
         if focused:
             context.add_class("focused")
 
-        image = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.MENU)
+        if icon_name.startswith("/"):
+            image = Gtk.Image()
+            from gi.repository import GdkPixbuf
+            size = FOCUSED_APPLICATION_ICON_SIZE if focused else APPLICATION_ICON_SIZE
+            try:
+                image.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(icon_name, size, size, True))
+            except GLib.Error:
+                image.set_from_icon_name("applications-games-symbolic", Gtk.IconSize.MENU)
+        else:
+            image = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.MENU)
         image.set_pixel_size(FOCUSED_APPLICATION_ICON_SIZE if focused else APPLICATION_ICON_SIZE)
         self.add(image)
         self.connect("enter-notify-event", self._on_pointer_enter)

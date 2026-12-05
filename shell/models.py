@@ -18,6 +18,7 @@ class Window:
     application_name: str = ""
     icon: str = ""
     pid: int | None = None
+    is_game: bool = False
 
 
 @dataclass(frozen=True)

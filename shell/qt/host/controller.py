@@ -1,0 +1,1269 @@
+"""GTK-side controller: socket server + process lifecycle + service handlers."""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from ...eventbus import EventBus
+from ...identity import project_root
+from ...servicios.aplicaciones.applications import (
+    APP_FAVORITE_TOGGLE_REQUESTED,
+    APP_IGNORE_TOGGLE_REQUESTED,
+    APP_PIN_TOGGLE_REQUESTED,
+    APPLICATIONS_CHANGED,
+    ApplicationsService,
+)
+from ...servicios.notificaciones.notifications import (
+    NOTIFICATIONS_BLOCKED_CHANGED,
+    NOTIFICATIONS_CHANGED,
+    NOTIFICATIONS_PAUSED_CHANGED,
+    NOTIFICATIONS_SOUND_MUTE_CHANGED,
+    NotificationService,
+)
+from ...servicios.portapapeles.servicio import CLIPBOARD_CHANGED, ClipboardService
+from ...settings.manager import SETTINGS_CHANGED, SettingsManager
+from ..bridge.protocol import Message
+from ..bridge.serialize import (
+    serialize_apps_snapshot,
+    serialize_clipboard_snapshot,
+    serialize_emoji_snapshot,
+    serialize_notification,
+    serialize_notifications_snapshot,
+    serialize_settings_catalog,
+    serialize_theme_tokens,
+    serialize_user_profile,
+)
+from .process import ensure_qt_center, pid_alive, read_pid, stop_qt_center
+from .server import BridgeServer
+
+try:
+    from gi.repository import GLib
+except ImportError:  # pragma: no cover — host always has GI in the shell
+    GLib = None  # type: ignore[assignment]
+
+_SHOW_RETRY_MS = 50
+_SHOW_RETRY_MAX = 40
+_NOTIFICATIONS_PUSH_COALESCE_MS = 40
+
+
+class QtCenterHost:
+    """Owns the bridge server and routes launcher/settings/clipboard into Qt."""
+
+    def __init__(
+        self,
+        event_bus: EventBus,
+        applications: ApplicationsService,
+        settings_manager: SettingsManager,
+        *,
+        network=None,
+        bluetooth=None,
+        on_power_action=None,
+        clipboard: ClipboardService | None = None,
+        on_clipboard_select: Callable[[str], None] | None = None,
+        on_clipboard_prepare: Callable[[], None] | None = None,
+        on_emoji_select: Callable[[str], None] | None = None,
+        on_emoji_prepare: Callable[[], None] | None = None,
+        emoji_catalog: Callable[[], tuple[Any, ...]] | None = None,
+        emoji_recent: Callable[[], tuple[Any, ...]] | None = None,
+        notifications: NotificationService | None = None,
+        toast_manager: Any = None,
+        on_notification_activate: Callable[[Any], None] | None = None,
+        on_notification_app_blocked: Callable[[str], None] | None = None,
+        enabled: bool = False,
+        theme_colors: Callable[[], dict[str, str]] | None = None,
+    ) -> None:
+        from .close_effects import QtCloseEffects
+
+        self._close_effects = QtCloseEffects(self._dispatch_main)
+        self._toast_close_effects: dict[int, QtCloseEffects] = {}
+        self._event_bus = event_bus
+        self._applications = applications
+        self._settings = settings_manager
+        self._clipboard = clipboard
+        self._on_clipboard_select = on_clipboard_select
+        self._on_clipboard_prepare = on_clipboard_prepare
+        self._on_emoji_select = on_emoji_select
+        self._on_emoji_prepare = on_emoji_prepare
+        self._emoji_catalog = emoji_catalog
+        self._emoji_recent = emoji_recent
+        self._notifications = notifications
+        self._toast_manager = toast_manager
+        self._on_notification_activate = on_notification_activate
+        self._on_notification_app_blocked = on_notification_app_blocked
+        self._enabled = enabled
+        self._theme_colors = theme_colors or _default_theme_colors
+        self._visible = False
+        self._current_view = "search"
+        self._pending_show: dict[str, Any] | None = None
+        self._show_generation = 0
+        self._restarted_for_show = False
+        self._system_stats = None
+        self._format_capacity = None
+        self._notifications_push_source = 0
+        self._theme_push_source = 0
+        self._open_group_ids: tuple[int, ...] = ()
+        self._notifications_anchor: dict[str, Any] | None = None
+        self._network_anchor: dict[str, Any] = {}
+        self._bluetooth_anchor: dict[str, Any] = {}
+        self._power_anchor: dict[str, Any] = {}
+        self._native_dialog_open = False
+        self._outside_dismiss_epoch = 0
+        self._volume_osd_payload: dict[str, Any] = {"visible": False}
+        self._server = BridgeServer(
+            handler=self._handle,
+            on_main=self._dispatch_main,
+        )
+        from .notes import QtNotesPanel
+        self.notes = QtNotesPanel(self)
+        from .radial import QtRadialLauncher
+        self.radial = QtRadialLauncher(self)
+        from .network import QtNetworkPanel
+        self.network = QtNetworkPanel(self, network)
+        if network is not None:
+            self._event_bus.subscribe("network_changed", self.network.changed)
+        from .power import QtPowerMenu
+        self.power = QtPowerMenu(self, on_power_action)
+        from .bluetooth import QtBluetoothPanel
+        self.bluetooth = QtBluetoothPanel(self, bluetooth)
+        if bluetooth is not None:
+            self._event_bus.subscribe("bluetooth_changed", self.bluetooth.changed)
+        self._event_bus.subscribe("theme_changed", self._on_theme_changed)
+        self._event_bus.subscribe(APPLICATIONS_CHANGED, self._on_apps_changed)
+        self._event_bus.subscribe(SETTINGS_CHANGED, self._on_settings_changed)
+        if clipboard is not None:
+            self._event_bus.subscribe(CLIPBOARD_CHANGED, self._on_clipboard_changed)
+        if notifications is not None:
+            self._event_bus.subscribe(NOTIFICATIONS_CHANGED, self._on_notifications_changed)
+            self._event_bus.subscribe(
+                NOTIFICATIONS_PAUSED_CHANGED, self._on_notifications_changed
+            )
+            self._event_bus.subscribe(
+                NOTIFICATIONS_SOUND_MUTE_CHANGED, self._on_notifications_changed
+            )
+            self._event_bus.subscribe(
+                NOTIFICATIONS_BLOCKED_CHANGED, self._on_notifications_changed
+            )
+
+    @property
+    def enabled(self) -> bool:
+        return self._enabled
+
+    def start_if_needed(self) -> None:
+        if self._enabled and not self._server.client_count:
+            ensure_qt_center(root=project_root())
+
+    @property
+    def current_view(self) -> str:
+        return self._current_view
+
+    @property
+    def is_visible(self) -> bool:
+        return self._visible and self._server.client_count > 0
+
+    def set_enabled(self, enabled: bool) -> None:
+        self._enabled = bool(enabled)
+        if not self._enabled:
+            self.hide()
+            return
+        # Warm the Qt process so the first/next open is not a cold PyQt+QML spawn.
+        ensure_qt_center(root=project_root())
+
+    def start(self) -> None:
+        self._server.start()
+        if self._enabled:
+            # Always respawn so QML/protocol cutovers (e.g. ClipboardWindow) are
+            # not stuck on a pre-migration singleton that still holds the pid file.
+            stop_qt_center()
+            ensure_qt_center(root=project_root())
+
+    def close(self) -> None:
+        if getattr(self, "notes", None):
+            self.notes.close()
+        if getattr(self, "bluetooth", None) is not None:
+            self.bluetooth.close()
+            self._event_bus.unsubscribe("bluetooth_changed", self.bluetooth.changed)
+        if getattr(self, "network", None) is not None:
+            self._event_bus.unsubscribe("network_changed", self.network.changed)
+        if getattr(self, "radial", None) is not None:
+            self.radial.shutdown()
+        if getattr(self, "_theme_push_source", 0) and GLib is not None:
+            GLib.source_remove(self._theme_push_source)
+            self._theme_push_source = 0
+        self._close_effects.cancel()
+        for closer in self._toast_close_effects.values():
+            closer.cancel()
+        self._toast_close_effects.clear()
+        self._event_bus.unsubscribe("theme_changed", self._on_theme_changed)
+        self._event_bus.unsubscribe(APPLICATIONS_CHANGED, self._on_apps_changed)
+        self._event_bus.unsubscribe(SETTINGS_CHANGED, self._on_settings_changed)
+        if self._clipboard is not None:
+            self._event_bus.unsubscribe(CLIPBOARD_CHANGED, self._on_clipboard_changed)
+        if self._notifications is not None:
+            self._event_bus.unsubscribe(
+                NOTIFICATIONS_CHANGED, self._on_notifications_changed
+            )
+            self._event_bus.unsubscribe(
+                NOTIFICATIONS_PAUSED_CHANGED, self._on_notifications_changed
+            )
+            self._event_bus.unsubscribe(
+                NOTIFICATIONS_SOUND_MUTE_CHANGED, self._on_notifications_changed
+            )
+            self._event_bus.unsubscribe(
+                NOTIFICATIONS_BLOCKED_CHANGED, self._on_notifications_changed
+            )
+        if self._notifications_push_source and GLib is not None:
+            GLib.source_remove(self._notifications_push_source)
+            self._notifications_push_source = 0
+        try:
+            self._server.broadcast(Message(op="quit", payload={"reason": "host_close"}))
+        except Exception:  # noqa: BLE001
+            pass
+        self._server.stop()
+        stop_qt_center()
+
+    def toggle(
+        self,
+        *,
+        view: str = "search",
+        category: str | None = None,
+        anchor: dict[str, Any] | None = None,
+    ) -> None:
+        # Only treat as open when we have a live bridge client. A stale _visible
+        # (Esc hid UI but hide IPC failed) would otherwise call hide forever.
+        if self._visible and self._server.client_count > 0 and self._current_view == view:
+            self.hide()
+            return
+        self._visible = False
+        self.show(view=view, category=category, anchor=anchor)
+
+    def show(
+        self,
+        *,
+        view: str = "search",
+        category: str | None = None,
+        anchor: dict[str, Any] | None = None,
+    ) -> None:
+        if not self._enabled:
+            return
+        if getattr(self, "radial", None) is not None:
+            self.radial.close(immediate=True)
+        self._close_effects.cancel()
+        if view == "clipboard" and self._on_clipboard_prepare is not None:
+            self._on_clipboard_prepare()
+        if view == "emoji" and self._on_emoji_prepare is not None:
+            self._on_emoji_prepare()
+        if view == "notes":
+            self.notes.service.submit("refresh")
+        if view == "power":
+            self._power_anchor = dict(anchor or {})
+            self.power.reset()
+        if view == "bluetooth":
+            self._bluetooth_anchor = dict(anchor or {})
+        if view == "network":
+            self._network_anchor = dict(anchor or {})
+            if self.network.service is not None:
+                from ...servicios.red.network import wifi_scan_allowed
+                if wifi_scan_allowed(self.network.service.snapshot):
+                    self.network.service.request_wifi_scan()
+        payload: dict[str, Any] = {"view": view}
+        if category:
+            payload["category"] = category
+        if anchor:
+            payload["anchor"] = dict(anchor)
+        self._notifications_anchor = dict(anchor) if view == "notifications" and anchor else None
+        self._current_view = view
+        self._pending_show = payload
+        self._show_generation += 1
+        self._restarted_for_show = False
+        generation = self._show_generation
+        ensure_qt_center(root=project_root())
+        self._deliver_show(payload, generation, attempt=0)
+
+    def hide(self, *, animate: bool = True) -> None:
+        if self._close_effects.pending:
+            if animate:
+                return
+            self._close_effects.cancel()
+        was_visible = self._visible and bool(self._server.client_count)
+        titles = self._visible_card_titles() if was_visible else ()
+        self._pending_show = None
+        self._show_generation += 1
+        generation = self._show_generation
+        self._visible = False
+        self._open_group_ids = ()
+        self._notifications_anchor = None
+        if self._notifications is not None:
+            self._notifications.resume_expirations()
+        if not self._server.client_count:
+            return
+        from ...ui.theme import active_theme
+
+        theme = active_theme()
+        motion_enabled = theme is None or theme.animation.enabled
+
+        def finish(effect_ready: bool) -> None:
+            if generation == self._show_generation and self._server.client_count:
+                self._server.broadcast(Message(op="hide", payload={
+                    "immediate": effect_ready or not animate or not motion_enabled,
+                }))
+
+        close_options = {}
+        if self._current_view in {"network", "bluetooth", "power"}:
+            panel = getattr(self, self._current_view, None)
+            if panel is not None and panel.geometry and titles:
+                close_options["card_rects"] = {titles[0]: tuple(panel.geometry[key] for key in ("x", "y", "width", "height"))}
+        if animate and motion_enabled and titles and self._close_effects.start(titles, finish, **close_options):
+            return
+        finish(False)
+
+    def _visible_card_titles(self) -> tuple[str, ...]:
+        from ...identity import (TITLE_QT_CENTER, TITLE_QT_CLIPBOARD, TITLE_QT_EMOJI,
+                                 TITLE_QT_NOTIFICATIONS, TITLE_QT_NOTIFICATION_DECK)
+
+        if self._current_view in {"steam", "notes"}:
+            return ()  # Native edge slide owns its closing animation.
+        if self._current_view == "notifications":
+            return (TITLE_QT_NOTIFICATIONS, TITLE_QT_NOTIFICATION_DECK) if self._open_group_ids else (TITLE_QT_NOTIFICATIONS,)
+        if self._current_view == "power":
+            from ...identity import TITLE_QT_POWER
+            return (TITLE_QT_POWER,)
+        if self._current_view == "bluetooth":
+            from ...identity import TITLE_QT_BLUETOOTH
+            return (TITLE_QT_BLUETOOTH,)
+        if self._current_view == "network":
+            from ...identity import TITLE_QT_NETWORK
+            return (TITLE_QT_NETWORK,)
+        if self._current_view == "clipboard":
+            return (TITLE_QT_CLIPBOARD,)
+        if self._current_view == "emoji":
+            return (TITLE_QT_EMOJI,)
+        return (TITLE_QT_CENTER,)
+
+    def dismiss_notifications_outside(self) -> None:
+        """Compatibility alias for the shared Qt outside-click handler."""
+        self.dismiss_outside()
+
+    def dismiss_outside(self) -> None:
+        """Probe compositor geometry off-thread for every visible Qt picker."""
+        if self._current_view in {"steam", "notes"}:
+            return  # The fullscreen layer handles backdrop clicks directly.
+        if not self.is_visible or getattr(self, "_native_dialog_open", False):
+            return
+        from threading import Thread
+        from ...window_identity import hyprland_cursor_position
+
+        generation = self._show_generation
+        epoch = getattr(self, "_outside_dismiss_epoch", 0)
+        view = self._current_view
+        titles = self._visible_card_titles()
+        anchor = dict((getattr(self, "_" + view + "_anchor", None) if view in {"network", "bluetooth", "power"} else self._notifications_anchor) or {})
+        deck_open = bool(self._open_group_ids)
+
+        def probe() -> None:
+            point = hyprland_cursor_position()
+            if point is None:
+                return
+            if view == "notifications":
+                if notification_point_inside(point, anchor, deck_open):
+                    return
+            else:
+                if view in {"network", "bluetooth", "power"} and (anchor.get("x", 0) <= point[0] < anchor.get("x", 0) + anchor.get("width", 0)
+                        and anchor.get("y", 0) <= point[1] < anchor.get("y", 0) + anchor.get("height", 0)):
+                    return
+                from ...identity import qt_compositor_title
+                from ...ui.disintegrate_hide import _client_global_rect
+                panel = getattr(self, view, None) if view in {"network", "bluetooth", "power"} else None
+                if panel is not None and panel.geometry:
+                    rects = [tuple(panel.geometry[key] for key in ("x", "y", "width", "height"))]
+                else:
+                    rects = [_client_global_rect(qt_compositor_title(title))
+                             or _client_global_rect(title) for title in titles]
+                # Missing geometry during map/unmap is not an outside click.
+                if not rects or any(rect is None for rect in rects):
+                    return
+                if any(x <= point[0] < x + width and y <= point[1] < y + height
+                       for x, y, width, height in rects):
+                    return
+
+            def finish() -> bool:
+                if (generation == self._show_generation and self._visible
+                    and view == self._current_view
+                    and epoch == getattr(self, "_outside_dismiss_epoch", 0)
+                    and not getattr(self, "_native_dialog_open", False)):
+                    self.hide()
+                return False
+
+            self._dispatch_main(finish)
+
+        Thread(target=probe, name="qt-popup-outside", daemon=True).start()
+
+    def _deliver_show(
+        self,
+        payload: dict[str, Any],
+        generation: int,
+        *,
+        attempt: int,
+    ) -> None:
+        if generation != self._show_generation:
+            return
+        if self._server.client_count:
+            view = str(payload.get("view") or "search")
+            # Spawn rules must land before the Qt toplevel maps.
+            if view == "notifications":
+                self._place_notifications_popup(payload.get("anchor"))
+            if view in {"network", "bluetooth", "power"}:
+                panel = getattr(self, view)
+                payload["anchor"] = panel.place(payload.get("anchor"))
+                self._server.broadcast(Message(op=view + ".changed", payload=panel.snapshot()))
+            if view == "notes":
+                self._server.broadcast(Message(op="notes.changed", payload=self.notes.snapshot()))
+            if view == "steam":
+                self._server.broadcast(Message(op="steam.changed", payload=self.steam.snapshot()))
+            self._server.broadcast(Message(op="show", payload=payload))
+            self._visible = True
+            self._current_view = view
+            if self._pending_show == payload:
+                self._pending_show = None
+            return
+
+        # Stale singleton: PID alive but no socket client — restart once.
+        if attempt >= 8 and not self._restarted_for_show:
+            pid = read_pid()
+            if pid is not None and pid_alive(pid) and self._server.client_count == 0:
+                self._restarted_for_show = True
+                stop_qt_center()
+                ensure_qt_center(root=project_root())
+                self._arm_show_retry(payload, generation, attempt=0)
+                return
+
+        if attempt >= _SHOW_RETRY_MAX:
+            print(
+                "Jugoo qt-center: no client connected after show; menu may need a restart",
+                flush=True,
+            )
+            return
+
+        self._arm_show_retry(payload, generation, attempt=attempt + 1)
+
+    def _arm_show_retry(
+        self,
+        payload: dict[str, Any],
+        generation: int,
+        *,
+        attempt: int,
+    ) -> None:
+        if GLib is None:
+            return
+
+        def tick() -> bool:
+            self._deliver_show(payload, generation, attempt=attempt)
+            return False
+
+        GLib.timeout_add(_SHOW_RETRY_MS, tick)
+
+    def _dispatch_main(self, callback: Callable[[], bool | None]) -> None:
+        if GLib is None:
+            callback()
+            return
+        GLib.idle_add(callback)
+
+    def _handle(self, message: Message) -> dict[str, Any] | None:
+        op = message.op
+        payload = message.payload or {}
+
+        if op == "panel.resize":
+            from .panel_geometry import resize_control_panel
+            return resize_control_panel(self, payload)
+
+        if op == "notes.snapshot":
+            return self.notes.snapshot()
+        if op == "notes.action":
+            return self.notes.handle(payload)
+        if op == "steam.snapshot":
+            return self.steam.snapshot()
+        if op == "steam.action":
+            return self.steam.handle(payload)
+
+        if op == "power.snapshot":
+            return self.power.snapshot()
+        if op == "power.event":
+            return self.power.handle(payload)
+
+        if op == "bluetooth.snapshot":
+            return self.bluetooth.snapshot()
+        if op == "bluetooth.action":
+            return self.bluetooth.handle(payload)
+
+        if op == "network.snapshot":
+            return self.network.snapshot()
+        if op == "network.action":
+            return self.network.handle(payload)
+
+        if op == "bar.snapshot":
+            bar = getattr(self, "bar", None)
+            return bar.inspect() if bar else {"enabled": False}
+
+        if op == "bar.event":
+            bar = getattr(self, "bar", None)
+            return bar.handle(payload) if bar else {"ok": False}
+
+        if op == "radial.event":
+            return self.radial.handle(payload)
+
+        if op == "hello":
+            state = self._full_state()
+            if self._pending_show is not None:
+                pending = dict(self._pending_show)
+                state["pending_show"] = pending
+                self._visible = True
+                self._current_view = str(pending.get("view") or "search")
+                self._pending_show = None
+                if self._current_view == "notifications":
+                    self._place_notifications_popup(pending.get("anchor"))
+                if self._current_view in {"network", "bluetooth", "power"}:
+                    pending["anchor"] = getattr(self, self._current_view).place(pending.get("anchor"))
+            elif self._visible:
+                state["pending_show"] = {"view": self._current_view}
+                if self._current_view in {"network", "bluetooth", "power"}:
+                    state["pending_show"]["anchor"] = getattr(self, self._current_view).place(getattr(self, "_" + self._current_view + "_anchor"))
+            return {"op": "hello.ok", **state}
+
+        if op == "ping":
+            return {"op": "pong"}
+
+        if op == "show":
+            self._visible = True
+            self._current_view = str(payload.get("view") or self._current_view)
+            return {"ok": True, "visible": True}
+
+        if op == "hide":
+            self.hide()
+            return {"ok": True, "visible": False}
+
+        if op == "quit":
+            self._visible = False
+            return {"ok": True}
+
+        if op == "apps.snapshot":
+            query = str(payload.get("query") or "")
+            return serialize_apps_snapshot(self._applications.snapshot, query=query)
+
+        if op == "apps.launch":
+            self._applications.launch(str(payload["id"]))
+            return {"ok": True}
+
+        if op == "apps.new_instance":
+            self._applications.launch_new_instance(str(payload["id"]))
+            return {"ok": True}
+
+        if op == "apps.pin":
+            self._event_bus.emit(APP_PIN_TOGGLE_REQUESTED, str(payload["id"]))
+            return {"ok": True}
+
+        if op == "apps.favorite":
+            self._event_bus.emit(APP_FAVORITE_TOGGLE_REQUESTED, str(payload["id"]))
+            return {"ok": True}
+
+        if op == "apps.ignore":
+            self._event_bus.emit(APP_IGNORE_TOGGLE_REQUESTED, str(payload["id"]))
+            return {"ok": True}
+
+        if op == "apps.show_hidden":
+            self._applications.set_include_hidden(bool(payload["enabled"]))
+            return {"ok": True}
+
+        if op == "apps.show_ignored":
+            self._applications.set_include_ignored(bool(payload["enabled"]))
+            return {"ok": True}
+
+        if op == "settings.catalog":
+            return serialize_settings_catalog(
+                self._settings.catalog(),
+                {item.key: self._settings.get(item.key) for item in self._settings.catalog()},
+                choices_for=getattr(self._settings, "choices_for", None),
+            )
+
+        if op == "settings.get_all":
+            return {
+                "values": {
+                    item.key: self._settings.get(item.key) for item in self._settings.catalog()
+                }
+            }
+
+        if op == "settings.set":
+            key = str(payload["key"])
+            value = payload["value"]
+            changed = self._settings.set(key, value)
+            return {"ok": True, "changed": changed, "value": self._settings.get(key)}
+
+        if op == "settings.pick_image":
+            return self._pick_image(str(payload["key"]), str(payload.get("title") or ""))
+
+        if op == "wallpaper.preview":
+            return self._wallpaper_preview(
+                str(payload.get("mode") or "random"),
+                str(payload.get("path") or ""),
+            )
+
+        if op == "theme.snapshot":
+            return self._theme_payload()
+
+        if op == "profile.snapshot":
+            return self._profile_payload()
+
+        if op == "clipboard.snapshot":
+            return self._clipboard_payload()
+
+        if op == "clipboard.select":
+            entry_id = str(payload["id"])
+            # Paste must reach the remembered target immediately.
+            self.hide(animate=False)
+            if self._on_clipboard_select is not None:
+                self._on_clipboard_select(entry_id)
+            return {"ok": True}
+
+        if op == "emoji.snapshot":
+            return self._emoji_payload()
+
+        if op == "emoji.select":
+            glyph = str(payload["glyph"])
+            self.hide(animate=False)
+            if self._on_emoji_select is not None:
+                self._on_emoji_select(glyph)
+            return {"ok": True}
+
+        if op == "notifications.toast_event":
+            if self._toast_manager is not None:
+                self._toast_manager.handle_event(payload)
+            return {"ok": True}
+
+        if op == "notifications.resize":
+            if self._notifications_anchor and self._current_view == "notifications":
+                height = max(110, min(540, int(payload["height"])))
+                if self._notifications_anchor.get("popup_height") != height:
+                    self._notifications_anchor["popup_height"] = height
+                    self._place_notifications_popup_window(preserve_entry=False)
+                    if self._open_group_ids:
+                        self._place_notification_deck_window(preserve_entry=False)
+            return {"ok": True}
+
+        if op == "notifications.snapshot":
+            return self._notifications_payload()
+
+        if op == "notifications.mark_read":
+            if self._notifications is not None:
+                self._notifications.mark_read(int(payload["id"]))
+            return {"ok": True}
+
+        if op == "notifications.mark_all_read":
+            if self._notifications is not None:
+                self._notifications.mark_all_read()
+            return {"ok": True}
+
+        if op == "notifications.dismiss":
+            if self._notifications is not None:
+                self._notifications.dismiss(int(payload["id"]))
+            return {"ok": True}
+
+        if op == "notifications.dismiss_many":
+            if self._notifications is not None:
+                self._notifications.dismiss_many(int(item) for item in payload["ids"])
+            return {"ok": True}
+
+        if op == "notifications.clear_all":
+            if self._notifications is not None:
+                self._notifications.dismiss_all()
+            self._open_group_ids = ()
+            self._push_group_closed()
+            return {"ok": True}
+
+        if op == "notifications.invoke":
+            note_id = int(payload["id"])
+            action = str(payload["action"])
+            activate = payload.get("activate")
+            if activate is None:
+                activate = action == "default"
+            snapshot = None
+            if self._notifications is not None:
+                snapshot = self._notifications.get(note_id)
+                if snapshot is not None:
+                    keys = {item.key for item in snapshot.actions}
+                    if action in keys:
+                        self._notifications.invoke_action(note_id, action)
+                    else:
+                        self._notifications.mark_read(note_id)
+            if (
+                bool(activate)
+                and snapshot is not None
+                and self._on_notification_activate is not None
+            ):
+                self._on_notification_activate(snapshot)
+            return {"ok": True}
+
+        if op == "notifications.toggle_paused":
+            if self._notifications is not None:
+                self._notifications.toggle_paused()
+            return {"ok": True, "paused": bool(getattr(self._notifications, "paused", False))}
+
+        if op == "notifications.toggle_app_mute":
+            muted = False
+            if self._notifications is not None:
+                muted = bool(
+                    self._notifications.toggle_app_sound_muted(str(payload["app_key"]))
+                )
+            return {"ok": True, "muted": muted}
+
+        if op == "notifications.toggle_app_blocked":
+            blocked = False
+            app_key = str(payload["app_key"])
+            if self._notifications is not None:
+                blocked = bool(self._notifications.toggle_app_blocked(app_key))
+            if blocked and self._on_notification_app_blocked is not None:
+                self._on_notification_app_blocked(app_key)
+            return {"ok": True, "blocked": blocked}
+
+        if op == "notifications.open_group":
+            return self._open_notification_group(
+                [int(item) for item in payload["ids"]]
+            )
+
+        if op == "notifications.close_group":
+            self._open_group_ids = ()
+            self._push_group_closed()
+            return {"ok": True}
+
+        if op == "notifications.hover":
+            if self._notifications is not None:
+                if bool(payload["inside"]):
+                    self._notifications.hold_expirations()
+                else:
+                    self._notifications.resume_expirations()
+            return {"ok": True}
+
+        return {"ok": True}
+
+    def _clipboard_payload(self) -> dict[str, Any]:
+        if self._clipboard is None:
+            return {"entries": [], "count": 0}
+        return serialize_clipboard_snapshot(
+            self._clipboard.entries,
+            resolve_image=self._clipboard.image_absolute_path,
+        )
+
+    def _emoji_payload(self) -> dict[str, Any]:
+        from ...config import EMOJI_PICKER_COLUMNS
+
+        catalog = self._emoji_catalog() if self._emoji_catalog is not None else ()
+        recent = self._emoji_recent() if self._emoji_recent is not None else ()
+        return serialize_emoji_snapshot(
+            catalog,
+            recent,
+            columns=EMOJI_PICKER_COLUMNS,
+        )
+
+    def _native_entry_enabled(self) -> bool:
+        from ...ui.theme import active_theme
+        from ... import config
+        theme = active_theme()
+        return theme.animation.enabled if theme is not None else config.SHELL_ANIMATIONS_ENABLED
+
+    def animate_toast_close(self, note_id: int, on_ready: Callable[[bool], None]):
+        from .close_effects import QtCloseEffects
+        from ...ui.theme import active_theme
+
+        theme = active_theme()
+        if theme and not theme.animation.enabled:
+            on_ready(True)
+            return None
+        if not self._server.client_count:
+            return None
+        for stale_id, stale in tuple(self._toast_close_effects.items()):
+            if not stale.pending:
+                self._toast_close_effects.pop(stale_id, None)
+        previous = self._toast_close_effects.pop(note_id, None)
+        if previous:
+            previous.cancel()
+        closer = QtCloseEffects(self._dispatch_main)
+        self._toast_close_effects[note_id] = closer
+
+        def finish(success: bool) -> None:
+            if self._toast_close_effects.get(note_id) is closer:
+                self._toast_close_effects.pop(note_id, None)
+                on_ready(success)
+
+        if closer.start((self._toast_manager.toast_title(note_id),), finish):
+            return closer
+        self._toast_close_effects.pop(note_id, None)
+        return None
+
+    def publish_volume_osd(self, payload: dict[str, Any]) -> None:
+        """The passive layer anchors itself; no xdg spawn, move or resize calls."""
+        if not self._enabled:
+            return
+        self._volume_osd_payload = dict(payload, animations=self._native_entry_enabled())
+        if payload.get("visible"):
+            self.start_if_needed()
+        self._server.broadcast(Message(op="volume.osd", payload=self._volume_osd_payload))
+
+    def publish_toasts(self, payload: dict[str, Any]) -> None:
+        if not self._enabled:
+            return
+        prepared = self._prepare_toasts(payload)
+        if self._server.client_count:
+            self._server.broadcast(Message(op="notifications.toasts", payload=prepared))
+        elif payload.get("items"):
+            ensure_qt_center(root=project_root())
+
+    def _prepare_toasts(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if payload.get("whisper"):
+            # Layer-shell anchors compact chips directly to the active output.
+            # Do not send xdg window resize/move or spawn rules for layers.
+            return dict(payload, animations=self._native_entry_enabled())
+        if not payload.get("items"):
+            return payload
+        from ...identity import qt_toast_title, qt_compositor_title
+        from ...window_identity import (monitor_containing_point, compute_popup_top_left,
+                                        schedule_hyprland_popup_box)
+        from ...popup_spawn import publish_absolute_spawn
+        from ...config import NOTIFICATION_POPUP_OFFSET, NOTIFICATIONS_WHISPER_TOP_MARGIN
+
+        anchor = payload.get("anchor") or {}
+        width = int(payload["width"])
+        height = len(payload["items"]) * (int(payload["card_height"]) + 8) - 8
+        cx = int(anchor.get("x", 0)) + int(anchor.get("width", 0)) // 2
+        bottom = int(anchor.get("y", 0)) + int(anchor.get("height", 0))
+        monitor = monitor_containing_point(cx, bottom)
+        x, y = compute_popup_top_left(button_center_x=cx, button_bottom=bottom,
+                                     popup_width=width, popup_height=height,
+                                     offset=NOTIFICATION_POPUP_OFFSET, monitor=monitor)
+        if payload.get("whisper") and monitor is not None:
+            x = monitor.x + (monitor.width - width) // 2
+            y = monitor.y + NOTIFICATIONS_WHISPER_TOP_MARGIN
+        card_height = int(payload["card_height"])
+        for index, item in enumerate(payload["items"]):
+            title = item.get("window_title") or qt_toast_title(int(item["id"]))
+            card_y = y + index * (card_height + 8)
+            publish_absolute_spawn(title=qt_compositor_title(title),
+                                   x=x, y=card_y, width=width, height=card_height,
+                                   no_anim=not self._native_entry_enabled())
+            schedule_hyprland_popup_box(title, x, card_y, width, card_height,
+                                       exact_title=False, preserve_entry=True)
+        return payload
+
+    def _notifications_payload(self) -> dict[str, Any]:
+        if self._notifications is None:
+            return {
+                "groups": [],
+                "count": 0,
+                "unread": 0,
+                "paused": False,
+                "muted_apps": {},
+                "blocked_apps": {},
+            }
+        return serialize_notifications_snapshot(
+            self._notifications.history_snapshots,
+            paused=self._notifications.paused,
+            muted_apps=self._notifications.sound_muted_apps,
+            blocked_apps=self._notifications.blocked_apps,
+            unread_count=self._notifications.unread_count,
+            default_mode=str(self._settings.get("notificaciones.grouping_mode") or ""),
+            exceptions=str(
+                self._settings.get("notificaciones.grouping_exceptions") or ""
+            ),
+        )
+
+    def _place_notifications_popup(self, anchor: object = None) -> None:
+        """Pin the Qt notifications window under the bell.
+
+        Same path as GTK bar popups: write ``popup-spawn.json`` with the
+        **exact** Hyprland title (including `` — Jugoo Qt Center``) *before*
+        map, then retry move by address after map. Does not change Hyprland Lua.
+        """
+        from ...config import (
+            NOTIFICATION_POPUP_MAX_HEIGHT,
+            NOTIFICATION_POPUP_OFFSET,
+            NOTIFICATION_POPUP_WIDTH,
+        )
+        from ...window_identity import compute_popup_top_left, monitor_containing_point
+
+        data = anchor if isinstance(anchor, dict) else self._notifications_anchor
+        if not isinstance(data, dict):
+            return
+        try:
+            ax = int(data.get("x") or 0)
+            ay = int(data.get("y") or 0)
+            aw = int(data.get("width") or 0)
+            ah = int(data.get("height") or 0)
+        except (TypeError, ValueError):
+            return
+        if aw <= 0 or ah <= 0:
+            return
+        center_x = ax + aw // 2
+        bottom = ay + ah
+        monitor = monitor_containing_point(center_x, bottom)
+        left, top = compute_popup_top_left(
+            button_center_x=center_x,
+            button_bottom=bottom,
+            popup_width=NOTIFICATION_POPUP_WIDTH,
+            popup_height=NOTIFICATION_POPUP_MAX_HEIGHT,
+            offset=NOTIFICATION_POPUP_OFFSET,
+            monitor=monitor,
+        )
+        self._notifications_anchor = {
+            "x": ax,
+            "y": ay,
+            "width": aw,
+            "height": ah,
+            "popup_x": left,
+            "popup_y": top,
+            "popup_width": NOTIFICATION_POPUP_WIDTH,
+            "popup_height": NOTIFICATION_POPUP_MAX_HEIGHT,
+        }
+        self._place_notifications_popup_window()
+
+    def _place_notifications_popup_window(self, *, preserve_entry: bool = True) -> None:
+        """Pin the history popup at ``popup_x`` — never resizes for the deck."""
+        from ...config import NOTIFICATION_POPUP_MAX_HEIGHT, NOTIFICATION_POPUP_WIDTH
+        from ...identity import TITLE_QT_NOTIFICATIONS, qt_compositor_title
+        from ...popup_spawn import publish_absolute_spawn
+        from ...window_identity import schedule_hyprland_popup_box
+
+        anchor = self._notifications_anchor or {}
+        try:
+            left = int(anchor.get("popup_x") or 0)
+            top = int(anchor.get("popup_y") or 0)
+        except (TypeError, ValueError):
+            return
+        if not anchor:
+            return
+        width = NOTIFICATION_POPUP_WIDTH
+        height = int(anchor.get("popup_height") or NOTIFICATION_POPUP_MAX_HEIGHT)
+        hypr_title = qt_compositor_title(TITLE_QT_NOTIFICATIONS)
+        publish_absolute_spawn(
+            title=hypr_title,
+            x=left,
+            y=top,
+            width=width,
+            height=height,
+            no_anim=not self._native_entry_enabled(),
+        )
+        schedule_hyprland_popup_box(
+            TITLE_QT_NOTIFICATIONS,
+            left,
+            top,
+            width,
+            height,
+            exact_title=False,
+            preserve_entry=preserve_entry,
+        )
+
+    def _place_notification_deck_window(self, *, preserve_entry: bool = True) -> None:
+        """Pin the deck toplevel to the left of the history popup."""
+        from ...config import NOTIFICATION_POPUP_MAX_HEIGHT
+        from ...identity import TITLE_QT_NOTIFICATION_DECK, qt_compositor_title
+        from ...popup_spawn import publish_absolute_spawn
+        from ...window_identity import schedule_hyprland_popup_box
+
+        anchor = self._notifications_anchor or {}
+        try:
+            left = int(anchor.get("popup_x") or 0)
+            top = int(anchor.get("popup_y") or 0)
+        except (TypeError, ValueError):
+            return
+        if not anchor:
+            return
+        deck_w, gap = 300, 8
+        x = left - deck_w - gap
+        height = int(anchor.get("popup_height") or NOTIFICATION_POPUP_MAX_HEIGHT)
+        hypr_title = qt_compositor_title(TITLE_QT_NOTIFICATION_DECK)
+        publish_absolute_spawn(
+            title=hypr_title,
+            x=x,
+            y=top,
+            width=deck_w,
+            height=height,
+            no_anim=not self._native_entry_enabled(),
+        )
+        schedule_hyprland_popup_box(
+            TITLE_QT_NOTIFICATION_DECK,
+            x,
+            top,
+            deck_w,
+            height,
+            exact_title=False,
+            preserve_entry=preserve_entry,
+        )
+
+    def _open_notification_group(self, ids: list[int]) -> dict[str, Any]:
+        if self._notifications is None or not ids:
+            self._open_group_ids = ()
+            self._push_group_closed()
+            return {"ok": False, "open": False, "items": [], "ids": []}
+        wanted = set(ids)
+        items = [
+            snapshot
+            for snapshot in self._notifications.history_snapshots
+            if int(snapshot.id) in wanted and not snapshot.dismissed
+        ]
+        items.sort(key=lambda item: item.timestamp, reverse=True)
+        previous_ids = self._open_group_ids
+        self._open_group_ids = tuple(int(item.id) for item in items)
+        payload = {
+            "ok": True,
+            "open": bool(items),
+            "ids": list(self._open_group_ids),
+            "title": str(items[0].summary or items[0].app_name or "Notificación")
+            if items
+            else "Notificación",
+            "app_name": str(items[0].app_name or "") if items else "",
+            "items": [serialize_notification(item) for item in items],
+        }
+        # History stays put; pin the separate deck window, then push data.
+        if self._open_group_ids and not previous_ids:
+            self._place_notification_deck_window()
+        if self._server.client_count:
+            self._server.broadcast(Message(op="notifications.group", payload=payload))
+        return payload
+
+    def _push_group_closed(self) -> None:
+        # History geometry unchanged; deck QML hides itself after its slide-out.
+        if self._server.client_count:
+            self._server.broadcast(
+                Message(
+                    op="notifications.group",
+                    payload={
+                        "ok": True,
+                        "open": False,
+                        "ids": [],
+                        "items": [],
+                        "title": "",
+                    },
+                )
+            )
+
+    def _full_state(self) -> dict[str, Any]:
+        return {
+            "apps": serialize_apps_snapshot(self._applications.snapshot),
+            "settings": serialize_settings_catalog(
+                self._settings.catalog(),
+                {item.key: self._settings.get(item.key) for item in self._settings.catalog()},
+                choices_for=getattr(self._settings, "choices_for", None),
+            ),
+            "theme": self._theme_payload(),
+            "profile": self._profile_payload(),
+            "clipboard": self._clipboard_payload(),
+            "toasts": self._prepare_toasts(self._toast_manager.payload()) if self._toast_manager else {},
+            "notifications": self._notifications_payload(),
+            "power": self.power.snapshot() if getattr(self, "power", None) else {},
+            "bluetooth": self.bluetooth.snapshot() if getattr(self, "bluetooth", None) else {},
+            "notes": self.notes.snapshot() if getattr(self, "notes", None) else {},
+            "steam": self.steam.snapshot() if getattr(self, "steam", None) else {},
+            "network": self.network.snapshot() if getattr(self, "network", None) else {},
+            "volume_osd": getattr(self, "_volume_osd_payload", {"visible": False}),
+            "bar": self.bar.snapshot() if getattr(self, "bar", None) else {"enabled": False},
+            "bar_menu": self.bar.menu.snapshot() if getattr(self, "bar", None) else {"visible": False},
+            "visible": self._visible,
+            "radial": self.radial.snapshot() if getattr(self, "radial", None) else {"visible": False},
+        }
+
+    def _theme_payload(self, theme=None):
+        from ... import config
+        from ...ui.theme import active_theme
+        theme = theme or active_theme()
+        return serialize_theme_tokens(self._theme_colors(), theme=theme,
+                                      starfield=config.STARFIELD_ENABLED)
+
+    def _on_theme_changed(self, _theme):
+        if not self._server.client_count or getattr(self, "_theme_push_source", 0):
+            return
+        if GLib is None:
+            self._flush_theme()
+        else:
+            self._theme_push_source = GLib.timeout_add(33, self._flush_theme)
+
+    def _flush_theme(self):
+        self._theme_push_source = 0
+        if self._server.client_count:
+            self._server.broadcast(Message(op="theme.changed", payload=self._theme_payload()))
+        return False
+
+    def _profile_payload(self) -> dict[str, Any]:
+        if self._system_stats is None:
+            from ...servicios.sistema.system import SystemStatsService, format_capacity_bytes
+
+            self._system_stats = SystemStatsService()
+            self._format_capacity = format_capacity_bytes
+        identity = self._system_stats.identity_summary()
+        ram_label = None
+        if identity.ram_total_bytes:
+            ram_label = self._format_capacity(identity.ram_total_bytes)
+        return serialize_user_profile(
+            settings_get=self._settings.get,
+            hostname=identity.hostname or "",
+            cpu_model=identity.cpu_model,
+            gpu_name=identity.gpu_name,
+            ram_label=ram_label,
+        )
+
+    def _wallpaper_preview(self, mode: str, path: str) -> dict[str, Any]:
+        from ...servicios.energia.lock_wallpaper import preview_wallpaper_path
+
+        image = preview_wallpaper_path(mode, path)
+        if image is None or not image.is_file():
+            return {"ok": False, "url": "", "name": "", "path": ""}
+        return {
+            "ok": True,
+            "url": image.resolve().as_uri(),
+            "name": image.name,
+            "path": str(image),
+        }
+
+    def _pick_image(self, key: str, title: str) -> dict[str, Any]:
+        from ...ui.image_files import choose_image_path
+        from ...ui.profile_images import install_profile_image, is_profile_image_setting
+
+        self._outside_dismiss_epoch = getattr(self, "_outside_dismiss_epoch", 0) + 1
+        self._native_dialog_open = True
+        try:
+            chosen = choose_image_path(None, title=title or "Seleccionar imagen")
+        finally:
+            self._native_dialog_open = False
+            self._outside_dismiss_epoch += 1
+        if chosen is None:
+            return {"ok": False, "cancelled": True}
+        value_path = chosen
+        if is_profile_image_setting(key):
+            try:
+                value_path = install_profile_image(chosen, key)
+            except OSError as error:
+                return {"ok": False, "error": str(error)}
+        changed = self._settings.set(key, str(value_path))
+        return {
+            "ok": True,
+            "changed": changed,
+            "path": str(value_path),
+            "value": str(value_path),
+            "url": value_path.resolve().as_uri() if value_path.is_file() else "",
+        }
+
+    def _on_apps_changed(self, _snapshot: object) -> None:
+        if not self._server.client_count:
+            return
+        self._server.broadcast(
+            Message(
+                op="apps.changed",
+                payload=serialize_apps_snapshot(self._applications.snapshot),
+            )
+        )
+
+    def _on_settings_changed(self, payload: object) -> None:
+        if not self._server.client_count:
+            return
+        data = payload if isinstance(payload, dict) else {}
+        self._server.broadcast(
+            Message(
+                op="settings.changed",
+                payload={
+                    "key": data.get("key"),
+                    "value": data.get("value"),
+                    "values": {
+                        item.key: self._settings.get(item.key)
+                        for item in self._settings.catalog()
+                    },
+                },
+            )
+        )
+        key = str(data.get("key") or "")
+        if key == "juegos.steam_panel_width" and getattr(self, "steam", None):
+            self.steam.changed()
+        if key in {
+            "general.avatar_path",
+            "general.machine_image_path",
+            "general.profile_fields_json",
+        }:
+            self._server.broadcast(
+                Message(op="profile.changed", payload=self._profile_payload())
+            )
+        if key in {
+            "notificaciones.grouping_mode",
+            "notificaciones.grouping_exceptions",
+        }:
+            self._on_notifications_changed()
+
+    def _on_clipboard_changed(self, entries: object) -> None:
+        if not self._server.client_count:
+            return
+        if not self._visible or self._current_view != "clipboard":
+            return
+        if not isinstance(entries, tuple):
+            return
+        self._server.broadcast(
+            Message(
+                op="clipboard.changed",
+                payload=serialize_clipboard_snapshot(
+                    entries,
+                    resolve_image=(
+                        None
+                        if self._clipboard is None
+                        else self._clipboard.image_absolute_path
+                    ),
+                ),
+            )
+        )
+
+    def _on_notifications_changed(self, _payload: object = None) -> None:
+        if not self._server.client_count:
+            return
+        if not self._visible or self._current_view != "notifications":
+            return
+        if self._notifications_push_source:
+            return
+        if GLib is None:
+            self._flush_notifications_push()
+            return
+
+        def tick() -> bool:
+            self._notifications_push_source = 0
+            self._flush_notifications_push()
+            return False
+
+        self._notifications_push_source = GLib.timeout_add(
+            _NOTIFICATIONS_PUSH_COALESCE_MS, tick
+        )
+
+    def _flush_notifications_push(self) -> None:
+        if not self._server.client_count:
+            return
+        if not self._visible or self._current_view != "notifications":
+            return
+        self._server.broadcast(
+            Message(op="notifications.changed", payload=self._notifications_payload())
+        )
+        if self._open_group_ids:
+            self._open_notification_group(list(self._open_group_ids))
+
+
+def _default_theme_colors() -> dict[str, str]:
+    from dataclasses import fields
+
+    from ...ui.theme import active_theme
+
+    theme = active_theme()
+    if theme is None:
+        return {}
+    colors = theme.colors
+    return {field.name: getattr(colors, field.name) for field in fields(colors)}
+
+
+def notification_point_inside(point, anchor, deck_open: bool) -> bool:
+    """History, bell and optional deck share one hit region in compositor coords."""
+    x, y = point
+    rects = [(anchor.get("x", 0), anchor.get("y", 0),
+              anchor.get("width", 0), anchor.get("height", 0))]
+    left, top = anchor.get("popup_x", 0), anchor.get("popup_y", 0)
+    height = anchor.get("popup_height", 0)
+    rects.append((left, top, anchor.get("popup_width", 0), height))
+    if deck_open:
+        rects.append((left - 308, top, 300, height))
+    return any(w > 0 and h > 0 and lx <= x < lx + w and ty <= y < ty + h
+               for lx, ty, w, h in rects)

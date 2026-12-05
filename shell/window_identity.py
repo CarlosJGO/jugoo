@@ -6,6 +6,7 @@ import json
 import os
 import socket
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Callable
 
@@ -42,6 +43,10 @@ from .identity import (
 
 PROGRAM_CLASS = WAYLAND_APP_ID
 HYPR_WINDOW_CLASS = WAYLAND_APP_ID
+
+_popup_move_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="jugoo-popup-move")
+_popup_move_sources: dict[str, list[int]] = {}
+_popup_move_tokens: dict[str, object] = {}
 
 # Interactive popups that keep keyboard focus on purpose:
 # - Control Center / Network: WiFi password entry
@@ -159,6 +164,9 @@ def shell_window_bottom(anchor: Gtk.Widget) -> int | None:
     The shell window is only as tall as the bar. A popup whose top is above
     this edge is covered by the bar.
     """
+    qt_rect = getattr(anchor, "_jugoo_qt_geometry", None)
+    if qt_rect is not None:
+        return int(qt_rect[1] + qt_rect[3])
     toplevel = anchor.get_toplevel()
     if not isinstance(toplevel, Gtk.Window) or not toplevel.get_realized():
         return None
@@ -175,6 +183,10 @@ def shell_window_bottom(anchor: Gtk.Widget) -> int | None:
 
 def anchor_button_geometry(anchor: Gtk.Widget) -> AnchorButtonGeometry | None:
     """Root/screen geometry for a bar button used as a popup anchor."""
+    qt_rect = getattr(anchor, "_jugoo_qt_geometry", None)
+    if qt_rect is not None:
+        left, top, width, height = qt_rect
+        return AnchorButtonGeometry(left, top, width, height, left + width // 2, top + height)
     toplevel = anchor.get_toplevel()
     if not toplevel.get_realized():
         return None
@@ -352,8 +364,6 @@ def position_popup_below_anchor(
 def apply_popup_position(window: Gtk.Window, *, title: str, x: int, y: int) -> None:
     """Position a popup; on Wayland toplevels GTK move is ignored by the compositor."""
     reposition_popup(window, title=title, x=x, y=y)
-    if is_wayland_session():
-        schedule_hyprland_popup_move(title, int(x), int(y))
 
 
 def reposition_popup(window: Gtk.Window, *, title: str, x: int, y: int) -> None:
@@ -369,21 +379,182 @@ def reposition_popup_live(window: Gtk.Window, *, title: str, x: int, y: int) -> 
         _hyprland_move_popup_fast(title, int(x), int(y))
 
 
-def popup_box_lua(title: str, x: int, y: int, width: int, height: int) -> str:
+def popup_box_lua(
+    title: str,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    *,
+    exact_title: bool = True,
+) -> str:
     """One Hyprland turn: no compositor animation, then the box."""
-    window = _title_selector(title)
+    window = _title_selector(title, exact=exact_title)
     return (
         f'hl.dispatch(hl.dsp.window.set_prop({{ window = {window}, prop = "no_anim", value = "1" }})) '
-        f"hl.dispatch(hl.dsp.window.move({{ window = {window}, x = {int(x)}, y = {int(y)}, relative = false }})) "
-        f"hl.dispatch(hl.dsp.window.resize({{ window = {window}, x = {int(width)}, y = {int(height)}, relative = false }}))"
+        f"hl.dispatch(hl.dsp.window.resize({{ window = {window}, x = {int(width)}, y = {int(height)}, relative = false }})) "
+        f"hl.dispatch(hl.dsp.window.move({{ window = {window}, x = {int(x)}, y = {int(y)}, relative = false }}))"
     )
 
 
-def place_popup_box(title: str, x: int, y: int, width: int, height: int) -> None:
+def place_popup_box(
+    title: str,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    *,
+    exact_title: bool = True,
+) -> None:
     """Move and resize a popup in one compositor turn, without windowsMove."""
     if not is_wayland_session():
         return
-    _hyprland_eval_fast(popup_box_lua(title, x, y, width, height))
+    _hyprland_eval_fast(
+        popup_box_lua(
+            title, x, y, width, height, exact_title=exact_title
+        )
+    )
+
+
+def _client_address_by_title_prefix(prefix: str) -> str | None:
+    """Resolve a mapped Hyprland client address whose title starts with ``prefix``."""
+    try:
+        result = subprocess.run(
+            ["hyprctl", "-j", "clients"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=1.0,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    try:
+        payload = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, list):
+        return None
+    for entry in payload:
+        if not isinstance(entry, dict):
+            continue
+        title = str(entry.get("title") or "")
+        if title == prefix or title.startswith(prefix + " ") or title.startswith(
+            prefix + " —"
+        ):
+            address = str(entry.get("address") or "")
+            if address:
+                return address
+    return None
+
+
+def place_window_by_title_prefix(
+    title_prefix: str,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+) -> bool:
+    """Move/resize via client address — reliable for Qt titles with display suffix."""
+    address = _client_address_by_title_prefix(title_prefix)
+    if not address:
+        # Fall back to title prefix selector (no end anchor).
+        place_popup_box(
+            title_prefix, x, y, width, height, exact_title=False
+        )
+        return False
+    safe = "address:" + address.replace("\\", "\\\\").replace('"', '\\"')
+    lua = (
+        f'hl.dispatch(hl.dsp.window.set_prop({{ window = "{safe}", prop = "no_anim", value = "1" }})) '
+        f'hl.dispatch(hl.dsp.window.resize({{ window = "{safe}", x = {int(width)}, y = {int(height)}, relative = false }})) '
+        f'hl.dispatch(hl.dsp.window.move({{ window = "{safe}", x = {int(x)}, y = {int(y)}, relative = false }}))'
+    )
+    _hyprland_eval_fast(lua)
+    # Also hit the classic dispatcher in case Lua window handles differ.
+    subprocess.run(
+        [
+            "hyprctl",
+            "dispatch",
+            "resizewindowpixel",
+            f"exact {int(width)} {int(height)},address:{address}",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=1.0,
+    )
+    subprocess.run(
+        [
+            "hyprctl",
+            "dispatch",
+            "movewindowpixel",
+            f"exact {int(x)} {int(y)},address:{address}",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=1.0,
+    )
+    return True
+
+
+def schedule_hyprland_popup_box(
+    title: str,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    *,
+    exact_title: bool = True,
+    preserve_entry: bool = False,
+) -> None:
+    """Retry place_popup_box until the Qt/GTK client has mapped."""
+    cancel_hyprland_popup_move(title)
+    token = object()
+    _popup_move_tokens[title] = token
+    sources: list[int] = []
+    _popup_move_sources[title] = sources
+
+    def dispatch() -> None:
+        if _popup_move_tokens.get(title) is not token:
+            return
+        try:
+            if not exact_title:
+                place_window_by_title_prefix(
+                    title, int(x), int(y), int(width), int(height)
+                )
+            else:
+                place_popup_box(
+                    title,
+                    int(x),
+                    int(y),
+                    int(width),
+                    int(height),
+                    exact_title=True,
+                )
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    def move_once() -> bool:
+        # Run on the GTK main loop thread: Gdk/Hyprland helpers are not
+        # thread-safe, and address lookup must see the freshly mapped client.
+        dispatch()
+        return False
+
+    # Spawn rules already place Qt cards before map. A repair during windowsIn
+    # would set no_anim and cut off that entrance; wait for it to finish.
+    delays = (1000,) if preserve_entry else (50, 120, 200, 350, 550, 800)
+    if not preserve_entry:
+        move_once()
+    for delay_ms in delays:
+        def retry(delay: int = delay_ms) -> bool:
+            move_once()
+            if delay == delays[-1]:
+                _popup_move_sources.pop(title, None)
+            return False
+
+        sources.append(GLib.timeout_add(delay_ms, retry))
 
 
 def silence_popup_animation(title: str) -> None:
@@ -403,13 +574,43 @@ def schedule_hyprland_popup_move(title: str, x: int, y: int) -> None:
     the same point are what place the notification group beside its parent.
     """
 
+    cancel_hyprland_popup_move(title)
+    token = object()
+    _popup_move_tokens[title] = token
+    sources: list[int] = []
+    _popup_move_sources[title] = sources
+
+    def dispatch() -> None:
+        # The single worker preserves ordering. Replaced requests never reach IPC.
+        if _popup_move_tokens.get(title) is not token:
+            return
+        try:
+            _hyprland_move_popup(title, x, y)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
     def move_once() -> bool:
-        _hyprland_move_popup(title, x, y)
+        _popup_move_executor.submit(dispatch)
         return False
 
     move_once()
     for delay_ms in (50, 100, 150):
-        GLib.timeout_add(delay_ms, move_once)
+        def retry(delay: int = delay_ms) -> bool:
+            move_once()
+            if delay == 150:
+                _popup_move_sources.pop(title, None)
+            return False
+
+        sources.append(GLib.timeout_add(delay_ms, retry))
+
+
+def cancel_hyprland_popup_move(title: str) -> None:
+    """Discard retries and queued moves when a popup closes or changes position."""
+    _popup_move_tokens.pop(title, None)
+    for source_id in _popup_move_sources.pop(title, ()):
+        source = GLib.MainContext.default().find_source_by_id(source_id)
+        if source is not None:
+            source.destroy()
 
 
 def _hyprland_move_expression(title: str, x: int, y: int) -> str:
@@ -480,9 +681,12 @@ def force_window_opaque(title: str) -> None:
     )
 
 
-def _title_selector(title: str) -> str:
+def _title_selector(title: str, *, exact: bool = True) -> str:
     safe_title = title.replace("\\", "\\\\").replace('"', '\\"')
-    return f'"title:^{safe_title}$"'
+    if exact:
+        return f'"title:^{safe_title}$"'
+    # Qt/Wayland may append " — AppDisplayName"; prefix still matches.
+    return f'"title:^{safe_title}"'
 
 
 def _hyprland_dispatch_fast(expression: str) -> None:

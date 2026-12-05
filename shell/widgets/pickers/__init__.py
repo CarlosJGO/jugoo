@@ -1,1 +1,1 @@
-"""Puertas: shared centered picker overlays (Search, Clipboard, Emoji)."""
+"""Shared picker helpers. Clipboard/emoji UI is Qt; overlay kept for tests/steam."""

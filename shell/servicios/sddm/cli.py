@@ -50,6 +50,7 @@ def run_sddm_cli(action: str) -> int:
 
 _SDDM_KEYS = (
     "sddm.enabled",
+    "sddm.background_mode",
     "sddm.background_path",
     "sddm.background_dim",
     "sddm.background_fill",

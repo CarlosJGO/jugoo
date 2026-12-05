@@ -287,6 +287,7 @@ class ShellApplication(Gtk.Window):
             self,
             close_launcher=self.applications_controller.close_launcher,
             hyprland=self.hyprland,
+            close_qt_center=self._hide_qt_center,
         )
         self.steam_controller = SteamController(
             self.event_bus,
@@ -301,9 +302,36 @@ class ShellApplication(Gtk.Window):
             close_other_overlays=self._close_overlays_for_ai_prompt,
         )
         self.settings_controller = SettingsController(
-            open_settings=self.applications_controller.open_settings,
-            close_center=self.applications_controller.close_control_center,
+            open_settings=self._open_settings_destination,
+            close_center=self._close_central_menu,
         )
+        from .qt.host import QtCenterHost
+
+        self.qt_center = QtCenterHost(
+            self.event_bus,
+            self.applications,
+            self.settings_manager,
+            network=self.network_service,
+            bluetooth=self.bluetooth_service,
+            on_power_action=self.power_widget._execute_action,
+            clipboard=self.clipboard_service,
+            on_clipboard_select=self.pickers_controller.select_clipboard_entry,
+            on_clipboard_prepare=self.pickers_controller.prepare_clipboard_open,
+            on_emoji_select=self.pickers_controller.select_emoji,
+            on_emoji_prepare=self.pickers_controller.prepare_emoji_open,
+            emoji_catalog=self.pickers_controller.emoji_catalog,
+            emoji_recent=self.pickers_controller.emoji_recent,
+            notifications=self.notification_service,
+            toast_manager=self.notifications_widget._toast_manager,
+            on_notification_activate=self.notifications_widget.activate_notification,
+            on_notification_app_blocked=self.notifications_widget.clear_toasts_for_app,
+            enabled=True,
+            theme_colors=self._qt_theme_colors,
+        )
+        self.steam_controller.bind_qt_host(self.qt_center)
+        from .qt.host.bar import QtBarHost
+        self.qt_bar = QtBarHost(self, self.qt_center)
+        self.qt_center.bar = self.qt_bar
         self.settings_manager.set_volume_osd_delay_hook(
             self.volume_osd_controller.set_hide_delay_ms
         )
@@ -317,6 +345,8 @@ class ShellApplication(Gtk.Window):
         self.settings_manager.set_color_restore_hook(self.color_service.restore_base_theme)
         # Load persisted overrides after live hooks exist so first apply is complete.
         self.settings_manager.start()
+        self.qt_center.start()
+        self.qt_bar.start()
         self._sync_keyboard_cat()
 
         self.connect("destroy", self._on_destroy)
@@ -339,7 +369,6 @@ class ShellApplication(Gtk.Window):
         GLib.idle_add(self._ensure_task_watcher)
         GLib.timeout_add(700, self._startup_briefing.schedule)
         self.show_all()
-        GLib.idle_add(self.applications_controller.warm)
         GLib.timeout_add(120, self.pickers_controller.warm)
 
     # Public API for keybindings or external triggers
@@ -386,6 +415,8 @@ class ShellApplication(Gtk.Window):
         from .popup_handle import dismiss_open_popups_if_pointer_outside
 
         dismiss_open_popups_if_pointer_outside()
+        self.qt_center.dismiss_outside()
+        self.qt_bar.menu.dismiss_outside()
 
     def toggle_session(self) -> None:
         self.power_widget.toggle_menu()
@@ -394,7 +425,23 @@ class ShellApplication(Gtk.Window):
         self.ai_prompt_controller.close()
         self.pickers_controller.close_pickers()
         self.steam_controller.close_panel()
-        self.applications_controller.toggle_launcher()
+        self.control_center_controller.close_popup()
+        self.qt_center.toggle(view="search")
+
+    def toggle_qt_center(self) -> None:
+        """Alias for the Qt central menu (kept for existing keybinds/actions)."""
+        self.toggle_launcher()
+
+    def _open_settings_destination(self, category) -> None:
+        self.ai_prompt_controller.close()
+        self.pickers_controller.close_pickers()
+        self.steam_controller.close_panel()
+        self.applications_controller.close_launcher()
+        self.qt_center.show(view="settings", category=getattr(category, "value", str(category)))
+
+    def _close_central_menu(self) -> None:
+        self.qt_center.hide()
+        self.applications_controller.close_control_center()
 
     def toggle_radial_launcher(self) -> None:
         self._toggle_radial_launcher(at_cursor=False)
@@ -407,6 +454,10 @@ class ShellApplication(Gtk.Window):
         monitor = None
         if display is not None and self.get_window() is not None:
             monitor = display.get_monitor_at_window(self.get_window())
+        bar = getattr(self, "qt_bar", None)
+        if bar is not None and bar.ready and bar.geometry and display is not None:
+            x, y, width, _height = bar.geometry
+            monitor = display.get_monitor_at_point(x + width // 2, y + bar.retract)
         if monitor is None:
             monitor = _gdk_monitor()
         if monitor is None:
@@ -488,6 +539,26 @@ class ShellApplication(Gtk.Window):
         self.applications_controller.close_control_center()
         self.applications_controller.close_launcher()
 
+    def new_quick_note(self) -> None:
+        self._close_overlays_for_steam()
+        self.steam_controller.close_panel()
+        monitor = _gdk_monitor()
+        if monitor is not None:
+            rect = monitor.get_geometry()
+            x = rect.x + max(0, (rect.width - 340) // 2)
+            y = rect.y + max(55, (rect.height - 380) // 2)
+        else:
+            x, y = 100, 100
+        self.qt_center.notes.new_quick_note(x, y)
+
+    def toggle_notes(self) -> None:
+        if self.qt_center.current_view == "notes" and self.qt_center.is_visible:
+            self.qt_center.hide()
+            return
+        self._close_overlays_for_steam()
+        self.steam_controller.close_panel()
+        self.qt_center.show(view="notes")
+
     def toggle_steam_games(self) -> None:
         self.steam_controller.toggle()
 
@@ -510,13 +581,20 @@ class ShellApplication(Gtk.Window):
         self.ai_prompt_controller.close()
         self.steam_controller.close_panel()
         self.applications_controller.close_control_center()
-        self.pickers_controller.toggle_clipboard()
+        self.applications_controller.close_launcher()
+        self.qt_center.toggle(view="clipboard")
 
     def toggle_emoji_picker(self) -> None:
         self.ai_prompt_controller.close()
         self.steam_controller.close_panel()
         self.applications_controller.close_control_center()
-        self.pickers_controller.toggle_emoji()
+        self.applications_controller.close_launcher()
+        self.qt_center.toggle(view="emoji")
+
+    def _hide_qt_center(self) -> None:
+        qt = getattr(self, "qt_center", None)
+        if qt is not None:
+            qt.hide()
 
     def toggle_media_popup(self) -> None:
         self.media_controller.toggle_popup()
@@ -526,7 +604,17 @@ class ShellApplication(Gtk.Window):
         self.pickers_controller.close_pickers()
         self.steam_controller.close_panel()
         self.applications_controller.close_launcher()
-        self.settings_controller.toggle()
+        self.qt_center.toggle(view="settings", category="general")
+
+    def _qt_theme_colors(self) -> dict[str, str]:
+        from dataclasses import fields
+
+        from .ui.theme import active_theme
+
+        current = active_theme()
+        if current is None:
+            return {}
+        return {field.name: getattr(current.colors, field.name) for field in fields(current.colors)}
 
     def open_tasks_panel(self) -> None:
         self.tasks_service.request_panel()
@@ -653,6 +741,7 @@ class ShellApplication(Gtk.Window):
         # No service may enqueue UI work once destruction starts.
         # Color closes first: it still needs the theme manager's restore path
         # only while alive, and it must drop THEME_CHANGED before the theme goes.
+        self.qt_bar.close()
         detach_color_service(self.color_service)
         self.theme_manager.close()
         self.settings_manager.close()
@@ -670,6 +759,7 @@ class ShellApplication(Gtk.Window):
         self.task_watcher_bridge.close()
         self.tasks_service.close()
         self.settings_controller.close()
+        self.qt_center.close()
         self.pickers_controller.close()
         self.steam_controller.close()
         self.applications_controller.close()

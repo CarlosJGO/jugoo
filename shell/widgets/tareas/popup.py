@@ -106,7 +106,6 @@ class TasksPopup(Gtk.Window):
             button.connect("toggled", self._on_tab_toggled, key)
             tabs.pack_start(button, True, True, 0)
             self._tab_buttons[key] = button
-        self._tab_buttons[_TAB_TODAY].set_active(True)
         outer.pack_start(tabs, False, False, 0)
 
         self._date_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -145,6 +144,7 @@ class TasksPopup(Gtk.Window):
         self._empty.set_margin_bottom(12)
         self.connect("size-allocate", self._on_size_allocate)
         self._reload_taxonomy()
+        self._tab_buttons[_TAB_TODAY].set_active(True)
 
     def open_for(self, anchor_button: Gtk.Widget) -> None:
         self._anchor_button = anchor_button

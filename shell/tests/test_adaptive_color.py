@@ -815,6 +815,42 @@ def test_motion_holds_the_palette_until_the_animation_ends() -> None:
     assert applied[-1] == far.primary
 
 
+def test_motion_pauses_an_existing_fade_and_resumes_the_latest_palette() -> None:
+    base = _space().colors
+    target = _recolored(base, background="#F0F0F0", primary="#203040")
+    latest = _recolored(target, background="#FFDDEE", primary="#00AA00", accent="#1122FF")
+    clock = _Clock()
+    busy = [False]
+    applied = []
+    gate = PaletteGate(
+        present=lambda colors, settled: applied.append((colors, settled)),
+        later=clock.later,
+        cancel=clock.cancel,
+        now=lambda: clock.now,
+        busy=lambda: busy[0],
+    )
+    gate.offer(target, animate=True, duration_ms=100, fallback=base)
+    clock.now = 25
+    clock.fire()
+    frame = gate.shown
+    busy[0] = True
+    gate.motion_started()
+    assert not clock.pending
+    assert not gate.transitioning
+    gate.offer(latest, animate=True, duration_ms=100, fallback=base)
+    clock.now = 500
+    assert gate.shown == frame
+    assert len(applied) == 1
+    busy[0] = False
+    gate.motion_ended()
+    assert gate.shown == frame
+    clock.now = 600
+    clock.fire()
+    assert applied[-1] == (latest, True)
+    assert not clock.pending
+    gate.close()
+
+
 def test_service_holds_during_motion_and_pushes_borders_only_when_settled() -> None:
     source = _Source()
     frames: list[tuple[str, bool]] = []
@@ -1204,6 +1240,7 @@ def _main() -> None:
     test_a_light_bar_keeps_dark_text_while_fading()
     test_fade_uses_the_shell_curve_and_lands_on_the_target()
     test_motion_holds_the_palette_until_the_animation_ends()
+    test_motion_pauses_an_existing_fade_and_resumes_the_latest_palette()
     test_service_holds_during_motion_and_pushes_borders_only_when_settled()
     test_runtime_colors_skip_hyprland_reload()
     test_shell_motion_overlaps_until_the_last_release()

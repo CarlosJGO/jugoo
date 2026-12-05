@@ -1,7 +1,7 @@
 """Desktop-entry to icon-theme-name resolution.
 
-The returned values are icon *names*, never glyphs.  GTK resolves them through
-the active Breeze/hicolor/XDG icon theme with ``Gtk.Image.new_from_icon_name``.
+Returned icons are theme names or absolute local Steam artwork paths; consumers
+load file icons explicitly and otherwise use the active XDG icon theme.
 """
 
 from __future__ import annotations
@@ -82,6 +82,10 @@ class DesktopIconResolver:
             )
         return self._cache[key]
 
+    def describe_exact(self, app_class: str) -> ApplicationInfo | None:
+        """Resolve an exact desktop identity without fuzzy class matching."""
+        return self._desktop_index().get(app_class.casefold().strip())
+
     def _lookup(self, app_class: str) -> Optional[ApplicationInfo]:
         index = self._desktop_index()
         direct = index.get(app_class)
@@ -146,7 +150,25 @@ def icon_for_window(window: Window) -> str:
 
 def application_for_window(window: Window) -> ApplicationInfo:
     """Return the desktop-entry identity shared by every shell widget."""
-    return _resolver.describe(window.app_class)
+    from .servicios.steam.window_identity import game_icon, window_appid
+
+    from .browser_identity import site_for_window
+
+    site = site_for_window(window)
+    if site:
+        return ApplicationInfo(*site)
+    appid = window_appid(window)
+    if appid:
+        # Exact desktop identity only: fuzzy steam_app_* -> steam is incorrect.
+        entry = _resolver.describe_exact(f"steam_app_{appid}")
+        icon = game_icon(appid, data_home=Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"))
+        if icon == "applications-games-symbolic" and entry and entry.icon != "steam":
+            icon = entry.icon
+        return ApplicationInfo(entry.name if entry else window.title or f"Juego {appid}", icon)
+    application = _resolver.describe(window.app_class)
+    if window.is_game and application.icon in {FALLBACK_ICON, "steam"}:
+        return ApplicationInfo(window.title or "Juego", "applications-games-symbolic")
+    return application
 
 
 def find_desktop_icon(app: str) -> str:

@@ -12,9 +12,7 @@ from gi.repository import GLib, Gtk
 from ..config import VOLUME_OSD_HIDE_DELAY_MS
 from ..eventbus import EventBus
 from ..models import AudioSnapshot, SystemVolumeState
-from ..popup_handle import PopupHandle
 from ..servicios.audio.audio import AUDIO_CHANGED, AudioService
-from ..widgets.audio.volume_osd import VolumeOsd
 
 
 class VolumeOsdController:
@@ -35,7 +33,8 @@ class VolumeOsdController:
         self._last_volume: SystemVolumeState | None = None
         self._started = False
         self._hide_source_id = 0
-        self._osd = PopupHandle(lambda: VolumeOsd(shell_window))
+        self._visible = False
+        self._closed = False
 
         self._event_bus.subscribe(AUDIO_CHANGED, self._on_audio_changed)
 
@@ -53,14 +52,18 @@ class VolumeOsdController:
         self._started = True
 
     def close(self) -> None:
+        self._closed = True
         self._event_bus.unsubscribe(AUDIO_CHANGED, self._on_audio_changed)
         self._cancel_hide()
-        self._osd.hide()
+        self._visible = False
+        self._publish()
 
     def _on_audio_changed(self, snapshot: AudioSnapshot) -> None:
         GLib.idle_add(self._handle_audio_changed, snapshot)
 
     def _handle_audio_changed(self, snapshot: AudioSnapshot) -> bool:
+        if self._closed:
+            return False
         state = snapshot.system_volume
         if state is None:
             return False
@@ -75,10 +78,20 @@ class VolumeOsdController:
         return False
 
     def _show_or_update(self, state: SystemVolumeState) -> None:
-        osd = self._osd.get()
-        osd.refresh(state)
-        osd.show_osd()
+        self._visible = True
+        self._publish()
         self._restart_hide_timer()
+
+    def _publish(self) -> None:
+        host = getattr(self._shell_window, "qt_center", None)
+        if host is not None:
+            state = self._last_volume
+            host.publish_volume_osd({
+                "visible": self._visible and state is not None,
+                "percent": state.percent if state else 0,
+                "muted": state.is_muted if state else False,
+                "device": state.sink_description if state else "",
+            })
 
     def _restart_hide_timer(self) -> None:
         self._cancel_hide()
@@ -89,9 +102,8 @@ class VolumeOsdController:
 
     def _hide_idle(self) -> bool:
         self._hide_source_id = 0
-        osd = self._osd.maybe
-        if osd is not None:
-            osd.hide_osd()
+        self._visible = False
+        self._publish()
         return False
 
     def _cancel_hide(self) -> None:

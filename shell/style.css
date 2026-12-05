@@ -72,18 +72,18 @@ button.radial-launcher-button {
     min-height: 24px;
     padding: 2px;
     color: @shell_text_secondary;
-    background-color: @shell_surface_bg_elevated;
+    background-color: transparent;
     background-image: none;
-    border: 1px solid @shell_border_medium;
-    border-radius: 50%;
+    border: 1px solid transparent;
+    border-radius: 0;
     box-shadow: none;
 }
 
 button.radial-launcher-button:hover,
 button.radial-launcher-button.expanded {
     color: @shell_text_primary;
-    background-color: @shell_accent_soft;
-    border-color: @shell_accent;
+    background-color: transparent;
+    border-color: transparent;
 }
 
 /* Restore the old 4px bar inset for regions that should not touch the edges. */
@@ -3159,8 +3159,46 @@ eventbox.tray-item-attention {
     background-color: alpha(@shell_danger, 0.12);
 }
 
+/* GTK menus (including D-Bus submenus) share the live semantic palette. */
+menu {
+    color: @shell_text_primary;
+    background-color: @theme_surface_alt;
+    background-image: none;
+}
+
+menu menuitem {
+    color: @shell_text_primary;
+    background-color: transparent;
+    background-image: none;
+    text-shadow: none;
+}
+
+menu menuitem label,
+menu menuitem image,
+menu menuitem arrow,
+menu menuitem check,
+menu menuitem radio {
+    color: inherit;
+    -gtk-icon-shadow: none;
+}
+
+menu menuitem:hover {
+    color: @shell_text_primary;
+    background-color: @theme_surface_hover;
+}
+
+menu menuitem:disabled,
+menu menuitem:disabled label,
+menu menuitem:disabled image {
+    color: @shell_text_secondary;
+}
+
+menu separator {
+    background-color: @shell_border_medium;
+}
+
 menu.tray-menu {
-    background-color: @shell_surface_bg_panel;
+    background-color: @theme_surface_alt;
     border: 1px solid @shell_border_strong;
     border-radius: 10px;
     padding: 4px;
@@ -3401,6 +3439,23 @@ box.settings-layout-preview {
     border: 1px solid @shell_border_subtle;
     border-radius: 12px;
     padding: 10px 12px;
+}
+
+box.settings-wallpaper-editor {
+    background-color: @shell_hover_bg_faint;
+    border: 1px solid @shell_border_subtle;
+    border-radius: 12px;
+    padding: 10px 12px;
+}
+
+frame.settings-wallpaper-preview {
+    background-color: alpha(@shell_surface_bg_panel, 0.65);
+    border: 1px solid @shell_border_medium;
+    border-radius: 10px;
+}
+
+frame.settings-wallpaper-preview image {
+    border-radius: 8px;
 }
 
 box.settings-layout-canvas {

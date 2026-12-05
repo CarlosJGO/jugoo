@@ -1,0 +1,168 @@
+"""Qt GuiApplication entry for the central menu / clipboard / emoji process."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+from PyQt6.QtCore import QUrl, Qt
+from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
+
+from ...identity import (
+    APPLICATION_NAME,
+    TITLE_QT_CENTER,
+    TITLE_QT_CLIPBOARD,
+    TITLE_QT_EMOJI,
+    TITLE_QT_NOTIFICATIONS,
+    TITLE_QT_NOTIFICATION_DECK,
+    TITLE_QT_NOTIFICATION_TOAST,
+    TITLE_QT_VOLUME_OSD,
+    TITLE_QT_RADIAL,
+    TITLE_QT_NETWORK,
+    TITLE_QT_BLUETOOTH,
+    TITLE_QT_POWER,
+)
+from .. import qml_dir
+from ..host.process import clear_pid, write_pid
+from .api import CenterApi
+
+
+def run_qt_center(argv: list[str] | None = None) -> int:
+    args = list(argv if argv is not None else sys.argv)
+    os.environ.setdefault("QT_QPA_PLATFORM", "wayland")
+    # Fractional scaling / crisp text on Hyprland.
+    QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+    )
+    QGuiApplication.setApplicationName(APPLICATION_NAME)
+    QGuiApplication.setDesktopFileName("com.jugoo.Shell")
+    app = QGuiApplication(args)
+    app.setApplicationDisplayName(TITLE_QT_CENTER)
+    # Hide must not quit: the host reuses this singleton for the next open.
+    app.setQuitOnLastWindowClosed(False)
+
+    write_pid(os.getpid())
+    api = CenterApi()
+    # Singleton reaches nested QML modules (import "apps") reliably; context
+    # properties alone often resolve to null inside those compilation units.
+    qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CenterApi", api)
+    engine = QQmlApplicationEngine()
+    from .layer_shell import configure_layer_shell
+    radial_available = configure_layer_shell(engine)
+    qml_root = qml_dir()
+    engine.addImportPath(str(qml_root))
+    from .icons_provider import ThemeIconProvider, configure_icon_theme
+
+    configure_icon_theme()
+    engine.addImageProvider("themeIcon", ThemeIconProvider())
+    # Keep context prop as fallback for Main.qml bindings.
+    engine.rootContext().setContextProperty("centerApi", api)
+
+    main_qml = qml_root / "Main.qml"
+    clipboard_qml = qml_root / "ClipboardWindow.qml"
+    emoji_qml = qml_root / "EmojiWindow.qml"
+    notifications_qml = qml_root / "NotificationsWindow.qml"
+    notification_deck_qml = qml_root / "NotificationDeckWindow.qml"
+    notification_toast_qml = qml_root / "NotificationToastWindow.qml"
+    volume_osd_qml = qml_root / "VolumeOsdWindow.qml"
+    for path in (
+        main_qml,
+        clipboard_qml,
+        emoji_qml,
+        notifications_qml,
+        notification_deck_qml,
+        notification_toast_qml,
+        volume_osd_qml,
+        qml_root / "NetworkWindow.qml",
+        qml_root / "BluetoothWindow.qml",
+        qml_root / "PowerWindow.qml",
+        qml_root / "SteamWindow.qml",
+        qml_root / "NotesWindow.qml",
+        qml_root / "FloatingNotes.qml",
+    ):
+        if not path.is_file():
+            print(f"jugoo --qt-center: missing {path}", file=sys.stderr)
+            clear_pid()
+            return 1
+    engine.load(QUrl.fromLocalFile(str(main_qml)))
+    engine.load(QUrl.fromLocalFile(str(clipboard_qml)))
+    engine.load(QUrl.fromLocalFile(str(emoji_qml)))
+    engine.load(QUrl.fromLocalFile(str(notifications_qml)))
+    engine.load(QUrl.fromLocalFile(str(notification_deck_qml)))
+    engine.load(QUrl.fromLocalFile(str(notification_toast_qml)))
+    engine.load(QUrl.fromLocalFile(str(volume_osd_qml)))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "NetworkWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "BluetoothWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "PowerWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "SteamWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "NotesWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "FloatingNotes.qml")))
+    if radial_available:
+        engine.load(QUrl.fromLocalFile(str(qml_root / "RadialLauncherWindow.qml")))
+        engine.load(QUrl.fromLocalFile(str(qml_root / "BarWindow.qml")))
+        engine.load(QUrl.fromLocalFile(str(qml_root / "TrayMenuWindow.qml")))
+    else:
+        print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
+    roots = engine.rootObjects()
+    if len(roots) < (16 if radial_available else 13):
+        print(
+            "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
+            file=sys.stderr,
+        )
+        clear_pid()
+        return 1
+
+    # Reinforce titles for Hyprland window rules (Wayland app_id alone is not enough).
+    from PyQt6.QtQuick import QQuickWindow
+
+    for obj in roots:
+        if not isinstance(obj, QQuickWindow):
+            continue
+        title = obj.title() or ""
+        name = obj.objectName() or ""
+        if name == "jugoo-qt-floating-notes":
+            obj.setTitle("Jugoo Qt Floating Notes")
+        elif name == "jugoo-qt-notes":
+            obj.setTitle("Jugoo Qt Notes")
+        elif name == "jugoo-qt-steam":
+            obj.setTitle("Jugoo Qt Steam")
+        elif name == "jugoo-qt-power":
+            obj.setTitle(TITLE_QT_POWER)
+        elif name == "jugoo-qt-bluetooth":
+            obj.setTitle(TITLE_QT_BLUETOOTH)
+        elif name == "jugoo-qt-network":
+            obj.setTitle(TITLE_QT_NETWORK)
+        elif name == "jugoo-qt-tray-menu":
+            obj.setTitle("Jugoo Qt Tray Menu")
+        elif name == "jugoo-qt-bar":
+            obj.setTitle("Jugoo Qt Bar")
+        elif name == "jugoo-qt-radial":
+            obj.setTitle(TITLE_QT_RADIAL)
+        elif name == "jugoo-qt-volume-osd":
+            obj.setTitle(TITLE_QT_VOLUME_OSD)
+        elif name == "jugoo-qt-clipboard" or "Clipboard" in title:
+            obj.setObjectName("jugoo-qt-clipboard")
+            obj.setTitle(TITLE_QT_CLIPBOARD)
+        elif name == "jugoo-qt-emoji" or "Emoji" in title:
+            obj.setObjectName("jugoo-qt-emoji")
+            obj.setTitle(TITLE_QT_EMOJI)
+        elif name == "jugoo-qt-notification-toast":
+            obj.setTitle(TITLE_QT_NOTIFICATION_TOAST)
+        elif name == "jugoo-qt-notification-deck" or "Notification Deck" in title:
+            obj.setObjectName("jugoo-qt-notification-deck")
+            obj.setTitle(TITLE_QT_NOTIFICATION_DECK)
+        elif name == "jugoo-qt-notifications" or "Notifications" in title:
+            obj.setObjectName("jugoo-qt-notifications")
+            obj.setTitle(TITLE_QT_NOTIFICATIONS)
+        else:
+            obj.setObjectName("jugoo-qt-center")
+            obj.setTitle(TITLE_QT_CENTER)
+
+    api.start()
+    app.aboutToQuit.connect(api.shutdown)
+    app.aboutToQuit.connect(clear_pid)
+    code = app.exec()
+    clear_pid()
+    return int(code)

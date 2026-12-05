@@ -10,6 +10,22 @@ from .. import config as shell_config
 from .task_taxonomy import default_categories_json, default_priorities_json
 from ..ui.workspace_accents import default_accent_colors_json
 
+_TIMEOUT_CHOICES: tuple[tuple[str, str], ...] = (
+    ("never", "Nunca"),
+    ("1", "1 min"),
+    ("2", "2 min"),
+    ("5", "5 min"),
+    ("10", "10 min"),
+    ("15", "15 min"),
+    ("30", "30 min"),
+    ("45", "45 min"),
+    ("60", "60 min"),
+)
+_WALLPAPER_MODE_CHOICES: tuple[tuple[str, str], ...] = (
+    ("random", "Aleatorio"),
+    ("fixed", "Imagen específica"),
+)
+
 SettingType = Literal["bool", "int", "float", "string", "choice", "path"]
 ApplyMode = Literal["live", "reload", "restart"]
 
@@ -22,6 +38,7 @@ class CategoryId(str, Enum):
     GENERAL = "general"
     APARIENCIA = "apariencia"
     TEMA = "tema"
+    PANTALLA_BLOQUEO = "pantalla_bloqueo"
     BARRA = "barra"
     WIDGETS = "widgets"
     LAYOUT = "layout"
@@ -40,6 +57,10 @@ CATEGORY_META: dict[CategoryId, tuple[str, str]] = {
     CategoryId.GENERAL: ("General", "Preferencias básicas de Jugoo"),
     CategoryId.APARIENCIA: ("Apariencia", "Densidad, tipografía y superficies"),
     CategoryId.TEMA: ("Tema", "Identidad visual (separada de preferencias)"),
+    CategoryId.PANTALLA_BLOQUEO: (
+        "Pantalla y bloqueo",
+        "Temporizadores de idle, fondos de bloqueo e inicio",
+    ),
     CategoryId.BARRA: ("Barra", "Posición, márgenes y módulos de la barra"),
     CategoryId.WIDGETS: ("Widgets", "Opciones por módulo"),
     CategoryId.LAYOUT: ("Layout", "Orden y visibilidad (base del editor visual)"),
@@ -197,9 +218,74 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             section="SDDM",
         ),
         SettingDef(
+            key="pantalla.lock_timeout_min",
+            category=CategoryId.PANTALLA_BLOQUEO,
+            label="Bloqueo de pantalla",
+            description="Minutos de inactividad antes de hyprlock. Nunca desactiva el listener.",
+            value_type="choice",
+            default="5",
+            choices=_TIMEOUT_CHOICES,
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Temporizadores",
+        ),
+        SettingDef(
+            key="pantalla.suspend_timeout_min",
+            category=CategoryId.PANTALLA_BLOQUEO,
+            label="Suspensión",
+            description="Minutos de inactividad antes de suspender. Nunca omite systemctl suspend.",
+            value_type="choice",
+            default="30",
+            choices=_TIMEOUT_CHOICES,
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Temporizadores",
+        ),
+        SettingDef(
+            key="pantalla.lock_wallpaper_mode",
+            category=CategoryId.PANTALLA_BLOQUEO,
+            label="Fondo de bloqueo",
+            description=(
+                "Aleatorio elige de ~/.cache/hyprlock/wallpapers.txt en cada bloqueo. "
+                "Específica usa la imagen elegida abajo."
+            ),
+            value_type="choice",
+            default="random",
+            choices=_WALLPAPER_MODE_CHOICES,
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Fondo de bloqueo",
+        ),
+        SettingDef(
+            key="pantalla.lock_wallpaper_path",
+            category=CategoryId.PANTALLA_BLOQUEO,
+            label="Imagen de bloqueo",
+            description="Ruta de la imagen cuando el fondo de bloqueo es específico.",
+            value_type="path",
+            default="",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Fondo de bloqueo",
+        ),
+        SettingDef(
+            key="sddm.background_mode",
+            category=CategoryId.PANTALLA_BLOQUEO,
+            label="Fondo de inicio",
+            description=(
+                "Aleatorio toma una imagen del mismo pool que el bloqueo al aplicar SDDM. "
+                "Específica usa la ruta elegida. Hay que pulsar Aplicar SDDM en Tema."
+            ),
+            value_type="choice",
+            default="fixed",
+            choices=_WALLPAPER_MODE_CHOICES,
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Fondo de inicio",
+        ),
+        SettingDef(
             key="sddm.background_path",
-            category=CategoryId.TEMA,
-            label="Fondo de SDDM",
+            category=CategoryId.PANTALLA_BLOQUEO,
+            label="Imagen de inicio",
             description=(
                 "Imagen JPG/PNG (rutas con espacios o Unicode permitidas). "
                 "Jugoo la copia al tema; SDDM no lee tu home directamente."
@@ -208,7 +294,7 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             default="",
             apply=APPLY_LIVE,
             tier="A",
-            section="SDDM",
+            section="Fondo de inicio",
         ),
         SettingDef(
             key="sddm.background_dim",
@@ -434,6 +520,18 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             section="Extras",
         ),
         # —— Widgets ——
+        SettingDef(
+            key="widgets.tray_stacked",
+            category=CategoryId.WIDGETS,
+            label="Apilar iconos de bandeja de dos en dos",
+            description="Dos iconos por columna, de arriba abajo; las nuevas columnas crecen hacia la izquierda.",
+            value_type="bool",
+            default=shell_config.TRAY_STACKED,
+            config_attr="TRAY_STACKED",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Bandeja del sistema",
+        ),
         SettingDef(
             key="widgets.clock_time_format",
             category=CategoryId.WIDGETS,
@@ -1363,22 +1461,6 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             section="Steam",
         ),
         # —— Comportamiento ——
-        SettingDef(
-            key="comportamiento.workspace_hover_delay_ms",
-            category=CategoryId.COMPORTAMIENTO,
-            label="Retraso hover workspaces",
-            description="Espera antes de abrir el panel de workspace.",
-            value_type="int",
-            default=shell_config.WORKSPACE_HOVER_DELAY_MS,
-            config_attr="WORKSPACE_HOVER_DELAY_MS",
-            apply=APPLY_LIVE,
-            minimum=0,
-            maximum=1000,
-            step=50,
-            tier="B",
-            section="Workspaces",
-            unit="ms",
-        ),
         SettingDef(
             key="comportamiento.clipboard_history_limit",
             category=CategoryId.COMPORTAMIENTO,

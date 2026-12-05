@@ -21,8 +21,9 @@ from ...servicios.steam.images import placeholder_initials
 from ...ui.edge_slide import EdgeSlide
 from ...ui.starfield import install_starfield, resolve_event_bus
 from ...window_identity import configure_interactive_popup, configure_toplevel, register_shell_popup
-from ..pickers.emoji import origin_in
-from ..pickers.session import scroll_to_reveal
+from ..pickers.session import origin_in, scroll_to_reveal
+from .insights import SteamInsightsView
+from ...servicios.steam.insights import InsightsSnapshot
 from .presentation import (
     cover_size,
     filter_games,
@@ -229,9 +230,11 @@ class SteamGamesPanel(Gtk.Window):
         shell_window: Gtk.Window,
         *,
         on_activate: Callable[[SteamGame], None] | None = None,
+        on_insights: Callable[[bool], None] | None = None,
     ) -> None:
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self._on_activate = on_activate
+        self._on_insights = on_insights
         self._closing = False
         self._contents_shown = False
         self._loader = CoverLoader()
@@ -293,6 +296,20 @@ class SteamGamesPanel(Gtk.Window):
         header.pack_start(self._summary, False, False, 0)
         panel.pack_start(header, False, False, 0)
 
+        self._sections = Gtk.Stack()
+        self._sections.set_homogeneous(False)
+        self._sections.set_vexpand(True)
+        switcher = Gtk.StackSwitcher()
+        self._section_switcher = switcher
+        switcher.set_stack(self._sections)
+        panel.pack_start(switcher,False,False,0)
+        panel.pack_start(self._sections,True,True,0)
+        self._installed_section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10)
+        self._sections.add_titled(self._installed_section,'installed','Instalados')
+        self._insights = SteamInsightsView(on_refresh=self._request_insights,on_activate=self._activate_insight)
+        self._sections.add_titled(self._insights,'insights','Para ti')
+        self._sections.connect('notify::visible-child-name',self._on_section_changed)
+
         self._search_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self._search_row.get_style_context().add_class("launcher-search-row")
         search_icon = Gtk.Image.new_from_icon_name("edit-find-symbolic", Gtk.IconSize.MENU)
@@ -306,19 +323,19 @@ class SteamGamesPanel(Gtk.Window):
         self._search.connect("search-changed", self._on_search_changed)
         self._search_row.pack_start(self._search, True, True, 0)
         self._search_row.set_no_show_all(True)
-        panel.pack_start(self._search_row, False, False, 0)
+        self._installed_section.pack_start(self._search_row, False, False, 0)
 
         self._status = Gtk.Label()
         self._status.get_style_context().add_class("launcher-empty")
         self._status.set_line_wrap(True)
         self._status.set_no_show_all(True)
-        panel.pack_start(self._status, False, False, 0)
+        self._installed_section.pack_start(self._status, False, False, 0)
 
         self._scrolled = Gtk.ScrolledWindow()
         self._scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self._scrolled.set_vexpand(True)
         self._scrolled.get_style_context().add_class("steam-panel-scroll")
-        panel.pack_start(self._scrolled, True, True, 0)
+        self._installed_section.pack_start(self._scrolled, True, True, 0)
 
         self._grid = Gtk.FlowBox()
         self._grid.get_style_context().add_class("steam-grid")
@@ -378,7 +395,10 @@ class SteamGamesPanel(Gtk.Window):
                 self.show_all()
                 self._contents_shown = True
             self.present()
-            self._search.grab_focus()
+            if self._sections.get_visible_child_name() == 'installed':
+                self._search.grab_focus()
+            else:
+                self._request_insights(False)
         self._slide.slide_in()
 
     def close_panel(self) -> None:
@@ -415,6 +435,23 @@ class SteamGamesPanel(Gtk.Window):
         if self._contents_shown:
             self._grid.show_all()
         self._apply_filter(keep_selection=True)
+
+    def _request_insights(self, alternative: bool) -> None:
+        if self._on_insights is not None:
+            self._on_insights(alternative)
+
+    def _on_section_changed(self, *_args) -> None:
+        if self._sections.get_visible_child_name() == 'insights':
+            self._request_insights(False)
+        elif self._sections.get_visible_child_name() == 'installed':
+            self._search.grab_focus()
+
+    def set_insights(self, snapshot: InsightsSnapshot) -> None:
+        self._insights.set_snapshot(snapshot)
+
+    def _activate_insight(self, game: SteamGame) -> None:
+        if self._on_activate is not None:
+            self._on_activate(game)
 
     def update_game(self, game: SteamGame) -> None:
         card = self._cards.get(game.appid)
@@ -602,6 +639,13 @@ class SteamGamesPanel(Gtk.Window):
             return True
         if self._closing:
             return False
+        if self._sections.get_visible_child_name() == 'insights':
+            return False
+        focused = self.get_focus()
+        while focused is not None:
+            if focused is self._section_switcher:
+                return False
+            focused = focused.get_parent()
         if key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_ISO_Enter):
             self.activate_selected()
             return True

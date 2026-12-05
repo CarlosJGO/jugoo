@@ -142,6 +142,9 @@ def present_popup(window: Gtk.Window, *, fade: bool = True) -> None:
     Bar-spawned popups keep opacity at 1: Hyprland already plays ``popin 70%``
     from the spawn rule, and a GTK fade would hide that animation.
     """
+    from .ui.disintegrate_hide import cancel_disintegrate_hide
+
+    cancel_disintegrate_hide(window)
     _cancel_popup_fade(window)
     _abort_bar_emerge(window)
     if window.get_visible():
@@ -170,14 +173,12 @@ def hide_popup(window: Gtk.Window) -> None:
     """Hide a popup with disintegration (preferred) or a short opacity fade."""
     _cancel_popup_fade(window)
     _abort_bar_emerge(window)
+    from .window_identity import cancel_hyprland_popup_move
+
+    cancel_hyprland_popup_move(window.get_title() or "")
     if not window.get_visible():
         window.hide()
         window.set_opacity(1.0)
-        return
-
-    from .ui.disintegrate_hide import disintegrate_hide
-
-    if disintegrate_hide(window):
         return
 
     theme = active_theme()
@@ -185,6 +186,15 @@ def hide_popup(window: Gtk.Window) -> None:
         window.hide()
         window.set_opacity(1.0)
         return
+
+    from .ui.disintegrate_hide import disintegrate_hide
+
+    if disintegrate_hide(window, on_failure=lambda: _start_popup_fade_out(window)):
+        return
+    _start_popup_fade_out(window)
+
+
+def _start_popup_fade_out(window: Gtk.Window) -> None:
     source_id = GLib.timeout_add(_POPUP_FADE_TICK_MS, _fade_out_tick, window)
     setattr(window, "_shell_fade_source_id", source_id)
     _popup_motion(window).hold()
@@ -249,6 +259,12 @@ def pointer_inside_widget(widget: Gtk.Widget) -> bool:
     after the pointer has left and closes them while the pointer is still on
     them. Hit-test the GdkWindow under the device instead.
     """
+    qt_rect = getattr(widget, "_jugoo_qt_geometry", None)
+    if qt_rect is not None:
+        from .window_identity import hyprland_cursor_position
+        cursor = hyprland_cursor_position()
+        left, top, width, height = qt_rect
+        return bool(cursor and left <= cursor[0] < left + width and top <= cursor[1] < top + height)
     if not widget.get_mapped() or not widget.get_visible():
         return False
 

@@ -56,7 +56,7 @@ def test_normalize_desktop_id_strips_suffix() -> None:
 
 
 def test_launcher_menu_includes_ignore_toggle() -> None:
-    from shell.widgets.aplicaciones.launcher import build_launcher_menu_entries
+    from shell.widgets.aplicaciones.launcher_helpers import build_launcher_menu_entries
 
     app = DesktopApplication(id="firefox", name="Firefox", icon="firefox")
     ignored_calls: list[str] = []
@@ -90,7 +90,7 @@ def test_launcher_menu_includes_ignore_toggle() -> None:
 
 
 def test_launcher_rebuild_keeps_selection_near_previous_position() -> None:
-    from shell.widgets.aplicaciones.launcher import rebuilt_selection_index
+    from shell.widgets.aplicaciones.launcher_helpers import rebuilt_selection_index
 
     assert rebuilt_selection_index(("a", "b", "c"), ("a", "c"), "b") == 1
     assert rebuilt_selection_index(("a", "b"), ("hidden", "a", "b"), "b") == 2
@@ -99,7 +99,7 @@ def test_launcher_rebuild_keeps_selection_near_previous_position() -> None:
 
 
 def test_launcher_disambiguates_duplicate_application_names() -> None:
-    from shell.widgets.aplicaciones.launcher import (
+    from shell.widgets.aplicaciones.launcher_helpers import (
         duplicated_application_ids,
         launcher_application_secondary_text,
     )

@@ -44,22 +44,6 @@ class ControlCenterController:
         self._power_widget = power_widget
         self._shell_window = shell_window
         self._outside_click = PopupOutsideDismiss()
-        self._network_panel = PopupHandle(
-            lambda: ControlCenterPopup(
-                shell_window,
-                network_service,
-                bluetooth_service,
-                view=ControlCenterView.NETWORK,
-            ),
-        )
-        self._bluetooth_panel = PopupHandle(
-            lambda: ControlCenterPopup(
-                shell_window,
-                network_service,
-                bluetooth_service,
-                view=ControlCenterView.BLUETOOTH,
-            ),
-        )
         self._full_center = PopupHandle(
             lambda: ControlCenterPopup(
                 shell_window,
@@ -81,8 +65,11 @@ class ControlCenterController:
         self._event_bus.subscribe(BLUETOOTH_CHANGED, self._on_bluetooth_changed)
 
     def close_popup(self) -> None:
+        qt = getattr(self._shell_window, "qt_center", None)
+        if qt is not None and qt.current_view in {"network", "bluetooth", "power"}:
+            qt.hide()
         self._outside_click.uninstall()
-        for handle in (self._network_panel, self._bluetooth_panel, self._full_center):
+        for handle in (self._full_center,):
             popup = handle.maybe
             if popup is not None:
                 popup.close_popup()
@@ -90,10 +77,31 @@ class ControlCenterController:
         self._active_anchor = None
 
     def toggle_network_panel(self) -> None:
-        self._toggle_panel(self._network_panel, self._ethernet_widget.get_anchor_button())
+        self._toggle_qt_panel("network", self._ethernet_widget.get_anchor_button())
 
     def toggle_bluetooth_panel(self) -> None:
-        self._toggle_panel(self._bluetooth_panel, self._bluetooth_widget.get_anchor_button())
+        self._toggle_qt_panel("bluetooth", self._bluetooth_widget.get_anchor_button())
+
+    def toggle_power_panel(self) -> None:
+        self._toggle_qt_panel("power", self._power_widget.get_anchor_button())
+
+    def _toggle_qt_panel(self, view: str, button: Gtk.Widget) -> None:
+        from ..window_identity import anchor_button_geometry
+        shell = self._shell_window
+        qt = getattr(shell, "qt_center", None)
+        if qt is None:
+            return
+        if qt.is_visible and qt.current_view == view:
+            qt.hide()
+            return
+        self.close_popup()
+        shell.ai_prompt_controller.close()
+        shell.pickers_controller.close_pickers()
+        shell.steam_controller.close_panel()
+        shell.applications_controller.close_launcher()
+        rect = anchor_button_geometry(button)
+        anchor = dict(x=rect.left, y=rect.top, width=rect.width, height=rect.height) if rect else None
+        qt.toggle(view=view, anchor=anchor)
 
     def toggle_full_control_center(self) -> None:
         self._power_widget.close_menu()
@@ -106,6 +114,9 @@ class ControlCenterController:
         self._open_panel(handle, anchor)
 
     def _open_panel(self, handle: PopupHandle, anchor: Gtk.Widget) -> None:
+        qt = getattr(self._shell_window, "qt_center", None)
+        if qt is not None:
+            qt.hide()
         if self._active_panel is not handle:
             self.close_popup()
         popup = handle.get()
@@ -148,7 +159,7 @@ class ControlCenterController:
         GLib.idle_add(self._handle_state_changed)
 
     def _handle_state_changed(self) -> bool:
-        for handle in (self._network_panel, self._bluetooth_panel, self._full_center):
+        for handle in (self._full_center,):
             popup = handle.maybe
             if popup is not None and popup.get_visible():
                 popup.refresh()

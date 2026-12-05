@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Callable
 
 import gi
@@ -288,13 +289,16 @@ class PinnedAppsWidget(ShellModule):
         self._launcher_button.set_tooltip_text(
             "Aplicaciones fijadas (clic para abrir, clic derecho para administrar)"
         )
-        self._launcher_icon = Gtk.Image.new_from_icon_name(
-            "view-app-grid-symbolic",
-            Gtk.IconSize.BUTTON,
+        self._launcher_icon = Gtk.DrawingArea()
+        self._launcher_icon.set_size_request(PINNED_APP_ICON_SIZE, PINNED_APP_ICON_SIZE)
+        self._launcher_icon.set_sensitive(False)
+        self._launcher_icon.set_can_focus(False)
+        self._launcher_icon.connect("draw", self._draw_radial_launcher_icon)
+        self._launcher_button.add(self._launcher_icon)
+        self._launcher_button.connect(
+            "state-flags-changed",
+            lambda *_args: self._launcher_icon.queue_draw(),
         )
-        self._launcher_icon.set_pixel_size(PINNED_APP_ICON_SIZE)
-        self._launcher_button.set_image(self._launcher_icon)
-        self._launcher_button.set_always_show_image(True)
         self._launcher_icon.show()
         self._launcher_button.connect("clicked", self._on_radial_launcher_clicked)
         self._launcher_button.connect("button-press-event", self._on_launcher_button_press)
@@ -314,6 +318,24 @@ class PinnedAppsWidget(ShellModule):
 
     def _icon_size(self) -> int:
         return PINNED_APP_ICON_SIZE
+
+    def _draw_radial_launcher_icon(self, _widget: Gtk.Widget, cr) -> bool:
+        allocation = self._launcher_icon.get_allocation()
+        center_x = allocation.width / 2.0
+        center_y = allocation.height / 2.0
+        size = min(center_x, center_y)
+        style = self._launcher_button.get_style_context()
+        color = style.get_color(self._launcher_button.get_state_flags())
+
+        cr.set_source_rgba(color.red, color.green, color.blue, color.alpha)
+        cr.set_line_width(max(1.2, size * 0.18))
+        cr.arc(center_x, center_y, size * 0.62, 0, math.tau)
+        cr.stroke()
+        cr.arc(center_x, center_y, size * 0.9, 0, math.tau)
+        cr.stroke()
+        cr.arc(center_x, center_y, max(1.0, size * 0.14), 0, math.tau)
+        cr.fill()
+        return False
 
     def _on_applications_changed(self, snapshot: ApplicationsSnapshot) -> None:
         if not isinstance(snapshot, ApplicationsSnapshot):
@@ -543,7 +565,9 @@ class PinnedAppsWidget(ShellModule):
         self._sync_manager_button()
 
     def _sync_manager_button(self) -> None:
-        self._launcher_icon.set_pixel_size(self._icon_size())
+        size = self._icon_size()
+        self._launcher_icon.set_size_request(size, size)
+        self._launcher_icon.queue_draw()
         self._launcher_icon.show()
         context = self._launcher_button.get_style_context()
         if self._overflow_open:

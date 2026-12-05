@@ -156,6 +156,21 @@ class PaletteGate:
         self._deferred = None
         self._begin(colors, animate=animate, duration_ms=duration_ms, fallback=fallback)
 
+    def motion_started(self) -> None:
+        """Suspend an in-flight CSS fade while a shell surface is moving."""
+        if self._target is None or self._closed:
+            return
+        if self._deferred is None:
+            self._deferred = self._target
+            self._deferred_animate = True
+            self._deferred_duration = max(
+                1, self._duration_ms - (self._now() - self._started_ms)
+            )
+            self._deferred_fallback = self._shown or self._origin
+        self._stop_timer()
+        self._origin = None
+        self._target = None
+
     def stop(self) -> None:
         """Cancel the fade. The last settled palette stays committed."""
         self._stop_timer()
@@ -211,6 +226,9 @@ class PaletteGate:
 
     def _tick(self) -> None:
         if self._closed or self._origin is None or self._target is None:
+            return
+        if self._busy():
+            self.motion_started()
             return
         elapsed = self._now() - self._started_ms
         if elapsed >= self._duration_ms:

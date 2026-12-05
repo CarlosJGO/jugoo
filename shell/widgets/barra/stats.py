@@ -365,6 +365,7 @@ class StatsWidget(ShellModule):
 
     def _refresh(self) -> None:
         stats = self._stats_service.read()
+        self._last_stats = stats
         self._update_cpu(stats)
         self._update_memory(stats)
         self._update_gpu(stats)

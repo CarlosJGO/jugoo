@@ -5,8 +5,7 @@ from tempfile import TemporaryDirectory
 
 from shell.servicios.emojis.catalogo import EmojiRecord, load_emojis, search_emojis
 from shell.servicios.emojis.recientes import EmojiRecentStore
-from shell.widgets.pickers.emoji import origin_in
-from shell.widgets.pickers.session import scroll_to_reveal
+from shell.widgets.pickers.session import origin_in, scroll_to_reveal
 
 
 def _catalog() -> tuple[EmojiRecord, ...]:

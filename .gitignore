@@ -6,8 +6,9 @@ __pycache__/
 # Logs
 *.log
 
-# Virtual environments
+# Virtual environments / local Python vendor (PyQt6 wheel fallback)
 .venv/
+.vendor/
 venv/
 env/
 
@@ -40,3 +41,6 @@ MEMORY.md
 PRD.md
 RULES.md
 TASKS.md
+
+# Personal notes
+/notas/

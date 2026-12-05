@@ -8,12 +8,7 @@ from shell.config import VOLUME_OSD_HIDE_DELAY_MS
 from shell.eventbus import EventBus
 from shell.models import AudioSnapshot, SystemVolumeState
 from shell.servicios.audio.audio import AudioService, build_system_volume_state, friendly_device_description
-from shell.widgets.audio.volume_osd import (
-    volume_osd_bar_fraction,
-    volume_osd_bar_text,
-    volume_osd_glyph,
-    volume_osd_headline,
-)
+
 
 
 SAMPLE_SINK = {
@@ -97,16 +92,6 @@ def test_build_system_volume_state_from_default_sink() -> None:
     assert state.sink_description == "Auriculares"
 
 
-def test_volume_osd_headline_and_mute() -> None:
-    playing = _volume(percent=72, muted=False)
-    muted = _volume(percent=72, muted=True)
-    assert volume_osd_headline(playing) == f"{volume_osd_glyph(playing)} 72%"
-    assert volume_osd_headline(muted) == f"{volume_osd_glyph(muted)} Silenciado"
-    assert volume_osd_bar_fraction(muted) == 0.0
-    assert "█" in volume_osd_bar_text(playing)
-    assert volume_osd_bar_text(muted) == "🔇"
-
-
 def test_audio_service_includes_system_volume_in_snapshot() -> None:
     service = AudioService(EventBus())
     with mock.patch.object(service, "_query_pactl_json", side_effect=lambda target: {
@@ -126,134 +111,57 @@ def test_audio_service_includes_system_volume_in_snapshot() -> None:
     assert service.snapshot.system_volume.sink_description == "Auriculares"
 
 
-def test_volume_osd_controller_updates_and_reuses_single_window() -> None:
+def test_controller_baseline_deduplicates_and_updates_qt():
     from shell.controllers.volume_osd import VolumeOsdController
-
-    event_bus = EventBus()
-    audio = mock.Mock()
+    audio, shell = mock.Mock(), mock.Mock()
     audio.snapshot = AudioSnapshot(workspaces_audio=(), system_volume=_volume(percent=40))
-    controller = VolumeOsdController(event_bus, audio, mock.Mock(), hide_delay_ms=200)
+    controller = VolumeOsdController(EventBus(), audio, shell, hide_delay_ms=200)
     controller.start()
-
-    fake_osd = mock.Mock()
-    fake_osd.get_visible.return_value = False
-    with mock.patch.object(controller._osd, "get", return_value=fake_osd), mock.patch(
-        "shell.controllers.volume_osd.GLib.timeout_add",
-        return_value=11,
-    ) as timeout_add, mock.patch(
-        "shell.controllers.volume_osd.GLib.source_remove",
-    ):
-        controller._handle_audio_changed(
-            AudioSnapshot(workspaces_audio=(), system_volume=_volume(percent=55)),
-        )
-        controller._handle_audio_changed(
-            AudioSnapshot(workspaces_audio=(), system_volume=_volume(percent=60)),
-        )
-
-    assert fake_osd.refresh.call_count == 2
-    assert fake_osd.show_osd.call_count == 2
-    assert timeout_add.call_count == 2
-    assert timeout_add.call_args_list[0].args[0] == 200
-    assert timeout_add.call_args_list[1].args[0] == 200
+    publish = shell.qt_center.publish_volume_osd
+    publish.assert_not_called()
+    with mock.patch("shell.controllers.volume_osd.GLib.timeout_add", return_value=11) as timer, mock.patch("shell.controllers.volume_osd.GLib.source_remove"):
+        controller._handle_audio_changed(audio.snapshot)
+        publish.assert_not_called()
+        for percent in (55, 60, 60):
+            controller._handle_audio_changed(AudioSnapshot(workspaces_audio=(), system_volume=_volume(percent=percent)))
+        assert publish.call_count == timer.call_count == 2
+        assert publish.call_args.args[0] == dict(visible=True, percent=60, muted=False, device="Auriculares")
+        assert timer.call_args.args[0] == 200
+        controller._hide_idle()
+        assert publish.call_args.args[0]["visible"] is False
+        controller.close()
+        count = publish.call_count
+        controller._handle_audio_changed(AudioSnapshot(workspaces_audio=(), system_volume=_volume(percent=80)))
+        assert publish.call_count == count
 
 
-def test_volume_osd_controller_shows_mute_and_new_sink() -> None:
+def test_controller_mute_device_and_delay_changes():
     from shell.controllers.volume_osd import VolumeOsdController
-
-    event_bus = EventBus()
-    audio = mock.Mock()
-    audio.snapshot = AudioSnapshot(workspaces_audio=(), system_volume=_volume(percent=50))
-    controller = VolumeOsdController(event_bus, audio, mock.Mock(), hide_delay_ms=200)
+    audio, shell = mock.Mock(), mock.Mock()
+    audio.snapshot = AudioSnapshot(workspaces_audio=(), system_volume=_volume())
+    controller = VolumeOsdController(EventBus(), audio, shell)
     controller.start()
-    fake_osd = mock.Mock()
-    with mock.patch.object(controller._osd, "get", return_value=fake_osd), mock.patch(
-        "shell.controllers.volume_osd.GLib.timeout_add",
-        return_value=1,
-    ), mock.patch("shell.controllers.volume_osd.GLib.source_remove"):
-        muted = _volume(percent=50, muted=True)
-        controller._handle_audio_changed(AudioSnapshot(workspaces_audio=(), system_volume=muted))
-        hdmi = _volume(percent=40, description="HDMI Stereo")
-        controller._handle_audio_changed(AudioSnapshot(workspaces_audio=(), system_volume=hdmi))
-
-    assert fake_osd.refresh.call_args_list[0].args[0].is_muted is True
-    assert fake_osd.refresh.call_args_list[1].args[0].sink_description == "HDMI Stereo"
+    with mock.patch("shell.controllers.volume_osd.GLib.timeout_add", return_value=11) as timer, mock.patch("shell.controllers.volume_osd.GLib.source_remove"):
+        controller.set_hide_delay_ms(700)
+        controller._handle_audio_changed(AudioSnapshot(workspaces_audio=(), system_volume=_volume(muted=True)))
+        assert shell.qt_center.publish_volume_osd.call_args.args[0]["muted"] is True
+        assert timer.call_args.args[0] == 700
+        controller._handle_audio_changed(AudioSnapshot(workspaces_audio=(), system_volume=_volume(percent=125, description="HDMI Stereo")))
+        assert shell.qt_center.publish_volume_osd.call_args.args[0]["percent"] == 125
+        assert shell.qt_center.publish_volume_osd.call_args.args[0]["device"] == "HDMI Stereo"
+        controller.close()
 
 
-def test_volume_osd_controller_hides_after_timeout() -> None:
-    from shell.controllers.volume_osd import VolumeOsdController
-
-    event_bus = EventBus()
-    audio = mock.Mock()
-    audio.snapshot = AudioSnapshot(workspaces_audio=(), system_volume=_volume(percent=10))
-    controller = VolumeOsdController(event_bus, audio, mock.Mock(), hide_delay_ms=200)
-    controller.start()
-    fake_osd = mock.Mock()
-    hide_cb = None
-
-    def capture_timeout(ms, callback):
-        nonlocal hide_cb
-        assert ms == 200
-        hide_cb = callback
-        return 42
-
-    with mock.patch.object(controller._osd, "get", return_value=fake_osd), mock.patch(
-        "shell.controllers.volume_osd.GLib.timeout_add",
-        side_effect=capture_timeout,
-    ), mock.patch("shell.controllers.volume_osd.GLib.source_remove"):
-        controller._osd._window = fake_osd
-        controller._handle_audio_changed(
-            AudioSnapshot(workspaces_audio=(), system_volume=_volume(percent=20)),
-        )
-        assert hide_cb is not None
-        hide_cb()
-
-    fake_osd.hide_osd.assert_called_once()
-
-
-def test_volume_osd_is_non_interactive_and_rejects_focus() -> None:
-    from shell.window_identity import configure_osd_window
-
-    window = mock.Mock()
-    configure_osd_window(window)
-    window.set_accept_focus.assert_called_with(False)
-    window.set_can_focus.assert_called_with(False)
-    window.set_focus_on_map.assert_called_with(False)
-    window.set_skip_taskbar_hint.assert_called_with(True)
-    window.set_skip_pager_hint.assert_called_with(True)
-
-    class FakeOsd:
-        is_interactive = False
-
-        @property
-        def accepts_focus(self) -> bool:
-            return False
-
-    osd = FakeOsd()
-    assert osd.is_interactive is False
-    assert osd.accepts_focus is False
-
-
-def test_controller_does_not_show_on_baseline_start() -> None:
-    from shell.controllers.volume_osd import VolumeOsdController
-
-    event_bus = EventBus()
-    audio = mock.Mock()
-    audio.snapshot = AudioSnapshot(workspaces_audio=(), system_volume=_volume(percent=33))
-    controller = VolumeOsdController(event_bus, audio, mock.Mock())
-    with mock.patch.object(controller._osd, "get") as get_osd:
-        controller.start()
-        get_osd.assert_not_called()
-
-
-if __name__ == "__main__":
-    test_volume_osd_hide_delay_is_1200()
-    test_friendly_device_description_prefers_port_over_codec_nick()
-    test_build_system_volume_state_from_default_sink()
-    test_volume_osd_headline_and_mute()
-    test_audio_service_includes_system_volume_in_snapshot()
-    test_volume_osd_controller_updates_and_reuses_single_window()
-    test_volume_osd_controller_shows_mute_and_new_sink()
-    test_volume_osd_controller_hides_after_timeout()
-    test_volume_osd_is_non_interactive_and_rejects_focus()
-    test_controller_does_not_show_on_baseline_start()
-    print("volume osd tests OK")
+def test_qt_volume_publishing_has_no_compositor_positioning_or_workers():
+    from shell.qt.host.controller import QtCenterHost
+    host = QtCenterHost.__new__(QtCenterHost)
+    host._enabled = True
+    host._native_entry_enabled = lambda: True
+    host._server = mock.Mock(client_count=1)
+    with mock.patch("subprocess.run") as run, mock.patch("threading.Thread") as worker:
+        for visible, percent in [(True, 10), (True, 20), (False, 20)]:
+            host.publish_volume_osd(dict(visible=visible, percent=percent))
+            assert host._server.broadcast.call_args.args[0].payload == dict(visible=visible, percent=percent, animations=True)
+        run.assert_not_called()
+        worker.assert_not_called()
+    assert host._volume_osd_payload["visible"] is False

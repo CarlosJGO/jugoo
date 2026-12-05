@@ -1,68 +1,58 @@
-"""Render the shell bar with the power menu open for visual inspection."""
-
+"""Render Qt power menu/confirmations with simulated actions, without starting services."""
 from __future__ import annotations
 
-import gi
+import os
+from pathlib import Path
+from types import SimpleNamespace
 
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
-gi.require_version("GtkLayerShell", "0.1")
-
-from gi.repository import Gdk, GLib, Gtk
-
-from shell.app import ShellApplication
-from shell.servicios.energia.power import PowerService
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 def main() -> None:
-    captured: dict[str, str] = {"path": ""}
+    from PyQt6.QtCore import QUrl
+    from PyQt6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
+    from PyQt6.QtTest import QTest
+    from shell.tests.qt_support import gui_application
+    from shell.qt.runtime.api import CenterApi
+    from shell.qt.runtime.icons_provider import ThemeIconProvider, configure_icon_theme
+    from shell.qt.host.power import QtPowerMenu
+    from shell.qt.bridge.protocol import Message
+    from shell.qt.bridge.serialize import serialize_theme_tokens
+    from shell.ui.theme import load_theme
 
-    def open_menu(_app: ShellApplication) -> bool:
-        _app.power_widget._ensure_shell_press_handler()
-        _app.power_widget._menu.open_for(_app.power_widget._button)
-        return False
-
-    def capture(app: ShellApplication) -> bool:
-        window = app.get_window()
-        if window is None:
-            Gtk.main_quit()
-            return False
-
-        while Gtk.events_pending():
-            Gtk.main_iteration()
-
-        origin = window.get_origin()
-        if len(origin) == 3:
-            _, x, y = origin
-        else:
-            x, y = origin
-
-        allocation = app.get_allocation()
-        width = max(allocation.width, 1)
-        height = max(allocation.height, 1) + 220
-        captured["path"] = "/tmp/shell_power_menu.png"
-
-        import subprocess
-
-        geometry = f"{x},{y} {width}x{height}"
-        result = subprocess.run(
-            ["grim", "-g", geometry, captured["path"]],
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode == 0:
-            print(f"captured {captured['path']} ({geometry})")
-        else:
-            print(result.stderr.strip() or "grim capture failed")
-        Gtk.main_quit()
-        return False
-
-    app = ShellApplication()
-    app.power_service = PowerService(dry_run=True)
-    app.power_widget._power_service = app.power_service
-    GLib.timeout_add(1200, open_menu, app)
-    GLib.timeout_add(1800, capture, app)
-    Gtk.main()
+    app = gui_application()
+    api = CenterApi()
+    host = SimpleNamespace(_show_generation=1, is_visible=True, current_view="power",
+                           _server=SimpleNamespace(broadcast=lambda *_: None))
+    # No executor is attached; this preview never dispatches a system action.
+    menu = QtPowerMenu(host, None)
+    api._safe_request = lambda *_: menu.snapshot()
+    qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CenterApi", api)
+    engine = QQmlApplicationEngine()
+    from shell.qt.runtime.layer_shell import configure_layer_shell
+    configure_layer_shell(engine)
+    root = Path(__file__).resolve().parents[1] / "qt" / "qml"
+    engine.addImportPath(str(root))
+    configure_icon_theme()
+    engine.addImageProvider("themeIcon", ThemeIconProvider())
+    engine.load(QUrl.fromLocalFile(str(root / "PowerWindow.qml")))
+    assert engine.rootObjects()
+    window = engine.rootObjects()[0]
+    api._handle_push(Message(op="show", payload={"view": "power"}))
+    for key in ("space", "matrix"):
+        theme = load_theme(root.parents[2] / "themes" / f"{key}.toml")
+        api._apply_theme_payload(serialize_theme_tokens({}, theme=theme, starfield=True))
+        for action in ("menu", "logout", "reboot", "shutdown"):
+            menu.reset()
+            if action != "menu":
+                menu.handle(dict(kind="select", action=action, session=1))
+            api._apply_power(menu.snapshot())
+            QTest.qWait(320)
+            path = f"/tmp/jugoo-power-{key}-{action}.png"
+            assert window.grabWindow().copy(0, 0, window.width(), window.property("cardHeight")).save(path)
+            print(path)
+    window.hide()
+    app.processEvents()
 
 
 if __name__ == "__main__":

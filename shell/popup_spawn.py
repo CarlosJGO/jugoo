@@ -64,6 +64,7 @@ class SpawnPlacement:
     union_local_y: int = 0
     origin_local_x: int = 0
     origin_local_y: int = 0
+    no_anim: int = -1  # -1 leaves existing rules unchanged; 0/1 are explicit.
 
     def to_dict(self) -> dict[str, int | str]:
         return {
@@ -86,6 +87,7 @@ class SpawnPlacement:
             "union_local_y": self.union_local_y,
             "origin_local_x": self.origin_local_x,
             "origin_local_y": self.origin_local_y,
+            "no_anim": self.no_anim,
         }
 
     @property
@@ -243,7 +245,9 @@ def write_spawn_payload(placement: SpawnPlacement, *, path: Path | None = None) 
     dest.parent.mkdir(parents=True, exist_ok=True)
     existing = read_spawn_payload(dest)
     existing[placement.title] = placement.to_dict()
-    encoded = json.dumps(existing, indent=2, sort_keys=True) + "\n"
+    # ensure_ascii=False: Qt titles include an em dash (" — "). Lua spawn
+    # parsing is literal; \u2014 escapes would never match Hyprland titles.
+    encoded = json.dumps(existing, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     handle, tmp_name = tempfile.mkstemp(
         prefix="popup-spawn.",
         suffix=".json",
@@ -274,6 +278,55 @@ def notify_hyprland_spawn_reload() -> None:
         )
     except (OSError, subprocess.TimeoutExpired):
         return
+
+
+def publish_absolute_spawn(
+    *,
+    title: str,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    notify: bool = True,
+    no_anim: bool | None = None,
+) -> SpawnPlacement:
+    """Publish spawn coords for a non-GTK window (e.g. Qt notifications).
+
+    Writes ``popup-spawn.json`` and reloads Hyprland rules *before* map so
+    ``window.open_early`` can place the toplevel under the bar button.
+    """
+    left = int(x)
+    top = int(y)
+    monitors = query_spawn_monitors()
+    monitor = monitor_containing(left, top, monitors)
+    if monitor is None:
+        placement = SpawnPlacement(
+            title=title,
+            x=left,
+            y=top,
+            local_x=left,
+            local_y=top,
+            monitor="",
+            width=int(width),
+            height=int(height),
+            no_anim=-1 if no_anim is None else int(no_anim),
+        )
+    else:
+        placement = SpawnPlacement(
+            title=title,
+            x=left,
+            y=top,
+            local_x=left - monitor.x,
+            local_y=top - monitor.y,
+            monitor=monitor.name,
+            width=int(width),
+            height=int(height),
+            no_anim=-1 if no_anim is None else int(no_anim),
+        )
+    write_spawn_payload(placement)
+    if notify:
+        notify_hyprland_spawn_reload()
+    return placement
 
 
 def query_spawn_monitors() -> tuple[SpawnMonitor, ...]:

@@ -291,7 +291,7 @@ class HyprlandService:
                     workspace_name = workspace.name
                     is_special = workspace.is_special
                     if workspace.active and not is_special:
-                        if not self._get_visible_special_workspace_names():
+                        if not self.get_visible_special_workspace_names():
                             return
                     break
         if workspace_name is None:
@@ -349,7 +349,7 @@ class HyprlandService:
 
     def _handle_socket_event(self, event: str) -> None:
         try:
-            if event in {"workspace", "workspacev2", "focusedmon"}:
+            if event in {"workspace", "workspacev2", "focusedmon", "activespecial"}:
                 snapshot = self._refresh_active_workspace()
                 self._emit(WORKSPACE_CHANGED, snapshot)
                 self._emit_active_window(snapshot)
@@ -373,6 +373,8 @@ class HyprlandService:
                 "renameworkspace",
                 "urgent",
                 "changefloatingmode",
+                "windowtitle",
+                "windowtitlev2",
             }:
                 snapshot = self._refresh_full()
                 self._emit(WORKSPACE_CHANGED, snapshot)
@@ -516,6 +518,7 @@ class HyprlandService:
             title=str(item.get("title", "")),
             workspace_id=HyprlandService._workspace_id(workspace) if workspace else 0,
             pid=pid,
+            is_game=_is_game_client(item),
         )
         application = application_for_window(window)
         return Window(
@@ -526,6 +529,7 @@ class HyprlandService:
             application_name=application.name,
             icon=application.icon,
             pid=window.pid,
+            is_game=window.is_game,
         )
 
     @staticmethod
@@ -598,6 +602,8 @@ class HyprlandService:
             app_class=str(item.get("class", "")),
             title=str(item.get("title", "")),
             workspace_id=0,
+            pid=item.get("pid"),
+            is_game=_is_game_client(item),
         )
         application = application_for_window(window)
         fullscreen = int(item.get("fullscreen", 0) or 0)
@@ -627,7 +633,7 @@ class HyprlandService:
             self._dispatch_lua(f'hl.dsp.focus({{ workspace = "name:{workspace_name}" }})')
             return
 
-        for special_name in self._get_visible_special_workspace_names():
+        for special_name in self.get_visible_special_workspace_names():
             self._dispatch_lua(self._special_workspace_expression(special_name))
 
         self._dispatch_lua(f"hl.dsp.focus({{ workspace = {workspace_id} }})")
@@ -641,7 +647,7 @@ class HyprlandService:
             return f'hl.dsp.workspace.toggle_special("{suffix}")'
         return f'hl.dsp.focus({{ workspace = "{workspace_name}" }})'
 
-    def _get_visible_special_workspace_names(self) -> tuple[str, ...]:
+    def get_visible_special_workspace_names(self) -> tuple[str, ...]:
         try:
             monitors = self._json("monitors")
         except HyprlandError:
@@ -656,7 +662,7 @@ class HyprlandService:
         return tuple(names)
 
     def _special_workspace_is_visible(self, workspace_name: str) -> bool:
-        return workspace_name in self._get_visible_special_workspace_names()
+        return workspace_name in self.get_visible_special_workspace_names()
 
     @staticmethod
     def _dispatch_lua(expression: str) -> None:
@@ -702,3 +708,11 @@ class HyprlandService:
         runtime_dir = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
         return runtime_dir / "hypr" / signature / ".socket2.sock"
 
+
+def _is_game_client(item: dict[str, Any]) -> bool:
+    tags = item.get("tags") or []
+    if isinstance(tags, str):
+        tags = tags.replace(",", " ").split()
+    return item.get("contentType", item.get("content_type", "")) == "game" or any(
+        tag.rstrip("*") == "jugoo-game" for tag in tags
+    )

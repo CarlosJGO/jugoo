@@ -1,0 +1,220 @@
+"""Bar cutover: service snapshots, routing, virtual anchors and actual QML input."""
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest.mock import Mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import pytest
+from shell.eventbus import EventBus
+from shell.models import (ActiveWindow, AudioSnapshot, BluetoothSnapshot, HyprlandSnapshot,
+                          MediaSnapshot, NetworkSnapshot, Workspace)
+from shell.qt.bridge.protocol import BridgeError, Message, encode_message
+from shell.qt.host.bar import QtBarHost
+from shell.servicios.sistema.system import SystemStats
+
+
+@pytest.fixture
+def bar(monkeypatch):
+    monkeypatch.setattr("shell.qt.host.bar.GLib.timeout_add", lambda *args: 0)
+    active = ActiveWindow("0x1", "terminal", "Terminal", "Prueba", "utilities-terminal")
+    shell = NS(event_bus=EventBus(), active_window_widget=Mock(_active_window=active),
+               media_service=Mock(display_mode="window", snapshot=MediaSnapshot.empty(), transport_busy=False),
+               hyprland=Mock(snapshot=HyprlandSnapshot((Workspace(1,"1",True,(),(),None), Workspace(-3,"special:scratch",False,(),(),None)),active)),
+               audio_service=Mock(snapshot=AudioSnapshot(())),
+               network_service=Mock(snapshot=NetworkSnapshot.empty()),
+               bluetooth_service=Mock(snapshot=BluetoothSnapshot.empty()),
+               stats_widget=Mock(_last_stats=SystemStats()),
+               keyboard_cat_widget=Mock(_typing=False,_frame_index=0),
+               tray_service=Mock(snapshots=()),
+               notification_service=Mock(unread_count=0,paused=False),
+               notifications_widget=Mock(),settings_manager=Mock(),
+               tasks_service=Mock(snapshot=NS(pending_today_count=2)),
+               tasks_widget=Mock(watcher_status="active"),
+               clock_widget=Mock(), power_widget=Mock(), pinned_apps_widget=Mock(), settings_widget=Mock(),
+               ethernet_widget=Mock(),bluetooth_widget=Mock(),workspace_widget=Mock(),tray_widget=Mock(),
+               hide=Mock(),show_all=Mock(),color_service=Mock(),
+               toggle_settings=Mock(),toggle_radial_launcher_from_bar=Mock(),toggle_session=Mock(),toggle_control_center=Mock(),toggle_notifications=Mock())
+    shell.notifications_widget._icon.get_icon_name.return_value=("audio-volume-high-symbolic", 1)
+    shell.stats_widget._gpu_tooltip.return_value="GPU"
+    shell.stats_widget._temperature_bar_width.return_value=0
+    shell.settings_manager.get.return_value=""
+    center=NS(_theme_payload=lambda: {},_server=Mock(client_count=1),_dispatch_main=lambda f:f(),start_if_needed=Mock())
+    instance=QtBarHost(shell,center)
+    yield instance
+    instance.close()
+
+
+def test_snapshot_uses_existing_services_and_keeps_empty_special_workspaces(bar):
+    payload=bar.snapshot()
+    json.dumps(payload)
+    assert payload["media"]["title"] == "Terminal"
+    assert [w["id"] for w in payload["workspaces"]] == [1,-3]
+    assert payload["workspaces"][1]["empty_icon"] == "view-restore-symbolic"
+    assert payload["tasks"]["count"] == 2
+    assert payload["stats"]["cpu"] is None
+    bar.shell.system_stats = Mock()
+    bar.publish();bar.publish()
+    bar.shell.system_stats.read.assert_not_called()
+    assert len([c for c in bar.center._server.broadcast.call_args_list if c.args[0].op == "bar.state"]) == 1
+
+
+def test_native_geometry_hides_fallback_and_drives_legacy_popup_anchors(bar):
+    widget=bar.shell.power_widget._button
+    payload=dict(kind="layout", monitor="DP-1",geometry=[-1920,0,1920,55],anchors={"power":[-40,8,30,40]})
+    bar.handle(payload)
+    from shell.window_identity import anchor_button_geometry, shell_window_bottom
+    geometry=anchor_button_geometry(widget)
+    assert (geometry.left,geometry.bottom)==(-40,48)
+    assert shell_window_bottom(widget)==48
+    assert bar.ready
+    bar.shell.hide.assert_called_once()
+    bar.shell.color_service.set_bar_inset.assert_called_once_with(55)
+    bar.center._server.client_count=0
+    bar.publish=Mock()
+    bar.tick()
+    bar.shell.show_all.assert_called_once()
+    assert widget._jugoo_qt_geometry is None
+    assert not bar.ready
+
+
+def test_clicks_reuse_radial_manager_and_power_confirmation_presenters(bar):
+    for target,button in [("radial",1),("radial",3),("power",1),("power",3),("settings",1),("clock",1),("tasks",1)]:
+        bar.handle(dict(kind="click",target=target,button=button))
+    bar.shell.toggle_radial_launcher_from_bar.assert_called_once()
+    bar.shell.pinned_apps_widget._show_pinned_manager.assert_called_once()
+    bar.shell.toggle_session.assert_called_once()
+    bar.shell.toggle_control_center.assert_called_once()
+    bar.shell.toggle_settings.assert_called_once()
+    bar.shell.clock_widget._toggle_calendar.assert_called_once()
+    bar.shell.tasks_widget._on_button_clicked.assert_called_once()
+
+
+def test_workspace_hover_and_validated_reordering(bar):
+    events=[]
+    bar.bus.subscribe("workspace_reorder_requested",events.append)
+    bar.handle(dict(kind="enter",target="workspace:1",rect=[10,0,40,40]))
+    bar.handle(dict(kind="leave",target="workspace:1",rect=[10,0,40,40]))
+    bar.shell.workspace_widget._on_workspace_entered.assert_called_once()
+    bar.shell.workspace_widget._on_workspace_left.assert_called_once()
+    bar.handle(dict(kind="reorder",source=1,destination=-3))
+    assert events==[]
+    ws=Workspace(2,"2",False,(),(),None)
+    bar.shell.hyprland.snapshot=HyprlandSnapshot(bar.shell.hyprland.snapshot.workspaces+(ws,),bar.shell.hyprland.snapshot.active_window)
+    bar.handle(dict(kind="reorder",source=1,destination=2))
+    assert events==[dict(source_workspace=1,target_workspace=2)]
+
+
+@pytest.mark.parametrize("payload",[
+    dict(kind="layout",geometry=[0,0,1920,-1]),dict(kind="layout",geometry=[0,0,1920,55],anchors={"power":[0,0,0,20]}),
+    dict(kind="click",target="power",button=True),dict(kind="reorder",source="1",destination=2),
+    dict(kind="scroll",target="tray:app",delta=float("nan")),dict(kind="menu_activate",generation=0,id="id"),
+])
+def test_protocol_rejects_invalid_bar_input(payload):
+    with pytest.raises(BridgeError): encode_message(Message(op="bar.event",payload=payload))
+
+
+def test_tray_tree_keeps_checks_submenus_and_blocks_stale_actions(bar):
+    import gi
+    gi.require_version("Dbusmenu","0.4")
+    from gi.repository import Dbusmenu, GLib
+    from shell.qt.host.tray_menu import QtTrayMenu
+    root=Dbusmenu.Menuitem.new_with_id(0)
+    item=Dbusmenu.Menuitem.new_with_id(3)
+    item.property_set("label","_Activado")
+    item.property_set("toggle-type","checkmark")
+    item.property_set_int("toggle-state",1)
+    root.child_append(item)
+    tree=QtTrayMenu.serialize(root)
+    assert tree[0]["checked"] and tree[0]["enabled"]
+    client=Mock();client.get_root.return_value=root
+    bar.menu.client=client
+    assert not bar.menu.event(dict(kind="menu_activate",generation=-1,id=3))["ok"]
+    assert bar.menu.client is client
+
+
+def test_qml_bar_loads_all_blocks_and_delivers_clicks_without_recreating_workspaces(bar):
+    from PyQt6.QtCore import QUrl,QPoint,Qt
+    from PyQt6.QtQml import QQmlApplicationEngine,qmlRegisterSingletonInstance
+    from PyQt6.QtTest import QTest
+    from shell.qt.runtime.api import CenterApi
+    from shell.qt.runtime.layer_shell import configure_layer_shell
+    from shell.qt.runtime.icons_provider import ThemeIconProvider,configure_icon_theme
+    from shell.tests.qt_support import gui_application
+    app=gui_application();api=CenterApi();api._connected=True
+    requests=[]
+    api._safe_request=lambda op,data:requests.append((op,data)) or {}
+    qmlRegisterSingletonInstance("Jugoo.Center",1,0,"CenterApi",api)
+    engine=QQmlApplicationEngine();assert configure_layer_shell(engine)
+    root=Path(__file__).parents[1]/"qt/qml"
+    engine.addImportPath(str(root));configure_icon_theme();engine.addImageProvider("themeIcon",ThemeIconProvider())
+    warnings=[];engine.warnings.connect(lambda rows:warnings.extend(row.toString() for row in rows))
+    engine.load(QUrl.fromLocalFile(str(root/"BarWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(root/"TrayMenuWindow.qml")))
+    assert len(engine.rootObjects())==2,warnings
+    window=engine.rootObjects()[0]
+    api._handle_push(Message(op="bar.state",payload=bar.snapshot()))
+    window.setWidth(1920);QTest.qWait(100)
+    assert window.isVisible()
+    layouts=[p for op,p in requests if op=="bar.event" and p["kind"]=="layout"]
+    assert layouts and "workspace:-3" in layouts[-1]["anchors"]
+    anchors=layouts[-1]["anchors"]
+    x,y,w,h=anchors["power"]
+    QTest.mouseClick(window,Qt.MouseButton.LeftButton,pos=QPoint(x+w//2,y+h//2))
+    assert any(p.get("target")=="power" and p["kind"]=="click" for op,p in requests)
+    api._handle_push(Message(op="bar.state",payload=bar.snapshot()))
+    QTest.qWait(30)
+    assert not [w for w in warnings if "not a wayland window" not in w]
+    window.hide();engine.rootObjects()[1].hide();engine.deleteLater();app.processEvents()
+
+
+def test_retract_uses_stable_monitor_origin_while_a_layout_ack_is_in_flight(bar):
+    from shell.controllers.bar_retract import BarRetractController
+    bar.ready=True
+    bar.geometry=(-1920,-10,1920,55)
+    bar.monitor_geometry=(-1920,0,1920,1080)
+    bar.retract=24  # New target, but geometry still contains the previous frame.
+    controller=BarRetractController.__new__(BarRetractController)
+    controller._shell=NS(qt_bar=bar)
+    assert controller._bar_monitor_geometry()==(-1920,0,1920,55)
+
+
+def test_dead_qt_child_does_not_block_recovery_even_before_it_is_reaped(monkeypatch):
+    from shell.qt.host.process import pid_alive
+    monkeypatch.setattr("shell.qt.host.process.os.kill",lambda pid,signal:None)
+    monkeypatch.setattr("shell.qt.host.process.Path.read_text",lambda self: "123 (python3) Z 10 0 0")
+    assert not pid_alive(123)
+
+
+def test_window_mode_preserves_browser_mpris_while_transport_targets_strawberry(bar):
+    player=NS(bus_name="org.mpris.MediaPlayer2.browser",identity="Browser",title="Vídeo",artist="Canal",album="",has_track=True,status="playing",artwork_path="")
+    bar.shell.media_service.snapshot=NS(active=player,players=(player,),has_media=True)
+    payload=bar.snapshot()["media"]
+    assert payload["title"]=="Vídeo"
+    assert payload["show_spectrum"]
+    assert not payload["playing"]  # The button controls Strawberry.
+    assert payload["volume"] is None
+
+
+def test_tray_lazy_submenu_is_not_mistaken_for_an_action(bar):
+    import gi
+    gi.require_version("Dbusmenu","0.4")
+    from gi.repository import Dbusmenu
+    from shell.qt.host.tray_menu import QtTrayMenu
+    root=Dbusmenu.Menuitem.new_with_id(0)
+    item=Dbusmenu.Menuitem.new_with_id(5)
+    item.property_set("label","Submenú")
+    item.property_set("children-display","submenu")
+    root.child_append(item)
+    result=QtTrayMenu.serialize(root)
+    assert result[0]["submenu"] and not result[0]["children"]
+
+
+def test_session_action_has_a_public_power_presenter_entrypoint():
+    from shell.app import ShellApplication
+    from shell.widgets.barra.power import PowerWidget
+    # This failed in the live cutover: the Gio action referenced a missing API.
+    presenter=Mock(spec=PowerWidget)
+    ShellApplication.toggle_session(NS(power_widget=presenter))
+    presenter.toggle_menu.assert_called_once()

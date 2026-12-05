@@ -3,6 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest import mock
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+
+from shell.eventbus import EventBus
 
 from shell.servicios.teclado.actividad import (
     discover_keyboard_device_paths,
@@ -11,6 +19,7 @@ from shell.servicios.teclado.actividad import (
     select_primary_keyboard,
 )
 from shell.widgets.barra.keyboard_cat import (
+    KeyboardCatWidget,
     keyboard_cat_assets_dir,
     pixel_size_for_bar_height,
 )
@@ -37,42 +46,72 @@ def test_key_events_ignore_repeat() -> None:
 
 
 def test_fast_typing_alternates_every_press() -> None:
-    """Each new key-down switches frame; standy only when all keys are up."""
-    pressed: set[int] = set()
-    next_frame = 0
-    shown: list[str] = []
+    host = Gtk.Box()
+    cat = KeyboardCatWidget(EventBus(), host)
+    try:
+        cat._on_key_press(30)
+        assert cat._frame_index == 0
+        cat._on_key_release(30)
+        assert cat._typing
+        cat._on_key_press(31)
+        assert cat._frame_index == 1
+        cat._on_key_press(32)
+        assert cat._frame_index == 0
+        cat._on_key_release(31)
+        cat._on_key_release(32)
+        assert cat._typing
+        assert cat._idle_source_id
+        cat._return_to_standy()
+        assert cat._shown_pixbuf is cat._standy
+        assert not cat._typing
+    finally:
+        cat.destroy()
+        host.destroy()
 
-    def on_press(code: int) -> None:
-        nonlocal next_frame
-        if code in pressed:
-            return
-        pressed.add(code)
-        shown.append(f"frame{next_frame}")
-        next_frame = (next_frame + 1) % 2
 
-    def on_release(code: int) -> None:
-        pressed.discard(code)
-        if not pressed:
-            shown.append("standy")
+def test_idle_recovers_from_lost_key_release_and_cleans_up() -> None:
+    host = Gtk.Box()
+    cat = KeyboardCatWidget(EventBus(), host)
+    cat._on_key_press(30)
+    first_source = cat._idle_source_id
+    cat._on_key_press(31)
+    assert GLib.MainContext.default().find_source_by_id(first_source) is None
+    loop = GLib.MainLoop()
+    GLib.timeout_add(250, lambda: (loop.quit(), False)[1])
+    loop.run()
+    assert not cat._typing
+    assert not cat._pressed_codes
+    assert cat._idle_source_id == 0
+    cat._on_key_press(30)
+    source = cat._idle_source_id
+    cat.destroy()
+    assert GLib.MainContext.default().find_source_by_id(source) is None
+    host.destroy()
 
-    on_press(30)
-    on_release(30)
-    on_press(30)
-    on_release(30)
-    # Overlapping fast keys still alternate on each press.
-    on_press(31)
-    on_press(32)
-    on_release(31)
-    on_release(32)
-    assert shown == [
-        "frame0",
-        "standy",
-        "frame1",
-        "standy",
-        "frame0",
-        "frame1",
-        "standy",
-    ]
+
+def test_frames_draw_on_the_same_bar_floor() -> None:
+    host = Gtk.Box()
+    cat = KeyboardCatWidget(EventBus(), host)
+    area = mock.Mock()
+    area.get_allocated_width.return_value = 55
+    area.get_allocated_height.return_value = 55
+    try:
+        cat._reload_pixbufs(55)
+        for typing in (False, True):
+            if typing:
+                cat._show_frame(0)
+            else:
+                cat._show_standy()
+            cr = mock.Mock()
+            with mock.patch("shell.widgets.barra.keyboard_cat.Gdk.cairo_set_source_pixbuf") as paint:
+                cat._draw_cat(area, cr)
+            _pixbuf, _x, y = paint.call_args.args[1:]
+            expected_floor = 207 / 299 if typing else 1.0
+            assert y == 55 - cat._shown_pixbuf.get_height() * expected_floor
+            cr.clip.assert_called_once()
+    finally:
+        cat.destroy()
+        host.destroy()
 
 
 def test_select_primary_prefers_main_keyboard() -> None:
@@ -152,6 +191,8 @@ if __name__ == "__main__":
     test_pixel_size_never_exceeds_bar()
     test_key_events_ignore_repeat()
     test_fast_typing_alternates_every_press()
+    test_idle_recovers_from_lost_key_release_and_cleans_up()
+    test_frames_draw_on_the_same_bar_floor()
     test_select_primary_prefers_main_keyboard()
     with tempfile.TemporaryDirectory() as raw:
         test_discover_prefers_by_id_symlinks(Path(raw))

@@ -122,9 +122,9 @@ class SddmService:
         clear_user_backgrounds(backgrounds)
 
         background_rel = ""
-        raw_bg = str(settings.get("sddm.background_path") or "").strip()
-        if raw_bg:
-            background_rel = install_background(Path(raw_bg), backgrounds)
+        source_bg = _resolve_login_background(settings)
+        if source_bg is not None:
+            background_rel = install_background(source_bg, backgrounds)
 
         radius_setting = settings.get("sddm.form_radius")
         if radius_setting is None or radius_setting == "":
@@ -213,6 +213,7 @@ class SddmService:
     def settings_snapshot(self, getter: Callable[[str], Any]) -> dict[str, Any]:
         keys = (
             "sddm.enabled",
+            "sddm.background_mode",
             "sddm.background_path",
             "sddm.background_dim",
             "sddm.background_fill",
@@ -364,3 +365,17 @@ def _parse_helper_json(stdout: str) -> dict[str, Any] | None:
         if isinstance(data, dict):
             return data
     return None
+
+
+def _resolve_login_background(settings: Mapping[str, Any]) -> Path | None:
+    """Pick the login wallpaper according to ``sddm.background_mode``."""
+    from ..energia.lock_wallpaper import MODE_RANDOM, resolve_lock_wallpaper
+
+    mode = str(settings.get("sddm.background_mode") or "fixed")
+    raw = str(settings.get("sddm.background_path") or "").strip()
+    if mode == MODE_RANDOM:
+        return resolve_lock_wallpaper(MODE_RANDOM, raw)
+    if not raw:
+        return None
+    path = Path(raw)
+    return path if path.is_file() else None

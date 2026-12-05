@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import gi
@@ -13,7 +16,9 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
 
-from gi.repository import Gdk, Gtk, GtkLayerShell
+from gi.repository import GLib, Gtk, GtkLayerShell
+
+from .shell_motion import MotionHold
 
 _DISINTEGRATE_SCRIPT = (
     Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
@@ -35,11 +40,7 @@ _NAME_HINTS = (
 )
 
 # Fullscreen door pickers — never steal their puerta close animation.
-_DOOR_LAYER_NAMES = (
-    "shell-app-launcher",
-    "shell-clipboard-picker",
-    "shell-emoji-picker",
-)
+_DOOR_LAYER_NAMES: tuple[str, ...] = ()
 
 _CARD_STYLE_CLASSES = (
     "launcher-card-host",
@@ -88,11 +89,8 @@ def _hypr_json(command: str):
         return None
 
 
-def _layer_global_origin(window: Gtk.Window) -> tuple[int, int] | None:
+def _layer_global_origin(namespace: str) -> tuple[int, int] | None:
     """Compositor-global top-left of a GtkLayerShell surface via hyprctl layers."""
-    if not GtkLayerShell.is_layer_window(window):
-        return None
-    namespace = GtkLayerShell.get_namespace(window) or window.get_name() or ""
     if not namespace:
         return None
     payload = _hypr_json("layers")
@@ -119,10 +117,8 @@ def _layer_global_origin(window: Gtk.Window) -> tuple[int, int] | None:
     return None
 
 
-def _client_global_rect(window: Gtk.Window) -> tuple[int, int, int, int] | None:
+def _client_global_rect(title: str) -> tuple[int, int, int, int] | None:
     """Compositor-global rect for an xdg toplevel (floating Jugoo popups)."""
-    title = window.get_title() or ""
-    address = None
     # Prefer title match; floating Jugoo popups have stable titles.
     clients = _hypr_json("clients")
     if not isinstance(clients, list):
@@ -181,8 +177,20 @@ def _widget_size(widget: Gtk.Widget) -> tuple[int, int]:
     return max(width, 1), max(height, 1)
 
 
-def _content_geometry(window: Gtk.Window) -> str | None:
-    """grim geometry for the card only, in compositor-global coordinates."""
+@dataclass(frozen=True)
+class _ContentGeometry:
+    title: str
+    namespace: str
+    width: int
+    height: int
+    rel_x: int
+    rel_y: int
+    full_window: bool
+    fallback_origin: tuple[int, int] | None
+
+
+def _content_geometry(window: Gtk.Window) -> _ContentGeometry | None:
+    """Snapshot GTK geometry on the UI thread before resolving compositor data."""
     content = _content_widget(window)
     width, height = _widget_size(content)
     if width < 8 or height < 8:
@@ -196,38 +204,68 @@ def _content_geometry(window: Gtk.Window) -> str | None:
     else:
         rel_x, rel_y = int(rel[0]), int(rel[1])
 
-    layer_origin = _layer_global_origin(window)
-    if layer_origin is not None:
-        base_x, base_y = layer_origin
-        # Fullscreen layer + no distinct card → refuse (would flash the whole screen).
+    namespace = ""
+    if GtkLayerShell.is_layer_window(window):
+        namespace = GtkLayerShell.get_namespace(window) or window.get_name() or ""
         if content is window:
             return None
+    fallback_origin = None
+    gdk_window = window.get_window()
+    if gdk_window is not None:
+        origin = gdk_window.get_origin()
+        fallback_origin = int(origin[-2]), int(origin[-1])
+    return _ContentGeometry(
+        title=window.get_title() or "",
+        namespace=namespace,
+        width=width,
+        height=height,
+        rel_x=rel_x,
+        rel_y=rel_y,
+        full_window=content is window,
+        fallback_origin=fallback_origin,
+    )
+
+
+def _resolve_geometry(snapshot: _ContentGeometry) -> str | None:
+    """Resolve the immutable snapshot in a worker, without touching GTK."""
+    width, height = snapshot.width, snapshot.height
+    rel_x, rel_y = snapshot.rel_x, snapshot.rel_y
+    layer_origin = _layer_global_origin(snapshot.namespace) if snapshot.namespace else None
+    if layer_origin is not None:
+        base_x, base_y = layer_origin
         return f"{base_x + rel_x},{base_y + rel_y} {width}x{height}"
 
-    client = _client_global_rect(window)
+    client = _client_global_rect(snapshot.title)
     if client is not None:
         cx, cy, cw, ch = client
-        if content is window:
+        if snapshot.full_window:
             return f"{cx},{cy} {cw}x{ch}"
         return f"{cx + rel_x},{cy + rel_y} {width}x{height}"
 
     # Last resort: GDK origin (often wrong on Wayland after moves).
-    gdk_window = window.get_window()
-    if gdk_window is None:
+    if snapshot.fallback_origin is None:
         return None
-    origin = gdk_window.get_origin()
-    if len(origin) == 3:
-        _ok, ox, oy = origin
-    else:
-        ox, oy = origin
-    if content is window and (width > 1200 or height > 800):
+    ox, oy = snapshot.fallback_origin
+    if snapshot.full_window and (width > 1200 or height > 800):
         # Likely a mis-measured fullscreen surface — do not disintegrate the monitor.
         return None
     return f"{int(ox) + rel_x},{int(oy) + rel_y} {width}x{height}"
 
 
-def disintegrate_hide(window: Gtk.Window) -> bool:
-    """Capture the card, start the overlay, then hide instantly.
+def cancel_disintegrate_hide(window: Gtk.Window) -> None:
+    """A reopened or destroyed popup must ignore its old close completion."""
+    pending = getattr(window, "_jugoo_disintegrate_pending", None)
+    if pending is not None:
+        setattr(window, "_jugoo_disintegrate_pending", None)
+        cancelled, motion = pending
+        cancelled.set()
+        motion.release()
+
+
+def disintegrate_hide(
+    window: Gtk.Window, *, on_failure: Callable[[], None] | None = None
+) -> bool:
+    """Resolve, capture and start the overlay off-thread, then hide on GTK.
 
     Returns True when handled (skip fade/door). False → normal Jugoo hide.
     """
@@ -240,30 +278,57 @@ def disintegrate_hide(window: Gtk.Window) -> bool:
     if not _DISINTEGRATE_SCRIPT.is_file():
         return False
 
-    geometry = _content_geometry(window)
-    if geometry is None:
+    if getattr(window, "_jugoo_disintegrate_pending", None) is not None:
+        return True
+    snapshot = _content_geometry(window)
+    if snapshot is None:
         return False
 
-    try:
-        subprocess.run(
-            [
-                "python3",
-                str(_DISINTEGRATE_SCRIPT),
-                "--overlay-only",
-                "--geometry",
-                geometry,
-            ],
-            check=True,
-            timeout=2.5,
-            capture_output=True,
-            text=True,
-        )
-    except (OSError, subprocess.SubprocessError):
+    if not getattr(window, "_jugoo_disintegrate_connected", False):
+        window.connect("hide", cancel_disintegrate_hide)
+        window.connect("destroy", cancel_disintegrate_hide)
+        setattr(window, "_jugoo_disintegrate_connected", True)
+    cancelled = threading.Event()
+    motion = MotionHold()
+    pending = (cancelled, motion)
+    setattr(window, "_jugoo_disintegrate_pending", pending)
+    motion.hold()
+
+    def finish(success: bool) -> bool:
+        if getattr(window, "_jugoo_disintegrate_pending", None) is not pending:
+            return False
+        cancel_disintegrate_hide(window)
+        if success:
+            window.hide()
+            window.set_opacity(1.0)
+        elif on_failure is not None:
+            on_failure()
+        else:
+            window.hide()
         return False
 
-    window.hide()
-    try:
-        window.set_opacity(1.0)
-    except Exception:
-        pass
+    def capture() -> None:
+        if cancelled.is_set():
+            return
+        success = False
+        try:
+            geometry = _resolve_geometry(snapshot)
+            if geometry is not None and not cancelled.is_set():
+                subprocess.run(
+                    [
+                        "python3", str(_DISINTEGRATE_SCRIPT),
+                        "--overlay-only", "--geometry", geometry,
+                    ],
+                    check=True,
+                    timeout=2.5,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                success = True
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if not cancelled.is_set():
+            GLib.idle_add(finish, success)
+
+    threading.Thread(target=capture, name="jugoo-popup-close", daemon=True).start()
     return True

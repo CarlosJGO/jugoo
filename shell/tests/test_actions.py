@@ -179,3 +179,11 @@ if __name__ == "__main__":
     test_resolve_bluetooth_actions_with_address()
     test_dispatch_bluetooth_actions()
     print("ok")
+
+
+def test_quick_note_action_creates_instead_of_toggling():
+    from unittest.mock import Mock
+    shell=Mock()
+    assert resolve_actions_from_argv(['action','quick-note'])==('quick-note',)
+    assert dispatch_action('quick-note',shell) is None
+    shell.new_quick_note.assert_called_once_with()

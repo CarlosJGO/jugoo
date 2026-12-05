@@ -1,0 +1,259 @@
+"""Shared Cairo scenery for GTK and Qt; contains no toolkit state or I/O."""
+from __future__ import annotations
+from dataclasses import dataclass
+import math
+import random
+from typing import Any, Sequence
+import cairo
+
+Theme = Any
+CornerRadii = float | tuple[float, float, float, float]
+_BASE_DENSITY = 0.045
+
+
+def color_to_rgb(color: str) -> tuple[float, float, float]:
+    return tuple(int(color[i:i+2], 16) / 255 for i in (1, 3, 5))
+
+
+@dataclass(frozen=True)
+class _Star:
+    x: float
+    y: float
+    radius: float
+    base: float
+    amplitude: float
+    speed: float
+    phase: float
+    cool: float
+
+
+@dataclass(frozen=True)
+class _MatrixGlyph:
+    x: float
+    y: float
+    char: str
+    size: float
+    alpha: float
+    speed: float
+    phase: float
+
+
+def _normalize_radii(value: CornerRadii) -> tuple[float, float, float, float]:
+    if isinstance(value, (int, float)):
+        radius = max(0.0, float(value))
+        return (radius, radius, radius, radius)
+    if len(value) != 4:
+        raise ValueError("corner_radius tuple must be (tl, tr, br, bl)")
+    return tuple(max(0.0, float(part)) for part in value)  # type: ignore[return-value]
+
+
+def _path_rounded_rect(
+    cr: cairo.Context,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    radii: Sequence[float],
+) -> None:
+    tl, tr, br, bl = radii
+    if tl <= 0 and tr <= 0 and br <= 0 and bl <= 0:
+        cr.rectangle(x, y, width, height)
+        return
+
+    max_tl = min(tl, width / 2.0, height / 2.0)
+    max_tr = min(tr, width / 2.0, height / 2.0)
+    max_br = min(br, width / 2.0, height / 2.0)
+    max_bl = min(bl, width / 2.0, height / 2.0)
+
+    cr.new_sub_path()
+    if max_tr > 0:
+        cr.arc(x + width - max_tr, y + max_tr, max_tr, -math.pi / 2.0, 0.0)
+    else:
+        cr.move_to(x + width, y)
+    if max_br > 0:
+        cr.arc(x + width - max_br, y + height - max_br, max_br, 0.0, math.pi / 2.0)
+    else:
+        cr.line_to(x + width, y + height)
+    if max_bl > 0:
+        cr.arc(x + max_bl, y + height - max_bl, max_bl, math.pi / 2.0, math.pi)
+    else:
+        cr.line_to(x, y + height)
+    if max_tl > 0:
+        cr.arc(x + max_tl, y + max_tl, max_tl, math.pi, 3.0 * math.pi / 2.0)
+    else:
+        cr.line_to(x, y)
+    cr.close_path()
+
+
+def _theme_background_name(theme: Theme | None) -> str:
+    if theme is None:
+        return "space"
+    return str(getattr(theme.effects, "background", "space")).lower()
+
+
+def _paint_flat_background(
+    cr: cairo.Context,
+    width: float,
+    height: float,
+    theme: Theme | None,
+) -> None:
+    void_rgb, _mist = _space_palette(theme)
+    cr.set_source_rgb(*void_rgb)
+    cr.rectangle(0, 0, width, height)
+    cr.fill()
+
+
+def _paint_space_background(
+    cr: cairo.Context,
+    width: float,
+    height: float,
+    theme: Theme | None,
+    stars: Sequence[_Star],
+    elapsed_ms: int,
+) -> None:
+    void_rgb, mist_rgb = _space_palette(theme)
+
+    cr.set_source_rgb(*void_rgb)
+    cr.rectangle(0, 0, width, height)
+    cr.fill()
+
+    gradient = cairo.LinearGradient(0, 0, 0, height)
+    gradient.add_color_stop_rgba(0.0, *void_rgb, 1.0)
+    gradient.add_color_stop_rgba(0.55, *void_rgb, 1.0)
+    gradient.add_color_stop_rgba(1.0, *mist_rgb, 0.55)
+    cr.set_source(gradient)
+    cr.rectangle(0, 0, width, height)
+    cr.fill()
+
+    animate = theme is None or theme.animation.enabled
+    t = elapsed_ms / 1000.0
+    for star in stars:
+        if animate:
+            twinkle = star.base + star.amplitude * (
+                0.5 + 0.5 * math.sin(t * star.speed + star.phase)
+            )
+        else:
+            twinkle = star.base
+        alpha = max(0.08, min(1.0, twinkle))
+        red = 0.92 - 0.18 * star.cool
+        green = 0.94 - 0.08 * star.cool
+        blue = 1.0
+        if alpha > 0.75 and star.radius >= 1.15:
+            cr.set_source_rgba(red, green, blue, alpha * 0.22)
+            cr.arc(star.x, star.y, star.radius * 2.4, 0, 2 * math.pi)
+            cr.fill()
+        cr.set_source_rgba(red, green, blue, alpha)
+        cr.arc(star.x, star.y, star.radius, 0, 2 * math.pi)
+        cr.fill()
+
+
+def _paint_matrix_background(
+    cr: cairo.Context,
+    width: float,
+    height: float,
+    theme: Theme | None,
+    glyphs: Sequence[_MatrixGlyph],
+    elapsed_ms: int,
+) -> None:
+    void = color_to_rgb(theme.colors.background) if theme is not None else (0.01, 0.03, 0.03)
+    glow = color_to_rgb(theme.colors.primary) if theme is not None else (0.25, 0.96, 0.42)
+    gradient = cairo.LinearGradient(0, 0, 0, height)
+    gradient.add_color_stop_rgba(0.0, *void, 1.0)
+    gradient.add_color_stop_rgba(1.0, 0.0, 0.05, 0.04, 1.0)
+    cr.set_source(gradient)
+    cr.rectangle(0, 0, width, height)
+    cr.fill()
+
+    t = elapsed_ms / 1000.0
+    cr.select_font_face("monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    for glyph in glyphs:
+        if glyph.x > width + 20 or glyph.y > height + 20:
+            continue
+        flicker = 0.2 + 0.8 * (0.5 + 0.5 * math.sin(t * glyph.speed + glyph.phase))
+        alpha = max(0.12, min(1.0, glyph.alpha * flicker))
+        cr.set_font_size(glyph.size)
+        cr.set_source_rgba(0.2 + 0.8 * glow[0], 0.75 + 0.25 * glow[1], 0.35 + 0.65 * glow[2], alpha)
+        cr.move_to(glyph.x, glyph.y)
+        cr.show_text(glyph.char)
+
+
+def _space_palette(
+    theme: Theme | None,
+) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    if theme is None:
+        return (0.02, 0.03, 0.06), (0.05, 0.07, 0.12)
+    void = color_to_rgb(theme.colors.background)
+    primary = color_to_rgb(theme.colors.primary)
+    mist = (
+        void[0] * 0.72 + primary[0] * 0.08,
+        void[1] * 0.72 + primary[1] * 0.08,
+        void[2] * 0.78 + primary[2] * 0.12,
+    )
+    return void, mist
+
+
+def _rim_rgb(theme: Theme | None) -> tuple[float, float, float]:
+    if theme is None:
+        return (0.32, 0.39, 0.55)
+    return color_to_rgb(theme.colors.border_active)
+
+
+def _generate_stars(width: int, height: int) -> tuple[_Star, ...]:
+    count = max(18, int(width * _BASE_DENSITY * max(1.0, height / 28.0)))
+    count = min(count, 280)
+    rng = random.Random(0x5A1FE1D ^ (width * 73856093) ^ (height * 19349663))
+    margin_x = 2.0
+    margin_y = 1.5
+    stars: list[_Star] = []
+    for _ in range(count):
+        kind = rng.random()
+        if kind < 0.72:
+            radius = rng.uniform(0.55, 0.95)
+            base = rng.uniform(0.25, 0.55)
+            amplitude = rng.uniform(0.12, 0.28)
+        elif kind < 0.92:
+            radius = rng.uniform(0.95, 1.35)
+            base = rng.uniform(0.45, 0.7)
+            amplitude = rng.uniform(0.18, 0.35)
+        else:
+            radius = rng.uniform(1.35, 1.85)
+            base = rng.uniform(0.55, 0.82)
+            amplitude = rng.uniform(0.2, 0.4)
+        stars.append(
+            _Star(
+                x=rng.uniform(margin_x, max(margin_x + 1.0, width - margin_x)),
+                y=rng.uniform(margin_y, max(margin_y + 1.0, height - margin_y)),
+                radius=radius,
+                base=base,
+                amplitude=amplitude,
+                speed=rng.uniform(0.7, 2.4),
+                phase=rng.uniform(0.0, math.tau),
+                cool=rng.uniform(0.0, 1.0),
+            )
+        )
+    return tuple(stars)
+
+
+def _generate_matrix(width: int, height: int) -> tuple[_MatrixGlyph, ...]:
+    rng = random.Random(0xC0D3E0 ^ (width * 65537) ^ (height * 131071))
+    chars = "01ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    columns = max(8, min(20, int(width / 26)))
+    stack_cap = max(8, min(18, int(height / 16)))
+    glyphs: list[_MatrixGlyph] = []
+    for column in range(columns):
+        x = 8.0 + column * (max(12.0, width / max(columns, 1) * 0.9))
+        stack = rng.randint(7, stack_cap)
+        for row in range(stack):
+            y = float(row * rng.uniform(12.0, 18.0))
+            glyphs.append(
+                _MatrixGlyph(
+                    x=x,
+                    y=y,
+                    char=rng.choice(chars),
+                    size=rng.uniform(9.0, 12.5),
+                    alpha=rng.uniform(0.18, 0.8),
+                    speed=rng.uniform(0.7, 1.8),
+                    phase=rng.uniform(0.0, math.tau),
+                )
+            )
+    return tuple(glyphs)

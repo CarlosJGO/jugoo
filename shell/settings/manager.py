@@ -80,7 +80,6 @@ class SettingsManager:
         self._color_restore: Callable[[], None] | None = None
         self._hooks: dict[str, ApplyHook] = {}
         self._volume_osd_delay_setter: Callable[[int], None] | None = None
-        self._workspace_hover_setter: Callable[[int], None] | None = None
         self._night = NightModeService(on_status=self._emit_night_status)
         self._schedule_source_id = 0
         self._register_builtin_hooks()
@@ -148,9 +147,6 @@ class SettingsManager:
     def set_volume_osd_delay_hook(self, callback: Callable[[int], None]) -> None:
         self._volume_osd_delay_setter = callback
 
-    def set_workspace_hover_hook(self, callback: Callable[[int], None]) -> None:
-        self._workspace_hover_setter = callback
-
     def set_visualizer_sync_hook(self, callback: Callable[[], None]) -> None:
         self._visualizer_sync = callback
 
@@ -212,12 +208,15 @@ class SettingsManager:
         self._hooks["apariencia.animations_enabled"] = self._apply_animations
         self._hooks["apariencia.starfield_enabled"] = self._apply_starfield
         self._hooks["popups.volume_osd_hide_ms"] = self._apply_volume_osd
-        self._hooks["comportamiento.workspace_hover_delay_ms"] = self._apply_workspace_hover
         self._hooks["widgets.workspace_accent_colors_json"] = self._apply_workspace_accents
         self._hooks["barra.keyboard_cat_enabled"] = self._apply_keyboard_cat
         self._hooks["multimedia.visualizer_enabled"] = self._apply_visualizer
         self._hooks["multimedia.visualizer_style"] = self._apply_visualizer
         self._hooks["ia.watcher_enabled"] = self._apply_task_watcher
+        self._hooks["pantalla.lock_timeout_min"] = self._apply_idle_timeouts
+        self._hooks["pantalla.suspend_timeout_min"] = self._apply_idle_timeouts
+        self._hooks["pantalla.lock_wallpaper_mode"] = self._apply_lock_wallpaper
+        self._hooks["pantalla.lock_wallpaper_path"] = self._apply_lock_wallpaper
 
     def _apply_all(self, *, initial: bool) -> None:
         for definition in self._store.catalog:
@@ -270,12 +269,6 @@ class SettingsManager:
         if self._volume_osd_delay_setter is not None:
             self._volume_osd_delay_setter(int(value))
 
-    def _apply_workspace_hover(
-        self, _manager: SettingsManager, _definition: SettingDef, value: Any
-    ) -> None:
-        if self._workspace_hover_setter is not None:
-            self._workspace_hover_setter(int(value))
-
     def _apply_workspace_accents(
         self, _manager: SettingsManager, _definition: SettingDef, value: Any
     ) -> None:
@@ -322,6 +315,30 @@ class SettingsManager:
             ensure_task_watcher_service()
         else:
             stop_task_watcher_service()
+
+    def _apply_idle_timeouts(
+        self, _manager: SettingsManager, _definition: SettingDef, _value: Any
+    ) -> None:
+        from ..servicios.energia.idle import apply_idle_timeouts, timeouts_from_settings
+
+        try:
+            apply_idle_timeouts(timeouts_from_settings(self.get))
+        except OSError as error:
+            print(f"Jugoo settings: hypridle apply failed: {error}", flush=True)
+
+    def _apply_lock_wallpaper(
+        self, _manager: SettingsManager, _definition: SettingDef, _value: Any
+    ) -> None:
+        from ..servicios.energia.lock_wallpaper import (
+            apply_lock_wallpaper_setting,
+            settings_for_lock,
+        )
+
+        mode, path = settings_for_lock(self.get)
+        try:
+            apply_lock_wallpaper_setting(mode, path)
+        except (OSError, ValueError) as error:
+            print(f"Jugoo settings: lock wallpaper apply failed: {error}", flush=True)
 
     def _apply_night_mode(self) -> NightModeStatus:
         return self._night.configure(
