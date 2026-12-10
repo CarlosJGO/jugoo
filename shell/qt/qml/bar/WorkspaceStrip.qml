@@ -44,16 +44,40 @@ Item {
             if (cell) anchors["workspace:" + cell.ws.id] = bar.itemRect(cell)
         }
     }
+    function specialStart() {
+        // The host appends special workspaces after the normal ones.
+        for (var i = 0; i < cells.count; i++) {
+            var cell = cells.itemAt(i)
+            if (cell && cell.ws.id < 1) return cell.x
+        }
+        return workspaceRow.width
+    }
     Rectangle {
         anchors.fill: parent
         color: Theme.surface("surface")
     }
     Rectangle {
+        id: specialCapsule
+        objectName: "workspace-special-capsule"
+        x: strip.specialStart() + 2
+        y: 4
+        width: Math.max(0, workspaceRow.width - x - 2)
+        height: strip.height - 8
+        visible: width > 0
+        radius: Theme.r(10)
+        color: Theme.c("surface_alt")
+        border.width: 1
+        border.color: Theme.c("border")
+    }
+    Rectangle {
         id: activeLight
         property var targetCell: strip.focusCell()
-        x: targetCell ? targetCell.x : 0
-        width: targetCell ? targetCell.width : 0
-        height: strip.height
+        readonly property bool special: !!targetCell && targetCell.ws.id < 1
+        x: targetCell ? targetCell.x + (special ? 5 : 0) : 0
+        y: special ? 7 : 0
+        width: targetCell ? targetCell.width - (special ? 10 : 0) : 0
+        height: strip.height - (special ? 14 : 0)
+        radius: special ? Theme.r(7) : 0
         visible: !!targetCell
         color: Theme.c("surface_active", Theme.surface("surface_alt"))
         Behavior on x {
@@ -73,7 +97,7 @@ Item {
                 id: cell
                 required property int index
                 property var ws: strip.workspaces[index] || ({icons: []})
-                width: Math.max(27, icons.width + 10) + (ws.extra > 0 ? 15 : 0)
+                width: Math.max(27, icons.width + 10) + (ws.extra > 0 ? 15 : 0) + (ws.id < 1 ? 12 : 0)
                 height: 51
                 radius: 0
                 color: "transparent"

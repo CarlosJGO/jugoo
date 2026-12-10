@@ -130,3 +130,26 @@ Window { width: 140; height: 50; visible: true; color: "transparent"
     assert high!=low
     assert high.pixelColor(70,25).alphaF()>.4
     assert high.pixelColor(70,12).alpha()>low.pixelColor(70,12).alpha()
+
+
+def test_special_workspace_capsule_tracks_members_and_disappears(visual):
+    _app, api, engine, _warnings = visual
+    engine.load(QUrl.fromLocalFile(str(QML/'BarWindow.qml')))
+    window = engine.rootObjects()[0]
+    def push(ids):
+        api._handle_push(Message(op='bar.state', payload={
+            'enabled': True, 'workspaces': [
+                {'id': wid, 'icons': [], 'active': wid == 1}
+                for wid in ids]}))
+        QTest.qWait(40)
+    push([1, 2, -3, -4])
+    capsule = window.findChild(QObject, 'workspace-special-capsule')
+    assert capsule.property('visible')
+    assert capsule.property('x') > 0
+    assert capsule.property('y') > 0
+    assert capsule.property('radius') > 0
+    original_width = capsule.property('width')
+    push([1, 2, -3])
+    assert 0 < capsule.property('width') < original_width
+    push([1, 2])
+    assert not capsule.property('visible')

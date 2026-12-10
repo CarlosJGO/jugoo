@@ -11,7 +11,7 @@ Window {
     id: win
     objectName: "jugoo-qt-bar"
     title: "Jugoo Qt Bar"
-    color: "transparent"
+    color: Theme.c("background")
     transientParent: null
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     visible: !!state.enabled && CenterApi.connected

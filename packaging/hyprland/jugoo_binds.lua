@@ -14,3 +14,7 @@ hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd(youtubeMusic), { locked = tru
 
 -- Repair the focused game window without relying on its WM_CLASS.
 hl.bind(mainMod .. " + SHIFT + G", require("config.jugoo_gaming").mark_active)
+
+-- Suspend the computer using the system sleep configuration.
+hl.unbind(mainMod .. " + SHIFT + Q")
+hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd("systemctl suspend"))
