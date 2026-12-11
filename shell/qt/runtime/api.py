@@ -665,6 +665,10 @@ class CenterApi(QObject):
                 self.profileJsonChanged.emit()
         return path
 
+    @pyqtSlot(str)
+    def applyDesktopWallpaper(self, path: str) -> None:
+        self._safe_request("desktop_wallpaper.apply", {"path": path or ""})
+
     @pyqtSlot()
     def openSearch(self) -> None:
         self.setView("search")

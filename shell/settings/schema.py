@@ -257,6 +257,17 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             section="Fondo de bloqueo",
         ),
         SettingDef(
+            key="pantalla.desktop_wallpaper_path",
+            category=CategoryId.PANTALLA_BLOQUEO,
+            label="Fondo fijo del escritorio",
+            description="Elige una imagen local y pulsa Aplicar. No modifica Waywall ni la configuración de Hyprland.",
+            value_type="path",
+            default="",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Escritorio",
+        ),
+        SettingDef(
             key="pantalla.lock_wallpaper_path",
             category=CategoryId.PANTALLA_BLOQUEO,
             label="Imagen de bloqueo",

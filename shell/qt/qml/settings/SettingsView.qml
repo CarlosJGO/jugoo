@@ -16,6 +16,7 @@ Item {
         "general.machine_image_path": true,
         "pantalla.lock_wallpaper_mode": true,
         "pantalla.lock_wallpaper_path": true,
+        "pantalla.desktop_wallpaper_path": true,
         "sddm.background_mode": true,
         "sddm.background_path": true,
         "layout.modules_json": true,
@@ -157,6 +158,10 @@ Item {
                     sourceComponent: ColumnLayout {
                         spacing: 10
                         width: settingsColumn.width
+                        DesktopWallpaperEditor {
+                            Layout.fillWidth: true
+                            value: (root.catalog.values || {})["pantalla.desktop_wallpaper_path"] || ""
+                        }
                         WallpaperEditor {
                             Layout.fillWidth: true
                             title: "Fondo de bloqueo"

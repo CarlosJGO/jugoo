@@ -31,6 +31,7 @@ KNOWN_OPS = frozenset(
         "settings.get_all",
         "settings.set",
         "settings.pick_image",
+        "desktop_wallpaper.apply",
         "wallpaper.preview",
         "theme.snapshot",
         "profile.snapshot",

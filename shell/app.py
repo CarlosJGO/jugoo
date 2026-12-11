@@ -371,7 +371,10 @@ class ShellApplication(Gtk.Window):
         self.task_watcher_bridge.start()
         GLib.idle_add(self._ensure_task_watcher)
         GLib.timeout_add(700, self._startup_briefing.schedule)
-        self.show_all()
+        # The GTK window still owns the legacy modules used as popup anchors
+        # and service presenters, but Qt is the only desktop bar. Mapping this
+        # layer surface even briefly creates a visible stale bar on startup.
+        self.hide()
         GLib.timeout_add(120, self.pickers_controller.warm)
 
     # Public API for keybindings or external triggers

@@ -599,6 +599,11 @@ class QtCenterHost:
         if op == "settings.pick_image":
             return self._pick_image(str(payload["key"]), str(payload.get("title") or ""))
 
+        if op == "desktop_wallpaper.apply":
+            from ...servicios.escritorio.wallpaper import apply_desktop_wallpaper
+
+            return apply_desktop_wallpaper(str(payload.get("path") or ""))
+
         if op == "wallpaper.preview":
             return self._wallpaper_preview(
                 str(payload.get("mode") or "random"),
