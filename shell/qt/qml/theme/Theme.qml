@@ -75,6 +75,12 @@ QtObject {
         if (state === "no-internet" || state === "unavailable") return c("warning")
         return Qt.alpha(c("info"), 0.65)
     }
+    function batteryInk(state) {
+        if (state === "charging") return c("success")
+        if (state === "critical") return c("error")
+        if (state === "low") return c("warning")
+        return c("text")
+    }
     function bluetoothInk(state) {
         if (state === "connected") return c("success")
         if (state === "discovering") return c("accent")

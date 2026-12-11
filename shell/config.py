@@ -60,6 +60,8 @@ SHELL_ANIMATIONS_ENABLED = True
 STARFIELD_ENABLED = True
 DISINTEGRATE_CLOSE_ENABLED = True
 KEYBOARD_CAT_ENABLED = True
+# Laptop battery icon + percent in the bar (auto-hidden when there is no battery).
+BATTERY_INDICATOR_ENABLED = True
 WORKSPACE_MINI_CAVA_ENABLED = True
 AUDIO_VISUALIZER_ENABLED = True
 

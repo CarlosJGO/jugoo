@@ -64,6 +64,7 @@ from .widgets.barra.active_window import ActiveWindowWidget
 from .widgets.barra.bluetooth import BluetoothWidget
 from .widgets.barra.clock import ClockWidget
 from .widgets.barra.ethernet import EthernetWidget
+from .widgets.barra.wifi import WifiWidget
 from .widgets.barra.keyboard_cat import KeyboardCatWidget
 from .widgets.barra.notifications import NotificationsWidget
 from .widgets.barra.pinned_apps import PinnedAppsWidget
@@ -207,6 +208,7 @@ class ShellApplication(Gtk.Window):
         self.layout.left.add(self.keyboard_cat_widget)
 
         self.ethernet_widget = EthernetWidget(self.event_bus, self.network_service)
+        self.wifi_widget = WifiWidget(self.event_bus, self.network_service)
         self.bluetooth_widget = BluetoothWidget(self.event_bus, self.bluetooth_service)
         self.tray_widget = SystemTrayWidget(self.tray_service)
         self.layout.right.add(self.tray_widget)
@@ -220,6 +222,7 @@ class ShellApplication(Gtk.Window):
             "status-cluster",
             self.notifications_widget,
             self.ethernet_widget,
+            self.wifi_widget,
             self.bluetooth_widget,
         )
         self.layout.right.add(self.status_cluster)

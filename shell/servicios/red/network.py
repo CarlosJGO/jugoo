@@ -126,6 +126,13 @@ _ETHERNET_DISCONNECTED_ICON = "network-wired-disconnected-symbolic"
 _ETHERNET_CONNECTING_ICON = "network-wired-acquiring-symbolic"
 _ETHERNET_NO_INTERNET_ICON = "network-wired-no-route-symbolic"
 _ETHERNET_UNAVAILABLE_ICON = "network-wired-no-route-symbolic"
+_WIFI_ICONS = (
+    "network-wireless-signal-none-symbolic",
+    "network-wireless-signal-weak-symbolic",
+    "network-wireless-signal-ok-symbolic",
+    "network-wireless-signal-good-symbolic",
+    "network-wireless-signal-excellent-symbolic",
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -245,6 +252,46 @@ def ethernet_visual_state(snapshot: NetworkSnapshot) -> str | None:
             return "connected"
         return "no-internet"
     return "disconnected"
+
+
+def wifi_icon_name(snapshot: NetworkSnapshot) -> str:
+    """Return a symbolic Wi-Fi icon reflecting availability and signal strength."""
+    wifi = snapshot.wifi
+    if not snapshot.wireless_hardware_enabled:
+        return "network-wireless-offline-symbolic"
+    if not snapshot.wireless_enabled or wifi is None or wifi.state in {"unavailable", "unmanaged"}:
+        return "network-wireless-offline-symbolic"
+    if wifi.state != "connected":
+        return _WIFI_ICONS[0]
+    access_point = next((item for item in snapshot.wifi_access_points if item.active), None)
+    strength = access_point.strength if access_point is not None else 100
+    index = min(4, max(1, (strength + 24) // 25))
+    return _WIFI_ICONS[index]
+
+
+def wifi_visual_state(snapshot: NetworkSnapshot) -> str:
+    wifi = snapshot.wifi
+    if not snapshot.wireless_hardware_enabled:
+        return "unavailable"
+    if not snapshot.wireless_enabled or wifi is None or wifi.state != "connected":
+        return "disconnected"
+    return "connected" if snapshot.connectivity.has_internet else "no-internet"
+
+
+def build_wifi_tooltip(snapshot: NetworkSnapshot) -> str:
+    wifi = snapshot.wifi
+    if not snapshot.wireless_hardware_enabled:
+        return "Wi-Fi\nHardware no disponible"
+    if not snapshot.wireless_enabled:
+        return "Wi-Fi\nDesactivado"
+    if wifi is None:
+        return "Wi-Fi\nNo disponible"
+    if wifi.state != "connected":
+        return f"Wi-Fi\n{connectivity_state_label(wifi.state)}"
+    lines = ["Wi-Fi", wifi.connection_name or "Conectado"]
+    if wifi.ip_address:
+        lines.append(f"IP: {wifi.ip_address}")
+    return "\n".join(lines)
 
 
 def connectivity_state_label(state: str) -> str:

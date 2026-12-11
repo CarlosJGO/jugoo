@@ -24,8 +24,9 @@ from ...widgets.multimedia.media_format import (
     compact_bar_primary, compact_bar_secondary, window_bar_primary, window_bar_secondary,
 )
 from ...servicios.multimedia.media import is_strawberry_player
-from ...servicios.red.network import ethernet_icon_name, ethernet_visual_state, build_ethernet_tooltip
+from ...servicios.red.network import ethernet_icon_name, ethernet_visual_state, build_ethernet_tooltip, wifi_icon_name, wifi_visual_state, build_wifi_tooltip
 from ...servicios.bluetooth.bluetooth import bluetooth_icon_name, bluetooth_visual_state, build_bluetooth_tooltip
+from ...servicios.sistema.battery import battery_icon_name, battery_visual_state, build_battery_tooltip, read_battery
 from ..bridge.protocol import Message
 
 _EVENTS = (
@@ -124,7 +125,8 @@ class QtBarHost:
             self.geometry = None
             self.clear_anchors()
             self.menu.close()
-            self.shell.show_all()  # Restore the working GTK bar after a Qt crash.
+            # The Qt bar is the only supported bar. Showing the GTK host here
+            # creates a stale duplicate during a Qt reconnect/restart.
         if not self.center._server.client_count:
             self.center.start_if_needed()
         self.publish()
@@ -248,16 +250,25 @@ class QtBarHost:
                 "cat": {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat._typing,
                         "source": (assets_dir() / "cat/keyboard" / cat_file).as_uri()},
                 "tray": tray, "tray_stacked": bool(config.TRAY_STACKED), "stats": stat,
-                "network": {"icon": ethernet_icon_name(network) or "", "tooltip": build_ethernet_tooltip(network),
-                            "state": ethernet_visual_state(network) or ""},
+                "network": {"icon": wifi_icon_name(network), "tooltip": build_wifi_tooltip(network),
+                            "state": wifi_visual_state(network)},
                 "bluetooth": {"icon": bluetooth_icon_name(bluetooth), "tooltip": build_bluetooth_tooltip(bluetooth),
                               "state": bluetooth_visual_state(bluetooth) or ""},
+                "battery": self._battery_payload(),
                 "sound": {"muted": bool(system_volume and system_volume.is_muted), "icon": icon_name or "audio-volume-high-symbolic", "unread": shell.notification_service.unread_count,
                           "paused": shell.notification_service.paused,
                           "volume": round(system_volume.volume * 100) if system_volume else 0},
                 "clock": {"time": now.strftime(config.CLOCK_TIME_FORMAT), "date": now.strftime(config.CLOCK_DATE_FORMAT)},
                 "tasks": {"count": shell.tasks_service.snapshot.pending_today_count,
                           "status": shell.tasks_widget.watcher_status}}
+
+    @staticmethod
+    def _battery_payload():
+        battery = read_battery() if config.BATTERY_INDICATOR_ENABLED else None
+        if battery is None:
+            return {"visible": False}
+        return {"visible": True, "percent": battery.percent, "icon": battery_icon_name(battery),
+                "state": battery_visual_state(battery), "tooltip": build_battery_tooltip(battery)}
 
     def inspect(self):
         return {"state": self.snapshot(), "ready": self.ready, "geometry": self.geometry,

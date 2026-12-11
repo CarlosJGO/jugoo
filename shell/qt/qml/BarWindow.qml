@@ -25,7 +25,7 @@ Window {
     LayerShell.Window.margins: CenterApi.barMargins(topOffset)
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
-    property var state: ({enabled: false, media: {}, cat: {}, workspaces: [], tray: [], network: {}, bluetooth: {}, sound: {}, clock: {}, tasks: {}, stats: {}})
+    property var state: ({enabled: false, media: {}, cat: {}, workspaces: [], tray: [], network: {}, bluetooth: {}, battery: {}, sound: {}, clock: {}, tasks: {}, stats: {}})
     property var spectrum: ({visible: false, bars: []})
     readonly property int topOffset: (state.top_margin || 0) - (state.retract || 0)
     property var buttons: [radial, sound, network, bluetooth, tasks, clock, settings, power]
@@ -116,6 +116,26 @@ Window {
                     pulse: !!win.state.network && win.state.network.state === "connecting"
                 }
                 BarButton { id: bluetooth; radius: 0; width: 26; height: 49; iconSize: 17; bar: win; target: "bluetooth"; icon: win.state.bluetooth ? win.state.bluetooth.icon || "" : ""; tooltip: win.state.bluetooth ? win.state.bluetooth.tooltip || "" : ""; ink: Theme.bluetoothInk(win.state.bluetooth ? win.state.bluetooth.state : ""); pulse: !!win.state.bluetooth && win.state.bluetooth.state === "discovering" }
+                Row {
+                    id: battery
+                    readonly property var info: win.state.battery || ({})
+                    readonly property color ink: Theme.batteryInk(info.state || "")
+                    visible: !!info.visible
+                    height: 49; spacing: 1; leftPadding: 2; rightPadding: 4
+                    Accessible.name: info.tooltip || ""
+                    Image {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 17; height: 17
+                        sourceSize.width: width; sourceSize.height: height
+                        source: battery.info.icon ? "image://themeIcon/" + encodeURIComponent(battery.info.icon) + "?tint=" + encodeURIComponent(battery.ink) : ""
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: (battery.info.percent !== undefined ? battery.info.percent : "") + "%"
+                        color: battery.ink; font.pixelSize: 11; font.weight: Font.DemiBold
+                    }
+                }
             }
         }
         StatsBlock { id: stats; anchors.verticalCenter: parent.verticalCenter; bar: win; payload: win.state.stats || ({}) }

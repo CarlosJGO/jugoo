@@ -519,6 +519,18 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             tier="A",
             section="Extras",
         ),
+        SettingDef(
+            key="barra.battery_enabled",
+            category=CategoryId.BARRA,
+            label="Batería en la barra",
+            description="Icono y porcentaje de la batería del portátil. En equipos sin batería no aparece.",
+            value_type="bool",
+            default=shell_config.BATTERY_INDICATOR_ENABLED,
+            config_attr="BATTERY_INDICATOR_ENABLED",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Extras",
+        ),
         # —— Widgets ——
         SettingDef(
             key="widgets.tray_stacked",
