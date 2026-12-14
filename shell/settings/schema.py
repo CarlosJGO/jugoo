@@ -60,7 +60,7 @@ CATEGORY_META: dict[CategoryId, tuple[str, str]] = {
     CategoryId.TEMA: ("Tema", "Identidad visual (separada de preferencias)"),
     CategoryId.PANTALLA_BLOQUEO: (
         "Pantalla y bloqueo",
-        "Temporizadores de idle, fondos de bloqueo e inicio",
+        "Resolución de monitores, temporizadores de idle, fondos de bloqueo e inicio",
     ),
     CategoryId.BARRA: ("Barra", "Posición, márgenes y módulos de la barra"),
     CategoryId.WIDGETS: ("Widgets", "Opciones por módulo"),

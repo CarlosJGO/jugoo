@@ -172,6 +172,9 @@ Item {
                     sourceComponent: ColumnLayout {
                         spacing: 10
                         width: settingsColumn.width
+                        MonitorsEditor {
+                            Layout.fillWidth: true
+                        }
                         DesktopWallpaperEditor {
                             Layout.fillWidth: true
                             value: (root.catalog.values || {})["pantalla.desktop_wallpaper_path"] || ""

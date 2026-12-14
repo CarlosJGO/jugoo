@@ -644,6 +644,24 @@ class QtCenterHost:
 
             return apply_desktop_wallpaper(str(payload.get("path") or ""))
 
+        if op == "monitors.snapshot":
+            from ...servicios.pantalla.monitores import monitors_snapshot
+
+            return monitors_snapshot()
+
+        if op == "monitors.set":
+            from ...servicios.pantalla.monitores import MonitorRuleError, set_monitor_rule
+
+            try:
+                set_monitor_rule(
+                    str(payload.get("name") or ""),
+                    str(payload.get("mode") or "auto"),
+                    str(payload.get("scale") or "auto"),
+                )
+            except (MonitorRuleError, OSError) as error:
+                return {"ok": False, "error": str(error)}
+            return {"ok": True}
+
         if op == "wallpaper.preview":
             return self._wallpaper_preview(
                 str(payload.get("mode") or "random"),

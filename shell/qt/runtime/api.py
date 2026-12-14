@@ -763,6 +763,24 @@ class CenterApi(QObject):
             return str(data.get("error") or "No se pudo aplicar el fondo.")
         return ""
 
+    @pyqtSlot(result=str)
+    def monitorsJson(self) -> str:
+        """Connected monitors, their real modes and the saved rule, as JSON."""
+        data = self._safe_request("monitors.snapshot", {})
+        return json.dumps(data or {"monitors": [], "scales": []}, ensure_ascii=False)
+
+    @pyqtSlot(str, str, str, result=str)
+    def setMonitorMode(self, name: str, mode: str, scale: str) -> str:
+        """Save mode/scale for one monitor and reload Hyprland; "" or the error."""
+        data = self._safe_request(
+            "monitors.set", {"name": name or "", "mode": mode or "auto", "scale": scale or "auto"}
+        )
+        if not data:
+            return "Sin conexión con Jugoo."
+        if not data.get("ok"):
+            return str(data.get("error") or "No se pudo cambiar la pantalla.")
+        return ""
+
     @pyqtSlot()
     def openSearch(self) -> None:
         self.setView("search")

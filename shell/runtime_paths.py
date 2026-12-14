@@ -85,6 +85,11 @@ def user_app_shortcuts_path() -> Path:
     return xdg_data_dir() / "user-app-shortcuts.json"
 
 
+def monitor_rules_path() -> Path:
+    """Per-monitor mode/scale chosen in Configuración (the Hyprland Lua is generated)."""
+    return xdg_data_dir() / "monitores.json"
+
+
 def aidyc_tasks_cache_path() -> Path:
     """Local cache/links for AIDYC tasks (source of truth remains AIDYC)."""
     return xdg_data_dir() / "aidyc_tasks_cache.json"
