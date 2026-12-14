@@ -770,10 +770,16 @@ class ShellApplication(Gtk.Window):
 
     def _apply_lid_action(self, manager: object, _definition: object, value: object) -> None:
         """Write the lid action to logind (pkexec); revert the setting if it fails."""
-        from .servicios.energia.lid import SETTING_KEY, LidActionService
+        from .servicios.energia import lid
 
         if self._lid_reverting:
             return
+        # Settings re-run live hooks at every start: only a real change may
+        # ask for root (pkexec) and notify. Same as logind → nothing to do.
+        if str(value) == lid.current_action():
+            self._lid_applied = str(value)
+            return
+        SETTING_KEY, LidActionService = lid.SETTING_KEY, lid.LidActionService
         previous = self._lid_applied
 
         def on_done(result) -> bool:

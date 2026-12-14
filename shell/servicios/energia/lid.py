@@ -43,6 +43,14 @@ def configured_action(dropin: Path = DROPIN) -> str | None:
     return None
 
 
+LOGIND_DEFAULT = "suspend"
+
+
+def current_action() -> str:
+    """What logind does now: Jugoo's drop-in, or logind's own default."""
+    return configured_action(DROPIN) or LOGIND_DEFAULT
+
+
 @dataclass(frozen=True)
 class LidActionResult:
     ok: bool

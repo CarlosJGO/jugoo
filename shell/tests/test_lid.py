@@ -95,6 +95,7 @@ def _fake_shell(monkeypatch, ok):
             return True
 
     monkeypatch.setattr(lid, "LidActionService", FakeService)
+    monkeypatch.setattr(lid, "DROPIN", Path("/nonexistent/90-jugoo-lid.conf"))  # logind default: suspend
     monkeypatch.setattr(app_module.GLib, "idle_add", lambda fn, *args: fn(*args))
     fake = NS(_lid_applied="suspend", _lid_reverting=False,
               notification_service=NS(post=lambda **kw: posted.append(kw)))
@@ -120,3 +121,20 @@ def test_hook_reverts_when_pkexec_fails_without_looping(monkeypatch):
     assert sets == [(lid.SETTING_KEY, "suspend")]
     assert applied == ["poweroff"]  # the revert did not re-run pkexec
     assert not fake._lid_reverting
+
+
+def test_startup_hook_with_unchanged_value_never_asks_for_root(monkeypatch, tmp_path):
+    app_module, fake, posted, sets, applied = _fake_shell(monkeypatch, ok=True)
+    dropin = tmp_path / "90-jugoo-lid.conf"
+    dropin.write_text("[Login]\nHandleLidSwitch=lock\n")
+    monkeypatch.setattr(lid, "DROPIN", dropin)
+    # SettingsManager.start() runs every live hook with the stored value.
+    app_module.ShellApplication._apply_lid_action(fake, None, None, "lock")
+    assert applied == [] and posted == [] and fake._lid_applied == "lock"
+
+
+def test_logind_default_needs_no_dropin(monkeypatch):
+    app_module, fake, posted, sets, applied = _fake_shell(monkeypatch, ok=True)
+    app_module.ShellApplication._apply_lid_action(fake, None, None, "suspend")
+    assert applied == [] and posted == []
+
