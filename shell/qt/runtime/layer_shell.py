@@ -9,8 +9,22 @@ from ...identity import project_root
 _libraries = []
 
 
+def _system_qml_roots() -> list[Path]:
+    roots: list[Path] = []
+    try:
+        from PyQt6.QtCore import QLibraryInfo
+
+        roots.append(Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.QmlImportsPath)))
+    except Exception:  # noqa: BLE001 - fall back to well-known distro layouts
+        pass
+    # Arch/CachyOS, Fedora (lib64) and Debian/Ubuntu (multiarch triplet).
+    roots += [Path("/usr/lib/qt6/qml"), Path("/usr/lib64/qt6/qml")]
+    roots += sorted(Path("/usr/lib").glob("*-linux-gnu*/qt6/qml"))
+    return roots
+
+
 def configure_layer_shell(engine):
-    for root in (Path("/usr/lib/qt6/qml"), Path("/usr/lib64/qt6/qml")):
+    for root in _system_qml_roots():
         if (root / "org/kde/layershell/qmldir").is_file():
             engine.addImportPath(str(root))
             return True

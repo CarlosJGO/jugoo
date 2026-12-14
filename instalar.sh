@@ -1,0 +1,279 @@
+#!/usr/bin/env bash
+# Instalador de dependencias de Jugoo (Arch / CachyOS y Debian / Ubuntu).
+#
+#   ./instalar.sh            pregunta: obligatorias -> opcionales -> integración Hyprland
+#   ./instalar.sh --dry-run  muestra lo que haría sin instalar nada
+#
+# Se ejecuta en una terminal visible para poder escribir la contraseña de sudo.
+# Si se lanza sin terminal (p. ej. doble clic), se reabre en una.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DRY_RUN=0
+RELAUNCHED=0
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run) DRY_RUN=1 ;;
+        --in-terminal) RELAUNCHED=1 ;;
+        -h|--help) sed -n 2,8p "$0"; exit 0 ;;
+    esac
+done
+
+# ── Terminal visible ────────────────────────────────────────────────────────
+if [ ! -t 0 ] || [ ! -t 1 ]; then
+    for term in "${TERMINAL:-}" kitty foot alacritty wezterm konsole gnome-terminal xfce4-terminal xterm; do
+        [ -n "$term" ] && command -v "$term" >/dev/null 2>&1 || continue
+        args=("$ROOT/$(basename "$0")" --in-terminal "$@")
+        case "$term" in
+            gnome-terminal) exec "$term" -- bash "${args[@]}" ;;
+            wezterm)        exec "$term" start -- bash "${args[@]}" ;;
+            *)              exec "$term" -e bash "${args[@]}" ;;
+        esac
+    done
+    echo "Jugoo: no encontré un emulador de terminal; ejecuta ./instalar.sh desde una." >&2
+    exit 1
+fi
+
+bold=$'\e[1m'; dim=$'\e[2m'; green=$'\e[32m'; yellow=$'\e[33m'; red=$'\e[31m'; reset=$'\e[0m'
+say()  { printf '%s\n' "$*"; }
+info() { printf '%s•%s %s\n' "$bold" "$reset" "$*"; }
+warn() { printf '%s⚠ %s%s\n' "$yellow" "$*" "$reset"; }
+fail() { printf '%s✗ %s%s\n' "$red" "$*" "$reset" >&2; }
+
+finish() {
+    local code=$1
+    if [ "$RELAUNCHED" = 1 ]; then
+        echo; read -rp "Pulsa Enter para cerrar…" _ || true
+    fi
+    exit "$code"
+}
+
+# ask "pregunta" S|N  -> 0 si sí
+ask() {
+    local prompt=$1 default=$2 hint reply
+    if [ "$default" = S ]; then hint="[S/n]"; else hint="[s/N]"; fi
+    read -rp "$prompt $hint " reply || reply=""
+    reply="${reply:-$default}"
+    [[ "$reply" =~ ^[SsYy] ]]
+}
+
+# ── Distribución ────────────────────────────────────────────────────────────
+DISTRO=""
+if [ -r /etc/os-release ]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    for id in ${ID:-} ${ID_LIKE:-}; do
+        case "$id" in
+            arch|cachyos|endeavouros|manjaro) DISTRO=arch; break ;;
+            debian|ubuntu|linuxmint|pop) DISTRO=debian; break ;;
+        esac
+    done
+fi
+if [ -z "$DISTRO" ]; then
+    fail "Distribución no soportada (${PRETTY_NAME:-desconocida}). Soportadas: Arch/CachyOS y Debian/Ubuntu."
+    finish 1
+fi
+
+# ── Paquetes ────────────────────────────────────────────────────────────────
+# Mantener sincronizado con system-requirements.txt (allí está el porqué de cada uno).
+if [ "$DISTRO" = arch ]; then
+    REQUIRED=(
+        hyprland hyprlock hypridle hyprpaper hyprpolkitagent polkit
+        python python-gobject python-cairo python-numpy
+        gtk3 gtk-layer-shell libdbusmenu-gtk3 glib2 desktop-file-utils gtk-update-icon-cache
+        python-pyqt6 qt6-declarative qt6-wayland layer-shell-qt
+        pipewire pipewire-audio pipewire-pulse wireplumber libpulse
+        networkmanager wl-clipboard wtype grim procps-ng hwdata
+    )
+    OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm binds)
+    OPT_bluetooth=(bluez bluez-utils bluez-obex)
+    OPT_hotspot=(dnsmasq nftables iw)
+    OPT_musica=(strawberry playerctl)
+    OPT_nocturno=(hyprsunset)
+    OPT_uwsm=(uwsm)
+    OPT_binds=(kitty brightnessctl hyprpicker flameshot)
+    AUR_OPTIONAL=(quickshell-overview-git)
+else
+    REQUIRED=(
+        hyprland hyprlock hypridle hyprpaper hyprpolkitagent polkitd pkexec
+        python3 python3-gi python3-gi-cairo python3-cairo python3-numpy
+        gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-dbusmenu-gtk3-0.4
+        libglib2.0-bin libgtk-3-bin desktop-file-utils
+        python3-pyqt6 qt6-wayland qml6-module-qtquick qml6-module-qtquick-controls
+        qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-window
+        qml6-module-qtquick-templates qml6-module-qtqml-workerscript
+        layer-shell-qt qml6-module-org-kde-layershell
+        pipewire pipewire-pulse wireplumber pulseaudio-utils
+        network-manager wl-clipboard wtype grim procps hwdata
+    )
+    OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm binds)
+    OPT_bluetooth=(bluez bluez-obexd)
+    OPT_hotspot=(dnsmasq-base nftables iw)
+    OPT_musica=(strawberry playerctl)
+    OPT_nocturno=(hyprsunset)
+    OPT_uwsm=(uwsm)
+    OPT_binds=(kitty brightnessctl hyprpicker flameshot)
+    AUR_OPTIONAL=()
+fi
+
+declare -A GROUP_LABEL=(
+    [bluetooth]="Bluetooth (panel, emparejar y enviar archivos)"
+    [hotspot]="Punto de acceso Wi-Fi"
+    [musica]="Reproductor integrado y control multimedia"
+    [nocturno]="Modo nocturno"
+    [uwsm]="Lanzar apps como unidades systemd (uwsm)"
+    [binds]="Programas de los atajos de Hyprland (terminal, brillo, color, capturas)"
+)
+
+SUDO=(sudo)
+[ "$(id -u)" = 0 ] && SUDO=()
+
+run() {
+    say "${dim}\$ $*${reset}"
+    [ "$DRY_RUN" = 1 ] && return 0
+    "$@"
+}
+
+APT_UPDATED=0
+# Deja en AVAILABLE solo lo que existe en los repositorios; avisa del resto.
+filter_available() {
+    AVAILABLE=(); MISSING=()
+    local pkg
+    if [ "$DISTRO" = debian ] && [ "$APT_UPDATED" = 0 ] && [ "$DRY_RUN" = 0 ]; then
+        run "${SUDO[@]}" apt-get update && APT_UPDATED=1
+    fi
+    for pkg in "$@"; do
+        if [ "$DISTRO" = arch ]; then
+            pacman -Si "$pkg" >/dev/null 2>&1 || pacman -Qi "$pkg" >/dev/null 2>&1
+        else
+            apt-cache show "$pkg" >/dev/null 2>&1
+        fi && AVAILABLE+=("$pkg") || MISSING+=("$pkg")
+    done
+    if [ "${#MISSING[@]}" -gt 0 ]; then
+        warn "No están en tus repositorios: ${MISSING[*]}"
+    fi
+}
+
+install_pkgs() {
+    filter_available "$@"
+    [ "${#AVAILABLE[@]}" -eq 0 ] && return 0
+    if [ "$DISTRO" = arch ]; then
+        run "${SUDO[@]}" pacman -S --needed "${AVAILABLE[@]}"
+    else
+        run "${SUDO[@]}" apt-get install "${AVAILABLE[@]}"
+    fi
+}
+
+# ── Inicio ──────────────────────────────────────────────────────────────────
+say "${bold}Jugoo · instalador de dependencias${reset}"
+say "  sistema:  ${PRETTY_NAME:-$DISTRO} (${DISTRO})"
+say "  checkout: $ROOT"
+[ "$DRY_RUN" = 1 ] && say "  ${yellow}modo dry-run: no se instalará nada${reset}"
+expected="${XDG_CONFIG_HOME:-$HOME/.config}/jugoo"
+if [ "$(realpath "$ROOT")" != "$(realpath -m "$expected")" ]; then
+    warn "Se recomienda clonar Jugoo en $expected (el wrapper 'jugoo' asume esa ruta)."
+fi
+if [ "$DISTRO" = debian ]; then
+    warn "Debian: Jugoo usa la configuración Lua de Hyprland (versión reciente)."
+    warn "Si tu Hyprland de los repositorios es antiguo, instálalo desde otra fuente."
+fi
+echo
+
+INSTALLED_REQUIRED=0
+say "${bold}1) Dependencias obligatorias${reset}"
+say "   ${REQUIRED[*]}" | fold -s -w 100 | sed '2,$s/^/   /'
+if ask "¿Instalar las dependencias obligatorias?" S; then
+    if install_pkgs "${REQUIRED[@]}"; then
+        INSTALLED_REQUIRED=1
+        info "${green}Obligatorias listas.${reset}"
+    else
+        fail "La instalación de obligatorias falló; revisa el mensaje de arriba."
+    fi
+else
+    say "   (omitidas)"
+fi
+echo
+
+say "${bold}2) Dependencias opcionales${reset}"
+for group in "${OPT_GROUPS[@]}"; do
+    declare -n pkgs="OPT_$group"
+    printf '   %-10s %s\n              %s%s%s\n' "$group" "${GROUP_LABEL[$group]}" "$dim" "${pkgs[*]}" "$reset"
+    unset -n pkgs
+done
+SELECTED=()
+SELECTED_GROUPS=()
+if ask "¿Instalar dependencias opcionales?" N; then
+    choose_each=0
+    ask "  ¿Todas? (n = elegir grupo a grupo)" S || choose_each=1
+    for group in "${OPT_GROUPS[@]}"; do
+        if [ "$choose_each" = 1 ]; then
+            ask "  · ${GROUP_LABEL[$group]}?" S || continue
+        fi
+        declare -n pkgs="OPT_$group"
+        SELECTED+=("${pkgs[@]}")
+        SELECTED_GROUPS+=("$group")
+        unset -n pkgs
+    done
+    if [ "${#SELECTED[@]}" -gt 0 ]; then
+        install_pkgs "${SELECTED[@]}" || fail "Algunas opcionales no se instalaron."
+    fi
+    if [ "${#AUR_OPTIONAL[@]}" -gt 0 ]; then
+        aur=""
+        for helper in paru yay; do command -v "$helper" >/dev/null 2>&1 && { aur=$helper; break; }; done
+        if [ -n "$aur" ] && ask "  · AUR: vista general de ventanas (${AUR_OPTIONAL[*]})?" N; then
+            run "$aur" -S --needed "${AUR_OPTIONAL[@]}" || fail "No se pudo instalar desde AUR."
+        fi
+    fi
+else
+    say "   (omitidas)"
+fi
+echo
+
+# ── Servicios ───────────────────────────────────────────────────────────────
+enable_service() {  # enable_service [--user] unidad
+    local scope=() unit
+    if [ "$1" = --user ]; then scope=(--user); shift; fi
+    unit=$1
+    systemctl "${scope[@]}" list-unit-files "$unit" >/dev/null 2>&1 || return 0
+    systemctl "${scope[@]}" is-enabled "$unit" >/dev/null 2>&1 && return 0
+    if [ "${#scope[@]}" -gt 0 ]; then
+        run systemctl --user enable --now "$unit" || warn "No se pudo activar $unit"
+    else
+        run "${SUDO[@]}" systemctl enable --now "$unit" || warn "No se pudo activar $unit"
+    fi
+}
+if [ "$INSTALLED_REQUIRED" = 1 ]; then
+    info "Servicios"
+    enable_service NetworkManager.service
+    enable_service --user hyprpolkitagent.service
+fi
+for group in "${SELECTED_GROUPS[@]}"; do
+    if [ "$group" = bluetooth ]; then
+        enable_service bluetooth.service
+        enable_service --user obex.service
+    fi
+done
+
+# ── Integración con Hyprland ────────────────────────────────────────────────
+echo
+say "${bold}3) Integración con Hyprland${reset}"
+say "   Instala el comando 'jugoo', copia binds/reglas a ~/.config/hypr/config y exporta el tema."
+if ask "¿Ejecutar ahora acomodador.py?" S; then
+    flags=(--skip-packages)
+    [ "$DRY_RUN" = 1 ] && flags+=(--dry-run)
+    if ! python3 -c 'import gi' >/dev/null 2>&1; then
+        fail "Falta PyGObject: instala las obligatorias antes de configurar."
+    else
+        # acomodador ya respeta --dry-run por sí mismo: se ejecuta siempre.
+        say "${dim}\$ python3 $ROOT/acomodador.py ${flags[*]}${reset}"
+        python3 "$ROOT/acomodador.py" "${flags[@]}" || fail "acomodador.py terminó con error."
+    fi
+fi
+
+echo
+say "${bold}Notas${reset}"
+say "  · Gato del teclado (opcional): sudo usermod -aG input \"\$USER\" y vuelve a iniciar sesión."
+say "  · IA local (opcional): llama.cpp ('llama-cli') y un modelo .gguf en"
+say "    \${XDG_DATA_HOME:-~/.local/share}/jugoo/models/ (o la ruta que elijas en Ajustes)."
+say "  · Recarga Hyprland con: hyprctl reload"
+finish 0

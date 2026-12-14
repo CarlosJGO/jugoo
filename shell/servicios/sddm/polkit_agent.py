@@ -17,7 +17,22 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-HYPR_AGENT_BIN = Path("/usr/lib/hyprpolkitagent/hyprpolkitagent")
+_HYPR_AGENT_CANDIDATES = (
+    Path("/usr/lib/hyprpolkitagent/hyprpolkitagent"),  # Arch / CachyOS
+    Path("/usr/libexec/hyprpolkitagent"),  # Debian / Fedora
+    Path("/usr/libexec/hyprpolkitagent/hyprpolkitagent"),
+)
+
+
+def _find_hypr_agent() -> Path:
+    for candidate in _HYPR_AGENT_CANDIDATES:
+        if candidate.is_file():
+            return candidate
+    found = shutil.which("hyprpolkitagent")
+    return Path(found) if found else _HYPR_AGENT_CANDIDATES[0]
+
+
+HYPR_AGENT_BIN = _find_hypr_agent()
 HYPR_AGENT_UNIT = "hyprpolkitagent.service"
 
 
@@ -61,7 +76,7 @@ def ensure_polkit_agent() -> PolkitAgentStatus:
             "Falta un authentication agent de Polkit en la sesión Hyprland. "
             "Sin él, pkexec falla con «Not authorized» / «No session for cookie» "
             "aunque sudo funcione. Instala e inicia el agente oficial:\n"
-            "  sudo pacman -S hyprpolkitagent\n"
+            "  sudo pacman -S hyprpolkitagent   (Debian: sudo apt install hyprpolkitagent)\n"
             "  systemctl --user enable --now hyprpolkitagent.service\n"
             "O añade a hyprland.conf: exec-once = systemctl --user start hyprpolkitagent"
         ),

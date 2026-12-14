@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 
 # Theme catalog entry from ``themes/<name>.toml``.
 ACTIVE_THEME = "space"
@@ -119,7 +120,11 @@ TASK_WATCHER_MAX_REMINDERS_PER_OCCURRENCE = 4
 TASK_WATCHER_NOTIFICATION_TIMEOUT_MS = 12000
 TASK_WATCHER_AI_ENABLED = True
 TASK_WATCHER_AI_BINARY = "llama-cli"
-TASK_WATCHER_AI_MODEL_PATH = "~/IA/models/llama-3.1-8b-instruct-q6_k.gguf"
+# Optional local model (llama.cpp). Default: $XDG_DATA_HOME/jugoo/models/.
+TASK_WATCHER_AI_MODEL_PATH = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or "~/.local/share",
+    "jugoo", "models", "llama-3.1-8b-instruct-q6_k.gguf",
+)
 TASK_WATCHER_AI_CONTEXT_SIZE = 1024
 TASK_WATCHER_AI_MAX_TOKENS = 128
 TASK_WATCHER_AI_TIMEOUT_SEC = 15

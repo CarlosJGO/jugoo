@@ -36,28 +36,25 @@ HYPR_CONFIG_HOME = Path(
 HYPR_LUA_DIR = HYPR_CONFIG_HOME / "config"
 HYPRLAND_LUA = HYPR_CONFIG_HOME / "hyprland.lua"
 PACKAGING_HYPR = ROOT / "packaging" / "hyprland"
-REQUIREMENTS = ROOT / "system-requirements.txt"
 
 # Pacman packages required for a working Jugoo + Hyprland integration.
+# Keep in sync with REQUIRED in instalar.sh (the cross-distro installer).
 REQUIRED_PACKAGES = (
-    "python-gobject",
-    "python-cairo",
-    "gtk3",
-    "gtk-layer-shell",
-    "wtype",
-    "hyprpolkitagent",
-    "networkmanager",
-    "dnsmasq",
-    "nftables",
-    "iw",
-    "python-pyqt6",
-    "qt6-declarative",
-    "qt6-wayland",
-    "layer-shell-qt",
+    "hyprland", "hyprlock", "hypridle", "hyprpaper", "hyprpolkitagent", "polkit",
+    "python", "python-gobject", "python-cairo", "python-numpy",
+    "gtk3", "gtk-layer-shell", "libdbusmenu-gtk3", "glib2",
+    "desktop-file-utils", "gtk-update-icon-cache",
+    "python-pyqt6", "qt6-declarative", "qt6-wayland", "layer-shell-qt",
+    "pipewire", "pipewire-audio", "pipewire-pulse", "wireplumber", "libpulse",
+    "networkmanager", "wl-clipboard", "wtype", "grim", "procps-ng", "hwdata",
 )
 
 OPTIONAL_PACKAGES = (
-    "strawberry",
+    "bluez", "bluez-utils", "bluez-obex",
+    "dnsmasq", "nftables", "iw",
+    "strawberry", "playerctl",
+    "hyprsunset", "uwsm",
+    "kitty", "brightnessctl", "hyprpicker", "flameshot",
 )
 
 MARKER_BEGIN = "-- >>> jugoo-acomodador begin"
@@ -157,18 +154,12 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _install_packages(with_optional: bool, *, dry_run: bool) -> None:
-    packages = list(REQUIRED_PACKAGES)
+    if not shutil.which("pacman"):
+        print("• packages: este sistema no usa pacman; instala con ./instalar.sh")
+        return
+    ordered = list(REQUIRED_PACKAGES)
     if with_optional:
-        packages.extend(OPTIONAL_PACKAGES)
-    # Also pick up any `pacman -S` lines from system-requirements.txt.
-    packages.extend(_packages_from_requirements())
-    # Preserve order, drop dupes.
-    ordered: list[str] = []
-    seen: set[str] = set()
-    for name in packages:
-        if name not in seen:
-            seen.add(name)
-            ordered.append(name)
+        ordered.extend(OPTIONAL_PACKAGES)
 
     print(f"• packages: {' '.join(ordered)}")
     cmd = ["sudo", "pacman", "-S", "--needed", "--noconfirm", *ordered]
@@ -178,27 +169,9 @@ def _install_packages(with_optional: bool, *, dry_run: bool) -> None:
     result = subprocess.run(cmd, check=False)
     if result.returncode != 0:
         print(
-            "  aviso: pacman falló (¿sudo?). Instala a mano lo de system-requirements.txt.",
+            "  aviso: pacman falló (¿sudo?). Usa ./instalar.sh o system-requirements.txt.",
             file=sys.stderr,
         )
-
-
-def _packages_from_requirements() -> list[str]:
-    if not REQUIREMENTS.is_file():
-        return []
-    found: list[str] = []
-    for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if not stripped.startswith("sudo pacman -S"):
-            continue
-        # Drop the command prefix and flags.
-        rest = stripped.split("pacman -S", 1)[-1].strip()
-        for token in rest.split():
-            if token.startswith("-"):
-                continue
-            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9@._+-]*", token):
-                found.append(token)
-    return found
 
 
 def _configure_hotspot_firewall(*, dry_run: bool) -> None:
@@ -220,7 +193,7 @@ def _configure_hotspot_firewall(*, dry_run: bool) -> None:
             print("• hotspot: se requiere un adaptador Wi-Fi y una salida a Internet independiente")
             print("  Configuración manual: sudo python3 packaging/network/jugoo-hotspot-firewall --interface <wifi> --upstream <salida>")
             return
-        cmd = ["sudo", "/usr/bin/python3", str(ROOT / "packaging/network/jugoo-hotspot-firewall"),
+        cmd = ["sudo", sys.executable, str(ROOT / "packaging/network/jugoo-hotspot-firewall"),
                "--interface", wifi[0], "--upstream", uplinks[0]["dev"]]
         if dry_run:
             print("• hotspot firewall dry-run:", " ".join(cmd))

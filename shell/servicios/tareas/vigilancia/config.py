@@ -22,7 +22,7 @@ class WatcherConfig:
     notification_timeout_ms: int = 12000
     ai_enabled: bool = True
     ai_binary: str = "llama-cli"
-    ai_model_path: str = "~/IA/models/llama-3.1-8b-instruct-q6_k.gguf"
+    ai_model_path: str = shell_config.TASK_WATCHER_AI_MODEL_PATH
     ai_context_size: int = 1024
     ai_max_tokens: int = 128
     ai_timeout_sec: int = 45

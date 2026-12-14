@@ -64,6 +64,9 @@ def default_download_dir() -> Path:
     xdg = (os.environ.get("XDG_DOWNLOAD_DIR") or "").strip()
     if xdg:
         return Path(xdg).expanduser()
+    special = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+    if special:
+        return Path(special)
     return Path.home() / "Downloads"
 
 

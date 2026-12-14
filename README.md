@@ -66,13 +66,26 @@ cd jugoo
 
 ### Requisitos
 
-* Arch / CachyOS
-* Hyprland
-* Python 3
-* GTK3 / layer-shell
-* BlueZ (`bluez` / `bluez-utils` / `bluez-obex`) para Bluetooth — Jugoo usa BlueZ mediante D-Bus; BlueZ y obexd deben estar instalados y ejecutándose en el sistema para control y transferencia de archivos
+* Arch / CachyOS, o Debian / Ubuntu
+* Hyprland (configuración Lua, versión reciente)
 
-Los paquetes necesarios están especificados en [`system-requirements.txt`](system-requirements.txt).
+El inventario completo de dependencias —obligatorias y opcionales, con el
+nombre del paquete en Arch y en Debian y para qué sirve cada una— está en
+[`system-requirements.txt`](system-requirements.txt).
+
+### Instalar dependencias
+
+Desde la raíz del proyecto, en una terminal (pedirá la contraseña de sudo):
+
+```sh
+./instalar.sh
+./instalar.sh --dry-run   # solo mostrar qué haría
+```
+
+Hace tres preguntas: instalar las **obligatorias**, instalar las **opcionales**
+(todas o grupo a grupo: Bluetooth, punto de acceso, música, modo nocturno, uwsm,
+programas de los atajos) y ejecutar la **integración con Hyprland**
+(`acomodador.py`). Si se lanza sin terminal, se reabre en una.
 
 El punto de acceso usa NetworkManager en modo compartido: su instancia de
 `dnsmasq` entrega IP y DNS, y `nftables` configura NAT. No actives
@@ -97,7 +110,7 @@ Desde la raíz del proyecto:
 python3 acomodador.py
 ```
 
-El instalador configura la identidad XDG, instala los paquetes necesarios, prepara la integración con Hyprland y exporta el tema.
+`acomodador.py` configura la identidad XDG, prepara la integración con Hyprland y exporta el tema (en Arch también puede instalar los paquetes; `instalar.sh` ya lo llama con `--skip-packages`).
 
 Opciones:
 

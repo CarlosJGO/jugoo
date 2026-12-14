@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Iterable, Mapping
@@ -200,8 +201,12 @@ def discover_accent_keys(
     return tuple(sorted(keys, key=lambda item: (display_label_for_key(item).casefold(), item)))
 
 
+def _hypr_config_dir() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "hypr"
+
+
 def default_hypr_workspace_paths() -> tuple[Path, ...]:
-    root = Path.home() / ".config" / "hypr"
+    root = _hypr_config_dir()
     return (
         root / "config" / "workspaces.lua",
         root / "workspaces.conf",
@@ -214,7 +219,7 @@ def configured_workspace_names(
 ) -> tuple[str, ...]:
     """Return named and special workspaces referenced by active Hyprland config."""
     if hypr_config_paths is None:
-        root = Path.home() / ".config" / "hypr"
+        root = _hypr_config_dir()
         paths = set(default_hypr_workspace_paths())
         config_dir = root / "config"
         if config_dir.is_dir():
