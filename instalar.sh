@@ -3,6 +3,10 @@
 #
 #   ./instalar.sh            pregunta: obligatorias -> opcionales -> integración Hyprland
 #   ./instalar.sh --dry-run  muestra lo que haría sin instalar nada
+#   ./instalar.sh --si [--opcionales] [--sin-hypr]
+#                            sin preguntas (para otros instaladores): obligatorias
+#                            sí, opcionales solo con --opcionales, sin AUR, y
+#                            acomodador.py salvo con --sin-hypr
 #
 # Se ejecuta en una terminal visible para poder escribir la contraseña de sudo.
 # Si se lanza sin terminal (p. ej. doble clic), se reabre en una.
@@ -11,16 +15,22 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DRY_RUN=0
 RELAUNCHED=0
+ASSUME_YES=0
+WITH_OPTIONAL=0
+SKIP_HYPR=0
 for arg in "$@"; do
     case "$arg" in
         --dry-run) DRY_RUN=1 ;;
         --in-terminal) RELAUNCHED=1 ;;
+        --si|--yes) ASSUME_YES=1 ;;
+        --opcionales) WITH_OPTIONAL=1 ;;
+        --sin-hypr) SKIP_HYPR=1 ;;
         -h|--help) sed -n 2,8p "$0"; exit 0 ;;
     esac
 done
 
 # ── Terminal visible ────────────────────────────────────────────────────────
-if [ ! -t 0 ] || [ ! -t 1 ]; then
+if [ "$ASSUME_YES" = 0 ] && { [ ! -t 0 ] || [ ! -t 1 ]; }; then
     for term in "${TERMINAL:-}" kitty foot alacritty wezterm konsole gnome-terminal xfce4-terminal xterm; do
         [ -n "$term" ] && command -v "$term" >/dev/null 2>&1 || continue
         args=("$ROOT/$(basename "$0")" --in-terminal "$@")
@@ -48,9 +58,15 @@ finish() {
     exit "$code"
 }
 
-# ask "pregunta" S|N  -> 0 si sí
+# ask "pregunta" S|N  -> 0 si sí. Con --si responde sin preguntar (ASK_ANSWER o el valor por defecto).
 ask() {
     local prompt=$1 default=$2 hint reply
+    if [ "$ASSUME_YES" = 1 ]; then
+        reply="${ASK_ANSWER:-$default}"
+        say "$prompt ${reply}"
+        [[ "$reply" =~ ^[SsYy] ]]
+        return
+    fi
     if [ "$default" = S ]; then hint="[S/n]"; else hint="[s/N]"; fi
     read -rp "$prompt $hint " reply || reply=""
     reply="${reply:-$default}"
@@ -127,6 +143,11 @@ declare -A GROUP_LABEL=(
 
 SUDO=(sudo)
 [ "$(id -u)" = 0 ] && SUDO=()
+NOCONFIRM=()
+if [ "$ASSUME_YES" = 1 ]; then
+    if [ "$DISTRO" = arch ]; then NOCONFIRM=(--noconfirm); else NOCONFIRM=(-y); fi
+    export DEBIAN_FRONTEND=noninteractive
+fi
 
 run() {
     say "${dim}\$ $*${reset}"
@@ -158,9 +179,9 @@ install_pkgs() {
     filter_available "$@"
     [ "${#AVAILABLE[@]}" -eq 0 ] && return 0
     if [ "$DISTRO" = arch ]; then
-        run "${SUDO[@]}" pacman -S --needed "${AVAILABLE[@]}"
+        run "${SUDO[@]}" pacman -S --needed "${NOCONFIRM[@]}" "${AVAILABLE[@]}"
     else
-        run "${SUDO[@]}" apt-get install "${AVAILABLE[@]}"
+        run "${SUDO[@]}" apt-get install "${NOCONFIRM[@]}" "${AVAILABLE[@]}"
     fi
 }
 
@@ -202,7 +223,7 @@ for group in "${OPT_GROUPS[@]}"; do
 done
 SELECTED=()
 SELECTED_GROUPS=()
-if ask "¿Instalar dependencias opcionales?" N; then
+if ASK_ANSWER=$([ "$WITH_OPTIONAL" = 1 ] && echo S) ask "¿Instalar dependencias opcionales?" N; then
     choose_each=0
     ask "  ¿Todas? (n = elegir grupo a grupo)" S || choose_each=1
     for group in "${OPT_GROUPS[@]}"; do
@@ -220,7 +241,7 @@ if ask "¿Instalar dependencias opcionales?" N; then
     if [ "${#AUR_OPTIONAL[@]}" -gt 0 ]; then
         aur=""
         for helper in paru yay; do command -v "$helper" >/dev/null 2>&1 && { aur=$helper; break; }; done
-        if [ -n "$aur" ] && ask "  · AUR: vista general de ventanas (${AUR_OPTIONAL[*]})?" N; then
+        if [ -n "$aur" ] && [ "$ASSUME_YES" = 0 ] && ask "  · AUR: vista general de ventanas (${AUR_OPTIONAL[*]})?" N; then
             run "$aur" -S --needed "${AUR_OPTIONAL[@]}" || fail "No se pudo instalar desde AUR."
         fi
     fi
@@ -258,7 +279,7 @@ done
 echo
 say "${bold}3) Integración con Hyprland${reset}"
 say "   Instala el comando 'jugoo', copia binds/reglas a ~/.config/hypr/config y exporta el tema."
-if ask "¿Ejecutar ahora acomodador.py?" S; then
+if ASK_ANSWER=$([ "$SKIP_HYPR" = 1 ] && echo N) ask "¿Ejecutar ahora acomodador.py?" S; then
     flags=(--skip-packages)
     [ "$DRY_RUN" = 1 ] && flags+=(--dry-run)
     if ! python3 -c 'import gi' >/dev/null 2>&1; then
