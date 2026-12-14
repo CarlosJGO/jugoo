@@ -665,9 +665,15 @@ class CenterApi(QObject):
                 self.profileJsonChanged.emit()
         return path
 
-    @pyqtSlot(str)
-    def applyDesktopWallpaper(self, path: str) -> None:
-        self._safe_request("desktop_wallpaper.apply", {"path": path or ""})
+    @pyqtSlot(str, result=str)
+    def applyDesktopWallpaper(self, path: str) -> str:
+        """Apply the fixed wallpaper; returns "" on success or a user-facing error."""
+        data = self._safe_request("desktop_wallpaper.apply", {"path": path or ""})
+        if not data:
+            return "Sin conexión con Jugoo."
+        if not data.get("ok"):
+            return str(data.get("error") or "No se pudo aplicar el fondo.")
+        return ""
 
     @pyqtSlot()
     def openSearch(self) -> None:

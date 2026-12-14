@@ -100,7 +100,26 @@ class SettingsManager:
         self._store.load()
         self._sync_all_config_attrs()
         self._apply_all(initial=True)
+        self._restore_desktop_wallpaper()
         self._ensure_schedule_timer()
+
+    def _restore_desktop_wallpaper(self) -> None:
+        """Re-apply the saved fixed wallpaper at startup (hyprpaper keeps no state)."""
+        import os
+        import threading
+
+        path = str(self._store.get("pantalla.desktop_wallpaper_path") or "").strip()
+        if not path or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            return
+
+        def worker() -> None:
+            from ..servicios.escritorio.wallpaper import apply_desktop_wallpaper
+
+            result = apply_desktop_wallpaper(path)
+            if not result.get("ok"):
+                print(f"Jugoo settings: desktop wallpaper restore failed: {result.get('error')}")
+
+        threading.Thread(target=worker, name="jugoo-wallpaper-restore", daemon=True).start()
 
     def close(self) -> None:
         if self._schedule_source_id:
