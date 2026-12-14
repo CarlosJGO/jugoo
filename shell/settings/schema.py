@@ -50,6 +50,7 @@ class CategoryId(str, Enum):
     MODO_NOCHE = "modo_noche"
     JUEGOS = "juegos"
     COMPORTAMIENTO = "comportamiento"
+    ATAJOS = "atajos"
     AVANZADO = "avanzado"
 
 
@@ -72,8 +73,13 @@ CATEGORY_META: dict[CategoryId, tuple[str, str]] = {
     CategoryId.MODO_NOCHE: ("Modo noche", "Luz cálida de pantalla"),
     CategoryId.JUEGOS: ("Juegos", "Catálogo de Steam y bibliotecas"),
     CategoryId.COMPORTAMIENTO: ("Comportamiento", "Timers y políticas generales"),
+    CategoryId.ATAJOS: ("Atajos", "Combinaciones de teclado para abrir apps, archivos o comandos"),
     CategoryId.AVANZADO: ("Avanzado", "Rendimiento e integraciones"),
 }
+
+# Categories whose page is a dedicated QML editor with no generic settings:
+# the Qt catalog lists them even though no SettingDef points at them.
+EDITOR_ONLY_CATEGORIES: tuple[CategoryId, ...] = (CategoryId.ATAJOS,)
 
 
 @dataclass(frozen=True)
@@ -240,6 +246,27 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             apply=APPLY_LIVE,
             tier="A",
             section="Temporizadores",
+        ),
+        SettingDef(
+            key="pantalla.lid_action",
+            category=CategoryId.PANTALLA_BLOQUEO,
+            label="Al cerrar la tapa",
+            description=(
+                "Acción del sistema al cerrar la tapa (batería y corriente). "
+                "Pide la contraseña de administrador; se activa al reiniciar el equipo."
+            ),
+            value_type="choice",
+            default="suspend",
+            choices=(
+                ("suspend", "Suspender"),
+                ("lock", "Bloquear pantalla"),
+                ("hibernate", "Hibernar"),
+                ("poweroff", "Apagar"),
+                ("ignore", "No hacer nada"),
+            ),
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Portátil",
         ),
         SettingDef(
             key="pantalla.lock_wallpaper_mode",
@@ -424,6 +451,28 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             tier="A",
             section="Datos personalizados",
         ),
+        SettingDef(
+            key="general.sonido_inicio_sesion",
+            category=CategoryId.GENERAL,
+            label="Sonido al iniciar sesión",
+            description="Reproduce el sonido de inicio al entrar al escritorio (una vez por sesión).",
+            value_type="bool",
+            default=True,
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Sonido",
+        ),
+        SettingDef(
+            key="general.aplicaciones_inicio_json",
+            category=CategoryId.GENERAL,
+            label="Aplicaciones de inicio",
+            description="Apps, comandos o archivos que Jugoo abre al iniciar sesión.",
+            value_type="string",
+            default="[]",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Aplicaciones de inicio",
+        ),
         # —— General / Apariencia ——
         SettingDef(
             key="apariencia.ui_font",
@@ -582,16 +631,16 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             section="Reloj",
         ),
         SettingDef(
-            key="widgets.pinned_apps_limit",
+            key="widgets.radial_ring_limit",
             category=CategoryId.WIDGETS,
-            label="Apps ancladas visibles",
-            description="Huecos del dock en la barra antes del overflow.",
+            label="Límite radial",
+            description="Apps que caben en un anillo del radial de apps ancladas. Con más, el radial añade otro anillo hacia afuera.",
             value_type="int",
-            default=shell_config.PINNED_APPS_VISIBLE_LIMIT,
-            config_attr="PINNED_APPS_VISIBLE_LIMIT",
-            apply=APPLY_RELOAD,
+            default=shell_config.RADIAL_RING_LIMIT,
+            config_attr="RADIAL_RING_LIMIT",
+            apply=APPLY_LIVE,
             minimum=3,
-            maximum=16,
+            maximum=24,
             step=1,
             tier="A",
             section="Apps ancladas",
@@ -1097,6 +1146,23 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
         ),
         # —— Estadísticas ——
         SettingDef(
+            key="estadisticas.display_mode",
+            category=CategoryId.ESTADISTICAS,
+            label="Estadísticas en la barra",
+            description="Datos de CPU y RAM, solo el ventilador (datos al pasar el cursor) u ocultarlas.",
+            value_type="choice",
+            default=shell_config.STATS_DISPLAY_MODE,
+            config_attr="STATS_DISPLAY_MODE",
+            apply=APPLY_LIVE,
+            choices=(
+                ("detailed", "Datos de CPU y RAM"),
+                ("icon", "Solo ventilador · datos al pasar el cursor"),
+                ("hidden", "Ocultar estadísticas"),
+            ),
+            tier="A",
+            section="Barra",
+        ),
+        SettingDef(
             key="estadisticas.update_interval_sec",
             category=CategoryId.ESTADISTICAS,
             label="Intervalo de actualización",
@@ -1591,6 +1657,65 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             step=0.1,
             tier="C",
             section="Audio",
+            unit="s",
+        ),
+        SettingDef(
+            key="aidyc.enabled",
+            category=CategoryId.AVANZADO,
+            label="Integración AIDYC",
+            description="Tareas de AidyC en Jugoo. Cada persona entra con su usuario y contraseña.",
+            value_type="bool",
+            default=False,
+            apply=APPLY_RELOAD,
+            tier="B",
+            section="AidyC",
+        ),
+        SettingDef(
+            key="aidyc.base_url",
+            category=CategoryId.AVANZADO,
+            label="AIDYC URL",
+            description="Servidor de AidyC. Vacío usa https://www.aidycsolutions.com.",
+            value_type="string",
+            default="https://www.aidycsolutions.com",
+            apply=APPLY_RELOAD,
+            tier="B",
+            section="AidyC",
+        ),
+        SettingDef(
+            key="aidyc.api_key",
+            category=CategoryId.AVANZADO,
+            label="AIDYC API Key",
+            description="Opcional. Si está vacía, el panel pide el login de AidyC-web.",
+            value_type="string",
+            default="",
+            apply=APPLY_RELOAD,
+            tier="B",
+            section="AidyC",
+        ),
+        SettingDef(
+            key="aidyc.padre_db",
+            category=CategoryId.AVANZADO,
+            label="AIDYC Padre DB",
+            description="Opcional. Con login, el negocio sale de la cuenta.",
+            value_type="string",
+            default="",
+            apply=APPLY_RELOAD,
+            tier="B",
+            section="AidyC",
+        ),
+        SettingDef(
+            key="aidyc.timeout_sec",
+            category=CategoryId.AVANZADO,
+            label="Timeout AIDYC",
+            description="Segundos máximos por petición HTTP a AIDYC.",
+            value_type="float",
+            default=8.0,
+            apply=APPLY_RELOAD,
+            minimum=2.0,
+            maximum=60.0,
+            step=1.0,
+            tier="C",
+            section="AidyC",
             unit="s",
         ),
     )

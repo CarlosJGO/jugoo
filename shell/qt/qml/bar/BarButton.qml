@@ -19,6 +19,9 @@ Rectangle {
     property bool hovered: mouse.containsMouse
     property bool interactive: true
     property int iconSize: 20
+    // When true, right click stays in QML (rightClicked) instead of going to the host.
+    property bool localRightClick: false
+    signal rightClicked()
     width: 30; height: 40
     radius: Theme.r(10)
     color: hovered && interactive ? Theme.c("surface_hover", Theme.surface("surface_alt"))
@@ -79,7 +82,10 @@ Rectangle {
         enabled: root.interactive
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-        onClicked: event => root.fire("click", event.button === Qt.RightButton ? 3 : event.button === Qt.MiddleButton ? 2 : 1)
+        onClicked: event => {
+            if (event.button === Qt.RightButton && root.localRightClick) root.rightClicked()
+            else root.fire("click", event.button === Qt.RightButton ? 3 : event.button === Qt.MiddleButton ? 2 : 1)
+        }
         onEntered: if (root.hoverEvents) root.fire("enter", 1)
         onExited: if (root.hoverEvents) root.fire("leave", 1)
         onWheel: wheel => {

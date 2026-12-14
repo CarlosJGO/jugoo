@@ -23,6 +23,7 @@ from ...identity import (
     TITLE_QT_NETWORK,
     TITLE_QT_BLUETOOTH,
     TITLE_QT_POWER,
+    TITLE_QT_TASKS,
 )
 from .. import qml_dir
 from ..host.process import clear_pid, write_pid
@@ -78,6 +79,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         qml_root / "NetworkWindow.qml",
         qml_root / "BluetoothWindow.qml",
         qml_root / "PowerWindow.qml",
+        qml_root / "TasksWindow.qml",
         qml_root / "SteamWindow.qml",
         qml_root / "NotesWindow.qml",
         qml_root / "FloatingNotes.qml",
@@ -96,6 +98,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     engine.load(QUrl.fromLocalFile(str(qml_root / "NetworkWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "BluetoothWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "PowerWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "TasksWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "SteamWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "NotesWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "FloatingNotes.qml")))
@@ -106,7 +109,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (16 if radial_available else 13):
+    if len(roots) < (17 if radial_available else 14):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,
@@ -130,6 +133,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setTitle("Jugoo Qt Steam")
         elif name == "jugoo-qt-power":
             obj.setTitle(TITLE_QT_POWER)
+        elif name == "jugoo-qt-tasks":
+            obj.setTitle(TITLE_QT_TASKS)
         elif name == "jugoo-qt-bluetooth":
             obj.setTitle(TITLE_QT_BLUETOOTH)
         elif name == "jugoo-qt-network":

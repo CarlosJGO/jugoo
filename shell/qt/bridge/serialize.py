@@ -10,7 +10,13 @@ from typing import Any, Mapping, Callable
 from ...icons import FALLBACK_ICON
 from ...models import ApplicationsSnapshot, DesktopApplication, filter_applications
 from ...settings.profile_model import parse_profile_fields
-from ...settings.schema import CATEGORY_META, CategoryId, SettingDef, settings_for_category
+from ...settings.schema import (
+    CATEGORY_META,
+    EDITOR_ONLY_CATEGORIES,
+    CategoryId,
+    SettingDef,
+    settings_for_category,
+)
 from ...ui.profile_images import (
     AVATAR_SETTING_KEY,
     MACHINE_SETTING_KEY,
@@ -169,6 +175,10 @@ def serialize_settings_catalog(
     for item in catalog:
         if item.category not in seen:
             seen.append(item.category)
+    for extra in EDITOR_ONLY_CATEGORIES:
+        if extra not in seen:
+            index = seen.index(CategoryId.AVANZADO) if CategoryId.AVANZADO in seen else len(seen)
+            seen.insert(index, extra)
     ordered = [CategoryId.GENERAL] + [c for c in seen if c is not CategoryId.GENERAL]
     for category in ordered:
         title, subtitle = CATEGORY_META[category]

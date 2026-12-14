@@ -209,6 +209,9 @@ class AudioService:
         self._stream_volume_lock = threading.Lock()
         self._pending_stream_volumes: dict[str, float] = {}
         self._stream_volume_updates_running: set[str] = set()
+        # Default-sink volume from the bar slider: coalesced like stream volumes.
+        self._pending_system_volume: float | None = None
+        self._system_volume_update_running = False
 
         self._event_bus.subscribe(WORKSPACE_CHANGED, self._on_hyprland_workspace_changed, on_main=False)
         self._event_bus.subscribe(WINDOW_OPENED, self._on_hyprland_workspace_changed, on_main=False)
@@ -283,6 +286,50 @@ class AudioService:
             "audio-set-volume",
             lambda: self._flush_stream_volume(stream_id, stream_kind),
         )
+
+    def set_system_volume(self, volume: float) -> None:
+        """Set default-sink volume (0.0 to 1.0) from the bar slider.
+
+        Drags emit many values; only the latest pending one is applied, by a
+        single worker, so commands can't finish out of order.
+        """
+        if self._stop_event.is_set():
+            return
+        clamped_volume = max(0.0, min(1.0, volume))
+        self._apply_system_volume_local(clamped_volume)
+        with self._stream_volume_lock:
+            self._pending_system_volume = clamped_volume
+            if self._system_volume_update_running:
+                return
+            self._system_volume_update_running = True
+        self._start_operation("audio-set-system-volume", self._flush_system_volume)
+
+    def _flush_system_volume(self) -> None:
+        while not self._stop_event.is_set():
+            with self._stream_volume_lock:
+                volume = self._pending_system_volume
+                self._pending_system_volume = None
+                if volume is None:
+                    self._system_volume_update_running = False
+                    return
+            if not self._run_command(
+                ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{round(volume * 100)}%"]
+            ):
+                self._run_command(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{volume:.2f}"])
+        with self._stream_volume_lock:
+            self._system_volume_update_running = False
+
+    def _apply_system_volume_local(self, volume: float) -> None:
+        """Optimistic snapshot update so the bar follows the drag immediately."""
+        with self._snapshot_lock:
+            current = self._snapshot.system_volume
+            if current is None:
+                return
+            self._snapshot = replace(
+                self._snapshot, system_volume=replace(current, volume=volume)
+            )
+            snapshot = self.snapshot
+        self._event_bus.emit(AUDIO_CHANGED, snapshot)
 
     def _flush_stream_volume(self, stream_id: str, stream_kind: str) -> None:
         while not self._stop_event.is_set():

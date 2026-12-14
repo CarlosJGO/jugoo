@@ -80,6 +80,21 @@ def settings_path() -> Path:
     return xdg_data_dir() / "settings.json"
 
 
+def user_app_shortcuts_path() -> Path:
+    """User shortcuts (JSON source of truth; the Hyprland Lua file is generated)."""
+    return xdg_data_dir() / "user-app-shortcuts.json"
+
+
+def aidyc_tasks_cache_path() -> Path:
+    """Local cache/links for AIDYC tasks (source of truth remains AIDYC)."""
+    return xdg_data_dir() / "aidyc_tasks_cache.json"
+
+
+def aidyc_session_path() -> Path:
+    """AIDYC login token for Jugoo tasks. The password is never stored."""
+    return xdg_data_dir() / "aidyc_session.json"
+
+
 def notification_icons_dir() -> Path:
     return xdg_cache_dir() / "notification-icons"
 

@@ -149,6 +149,8 @@ TASK_WATCHER_STALE_AFTER_INTERVALS = 3
 # System statistics module. Color steps and the GPU fan start are editable
 # from the Estadísticas settings page; the service reads these live.
 SYSTEM_STATS_UPDATE_INTERVAL = 1
+# How the bar shows stats: detailed (CPU/RAM/fan) | icon (fan only, data on hover) | hidden.
+STATS_DISPLAY_MODE = "detailed"
 STATS_SECTION_SPACING = 12
 STATS_CPU_BAR_WIDTH = 52
 STATS_CPU_BAR_TEMP_MIN_C = 30.0
@@ -314,6 +316,8 @@ MEDIA_STRAWBERRY_VOLUME_STEP = 0.05
 
 # Pinned application dock (in-bar; overflow drops below the strip).
 PINNED_APPS_VISIBLE_LIMIT = 9
+# Apps per ring of the pinned-apps radial; above it the radial grows outward.
+RADIAL_RING_LIMIT = 8
 PINNED_APP_ICON_SIZE = 20
 PINNED_APP_SPACING = 2
 PINNED_OVERFLOW_OFFSET = 4

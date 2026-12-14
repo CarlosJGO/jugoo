@@ -221,6 +221,11 @@ class ApplicationsService:
             return
         _launch_desktop_id(application.id, application.exec_cmd, self._executor)
 
+    def run_command(self, command: str) -> None:
+        """Run a shell command the same way apps are launched (uwsm when present)."""
+        if command.strip():
+            _launch_shell_command(command, self._executor)
+
     def launch_new_instance(self, app_id: str) -> None:
         application = self.snapshot.app_by_id(app_id)
         if application is None:

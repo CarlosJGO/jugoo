@@ -265,3 +265,28 @@ if __name__ == "__main__":
     test_set_stream_volume_coalesces_pending_updates_per_stream()
     test_audio_output_icon_tracks_headphones_and_speakers()
     print("audio safe tests OK")
+
+
+def test_system_volume_drag_is_coalesced_to_the_latest_value(monkeypatch):
+    import threading
+    from shell.eventbus import EventBus
+    from shell.servicios.audio.audio import AudioService
+    service = AudioService(EventBus())
+    gate = threading.Event()
+    commands = []
+
+    def fake_run(command):
+        commands.append(command)
+        gate.wait(2)
+        return True
+
+    monkeypatch.setattr(AudioService, "_run_command", staticmethod(fake_run))
+    service.set_system_volume(0.2)  # worker starts and blocks on the first command
+    for value in (0.3, 0.4, 0.55):
+        service.set_system_volume(value)
+    gate.set()
+    for thread in list(service._operation_threads):
+        thread.join(2)
+    volumes = [command[-1] for command in commands]
+    assert volumes == ["20%", "55%"]
+    assert not service._system_volume_update_running

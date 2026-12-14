@@ -41,7 +41,9 @@ class QtRadialLauncher:
     def show(self, monitor, origin=None):
         apps = self._host._applications.snapshot.pinned_apps()
         try:
-            layout = radial_layout(len(apps), monitor["width"], monitor["height"], origin=origin)
+            from ... import config
+            layout = radial_layout(len(apps), monitor["width"], monitor["height"], origin=origin,
+                                   ring_limit=config.RADIAL_RING_LIMIT)
         except ValueError as error:
             print(f"shell: radial launcher: {error}", flush=True)
             return False

@@ -18,7 +18,6 @@ from ...config import (
 )
 from ...eventbus import EventBus
 from ...models import TasksSnapshot
-from ...popup_handle import PopupHandle, PopupOutsideDismiss
 from ...servicios.tareas.presencia import WatcherPresence
 from ...servicios.tareas.tasks import TASKS_CHANGED, TASKS_PANEL_REQUESTED, TasksService
 from ...servicios.tareas.vigilancia.eventos import (
@@ -28,7 +27,6 @@ from ...servicios.tareas.vigilancia.eventos import (
     TASK_WATCHER_REMINDER,
 )
 from ...ui import ShellModule
-from ..tareas.popup import TasksPopup
 from ..tareas.tasks_icon import TasksPulseIcon
 
 _PRESENCE_CLASSES = (
@@ -77,8 +75,6 @@ class TasksWidget(ShellModule):
         self._overlay.add_overlay(self._badge)
         self.pack_start(self._overlay, False, False, 0)
 
-        self._popup = PopupHandle(self._create_popup)
-        self._outside_click = PopupOutsideDismiss()
         self._event_bus.subscribe(TASKS_CHANGED, self._on_tasks_changed)
         self._event_bus.subscribe(TASKS_PANEL_REQUESTED, self._on_panel_requested)
         self._event_bus.subscribe(TASK_WATCHER_HEARTBEAT, self._on_watcher_pulse)
@@ -97,9 +93,6 @@ class TasksWidget(ShellModule):
 
     def get_anchor_button(self) -> Gtk.Widget:
         return self._button
-
-    def _create_popup(self) -> TasksPopup:
-        return TasksPopup(self._shell_window, self._service)
 
     def _on_destroy(self, *_args) -> None:
         self._event_bus.unsubscribe(TASKS_CHANGED, self._on_tasks_changed)
@@ -125,15 +118,13 @@ class TasksWidget(ShellModule):
         self._arm_stale_timers()
 
     def _handle_panel_requested(self) -> bool:
-        if not self._popup.is_visible():
+        if not self._panel_visible():
             self._open_popup()
         return False
 
     def _handle_tasks_changed(self) -> bool:
+        # The Qt panel listens to TASKS_CHANGED itself (shell/qt/host/tasks.py).
         self._sync_badge()
-        popup = self._popup.maybe
-        if popup is not None and popup.get_visible():
-            popup.refresh()
         return False
 
     def _sync_badge(self) -> bool:
@@ -183,25 +174,22 @@ class TasksWidget(ShellModule):
             self._sync_presence_style()
         return False
 
+    def _qt(self):
+        return getattr(self._shell_window, "qt_center", None)
+
+    def _panel_visible(self) -> bool:
+        qt = self._qt()
+        return bool(qt is not None and qt.is_visible and qt.current_view == "tasks")
+
     def _on_button_clicked(self, *_args) -> None:
-        if self._popup.is_visible():
-            self.close_popup()
-            return
+        # The Qt panel toggles itself (same path as network / bluetooth).
         self._open_popup()
 
     def _open_popup(self) -> None:
-        popup = self._popup.get()
-        popup.open_for(self._button)
-        self._outside_click.install(
-            popup,
-            self._shell_window,
-            (self._button,),
-            self.close_popup,
-            self._event_bus,
-        )
+        controller = getattr(self._shell_window, "control_center_controller", None)
+        if controller is not None:
+            controller.toggle_tasks_panel(self._button)
 
     def close_popup(self) -> None:
-        self._outside_click.uninstall()
-        popup = self._popup.maybe
-        if popup is not None:
-            popup.close_popup()
+        if self._panel_visible():
+            self._qt().hide()

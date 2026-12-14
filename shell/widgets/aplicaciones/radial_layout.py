@@ -10,7 +10,9 @@ _CENTER_RADIUS = 36
 _PREFERRED_RADIUS_RATIO = 0.11
 _ICON_RADIUS_RATIO = 0.68
 _ICON_GAP = 5
-_MAX_SECTORS_PER_RING = 12
+_MAX_SECTORS_PER_RING = 12  # default ring capacity (settings: widgets.radial_ring_limit)
+_MIN_RING_LIMIT = 3
+_MAX_RING_LIMIT = 24
 _RING_THICKNESS = 38
 _EMPTY_WIDTH = 200
 _EMPTY_HEIGHT = 84
@@ -61,11 +63,15 @@ def radial_layout(
     height: int,
     *,
     origin: tuple[float, float] | None = None,
+    ring_limit: int = _MAX_SECTORS_PER_RING,
 ) -> RadialLayout:
     """Lay out radial app sectors around ``origin`` and clamp the full menu.
 
+    ``ring_limit`` is how many apps fit in one ring: past it the menu adds
+    rings outward and spreads the apps evenly so no ring exceeds the limit.
     ``origin`` and all returned coordinates use monitor-local logical pixels.
     """
+    ring_limit = max(_MIN_RING_LIMIT, min(_MAX_RING_LIMIT, int(ring_limit)))
     if count < 0:
         raise ValueError("count must not be negative")
     if width <= 0 or height <= 0:
@@ -100,7 +106,7 @@ def radial_layout(
 
     preferred_icon_size = _preferred_icon_size(count)
     max_radius = min(width_f, height_f) / 2 - _EDGE_MARGIN
-    ring_count = math.ceil(count / _MAX_SECTORS_PER_RING)
+    ring_count = math.ceil(count / ring_limit)
     preferred_ratio = (
         0.07 if count <= 2 else 0.085 if count <= 4 else _PREFERRED_RADIUS_RATIO
     )

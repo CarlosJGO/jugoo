@@ -31,6 +31,11 @@ KNOWN_OPS = frozenset(
         "settings.get_all",
         "settings.set",
         "settings.pick_image",
+        "settings.pick_file",
+        "shortcuts.snapshot",
+        "shortcuts.add",
+        "shortcuts.update",
+        "shortcuts.remove",
         "desktop_wallpaper.apply",
         "wallpaper.preview",
         "theme.snapshot",
@@ -47,6 +52,9 @@ KNOWN_OPS = frozenset(
         "power.snapshot",
         "power.event",
         "power.changed",
+        "tasks.snapshot",
+        "tasks.action",
+        "tasks.changed",
         "bluetooth.snapshot",
         "bluetooth.action",
         "bluetooth.changed",
@@ -95,7 +103,8 @@ KNOWN_OPS = frozenset(
     }
 )
 
-_SHOW_VIEWS = frozenset({"search", "settings", "clipboard", "emoji", "notifications", "network", "bluetooth", "power", "steam", "notes"})
+_TASK_ACTIONS = frozenset({"view", "toggle", "delete", "snooze", "save", "sync", "login", "logout"})
+_SHOW_VIEWS = frozenset({"search", "settings", "clipboard", "emoji", "notifications", "network", "bluetooth", "power", "tasks", "steam", "notes"})
 
 
 class BridgeError(ValueError):
@@ -204,10 +213,26 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("invalid Steam alternative")
         return
     if op == "panel.resize":
-        if payload.get("view") not in {"network", "bluetooth", "power"}:
+        if payload.get("view") not in {"network", "bluetooth", "power", "tasks"}:
             raise BridgeError("invalid panel resize view")
         if type(payload.get("session")) is not int or type(payload.get("height")) is not int or not 100 <= payload["height"] <= 2000:
             raise BridgeError("invalid panel resize geometry")
+        return
+    if op == "tasks.action":
+        if type(payload.get("session")) is not int:
+            raise BridgeError("invalid tasks session")
+        if payload.get("kind") not in _TASK_ACTIONS:
+            raise BridgeError("invalid tasks action")
+        for field in ("id", "tab", "source", "date", "title", "notes", "repeat", "due_date",
+                      "category_id", "priority_id", "assignee", "username", "password"):
+            if field in payload and not isinstance(payload[field], str):
+                raise BridgeError(f"tasks.action.{field} must be a string")
+            if field in payload and len(payload[field]) > 4000:
+                raise BridgeError(f"tasks.action.{field} is too long")
+        if "remember" in payload and type(payload["remember"]) is not bool:
+            raise BridgeError("tasks.action.remember must be a boolean")
+        if "month_day" in payload and type(payload["month_day"]) is not int:
+            raise BridgeError("tasks.action.month_day must be an integer")
         return
     if op == "power.event":
         if type(payload.get("session")) is not int or payload.get("kind") not in {"select", "confirm", "cancel"}:
@@ -257,7 +282,7 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
         return
     if op == "bar.event":
         kind = payload.get("kind")
-        if kind not in {"layout", "click", "enter", "leave", "reorder", "scroll", "menu_open", "menu_activate", "menu_close", "menu_geometry"}:
+        if kind not in {"layout", "click", "enter", "leave", "reorder", "scroll", "volume", "menu_open", "menu_activate", "menu_close", "menu_geometry"}:
             raise BridgeError("invalid bar event")
         def rect_ok(rect):
             return (isinstance(rect, list) and len(rect) == 4
@@ -284,6 +309,10 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
         elif kind == "reorder":
             if any(type(payload.get(key)) is not int for key in ("source", "destination")):
                 raise BridgeError("invalid bar reorder")
+        elif kind == "volume":
+            value = payload.get("value")
+            if type(value) not in {int, float} or not 0 <= value <= 100:
+                raise BridgeError("invalid bar volume")
         else:
             if not isinstance(payload.get("target"), str):
                 raise BridgeError("invalid bar target")
@@ -419,6 +448,24 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
         key = payload.get("key")
         if not isinstance(key, str) or not key.strip():
             raise BridgeError("settings.pick_image.key must be a non-empty string")
+        return
+
+    if op == "settings.pick_file":
+        if not isinstance(payload.get("title", ""), str):
+            raise BridgeError("settings.pick_file.title must be a string")
+        return
+
+    if op in {"shortcuts.add", "shortcuts.update", "shortcuts.remove"}:
+        fields = ("id",) if op == "shortcuts.remove" else (
+            "kind", "app_id", "app_name", "command", "mods", "key"
+        )
+        if op == "shortcuts.update":
+            fields = ("id", *fields)
+        for field in fields:
+            if not isinstance(payload.get(field, ""), str):
+                raise BridgeError(f"{op}.{field} must be a string")
+        if op != "shortcuts.remove" and payload.get("kind", "app") not in {"app", "file", "command"}:
+            raise BridgeError(f"{op}.kind must be app, file or command")
         return
 
     if op == "wallpaper.preview":

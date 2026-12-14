@@ -66,7 +66,7 @@ class ControlCenterController:
 
     def close_popup(self) -> None:
         qt = getattr(self._shell_window, "qt_center", None)
-        if qt is not None and qt.current_view in {"network", "bluetooth", "power"}:
+        if qt is not None and qt.current_view in {"network", "bluetooth", "power", "tasks"}:
             qt.hide()
         self._outside_click.uninstall()
         for handle in (self._full_center,):
@@ -81,6 +81,9 @@ class ControlCenterController:
 
     def toggle_bluetooth_panel(self) -> None:
         self._toggle_qt_panel("bluetooth", self._bluetooth_widget.get_anchor_button())
+
+    def toggle_tasks_panel(self, button: Gtk.Widget) -> None:
+        self._toggle_qt_panel("tasks", button)
 
     def toggle_power_panel(self) -> None:
         self._toggle_qt_panel("power", self._power_widget.get_anchor_button())

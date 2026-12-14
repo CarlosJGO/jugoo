@@ -106,6 +106,8 @@ class QtCenterHost:
         self._network_anchor: dict[str, Any] = {}
         self._bluetooth_anchor: dict[str, Any] = {}
         self._power_anchor: dict[str, Any] = {}
+        self._tasks_anchor: dict[str, Any] = {}
+        self.tasks = None  # QtTasksPanel, bound by the shell (needs the task services)
         self._native_dialog_open = False
         self._outside_dismiss_epoch = 0
         self._volume_osd_payload: dict[str, Any] = {"visible": False}
@@ -259,6 +261,10 @@ class QtCenterHost:
             self.power.reset()
         if view == "bluetooth":
             self._bluetooth_anchor = dict(anchor or {})
+        if view == "tasks":
+            if self.tasks is None:
+                return
+            self._tasks_anchor = dict(anchor or {})
         if view == "network":
             self._network_anchor = dict(anchor or {})
             if self.network.service is not None:
@@ -308,7 +314,7 @@ class QtCenterHost:
                 }))
 
         close_options = {}
-        if self._current_view in {"network", "bluetooth", "power"}:
+        if self._current_view in {"network", "bluetooth", "power", "tasks"}:
             panel = getattr(self, self._current_view, None)
             if panel is not None and panel.geometry and titles:
                 close_options["card_rects"] = {titles[0]: tuple(panel.geometry[key] for key in ("x", "y", "width", "height"))}
@@ -333,6 +339,9 @@ class QtCenterHost:
         if self._current_view == "network":
             from ...identity import TITLE_QT_NETWORK
             return (TITLE_QT_NETWORK,)
+        if self._current_view == "tasks":
+            from ...identity import TITLE_QT_TASKS
+            return (TITLE_QT_TASKS,)
         if self._current_view == "clipboard":
             return (TITLE_QT_CLIPBOARD,)
         if self._current_view == "emoji":
@@ -356,7 +365,7 @@ class QtCenterHost:
         epoch = getattr(self, "_outside_dismiss_epoch", 0)
         view = self._current_view
         titles = self._visible_card_titles()
-        anchor = dict((getattr(self, "_" + view + "_anchor", None) if view in {"network", "bluetooth", "power"} else self._notifications_anchor) or {})
+        anchor = dict((getattr(self, "_" + view + "_anchor", None) if view in {"network", "bluetooth", "power", "tasks"} else self._notifications_anchor) or {})
         deck_open = bool(self._open_group_ids)
 
         def probe() -> None:
@@ -367,12 +376,12 @@ class QtCenterHost:
                 if notification_point_inside(point, anchor, deck_open):
                     return
             else:
-                if view in {"network", "bluetooth", "power"} and (anchor.get("x", 0) <= point[0] < anchor.get("x", 0) + anchor.get("width", 0)
+                if view in {"network", "bluetooth", "power", "tasks"} and (anchor.get("x", 0) <= point[0] < anchor.get("x", 0) + anchor.get("width", 0)
                         and anchor.get("y", 0) <= point[1] < anchor.get("y", 0) + anchor.get("height", 0)):
                     return
                 from ...identity import qt_compositor_title
                 from ...ui.disintegrate_hide import _client_global_rect
-                panel = getattr(self, view, None) if view in {"network", "bluetooth", "power"} else None
+                panel = getattr(self, view, None) if view in {"network", "bluetooth", "power", "tasks"} else None
                 if panel is not None and panel.geometry:
                     rects = [tuple(panel.geometry[key] for key in ("x", "y", "width", "height"))]
                 else:
@@ -411,7 +420,7 @@ class QtCenterHost:
             # Spawn rules must land before the Qt toplevel maps.
             if view == "notifications":
                 self._place_notifications_popup(payload.get("anchor"))
-            if view in {"network", "bluetooth", "power"}:
+            if view in {"network", "bluetooth", "power", "tasks"}:
                 panel = getattr(self, view)
                 payload["anchor"] = panel.place(payload.get("anchor"))
                 self._server.broadcast(Message(op=view + ".changed", payload=panel.snapshot()))
@@ -484,6 +493,13 @@ class QtCenterHost:
         if op == "steam.action":
             return self.steam.handle(payload)
 
+        if op == "tasks.snapshot":
+            return self.tasks.snapshot() if self.tasks is not None else {}
+        if op == "tasks.action":
+            if self.tasks is None:
+                return {"ok": False, "error": "Tareas no disponibles"}
+            return self.tasks.handle(payload)
+
         if op == "power.snapshot":
             return self.power.snapshot()
         if op == "power.event":
@@ -520,11 +536,11 @@ class QtCenterHost:
                 self._pending_show = None
                 if self._current_view == "notifications":
                     self._place_notifications_popup(pending.get("anchor"))
-                if self._current_view in {"network", "bluetooth", "power"}:
+                if self._current_view in {"network", "bluetooth", "power", "tasks"}:
                     pending["anchor"] = getattr(self, self._current_view).place(pending.get("anchor"))
             elif self._visible:
                 state["pending_show"] = {"view": self._current_view}
-                if self._current_view in {"network", "bluetooth", "power"}:
+                if self._current_view in {"network", "bluetooth", "power", "tasks"}:
                     state["pending_show"]["anchor"] = getattr(self, self._current_view).place(getattr(self, "_" + self._current_view + "_anchor"))
             return {"op": "hello.ok", **state}
 
@@ -577,9 +593,10 @@ class QtCenterHost:
             return {"ok": True}
 
         if op == "settings.catalog":
+            catalog = _available_settings(self._settings.catalog())
             return serialize_settings_catalog(
-                self._settings.catalog(),
-                {item.key: self._settings.get(item.key) for item in self._settings.catalog()},
+                catalog,
+                {item.key: self._settings.get(item.key) for item in catalog},
                 choices_for=getattr(self._settings, "choices_for", None),
             )
 
@@ -598,6 +615,29 @@ class QtCenterHost:
 
         if op == "settings.pick_image":
             return self._pick_image(str(payload["key"]), str(payload.get("title") or ""))
+
+        if op == "settings.pick_file":
+            return self._pick_file(str(payload.get("title") or ""))
+
+        if op == "shortcuts.snapshot":
+            from ...servicios.atajos.manager import list_user_app_shortcuts
+            from ...servicios.atajos.registry import ShortcutRegistry
+
+            snapshot = ShortcutRegistry().load()
+            return {
+                "shortcuts": [
+                    item.to_dict() | {"keys_display": item.keys_display, "target": item.target_label}
+                    for item in list_user_app_shortcuts()
+                ],
+                "active_binds": [
+                    {"keys": item.keys, "description": item.description, "category": item.category}
+                    for item in snapshot.entries
+                    if not item.editable
+                ],
+            }
+
+        if op in {"shortcuts.add", "shortcuts.update", "shortcuts.remove"}:
+            return self._edit_shortcut(op, payload)
 
         if op == "desktop_wallpaper.apply":
             from ...servicios.escritorio.wallpaper import apply_desktop_wallpaper
@@ -1060,6 +1100,7 @@ class QtCenterHost:
             "toasts": self._prepare_toasts(self._toast_manager.payload()) if self._toast_manager else {},
             "notifications": self._notifications_payload(),
             "power": self.power.snapshot() if getattr(self, "power", None) else {},
+            "tasks": self.tasks.snapshot() if getattr(self, "tasks", None) else {},
             "bluetooth": self.bluetooth.snapshot() if getattr(self, "bluetooth", None) else {},
             "notes": self.notes.snapshot() if getattr(self, "notes", None) else {},
             "steam": self.steam.snapshot() if getattr(self, "steam", None) else {},
@@ -1122,6 +1163,51 @@ class QtCenterHost:
             "name": image.name,
             "path": str(image),
         }
+
+    def _edit_shortcut(self, op: str, payload: dict[str, Any]) -> dict[str, Any]:
+        from ...servicios.atajos.manager import (
+            UserAppShortcutError,
+            add_user_app_shortcut,
+            remove_user_app_shortcut,
+            update_user_app_shortcut,
+        )
+
+        try:
+            if op == "shortcuts.remove":
+                if not remove_user_app_shortcut(str(payload.get("id") or "")):
+                    raise UserAppShortcutError("Atajo no encontrado.")
+                return {"ok": True}
+            args = {
+                "kind": str(payload.get("kind") or "app"),
+                "app_id": str(payload.get("app_id") or ""),
+                "app_name": str(payload.get("app_name") or ""),
+                "command": str(payload.get("command") or ""),
+                "mods": tuple(str(payload.get("mods") or "").split()),
+                "key": str(payload.get("key") or ""),
+            }
+            if op == "shortcuts.add":
+                add_user_app_shortcut(**args)
+            else:
+                update_user_app_shortcut(str(payload.get("id") or ""), **args)
+            return {"ok": True}
+        except (UserAppShortcutError, OSError, ValueError) as error:
+            return {"ok": False, "error": str(error)}
+
+    def _pick_file(self, title: str) -> dict[str, Any]:
+        """Any file (scripts, binaries…); returns its path and a command that runs it."""
+        from ...servicios.sesion.aplicaciones_inicio import command_for_file
+        from ...ui.image_files import choose_file_path
+
+        self._outside_dismiss_epoch = getattr(self, "_outside_dismiss_epoch", 0) + 1
+        self._native_dialog_open = True
+        try:
+            chosen = choose_file_path(None, title=title or "Seleccionar archivo")
+        finally:
+            self._native_dialog_open = False
+            self._outside_dismiss_epoch += 1
+        if chosen is None:
+            return {"ok": False, "cancelled": True}
+        return {"ok": True, "path": str(chosen), "name": chosen.name, "command": command_for_file(chosen)}
 
     def _pick_image(self, key: str, title: str) -> dict[str, Any]:
         from ...ui.image_files import choose_image_path
@@ -1272,3 +1358,12 @@ def notification_point_inside(point, anchor, deck_open: bool) -> bool:
         rects.append((left - 308, top, 300, height))
     return any(w > 0 and h > 0 and lx <= x < lx + w and ty <= y < ty + h
                for lx, ty, w, h in rects)
+
+
+def _available_settings(catalog):
+    """Hide settings for hardware this machine lacks (the lid on desktops)."""
+    from ...servicios.energia.lid import SETTING_KEY as LID_KEY, has_lid
+
+    if has_lid():
+        return catalog
+    return tuple(item for item in catalog if item.key != LID_KEY)

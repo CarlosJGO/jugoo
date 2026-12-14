@@ -218,3 +218,84 @@ def test_session_action_has_a_public_power_presenter_entrypoint():
     presenter=Mock(spec=PowerWidget)
     ShellApplication.toggle_session(NS(power_widget=presenter))
     presenter.toggle_menu.assert_called_once()
+
+
+def test_sound_right_click_opens_volume_slider_and_drag_sends_volume(bar):
+    from PyQt6.QtCore import QObject,QUrl,QPoint,Qt
+    from PyQt6.QtQml import QQmlApplicationEngine,qmlRegisterSingletonInstance
+    from PyQt6.QtTest import QTest
+    from shell.qt.runtime.api import CenterApi
+    from shell.qt.runtime.layer_shell import configure_layer_shell
+    from shell.qt.runtime.icons_provider import ThemeIconProvider,configure_icon_theme
+    from shell.tests.qt_support import gui_application
+    app=gui_application();api=CenterApi();api._connected=True
+    requests=[]
+    api._safe_request=lambda op,data:requests.append((op,data)) or {}
+    qmlRegisterSingletonInstance("Jugoo.Center",1,0,"CenterApi",api)
+    engine=QQmlApplicationEngine();assert configure_layer_shell(engine)
+    root=Path(__file__).parents[1]/"qt/qml"
+    engine.addImportPath(str(root));configure_icon_theme();engine.addImageProvider("themeIcon",ThemeIconProvider())
+    engine.load(QUrl.fromLocalFile(str(root/"BarWindow.qml")))
+    window=engine.rootObjects()[0]
+    # Qt keeps the first CenterApi registered in this process: drive that one.
+    api=engine.singletonInstance("Jugoo.Center","CenterApi")
+    api._connected=True
+    api._safe_request=lambda op,data:requests.append((op,data)) or {}
+    api._handle_push(Message(op="bar.state",payload=bar.snapshot()))
+    window.setWidth(1920);QTest.qWait(100)
+    layouts=[p for op,p in requests if op=="bar.event" and p["kind"]=="layout"]
+    x,y,w,h=layouts[-1]["anchors"]["sound"]
+    request_cleanup=lambda: (window.hide(),engine.deleteLater(),app.processEvents())
+    try:
+        _drive_volume_slider(window,requests,x,y,w,h)
+    finally:
+        request_cleanup()
+
+
+def _drive_volume_slider(window,requests,x,y,w,h):
+    from PyQt6.QtCore import QObject,QPoint,QPointF,Qt
+    from PyQt6.QtTest import QTest
+    sound=window.findChild(QObject,"bar-button:sound")
+    control=sound.parent()
+    assert control.property("width")==26
+    requests.clear()
+    QTest.mouseClick(window,Qt.MouseButton.RightButton,pos=QPoint(x+w//2,y+h//2))
+    QTest.qWait(250)
+    assert control.property("volumeOpen") and control.property("width")==150
+    # Right click stays local: it must not toggle the notifications panel.
+    assert not [p for op,p in requests if op=="bar.event" and p.get("kind")=="click"]
+    # The icon must not move away from the pointer when the slider unfolds.
+    centre=sound.mapToItem(window.contentItem(),QPointF(sound.property("width")/2,sound.property("height")/2))
+    assert abs(centre.x()-(x+w/2))<=1
+    # Press the right end of the slider track.
+    slider=window.findChild(QObject,"bar-volume-slider")
+    end=slider.mapToItem(window.contentItem(),QPointF(slider.property("width")-2,slider.property("height")/2))
+    point=QPoint(round(end.x()),round(end.y()))
+    QTest.mousePress(window,Qt.MouseButton.LeftButton,pos=point);QTest.qWait(20)
+    assert slider.property("pressed")
+    QTest.mouseRelease(window,Qt.MouseButton.LeftButton,pos=point);QTest.qWait(20)
+    volumes=[p["value"] for op,p in requests if op=="bar.event" and p.get("kind")=="volume"]
+    assert volumes and volumes[-1]==100
+    # Second right click (the bar reflowed: find the icon again) closes it.
+    centre=sound.mapToItem(window.contentItem(),QPointF(sound.property("width")/2,sound.property("height")/2))
+    QTest.mouseClick(window,Qt.MouseButton.RightButton,pos=QPoint(round(centre.x()),round(centre.y())))
+    QTest.qWait(250)
+    assert not control.property("volumeOpen")
+
+
+def test_bar_volume_event_is_validated_and_reaches_audio_service(bar):
+    from shell.qt.bridge.protocol import validate_message
+    calls=[]
+    bar.shell.audio_service=NS(set_system_volume=calls.append)
+    assert bar.handle({"kind":"volume","target":"sound","value":40})=={"ok":True}
+    assert calls==[0.4]
+    for bad in (-1,101,"50",None):
+        with pytest.raises(BridgeError):
+            validate_message({"op":"bar.event","payload":{"kind":"volume","target":"sound","value":bad}})
+    validate_message({"op":"bar.event","payload":{"kind":"volume","target":"sound","value":55}})
+
+
+def test_bar_snapshot_carries_stats_display_mode(bar, monkeypatch):
+    from shell import config
+    monkeypatch.setattr(config, "STATS_DISPLAY_MODE", "icon")
+    assert bar.snapshot()["stats"]["display_mode"] == "icon"

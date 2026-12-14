@@ -292,7 +292,7 @@ Item {
                             root.selectedIndex = rowRoot.index
                             list.currentIndex = rowRoot.index
                             if (mouse.button === Qt.RightButton) {
-                                contextMenu.appId = modelData.id
+                                contextMenu.app = modelData
                                 contextMenu.popup()
                             } else if (mouse.button === Qt.LeftButton && (mouse.modifiers & Qt.ControlModifier)) {
                                 CenterApi.launchApp(modelData.id)
@@ -311,14 +311,29 @@ Item {
         }
     }
 
-    Menu {
+    ThemedMenu {
         id: contextMenu
-        property string appId: ""
-        MenuItem { text: "Abrir"; onTriggered: CenterApi.launchApp(contextMenu.appId) }
-        MenuItem { text: "Nueva instancia"; onTriggered: CenterApi.newInstance(contextMenu.appId) }
-        MenuSeparator {}
-        MenuItem { text: "Favorito"; onTriggered: CenterApi.toggleFavorite(contextMenu.appId) }
-        MenuItem { text: "Fijar / desfijar"; onTriggered: CenterApi.togglePin(contextMenu.appId) }
-        MenuItem { text: "Ignorar"; onTriggered: CenterApi.toggleIgnore(contextMenu.appId) }
+        objectName: "apps-context-menu"
+        property var app: ({})
+        readonly property string appId: app.id || ""
+        ThemedMenuItem { text: "Abrir"; iconName: "media-playback-start-symbolic"; onTriggered: CenterApi.launchApp(contextMenu.appId) }
+        ThemedMenuItem { text: "Nueva instancia"; iconName: "window-new-symbolic"; onTriggered: CenterApi.newInstance(contextMenu.appId) }
+        ThemedMenuSeparator {}
+        ThemedMenuItem {
+            text: contextMenu.app.favorite ? "Quitar de favoritos" : "Añadir a favoritos"
+            iconName: contextMenu.app.favorite ? "starred-symbolic" : "non-starred-symbolic"
+            onTriggered: CenterApi.toggleFavorite(contextMenu.appId)
+        }
+        ThemedMenuItem {
+            text: contextMenu.app.pinned ? "Desfijar del radial" : "Fijar en el radial"
+            iconName: "view-pin-symbolic"
+            onTriggered: CenterApi.togglePin(contextMenu.appId)
+        }
+        ThemedMenuItem {
+            text: contextMenu.app.ignored ? "Dejar de ignorar" : "Ignorar"
+            iconName: contextMenu.app.ignored ? "view-reveal-symbolic" : "view-conceal-symbolic"
+            destructive: !contextMenu.app.ignored
+            onTriggered: CenterApi.toggleIgnore(contextMenu.appId)
+        }
     }
 }

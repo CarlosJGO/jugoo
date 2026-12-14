@@ -207,9 +207,9 @@ class QtBarHost:
         bluetooth = shell.bluetooth_service.snapshot
         system_volume = shell.audio_service.snapshot.system_volume
         stats = getattr(shell.stats_widget, "_last_stats", None)
-        stat = {}
+        stat = {"display_mode": str(getattr(config, "STATS_DISPLAY_MODE", "detailed") or "detailed")}
         if stats:
-            stat = {"cpu": stats.cpu.usage_percent, "temperature": stats.cpu.temperature_c,
+            stat |= {"cpu": stats.cpu.usage_percent, "temperature": stats.cpu.temperature_c,
                     "cpu_level": stats.cpu.temperature_level,
                     "cpu_fill": shell.stats_widget._temperature_bar_width(stats.cpu.temperature_c) / config.STATS_CPU_BAR_WIDTH, "memory": stats.memory.usage_percent,
                     "used": stats.memory.used_bytes, "gpu_level": stats.gpu.temperature_level,
@@ -333,6 +333,9 @@ class QtBarHost:
             source, target = payload.get("source"), payload.get("destination")
             if source in ids and target in ids and source > 0 and target > 0 and source != target:
                 self.bus.emit("workspace_reorder_requested", {"source_workspace": source, "target_workspace": target})
+            return {"ok": True}
+        if kind == "volume":
+            shell.audio_service.set_system_volume(float(payload["value"]) / 100.0)
             return {"ok": True}
         if key.startswith("workspace:") and widget:
             wid = int(key.split(":", 1)[1])

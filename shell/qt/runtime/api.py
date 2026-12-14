@@ -13,7 +13,7 @@ from ..host.process import write_pid
 from .client import BridgeClient
 
 _CENTER_VIEWS = frozenset({"search", "settings"})
-_ALL_VIEWS = frozenset({"search", "settings", "clipboard", "emoji", "notifications", "network", "bluetooth", "power", "steam", "notes"})
+_ALL_VIEWS = frozenset({"search", "settings", "clipboard", "emoji", "notifications", "network", "bluetooth", "power", "tasks", "steam", "notes"})
 
 
 class CenterApi(QObject):
@@ -41,6 +41,8 @@ class CenterApi(QObject):
     notesJsonChanged = pyqtSignal()
     steamJsonChanged = pyqtSignal()
     powerJsonChanged = pyqtSignal()
+    tasksJsonChanged = pyqtSignal()
+    tasksAnchorJsonChanged = pyqtSignal()
     powerAnchorJsonChanged = pyqtSignal()
     bluetoothJsonChanged = pyqtSignal()
     bluetoothAnchorJsonChanged = pyqtSignal()
@@ -87,6 +89,8 @@ class CenterApi(QObject):
         self._notes_json = "{}"
         self._steam_json = "{}"
         self._power_json = "{}"
+        self._tasks_json = "{}"
+        self._tasks_anchor_json = "{}"
         self._power_anchor_json = "{}"
         self._bluetooth_json = "{}"
         self._bluetooth_anchor_json = "{}"
@@ -264,7 +268,7 @@ class CenterApi(QObject):
 
     @pyqtSlot(str, int)
     def panelResize(self, view, height):
-        if not self._visible or self._view != view or view not in {"network", "bluetooth", "power"}:
+        if not self._visible or self._view != view or view not in {"network", "bluetooth", "power", "tasks"}:
             return
         state = json.loads(getattr(self, "_" + view + "_json"))
         payload = dict(view=view, height=height, session=state.get("session", -1))
@@ -403,6 +407,38 @@ class CenterApi(QObject):
         if token:
             data["token"] = token
         reply = self._safe_request("power.event", data)
+        return "" if reply and reply.get("ok") else (reply or {}).get("error", "Sin conexión con Jugoo")
+
+    @pyqtProperty(str, notify=tasksJsonChanged)
+    def tasksJson(self):
+        return self._tasks_json
+
+    @pyqtProperty(str, notify=tasksAnchorJsonChanged)
+    def tasksAnchorJson(self):
+        return self._tasks_anchor_json
+
+    def _apply_tasks(self, payload):
+        self._tasks_json = json.dumps(payload, ensure_ascii=False)
+        self.tasksJsonChanged.emit()
+
+    @pyqtSlot()
+    def refreshTasks(self):
+        data = self._safe_request("tasks.snapshot", {})
+        if data is not None:
+            self._apply_tasks(data)
+
+    @pyqtSlot(str, str, result=str)
+    def tasksAction(self, kind, data_json):
+        """Run a tasks panel action; returns "" or the error to show."""
+        try:
+            data = json.loads(data_json or "{}")
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data["kind"] = kind
+        data["session"] = json.loads(self._tasks_json).get("session", -1)
+        reply = self._safe_request("tasks.action", data)
         return "" if reply and reply.get("ok") else (reply or {}).get("error", "Sin conexión con Jugoo")
 
     @pyqtProperty(str, notify=bluetoothJsonChanged)
@@ -638,6 +674,58 @@ class CenterApi(QObject):
         if not data:
             return ""
         return str(data.get("name") or "")
+
+    @pyqtSlot(str, result=str)
+    def pickFile(self, title: str) -> str:
+        """Host file chooser; JSON {path, name, command} or "" if cancelled."""
+        data = self._safe_request("settings.pick_file", {"title": title or "Seleccionar archivo"})
+        if not data or not data.get("ok"):
+            return ""
+        return json.dumps(
+            {"path": data.get("path", ""), "name": data.get("name", ""), "command": data.get("command", "")},
+            ensure_ascii=False,
+        )
+
+    @pyqtSlot(result=str)
+    def shortcutsJson(self) -> str:
+        """User shortcuts + active Hyprland binds (read-only), as JSON."""
+        data = self._safe_request("shortcuts.snapshot", {})
+        return json.dumps(data or {"shortcuts": [], "active_binds": []}, ensure_ascii=False)
+
+    @pyqtSlot(str, str, result=str)
+    def saveShortcut(self, ident: str, entry_json: str) -> str:
+        """Add (empty ident) or update a user shortcut; returns "ok" or the error."""
+        try:
+            entry = json.loads(entry_json or "{}")
+        except json.JSONDecodeError:
+            return "Datos del atajo no válidos."
+        if not isinstance(entry, dict):
+            return "Datos del atajo no válidos."
+        payload = {
+            field: str(entry.get(field) or "")
+            for field in ("kind", "app_id", "app_name", "command", "mods", "key")
+        }
+        payload["kind"] = payload["kind"] or "app"
+        if ident:
+            payload["id"] = ident
+        data = self._safe_request("shortcuts.update" if ident else "shortcuts.add", payload)
+        return self._shortcut_result(data)
+
+    @pyqtSlot(str, result=str)
+    def deleteShortcut(self, ident: str) -> str:
+        return self._shortcut_result(self._safe_request("shortcuts.remove", {"id": ident}))
+
+    @staticmethod
+    def _shortcut_result(data) -> str:
+        if data and data.get("ok"):
+            return "ok"
+        return str((data or {}).get("error") or "No se pudo guardar el atajo.")
+
+    @pyqtSlot(result=str)
+    def allAppsJson(self) -> str:
+        """Installed apps without touching the launcher's query state."""
+        data = self._safe_request("apps.snapshot", {"query": ""})
+        return json.dumps((data or {}).get("apps") or [], ensure_ascii=False)
 
     @pyqtSlot(str, str, result=str)
     def pickImage(self, key: str, title: str) -> str:
@@ -959,6 +1047,9 @@ class CenterApi(QObject):
             if view == "bluetooth":
                 self._bluetooth_anchor_json = json.dumps(anchor or {})
                 self.bluetoothAnchorJsonChanged.emit()
+            if view == "tasks":
+                self._tasks_anchor_json = json.dumps(anchor or {})
+                self.tasksAnchorJsonChanged.emit()
             if view == "network":
                 self._network_anchor_json = json.dumps(anchor or {})
                 self.networkAnchorJsonChanged.emit()
@@ -984,6 +1075,8 @@ class CenterApi(QObject):
                 QTimer.singleShot(0, self.refreshBluetooth)
             elif view == "power":
                 QTimer.singleShot(0, self.refreshPower)
+            elif view == "tasks":
+                QTimer.singleShot(0, self.refreshTasks)
             return
         if op == "hide":
             self._set_visible(False, animate=not bool(payload.get("immediate")))
@@ -1048,6 +1141,9 @@ class CenterApi(QObject):
         if op == "steam.changed":
             self._apply_steam(payload)
             return
+        if op == "tasks.changed":
+            self._apply_tasks(payload)
+            return
         if op == "power.changed":
             self._apply_power(payload)
             return
@@ -1099,6 +1195,7 @@ class CenterApi(QObject):
         self._apply_notes(hello.get("notes") or {})
         self._apply_steam(hello.get("steam") or {})
         self._apply_power(hello.get("power") or {})
+        self._apply_tasks(hello.get("tasks") or {})
         pending = hello.get("pending_show")
         if isinstance(pending, dict):
             self._handle_push(Message(op="show", payload=pending))
@@ -1269,7 +1366,7 @@ class CenterApi(QObject):
             is_notifications = name == "jugoo-qt-notifications" or (
                 title.startswith(TITLE_QT_NOTIFICATIONS) and not is_deck
             )
-            if name in {"jugoo-qt-network", "jugoo-qt-bluetooth", "jugoo-qt-power"}:
+            if name in {"jugoo-qt-network", "jugoo-qt-bluetooth", "jugoo-qt-power", "jugoo-qt-tasks"}:
                 panel_view = name.removeprefix("jugoo-qt-")
                 show_panel = visible and self._view == panel_view
                 if show_panel or self._view != panel_view or not self._animate_close:

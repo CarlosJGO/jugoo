@@ -6,14 +6,27 @@ Rectangle {
     id: root
     property var bar
     property var payload: ({})
-    width: 174; height: 40; radius: Theme.r(11)
-    color: Theme.surface("surface")
-    border.width: 1; border.color: Theme.c("border")
+    // detailed: CPU/RAM/fan · icon: fan only, data in its tooltip · hidden.
+    readonly property string displayMode: payload.display_mode || "detailed"
+    readonly property bool compact: displayMode === "icon"
+    function fmt(value, suffix) {
+        return value === null || value === undefined ? "--" : Math.round(value) + suffix
+    }
+    readonly property string summary: "CPU " + fmt(payload.cpu, "%") + " · " + fmt(payload.temperature, " °C")
+        + "\nRAM " + fmt(payload.memory, "%") + (payload.used ? " · " + (payload.used / 1073741824).toFixed(1) + " GB" : "")
+        + (payload.gpu_tooltip ? "\n" + payload.gpu_tooltip : "")
+    visible: displayMode !== "hidden"
+    width: !visible ? 0 : compact ? 32 : 174
+    height: 40; radius: Theme.r(11)
+    color: compact ? "transparent" : Theme.surface("surface")
+    border.width: compact ? 0 : 1; border.color: Theme.c("border")
+    onWidthChanged: if (bar) bar.scheduleLayout()
     function thermal(level) {
         return Theme.c(level === "hot" ? "error" : level === "warm" ? "warning" : level === "cold" ? "info" : "success")
     }
     Column {
         x: 9; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+        visible: !root.compact
         Text { text: "CPU " + (root.payload.cpu === null || root.payload.cpu === undefined ? "--" : Math.round(root.payload.cpu)) + "%"; color: Theme.c("text"); font.pixelSize: 10 }
         Row {
             spacing: 4
@@ -26,6 +39,7 @@ Rectangle {
     BarButton {
         id: memory
         bar: root.bar; target: "memory"; x: 80; width: 59; height: 40
+        visible: !root.compact
         tooltip: "Memoria y procesos"
         Column {
             anchors.centerIn: parent
@@ -35,7 +49,9 @@ Rectangle {
     }
     Item {
         id: fan
-        x: 144; width: 24; height: 24; anchors.verticalCenter: parent.verticalCenter
+        objectName: "stats-fan"
+        x: root.compact ? (root.width - width) / 2 : 144
+        width: 24; height: 24; anchors.verticalCenter: parent.verticalCenter
         Repeater {
             model: 6
             Rectangle {
@@ -47,7 +63,17 @@ Rectangle {
         }
         Rectangle { anchors.centerIn: parent; width: 7; height: 7; radius: 3.5; color: root.thermal(root.payload.gpu_level) }
         RotationAnimator on rotation { from: 0; to: 360; duration: 2000; loops: Animation.Infinite; running: !!root.payload.fan && bar.state.animations && bar.visible }
-        MouseArea { id: fanMouse; anchors.fill: parent; hoverEnabled: true }
+        MouseArea {
+            id: fanMouse; anchors.fill: parent; hoverEnabled: true
+            // Compact mode: the fan stands in for the hidden memory button.
+            cursorShape: root.compact ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: if (root.compact) root.bar.send("click", "memory", 1, root.bar.itemRect(fan), {})
+        }
+        ToolTip.visible: root.compact && fanMouse.containsMouse
+        ToolTip.text: root.summary
     }
-    function report(anchors) { anchors.memory = bar.itemRect(memory) }
+    function report(anchors) {
+        if (!root.visible) return
+        anchors.memory = bar.itemRect(root.compact ? fan : memory)
+    }
 }

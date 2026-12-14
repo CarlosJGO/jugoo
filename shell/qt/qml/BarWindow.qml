@@ -110,7 +110,79 @@ Window {
             Row {
                 id: status
                 anchors.centerIn: parent; spacing: 2
-                BarButton { id: sound; radius: 0; width: 26; height: 49; iconSize: 17; bar: win; target: "sound"; icon: win.state.sound ? win.state.sound.icon || "" : ""; badge: win.state.sound ? win.state.sound.unread || 0 : 0; tooltip: "Sonido y notificaciones"; ink: win.state.sound && win.state.sound.paused ? Theme.c("warning") : win.state.sound && win.state.sound.muted ? Theme.c("error") : Theme.c("primary") }
+                // Sound: left click = notifications, right click = volume slider.
+                Item {
+                    id: soundControl
+                    property bool volumeOpen: false
+                    readonly property int volume: win.state.sound ? win.state.sound.volume || 0 : 0
+                    width: volumeOpen ? 150 : 26; height: 49
+                    clip: true
+                    Behavior on width { enabled: Theme.animations; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    function close() { volumeOpen = false; volumeCloseTimer.stop() }
+                    HoverHandler {
+                        id: volumeHover
+                        onHoveredChanged: if (hovered) volumeCloseTimer.stop()
+                                          else if (soundControl.volumeOpen && !volumeSlider.pressed) volumeCloseTimer.restart()
+                    }
+                    Timer { id: volumeCloseTimer; interval: 1800; onTriggered: soundControl.close() }
+                    WheelHandler {
+                        enabled: soundControl.volumeOpen
+                        onWheel: event => {
+                            var step = event.angleDelta.y > 0 ? 5 : event.angleDelta.y < 0 ? -5 : 0
+                            if (step) win.send("volume", "sound", 1, sound.rect(), {value: Math.max(0, Math.min(100, soundControl.volume + step))})
+                        }
+                    }
+                    BarButton {
+                        // Anchored right: the slider unfolds to the left and the icon stays under the cursor.
+                        id: sound; anchors.right: parent.right; radius: 0; width: 26; height: 49; iconSize: 17; bar: win; target: "sound"
+                        icon: win.state.sound ? win.state.sound.icon || "" : ""
+                        badge: win.state.sound ? win.state.sound.unread || 0 : 0
+                        tooltip: soundControl.volumeOpen ? "" : "Sonido y notificaciones · clic derecho: volumen"
+                        ink: win.state.sound && win.state.sound.paused ? Theme.c("warning") : win.state.sound && win.state.sound.muted ? Theme.c("error") : Theme.c("primary")
+                        localRightClick: true
+                        onRightClicked: {
+                            soundControl.volumeOpen = !soundControl.volumeOpen
+                            if (soundControl.volumeOpen && !volumeHover.hovered) volumeCloseTimer.restart()
+                        }
+                    }
+                    Slider {
+                        id: volumeSlider
+                        objectName: "bar-volume-slider"
+                        anchors.left: volumePercent.right; anchors.leftMargin: 2
+                        anchors.right: sound.left; anchors.rightMargin: 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        // Custom background/handle have no implicit size: without this the slider is 0px tall and unclickable.
+                        height: 24
+                        from: 0; to: 100; stepSize: 1
+                        enabled: soundControl.volumeOpen
+                        opacity: soundControl.volumeOpen ? 1 : 0
+                        Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 120 } }
+                        onMoved: win.send("volume", "sound", 1, sound.rect(), {value: Math.round(value)})
+                        onPressedChanged: if (!pressed && !volumeHover.hovered) volumeCloseTimer.restart()
+                        background: Rectangle {
+                            x: volumeSlider.leftPadding; y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
+                            width: volumeSlider.availableWidth; height: 4; radius: 2
+                            color: Theme.surface("surface_alt")
+                            Rectangle { width: volumeSlider.visualPosition * parent.width; height: parent.height; radius: 2; color: Theme.c("accent") }
+                        }
+                        handle: Rectangle {
+                            x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
+                            y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
+                            width: 12; height: 12; radius: 6
+                            color: Theme.c("text"); border.color: Theme.c("accent")
+                        }
+                    }
+                    Text {
+                        id: volumePercent
+                        anchors.left: parent.left; anchors.leftMargin: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 30; horizontalAlignment: Text.AlignRight
+                        opacity: volumeSlider.opacity
+                        text: Math.round(volumeSlider.value) + "%"
+                        color: Theme.c("text_muted"); font.pixelSize: 10
+                    }
+                    Binding { target: volumeSlider; property: "value"; value: soundControl.volume; when: !volumeSlider.pressed }
+                }
                 BarButton { id: network; radius: 0; bar: win; target: "network"; visible: !!icon; width: visible ? 26 : 0; height: 49; iconSize: 17; icon: win.state.network ? win.state.network.icon || "" : ""; tooltip: win.state.network ? win.state.network.tooltip || "" : ""
                     ink: Theme.networkInk(win.state.network ? win.state.network.state : "")
                     pulse: !!win.state.network && win.state.network.state === "connecting"

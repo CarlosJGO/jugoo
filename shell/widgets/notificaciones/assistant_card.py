@@ -234,6 +234,6 @@ class AssistantCard(Gtk.EventBox):
         return False
 
     def _on_leave_notify(self, _widget: Gtk.Widget, event: Gdk.EventCrossing) -> bool:
-        if is_pointer_leaving_surface(self, event):
+        if is_pointer_leaving_surface(event):
             self._restart_hide_timer()
         return False
