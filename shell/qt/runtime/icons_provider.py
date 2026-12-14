@@ -17,10 +17,30 @@ def configure_icon_theme(name: str = "") -> None:
     paths = [str(Path(root) / "icons") for root in roots]
     QIcon.setThemeSearchPaths(list(dict.fromkeys(paths + QIcon.themeSearchPaths())))
     QIcon.setFallbackThemeName("Adwaita")
+    _warn_if_no_svg_support()
     if name:
         QIcon.setThemeName(name)
     elif not QIcon.themeName():
         QIcon.setThemeName("Adwaita")
+
+
+_svg_checked = False
+
+
+def _warn_if_no_svg_support() -> None:
+    """Without Qt's SVG plugin, symbolic icons (SVG only) are skipped and the bar
+    shows the tinted ``application-x-executable`` silhouette (coloured diamonds)."""
+    global _svg_checked
+    if _svg_checked:
+        return
+    _svg_checked = True
+    from PyQt6.QtGui import QImageReader
+    if b"svg" not in [bytes(f) for f in QImageReader.supportedImageFormats()]:
+        import logging
+        logging.getLogger(__name__).warning(
+            "Qt sin soporte SVG: los iconos saldrán como rombos. "
+            "Instala qt6-svg (Arch) o qt6-svg-plugins (Debian), o ejecuta instalar.sh."
+        )
 
 
 class ThemeIconProvider(QQuickImageProvider):

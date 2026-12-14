@@ -44,7 +44,8 @@ REQUIRED_PACKAGES = (
     "python", "python-gobject", "python-cairo", "python-numpy",
     "gtk3", "gtk-layer-shell", "libdbusmenu-gtk3", "glib2",
     "desktop-file-utils", "gtk-update-icon-cache",
-    "python-pyqt6", "qt6-declarative", "qt6-wayland", "layer-shell-qt",
+    "python-pyqt6", "qt6-declarative", "qt6-wayland", "qt6-svg", "layer-shell-qt",
+    "adwaita-icon-theme", "librsvg",
     "pipewire", "pipewire-audio", "pipewire-pulse", "wireplumber", "libpulse",
     "networkmanager", "wl-clipboard", "wtype", "grim", "procps-ng", "hwdata",
 )

@@ -97,7 +97,8 @@ if [ "$DISTRO" = arch ]; then
         hyprland hyprlock hypridle hyprpaper hyprpolkitagent polkit
         python python-gobject python-cairo python-numpy
         gtk3 gtk-layer-shell libdbusmenu-gtk3 glib2 desktop-file-utils gtk-update-icon-cache
-        python-pyqt6 qt6-declarative qt6-wayland layer-shell-qt
+        python-pyqt6 qt6-declarative qt6-wayland qt6-svg layer-shell-qt
+        adwaita-icon-theme librsvg
         pipewire pipewire-audio pipewire-pulse wireplumber libpulse
         networkmanager wl-clipboard wtype grim procps-ng hwdata
     )
@@ -119,6 +120,7 @@ else
         qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-window
         qml6-module-qtquick-templates qml6-module-qtqml-workerscript
         layer-shell-qt qml6-module-org-kde-layershell
+        qt6-svg-plugins adwaita-icon-theme librsvg2-common
         pipewire pipewire-pulse wireplumber pulseaudio-utils
         network-manager wl-clipboard wtype grim procps hwdata
     )

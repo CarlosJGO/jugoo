@@ -26,6 +26,8 @@ desktop-file-utils gtk-update-icon-cache  | desktop-file-utils             — i
 # Menú central / paneles Qt (PyQt6 + QML, proceso aparte)
 python-pyqt6 qt6-declarative qt6-wayland  | python3-pyqt6 qt6-wayland qml6-module-qtquick{,-controls,-layouts,-shapes,-window,-templates} qml6-module-qtqml-workerscript
 layer-shell-qt                            | layer-shell-qt qml6-module-org-kde-layershell — capa overlay y teclado exclusivo
+qt6-svg                                   | qt6-svg-plugins                — iconos SVG en Qt: sin él los iconos simbólicos de la barra salen como rombos de color
+adwaita-icon-theme librsvg                | adwaita-icon-theme librsvg2-common — tema de iconos base (fallback) y SVG en GTK
 # Sin sudo (solo Arch): uv pip install --python /usr/bin/python3 --target .vendor 'PyQt6>=6.6'
 
 # Audio
