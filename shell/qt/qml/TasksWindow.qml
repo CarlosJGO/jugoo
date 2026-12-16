@@ -274,7 +274,7 @@ AnchoredPanelWindow {
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
                     spacing: 6
                     ThemedField { id: titleField; objectName: "tasks-title"; Layout.fillWidth: true; placeholderText: "Nueva tarea"; onAccepted: win.saveComposer() }
-                    ThemedField { id: notesField; Layout.fillWidth: true; placeholderText: "Notas (opcional)" }
+                    ThemedTextArea { id: notesField; objectName: "tasks-notes"; Layout.fillWidth: true; placeholderText: "Notas (opcional)" }
                     RowLayout {
                         Layout.fillWidth: true
                         Combo { id: categoryBox; Layout.fillWidth: true; model: [{id: "", label: "Sin categoría"}].concat(win.state.categories || []) }
