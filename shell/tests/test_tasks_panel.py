@@ -119,25 +119,55 @@ def test_worker_runs_off_the_calling_thread():
     assert seen == ["aidyc-tasks"]
 
 
-def test_gestor_sees_mine_and_team_sections():
+def _sections(provider, order=model.ORDER_GROUPS, tab=model.TAB_TODAY, local=None, tmp=None):
+    service = local or TasksService(EventBus(), path=tmp / "t.json")
+    return model.task_sections(service, provider, model.Taxonomy(lambda _k: None), tab=tab,
+                               browse_date=date.today(), order=order)
+
+
+def test_gestor_groups_local_mine_and_team(tmp_path):
+    local = TasksService(EventBus(), path=tmp_path / "t.json")
+    local.add_task("Comprar pan")
     provider = FakeProvider(gestor=True, usuario="yo")
     provider.add(1, "Asignada a mí", asignado="yo")
     provider.add(2, "Mía sin asignar", creador="yo")
     provider.add(3, "De Ana", asignado="ana")
     provider.add(4, "Hecha", asignado="ana", estado="completada")
-    sections, empty = model.aidyc_sections(provider, model.Taxonomy(lambda _k: None))
+    sections, empty = _sections(provider, local=local)
     titles = {s["title"]: [r["title"] for r in s["rows"]] for s in sections}
     assert empty == ""
-    assert titles == {"Asignadas a mí": ["Asignada a mí", "Mía sin asignar"],
-                      "Equipo": ["De Ana"], "Completadas": ["Hecha"]}
-    assert all(not r["can_delete"] for s in sections for r in s["rows"])
+    assert titles == {"Local": ["Comprar pan"], "AIDYC · Asignadas a mí": ["Asignada a mí", "Mía sin asignar"],
+                      "AIDYC · Equipo": ["De Ana"]}
+    sources = {r["title"]: r["source"] for s in sections for r in s["rows"]}
+    assert sources["Comprar pan"] == "local" and sources["De Ana"] == "aidyc"
+    assert all(not r["can_delete"] for s in sections[1:] for r in s["rows"])
+    done, _ = _sections(provider, tab=model.TAB_DONE, local=local)
+    assert [(s["title"], [r["title"] for r in s["rows"]]) for s in done] == [("AIDYC", ["Hecha"])]
 
 
-def test_member_sees_plain_pending():
+def test_member_sees_one_aidyc_group(tmp_path):
     provider = FakeProvider(gestor=False)
     provider.add(1, "Mía", asignado="yo")
-    sections, _ = model.aidyc_sections(provider, model.Taxonomy(lambda _k: None))
-    assert [s["title"] for s in sections] == ["Pendientes"]
+    sections, _ = _sections(provider, tmp=tmp_path)
+    assert [s["title"] for s in sections] == ["AIDYC"]
+
+
+def test_creation_order_mixes_sources(tmp_path):
+    local = TasksService(EventBus(), path=tmp_path / "t.json")
+    local.add_task("Local nueva")
+    provider = FakeProvider()
+    provider.add(1, "Remota vieja")
+    provider._board[0] = provider._board[0].__class__(**{**provider._board[0].__dict__, "created_at": "2020-01-01 09:00:00"})
+    sections, _ = _sections(provider, order=model.ORDER_CREATED, local=local)
+    assert len(sections) == 1 and sections[0]["title"] == ""
+    assert [r["title"] for r in sections[0]["rows"]] == ["Remota vieja", "Local nueva"]
+
+
+def test_aidyc_hidden_while_logged_out(tmp_path):
+    provider = FakeProvider(needs_login=True)
+    provider.add(1, "No se ve")
+    sections, empty = _sections(provider, tmp=tmp_path)
+    assert sections == [] and empty == "No hay tareas pendientes"
 
 
 @pytest.fixture
@@ -150,12 +180,25 @@ def panel(tmp_path):
     return QtTasksPanel(host, local, aidyc, lambda _k: None), provider
 
 
-def test_switching_to_aidyc_reads_cache_without_network(panel):
+def test_snapshot_and_order_read_cache_without_network(panel):
     qt, provider = panel
-    assert qt.handle({"session": 5, "kind": "view", "source": "aidyc"})["ok"]
+    provider.add(1, "Remota")
+    assert qt.handle({"session": 5, "kind": "view", "order": "creacion"})["ok"]
     snapshot = qt.snapshot()
-    assert snapshot["source"] == "aidyc" and snapshot["aidyc"]["enabled"]
+    assert snapshot["order"] == "creacion" and snapshot["aidyc"]["enabled"]
+    assert [r["title"] for s in snapshot["sections"] for r in s["rows"]] == ["Remota"]
     assert provider.calls == []  # no pull, no users
+
+
+def test_actions_route_by_task_source(panel):
+    qt, provider = panel
+    provider.add(1, "Remota")
+    qt.handle({"session": 5, "kind": "save", "title": "Nueva AIDYC", "source": "aidyc"})
+    qt.handle({"session": 5, "kind": "save", "title": "Nueva local", "source": "local"})
+    qt.handle({"session": 5, "kind": "toggle", "id": "aidyc:1"})
+    assert "create" in provider.calls and "toggle" in provider.calls
+    assert [r.title for r in qt.service.records()] == ["Nueva local"]
+    assert qt.handle({"session": 5, "kind": "delete", "id": "aidyc:1"})["error"]
 
 
 def test_local_save_toggle_delete_and_date_view(panel):
@@ -167,7 +210,7 @@ def test_local_save_toggle_delete_and_date_view(panel):
     assert [r["done"] for s in qt.snapshot()["sections"] for r in s["rows"]] == [True]
     assert qt.handle({"session": 5, "kind": "view", "date": "no-es-fecha"})["error"]
     qt.handle({"session": 5, "kind": "delete", "id": rows[0]["id"]})
-    assert qt.snapshot()["empty"] == "No hay tareas todavía"
+    assert qt.snapshot()["empty"] == "No hay tareas pendientes"
 
 
 def test_stale_session_is_rejected(panel):
@@ -175,14 +218,14 @@ def test_stale_session_is_rejected(panel):
     assert not qt.handle({"session": 4, "kind": "sync"})["ok"]
 
 
-def test_disabled_aidyc_forces_local_source(tmp_path):
+def test_disabled_aidyc_shows_only_local(tmp_path):
     host = SimpleNamespace(_show_generation=1, is_visible=True, current_view="tasks",
                            _server=SimpleNamespace(broadcast=Mock()))
     aidyc, _ = _service(None)
     qt = QtTasksPanel(host, TasksService(EventBus(), path=tmp_path / "t.json"), aidyc, lambda _k: None)
-    qt.source = "aidyc"
     snapshot = qt.snapshot()
-    assert snapshot["source"] == "local" and snapshot["aidyc"] == {"enabled": False}
+    assert snapshot["aidyc"] == {"enabled": False}
+    assert qt.handle({"session": 1, "kind": "save", "title": "x", "source": "aidyc"})["error"]
 
 
 def _msg(payload):

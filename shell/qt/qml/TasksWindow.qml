@@ -6,8 +6,9 @@ import theme 1.0
 import "components"
 import "network"
 
-// Tasks panel anchored to the bar button. Sections come computed from Python
-// (shell/servicios/tareas/panel.py); AIDYC only reads the local cache here and
+// Tasks panel anchored to the bar button. Local and AIDYC tasks share one list
+// (each row tagged #local / #aidyc); sections come computed from Python
+// (shell/servicios/tareas/panel.py). AIDYC only reads the local cache here and
 // syncs when Jugoo starts, after login, or when the user presses Sync.
 AnchoredPanelWindow {
     id: win
@@ -38,9 +39,14 @@ AnchoredPanelWindow {
     property string editing: ""
     property string repeat: "none"
     property var expanded: ({})
+    // Where the composer saves: "local" | "aidyc" (fixed by the row when editing).
+    property string composerSource: "local"
+    property bool showLogin: false
     readonly property var aidyc: state.aidyc || ({enabled: false})
-    readonly property bool aidycMode: state.source === "aidyc"
-    readonly property bool needsLogin: aidycMode && !!aidyc.needs_login
+    readonly property bool aidycMode: composerSource === "aidyc"
+    readonly property bool needsLogin: !!aidyc.enabled && !!aidyc.needs_login
+    readonly property bool aidycReady: !!aidyc.enabled && !aidyc.needs_login
+    readonly property var orders: [{id: "grupos", label: "Por origen"}, {id: "creacion", label: "Por creación"}]
 
     function reload() {
         try { state = JSON.parse(CenterApi.tasksJson || "{}") } catch (e) { state = {sections: []} }
@@ -65,6 +71,7 @@ AnchoredPanelWindow {
         feedback = ""
         var e = row ? (row.edit || {}) : {}
         editing = row ? row.id : "new"
+        composerSource = row ? (row.source || "local") : "local"
         repeat = e.repeat || "none"
         titleField.text = e.title || ""
         notesField.text = e.notes || ""
@@ -79,6 +86,7 @@ AnchoredPanelWindow {
         if (!titleField.text.trim()) { titleField.forceActiveFocus(); return }
         var data = {
             id: editing === "new" ? "" : editing,
+            source: composerSource,
             title: titleField.text, notes: notesField.text, repeat: repeat,
             due_date: repeat === "none" ? dueField.text.trim() : "",
             month_day: monthDay.value,
@@ -93,6 +101,7 @@ AnchoredPanelWindow {
         panel.opacity = 1
         feedback = ""
         editing = ""
+        showLogin = false
         expanded = ({})
         placement = JSON.parse(CenterApi.tasksAnchorJson || "{}")
         reload()
@@ -120,6 +129,7 @@ AnchoredPanelWindow {
     component Tab: NetworkButton {
         property bool active: false
         Layout.fillWidth: true
+        Layout.preferredWidth: implicitWidth  // share spare room, never elide a long label first
         implicitHeight: 30
         primary: active
     }
@@ -190,21 +200,28 @@ AnchoredPanelWindow {
                 Label { Layout.fillWidth: true; text: "Tareas"; font.pixelSize: 20; font.bold: true; color: Theme.c("text") }
                 NetworkButton {
                     objectName: "tasks-sync"
-                    visible: win.aidycMode && !win.needsLogin
+                    visible: win.aidycReady
                     enabled: !win.aidyc.busy
                     text: win.aidyc.busy ? "Sincronizando…" : "Sync"
                     implicitHeight: 30
                     onClicked: win.act("sync")
                 }
                 NetworkButton {
-                    visible: win.aidycMode && !!win.aidyc.session
+                    visible: !!win.aidyc.enabled && !!win.aidyc.session
                     text: "Salir"
                     implicitHeight: 30
                     onClicked: win.act("logout")
                 }
                 NetworkButton {
+                    objectName: "tasks-aidyc-login"
+                    visible: win.needsLogin
+                    text: win.showLogin ? "Cerrar" : "AIDYC"
+                    implicitHeight: 30
+                    Accessible.name: "Entrar en AIDYC"
+                    onClicked: win.showLogin = !win.showLogin
+                }
+                NetworkButton {
                     objectName: "tasks-new"
-                    visible: !win.needsLogin
                     primary: true
                     text: win.editing ? "Cerrar" : "Nueva"
                     implicitHeight: 30
@@ -213,23 +230,14 @@ AnchoredPanelWindow {
                 NetworkButton { text: "✕"; implicitWidth: 30; implicitHeight: 30; Accessible.name: "Cerrar tareas"; onClicked: CenterApi.requestHide() }
             }
 
-            // —— Locales | AIDYC (only with the integration on) ——
-            RowLayout {
-                objectName: "tasks-sources"
-                visible: !!win.aidyc.enabled
-                Layout.fillWidth: true
-                spacing: 4
-                Tab { text: "Locales"; active: !win.aidycMode; onClicked: { win.editing = ""; win.act("view", {source: "local"}) } }
-                Tab { objectName: "tasks-source-aidyc"; text: "AIDYC"; active: win.aidycMode; onClicked: { win.editing = ""; win.act("view", {source: "aidyc"}) } }
-            }
             Label {
-                visible: win.aidycMode
+                visible: !!win.aidyc.enabled
                 Layout.fillWidth: true
                 text: win.aidyc.status || ""
                 color: Theme.c("text_muted"); font.pixelSize: 11; elide: Text.ElideRight
             }
             Label {
-                visible: !!win.feedback || (win.aidycMode && !!win.aidyc.notice)
+                visible: !!win.feedback || (!!win.aidyc.enabled && !!win.aidyc.notice)
                 Layout.fillWidth: true
                 text: win.feedback || win.aidyc.notice || ""
                 color: Theme.c("warning"); font.pixelSize: 11; wrapMode: Text.Wrap
@@ -238,14 +246,15 @@ AnchoredPanelWindow {
 
             // —— AidyC login ——
             ColumnLayout {
-                visible: win.needsLogin
+                objectName: "tasks-login"
+                visible: win.needsLogin && win.showLogin
                 Layout.fillWidth: true
                 spacing: 6
                 ThemedField { id: userField; objectName: "tasks-login-user"; Layout.fillWidth: true; placeholderText: "Usuario"; onAccepted: passField.forceActiveFocus() }
                 ThemedField { id: passField; objectName: "tasks-login-password"; Layout.fillWidth: true; placeholderText: "Contraseña"; echoMode: TextInput.Password; onAccepted: loginButton.clicked() }
                 RowLayout {
                     Layout.fillWidth: true
-                    CheckBox { id: remember; text: "Recordarme" }
+                    ThemedCheckBox { id: remember; text: "Recordarme" }
                     Item { Layout.fillWidth: true }
                     NetworkButton {
                         id: loginButton
@@ -273,6 +282,15 @@ AnchoredPanelWindow {
                     id: composer
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
                     spacing: 6
+                    RowLayout {
+                        objectName: "tasks-composer-source"
+                        visible: win.editing === "new" && win.aidycReady
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Label { text: "Guardar en"; color: Theme.c("text_muted"); font.pixelSize: 11 }
+                        Tab { text: "Local"; active: win.composerSource === "local"; onClicked: win.composerSource = "local" }
+                        Tab { objectName: "tasks-composer-aidyc"; text: "AIDYC"; active: win.composerSource === "aidyc"; onClicked: { win.composerSource = "aidyc"; win.repeat = "none" } }
+                    }
                     ThemedField { id: titleField; objectName: "tasks-title"; Layout.fillWidth: true; placeholderText: "Nueva tarea"; onAccepted: win.saveComposer() }
                     ThemedTextArea { id: notesField; objectName: "tasks-notes"; Layout.fillWidth: true; placeholderText: "Notas (opcional)" }
                     RowLayout {
@@ -317,17 +335,26 @@ AnchoredPanelWindow {
                 }
             }
 
-            // —— Hoy | Completadas | Por fecha (local) ——
+            // —— Hoy | Completadas | Por fecha + orden ——
             RowLayout {
-                visible: !win.aidycMode
                 Layout.fillWidth: true
                 spacing: 4
                 Tab { text: "Hoy"; active: win.state.tab === "hoy"; onClicked: win.act("view", {tab: "hoy"}) }
                 Tab { text: "Completadas"; active: win.state.tab === "completadas"; onClicked: win.act("view", {tab: "completadas"}) }
                 Tab { objectName: "tasks-tab-date"; text: "Por fecha"; active: win.state.tab === "por_fecha"; onClicked: win.act("view", {tab: "por_fecha"}) }
+                Combo {
+                    id: orderBox
+                    objectName: "tasks-order"
+                    Layout.preferredWidth: 112
+                    implicitHeight: 30
+                    model: win.orders
+                    currentIndex: Math.max(0, win.indexOfId(win.orders, win.state.order || "grupos"))
+                    onActivated: function(index) { win.act("view", {order: win.orders[index].id}) }
+                    Accessible.name: "Ordenar tareas"
+                }
             }
             RowLayout {
-                visible: !win.aidycMode && win.state.tab === "por_fecha"
+                visible: win.state.tab === "por_fecha"
                 Layout.fillWidth: true
                 spacing: 4
                 NetworkButton { text: "‹"; implicitWidth: 32; implicitHeight: 30; Accessible.name: "Día anterior"; onClicked: win.act("view", {date: win.shiftDate(win.state.date, -1)}) }
@@ -345,7 +372,6 @@ AnchoredPanelWindow {
             // —— Sections ——
             Flickable {
                 id: listFlick
-                visible: !win.needsLogin
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
@@ -373,7 +399,7 @@ AnchoredPanelWindow {
                             required property var modelData
                             Layout.fillWidth: true
                             spacing: 4
-                            Label { text: modelData.title; color: Theme.c("text"); font.pixelSize: 12; font.bold: true; Layout.topMargin: 4 }
+                            Label { visible: !!modelData.title; text: modelData.title; color: Theme.c("text"); font.pixelSize: 12; font.bold: true; Layout.topMargin: 4 }
                             Label {
                                 visible: modelData.rows.length === 0 && !!modelData.empty
                                 text: modelData.empty || ""
@@ -400,7 +426,7 @@ AnchoredPanelWindow {
                                         RowLayout {
                                             Layout.fillWidth: true
                                             spacing: 4
-                                            CheckBox {
+                                            ThemedCheckBox {
                                                 objectName: "task-check"
                                                 checked: row.modelData.done
                                                 enabled: row.modelData.can_toggle
@@ -425,9 +451,20 @@ AnchoredPanelWindow {
                                                     elide: Text.ElideRight
                                                 }
                                                 Flow {
-                                                    visible: !!row.modelData.category || !!row.modelData.priority
+                                                    visible: tag.visible || !!row.modelData.category || !!row.modelData.priority
                                                     Layout.fillWidth: true
                                                     spacing: 4
+                                                    // #local / #aidyc (only meaningful with AIDYC on).
+                                                    Rectangle {
+                                                        id: tag
+                                                        objectName: "task-tag"
+                                                        visible: !!win.aidyc.enabled && !!row.modelData.source
+                                                        radius: Theme.r(6)
+                                                        color: Qt.alpha(row.modelData.source === "aidyc" ? Theme.c("accent") : Theme.c("text_muted"), 0.2)
+                                                        implicitWidth: tagLabel.implicitWidth + 10
+                                                        implicitHeight: tagLabel.implicitHeight + 2
+                                                        Label { id: tagLabel; anchors.centerIn: parent; text: "#" + (row.modelData.source || ""); color: Theme.c("text"); font.pixelSize: 10; font.bold: true }
+                                                    }
                                                     Repeater {
                                                         model: [row.modelData.category, row.modelData.priority].filter(function(x) { return !!x })
                                                         delegate: Rectangle {

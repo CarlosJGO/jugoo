@@ -1,4 +1,4 @@
-"""TasksWindow.qml driven by the real QtTasksPanel (local tasks + AIDYC tab)."""
+"""TasksWindow.qml driven by the real QtTasksPanel (local + AIDYC in one list)."""
 import os
 from datetime import date
 from pathlib import Path
@@ -25,7 +25,7 @@ def _names(item):
     return names
 
 
-def test_tasks_window_creates_local_task_and_switches_to_aidyc(tmp_path):
+def test_tasks_window_lists_local_and_aidyc_together(tmp_path):
     from shell.qt.runtime.icons_provider import ThemeIconProvider, configure_icon_theme
     from shell.qt.runtime.layer_shell import configure_layer_shell
     from shell.tests.qt_support import gui_application
@@ -78,14 +78,25 @@ def test_tasks_window_creates_local_task_and_switches_to_aidyc(tmp_path):
         titles = [r.title for r in panel.service.snapshot.tasks]
         assert titles == ["Comprar pan"]
         assert panel.service.records()[0].due_date == date.today().isoformat()
-        # AIDYC tab: sections from the cache, no network call.
-        assert "tasks-sources" in _names(win.contentItem())
-        win.act("view", {"source": "aidyc"})
+        # One list: local + AIDYC (from the cache, no network call), tagged by source.
+        state = win.property("state").toVariant()
+        assert [s["title"] for s in state["sections"]] == ["Local", "AIDYC · Asignadas a mí", "AIDYC · Equipo"]
+        assert provider.calls == []
+        names = _names(win.contentItem())
+        assert {"task-row-aidyc:7", "task-row-aidyc:8", "task-tag", "tasks-order"} <= names
+        assert "tasks-sources" not in names
+        # Order by creation: a single untitled section.
+        win.act("view", {"order": "creacion"})
         QTest.qWait(30)
         state = win.property("state").toVariant()
-        assert [s["title"] for s in state["sections"]] == ["Asignadas a mí", "Equipo"]
-        assert provider.calls == []
-        assert {"task-row-aidyc:7", "task-row-aidyc:8"} <= _names(win.contentItem())
+        assert [s["title"] for s in state["sections"]] == [""] and len(state["sections"][0]["rows"]) == 3
+        # New AIDYC task from the composer's source picker.
+        win.openComposer(None)
+        win.setProperty("composerSource", "aidyc")
+        win.findChild(QObject, "tasks-title").setProperty("text", "Enviar informe")
+        win.saveComposer()
+        assert "create" in provider.calls
+        provider.calls.clear()
         win.act("sync", {})
         assert provider.calls[:1] == ["pull"]
         QTest.qWait(500)

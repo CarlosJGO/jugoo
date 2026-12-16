@@ -1,7 +1,9 @@
 """Tasks panel (local + AIDYC) for the Qt bar popup.
 
-View state (tab, date, source) lives here so the sections are computed in
-Python. Nothing in this adapter waits on the network: AIDYC goes through
+View state (tab, date, order) lives here so the sections are computed in
+Python. Local and AIDYC tasks share one list; each action is routed by the
+task id (``aidyc:N`` = AIDYC), and a new task by the composer's ``source``.
+Nothing in this adapter waits on the network: AIDYC goes through
 ``AidycTasksService``, which works off the UI thread.
 """
 from __future__ import annotations
@@ -27,29 +29,21 @@ class QtTasksPanel:
         self.geometry = None
         self.max_height = None
         self.tab = model.TAB_TODAY
-        self.source = model.SOURCE_LOCAL
+        self.order = model.ORDER_GROUPS
         self.browse_date = date.today()
 
     # —— presentation ——
     def snapshot(self) -> dict[str, Any]:
         taxonomy = model.Taxonomy(self._get)
-        aidyc_on = self.aidyc is not None and self.aidyc.enabled
-        if not aidyc_on:
-            self.source = model.SOURCE_LOCAL
-        if self.source == model.SOURCE_AIDYC:
-            provider = self.aidyc.provider
-            if provider.needs_login:
-                sections, empty = [], ""
-            else:
-                sections, empty = model.aidyc_sections(provider, taxonomy)
-        else:
-            sections, empty = model.local_sections(self.service, taxonomy, tab=self.tab,
-                                                   browse_date=self.browse_date)
+        aidyc_on = self._aidyc_on()
+        sections, empty = model.task_sections(
+            self.service, self.aidyc.provider if aidyc_on else None, taxonomy,
+            tab=self.tab, browse_date=self.browse_date, order=self.order)
         return {
             "session": self.host._show_generation,
             "card_geometry": self.geometry,
             "max_height": self.max_height,
-            "source": self.source,
+            "order": self.order,
             "tab": self.tab,
             "date": self.browse_date.isoformat(),
             "date_label": format_day_label(self.browse_date),
@@ -96,8 +90,8 @@ class QtTasksPanel:
     def _on_view(self, payload):
         if payload.get("tab") in model.TABS:
             self.tab = payload["tab"]
-        if payload.get("source") in {model.SOURCE_LOCAL, model.SOURCE_AIDYC}:
-            self.source = payload["source"]
+        if payload.get("order") in model.ORDERS:
+            self.order = payload["order"]
         if "date" in payload:
             parsed = parse_iso_date(str(payload.get("date") or ""))
             if parsed is None:
@@ -105,12 +99,20 @@ class QtTasksPanel:
             self.browse_date = parsed
         return ""
 
-    def _aidyc_mode(self) -> bool:
-        return self.source == model.SOURCE_AIDYC and self.aidyc is not None and self.aidyc.enabled
+    def _aidyc_on(self) -> bool:
+        return self.aidyc is not None and self.aidyc.enabled
+
+    def _aidyc_ready(self) -> bool:
+        return self._aidyc_on() and not self.aidyc.provider.needs_login
+
+    def _is_aidyc(self, payload) -> bool:
+        return model.is_aidyc_id(str(payload.get("id") or ""))
 
     def _on_toggle(self, payload):
         task_id = str(payload.get("id") or "")
-        if self._aidyc_mode():
+        if self._is_aidyc(payload):
+            if not self._aidyc_ready():
+                return "AIDYC no está disponible"
             self.aidyc.toggle(task_id)
             return ""
         on_date = parse_iso_date(str(payload.get("date") or "")) or date.today()
@@ -118,13 +120,13 @@ class QtTasksPanel:
         return ""
 
     def _on_delete(self, payload):
-        if self._aidyc_mode():
+        if self._is_aidyc(payload):
             return "Las tareas de AIDYC no se borran desde Jugoo"
         self.service.delete(str(payload.get("id") or ""))
         return ""
 
     def _on_snooze(self, payload):
-        if not self._aidyc_mode():
+        if not self._is_aidyc(payload) or not self._aidyc_ready():
             return "Solo las tareas de AIDYC se pueden posponer"
         self.aidyc.snooze(str(payload.get("id") or ""))
         return ""
@@ -140,7 +142,10 @@ class QtTasksPanel:
         category = str(payload.get("category_id") or "") or None
         priority = str(payload.get("priority_id") or "") or None
         notes = str(payload.get("notes") or "").strip()
-        if self._aidyc_mode():
+        to_aidyc = model.is_aidyc_id(task_id) if task_id else payload.get("source") == model.SOURCE_AIDYC
+        if to_aidyc:
+            if not self._aidyc_ready():
+                return "Inicia sesión en AIDYC para guardar tareas allí"
             body = {"titulo": title, "descripcion": notes, "categoria": category or "general",
                     "prioridad": priority or "media", "fecha_limite": due or ""}
             assignee = str(payload.get("assignee") or "")

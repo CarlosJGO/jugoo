@@ -390,8 +390,8 @@ Window {
                                     Slider { Layout.fillWidth: true; palette.highlight: Theme.c("accent"); from: modelData.min; to: modelData.max; stepSize: 1; value: win.draft.style[modelData.key] || 0; onMoved: win.styleChange(modelData.key, value); Accessible.name: modelData.label }
                                 }
                             }
-                            CheckBox { contentItem: Label { text: "Papel rayado"; color: Theme.c("text"); leftPadding: 30; verticalAlignment: Text.AlignVCenter } text: "Papel rayado"; checked: win.draft.style.ruled !== false; onClicked: win.styleChange("ruled", checked) }
-                            CheckBox { contentItem: Label { text: "Mostrar pin"; color: Theme.c("text"); leftPadding: 30; verticalAlignment: Text.AlignVCenter } text: "Mostrar pin"; checked: win.draft.style.pinned !== false; onClicked: win.styleChange("pinned", checked) }
+                            ThemedCheckBox { text: "Papel rayado"; checked: win.draft.style.ruled !== false; onClicked: win.styleChange("ruled", checked) }
+                            ThemedCheckBox { text: "Mostrar pin"; checked: win.draft.style.pinned !== false; onClicked: win.styleChange("pinned", checked) }
                             NetworkButton { text: "Reintentar guardado"; visible: !!win.error; onClicked: { win.dirty = true; win.flush() } }
                         }
                     }

@@ -225,7 +225,7 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("invalid tasks session")
         if payload.get("kind") not in _TASK_ACTIONS:
             raise BridgeError("invalid tasks action")
-        for field in ("id", "tab", "source", "date", "title", "notes", "repeat", "due_date",
+        for field in ("id", "tab", "source", "order", "date", "title", "notes", "repeat", "due_date",
                       "category_id", "priority_id", "assignee", "username", "password"):
             if field in payload and not isinstance(payload[field], str):
                 raise BridgeError(f"tasks.action.{field} must be a string")

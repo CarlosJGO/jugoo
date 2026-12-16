@@ -317,9 +317,9 @@ Rectangle {
                     font.pixelSize: 12
                     font.bold: true
                 }
-                CheckBox { id: ctrlMod; text: "Ctrl" }
-                CheckBox { id: altMod; text: "Alt" }
-                CheckBox { id: shiftMod; text: "Shift" }
+                ThemedCheckBox { id: ctrlMod; text: "Ctrl" }
+                ThemedCheckBox { id: altMod; text: "Alt" }
+                ThemedCheckBox { id: shiftMod; text: "Shift" }
                 ThemedField {
                     id: keyField
                     objectName: "shortcut-key"

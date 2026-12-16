@@ -103,31 +103,17 @@ Item {
                 }
             }
 
-            CheckBox {
+            ThemedCheckBox {
                 id: hiddenBox
                 text: "Ocultas"
                 checked: CenterApi.includeHidden
                 onToggled: CenterApi.setIncludeHidden(checked)
-                contentItem: Text {
-                    text: hiddenBox.text
-                    color: Theme.c("text", "#f2f0ff")
-                    font.pixelSize: 12
-                    leftPadding: hiddenBox.indicator.width + 6
-                    verticalAlignment: Text.AlignVCenter
-                }
             }
-            CheckBox {
+            ThemedCheckBox {
                 id: ignoredBox
                 text: "Ignoradas"
                 checked: CenterApi.includeIgnored
                 onToggled: CenterApi.setIncludeIgnored(checked)
-                contentItem: Text {
-                    text: ignoredBox.text
-                    color: Theme.c("text", "#f2f0ff")
-                    font.pixelSize: 12
-                    leftPadding: ignoredBox.indicator.width + 6
-                    verticalAlignment: Text.AlignVCenter
-                }
             }
         }
 

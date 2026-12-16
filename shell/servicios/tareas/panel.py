@@ -1,8 +1,10 @@
 """Tasks panel view-model (toolkit-agnostic): sections and rows as plain dicts.
 
-Local tasks keep the Hoy / Completadas / Por fecha views. AIDYC tasks come from
-the local cache only (see ``aidyc_service``) and are split into "Asignadas a
-mí" and "Equipo" so a manager sees both scopes the server returns.
+Local and AIDYC tasks share one list; every row carries ``source`` ("local" |
+"aidyc") and the UI shows it as a #tag. The Hoy / Completadas / Por fecha tabs
+apply to both. ``ORDER_GROUPS`` groups by source (AIDYC split into "Asignadas
+a mí" / "Equipo" for managers); ``ORDER_CREATED`` is one list by creation time.
+AIDYC tasks come from the local cache only (see ``aidyc_service``).
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from ...settings.task_taxonomy import (
     sort_by_priority,
 )
 from .aidyc_mapping import assignee_label
-from .logic import format_day_label, meta_label
+from .logic import meta_label
 
 TAB_TODAY = "hoy"
 TAB_DONE = "completadas"
@@ -28,6 +30,10 @@ TAB_BY_DATE = "por_fecha"
 TABS = (TAB_TODAY, TAB_DONE, TAB_BY_DATE)
 SOURCE_LOCAL = "local"
 SOURCE_AIDYC = "aidyc"
+SOURCES = (SOURCE_LOCAL, SOURCE_AIDYC)
+ORDER_GROUPS = "grupos"
+ORDER_CREATED = "creacion"
+ORDERS = (ORDER_GROUPS, ORDER_CREATED)
 
 
 class Taxonomy:
@@ -67,9 +73,19 @@ def _section(title: str, rows: list[dict[str, Any]], empty: str = "") -> dict[st
     return {"title": title, "rows": rows, "empty": empty}
 
 
-def local_sections(service, taxonomy: Taxonomy, *, tab: str, browse_date: date,
-                   today: date | None = None) -> tuple[list[dict[str, Any]], str]:
-    """Return ``(sections, empty_text)`` for the local source."""
+def is_aidyc_id(task_id: str) -> bool:
+    return str(task_id or "").startswith("aidyc:")
+
+
+def _created_key(row: dict[str, Any]) -> tuple[bool, str]:
+    """Comparable creation time (local is ISO ``T``, AIDYC may use a space); unknown last."""
+    stamp = str(row.get("created_at") or "").strip().replace(" ", "T")[:19]
+    return (not stamp, stamp)
+
+
+def local_rows(service, taxonomy: Taxonomy, *, tab: str, browse_date: date,
+               today: date | None = None) -> list[dict[str, Any]]:
+    """Local rows for ``tab``, already in the panel's natural order."""
     today = today or date.today()
     records = {record.id: record for record in service.records()}
 
@@ -82,24 +98,16 @@ def local_sections(service, taxonomy: Taxonomy, *, tab: str, browse_date: date,
                 "due_date": record.due_date or "", "month_day": record.month_day,
                 "category_id": record.category_id or "", "priority_id": record.priority_id or "",
             } if record is not None else None
-            result.append(_row(item, taxonomy, edit=edit))
+            created = record.created_at if record is not None else item.created_at
+            result.append(_row(item, taxonomy, edit=edit, source=SOURCE_LOCAL, created_at=created))
         return result
 
     if tab == TAB_DONE:
-        items = list(service.completed())
-        if not items:
-            return [_section("Completadas", [], "Nada completado todavía")], ""
-        return [_section("Completadas", rows(items))], ""
-
+        return rows(service.completed())
     if tab == TAB_BY_DATE:
-        heading = format_day_label(browse_date)
-        if browse_date == today:
-            heading = f"Hoy · {heading}"
-        items = sort_by_priority(list(service.tasks_for_date(browse_date)), taxonomy.weights)
-        return [_section(heading, rows(items), "Sin tareas este día")], ""
-
+        return rows(sort_by_priority(list(service.tasks_for_date(browse_date)), taxonomy.weights))
     if not records:
-        return [], "No hay tareas todavía"
+        return []
     board = list(service.snapshot.tasks)
     overdue = sort_by_priority([i for i in board if i.status == TASK_STATUS_OVERDUE], taxonomy.weights)
     today_items = [i for i in board if i.status != TASK_STATUS_OVERDUE]
@@ -108,14 +116,7 @@ def local_sections(service, taxonomy: Taxonomy, *, tab: str, browse_date: date,
     later = sort_by_priority(
         [i for i in service.upcoming() if i.status != TASK_STATUS_COMPLETED], taxonomy.weights
     )
-    sections = []
-    if overdue:
-        sections.append(_section("Vencidas", rows(overdue)))
-    sections.append(_section(f"Hoy · {format_day_label(today)}", rows(open_today + done_today),
-                             "Nada pendiente hoy"))
-    if later:
-        sections.append(_section("Próximas", rows(later)))
-    return sections, ""
+    return rows(overdue + open_today + later + done_today)
 
 
 def is_mine(snapshot: dict[str, Any], usuario: str) -> bool:
@@ -129,50 +130,74 @@ def is_mine(snapshot: dict[str, Any], usuario: str) -> bool:
     return str(snapshot.get("creado_por_id") or "").strip().casefold() == me
 
 
-def aidyc_sections(provider, taxonomy: Taxonomy, *, today: date | None = None
-                   ) -> tuple[list[dict[str, Any]], str]:
-    if provider is None:
-        return [], "Configura AIDYC en Ajustes → Avanzado"
+def aidyc_rows(provider, taxonomy: Taxonomy, *, tab: str, browse_date: date,
+               today: date | None = None) -> list[dict[str, Any]]:
+    """AIDYC rows for ``tab`` (Hoy = pending, Completadas = done, Por fecha = due that day).
+
+    Each row carries ``mine`` so the grouped view can split a manager's team.
+    """
+    if provider is None or provider.needs_login:
+        return []
     links = {link.local_id: link for link in provider.links()}
     board = list(provider.board(today))
-    if not board:
-        if not provider.connected and provider.last_error:
-            return [], f"Desconectado: {provider.last_error}"
-        return [], "No hay tareas AIDYC. Pulsa Sync para traerlas."
-
     usuario = provider.identity.usuario
-
-    def rows(items) -> list[dict[str, Any]]:
-        result = []
-        for item in items:
-            snap = links[item.id].snapshot if item.id in links else {}
-            parts = [meta_label(item), assignee_label(snap)]
-            updated = str(snap.get("fecha_actualizacion") or "").strip()
-            if updated:
-                parts.append(f"act. {updated}")
-            edit = {
-                "title": str(snap.get("titulo") or item.title), "notes": str(snap.get("descripcion") or ""),
-                "repeat": "none", "due_date": str(snap.get("fecha_limite") or "")[:10], "month_day": 1,
-                "category_id": str(snap.get("categoria") or ""), "priority_id": str(snap.get("prioridad") or ""),
-                "assignee": str(snap.get("asignado_a") or ""),
-            }
-            result.append(_row(item, taxonomy, meta=" · ".join(p for p in parts if p),
-                               can_delete=False, can_snooze=not _done(item), edit=edit))
-        return result
-
-    pending = sort_by_priority([i for i in board if not _done(i)], taxonomy.weights)
-    done = [i for i in board if _done(i)]
-    sections = []
-    if provider.es_gestor:
-        mine = [i for i in pending if is_mine(links[i.id].snapshot if i.id in links else {}, usuario)]
-        team = [i for i in pending if i not in mine]
-        sections.append(_section("Asignadas a mí", rows(mine), "Nada asignado a ti"))
-        if team:
-            sections.append(_section("Equipo", rows(team)))
+    if tab == TAB_DONE:
+        items = [i for i in board if _done(i)]
+    elif tab == TAB_BY_DATE:
+        items = sort_by_priority([i for i in board if i.due_date == browse_date.isoformat()], taxonomy.weights)
     else:
-        sections.append(_section("Pendientes", rows(pending), "Nada pendiente"))
-    if done:
-        sections.append(_section("Completadas", rows(done)))
+        items = sort_by_priority([i for i in board if not _done(i)], taxonomy.weights)
+    result = []
+    for item in items:
+        snap = links[item.id].snapshot if item.id in links else {}
+        parts = [meta_label(item), assignee_label(snap)]
+        updated = str(snap.get("fecha_actualizacion") or "").strip()
+        if updated:
+            parts.append(f"act. {updated}")
+        edit = {
+            "title": str(snap.get("titulo") or item.title), "notes": str(snap.get("descripcion") or ""),
+            "repeat": "none", "due_date": str(snap.get("fecha_limite") or "")[:10], "month_day": 1,
+            "category_id": str(snap.get("categoria") or ""), "priority_id": str(snap.get("prioridad") or ""),
+            "assignee": str(snap.get("asignado_a") or ""),
+        }
+        result.append(_row(item, taxonomy, meta=" · ".join(p for p in parts if p),
+                           can_delete=False, can_snooze=not _done(item), edit=edit,
+                           source=SOURCE_AIDYC, created_at=item.created_at,
+                           mine=is_mine(snap, usuario)))
+    return result
+
+
+_EMPTY = {TAB_TODAY: "No hay tareas pendientes", TAB_DONE: "Nada completado todavía",
+          TAB_BY_DATE: "Sin tareas este día"}
+
+
+def task_sections(service, provider, taxonomy: Taxonomy, *, tab: str, browse_date: date,
+                  order: str = ORDER_GROUPS, today: date | None = None
+                  ) -> tuple[list[dict[str, Any]], str]:
+    """Return ``(sections, empty_text)`` with local and AIDYC tasks together.
+
+    ``provider`` is None when AIDYC is off; then only local tasks appear.
+    """
+    local = local_rows(service, taxonomy, tab=tab, browse_date=browse_date, today=today)
+    remote = aidyc_rows(provider, taxonomy, tab=tab, browse_date=browse_date, today=today)
+    if not local and not remote:
+        return [], _EMPTY.get(tab, _EMPTY[TAB_TODAY])
+    if order == ORDER_CREATED:
+        rows = sorted(local + remote, key=_created_key)  # stable: ties keep source order
+        return [_section("", rows)], ""
+    sections = []
+    if local:
+        sections.append(_section("Local", local))
+    if remote:
+        if provider.es_gestor and tab != TAB_DONE:
+            mine = [r for r in remote if r["mine"]]
+            team = [r for r in remote if not r["mine"]]
+            if mine:
+                sections.append(_section("AIDYC · Asignadas a mí", mine))
+            if team:
+                sections.append(_section("AIDYC · Equipo", team))
+        else:
+            sections.append(_section("AIDYC", remote))
     return sections, ""
 
 
