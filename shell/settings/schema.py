@@ -580,6 +580,18 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             section="Extras",
         ),
         SettingDef(
+            key="barra.download_ring_enabled",
+            category=CategoryId.BARRA,
+            label="Círculo de descargas",
+            description="El gato se vuelve un círculo de carga mientras hay descargas del navegador o actualizaciones (pacman, yay, apt).",
+            value_type="bool",
+            default=shell_config.DOWNLOAD_RING_ENABLED,
+            config_attr="DOWNLOAD_RING_ENABLED",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Extras",
+        ),
+        SettingDef(
             key="barra.battery_enabled",
             category=CategoryId.BARRA,
             label="Batería en la barra",

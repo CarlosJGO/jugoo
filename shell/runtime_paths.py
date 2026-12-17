@@ -90,6 +90,11 @@ def monitor_rules_path() -> Path:
     return xdg_data_dir() / "monitores.json"
 
 
+def bluetooth_memory_path() -> Path:
+    """Whether the user left Bluetooth on, and the last connected device."""
+    return xdg_data_dir() / "bluetooth.json"
+
+
 def aidyc_tasks_cache_path() -> Path:
     """Local cache/links for AIDYC tasks (source of truth remains AIDYC)."""
     return xdg_data_dir() / "aidyc_tasks_cache.json"

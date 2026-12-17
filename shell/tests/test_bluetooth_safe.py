@@ -143,12 +143,13 @@ def test_compose_falls_back_to_class_when_icon_missing() -> None:
     assert device.icon == "input-gaming-symbolic"
 
 
-def test_service_degrades_without_bluez() -> None:
+def test_service_degrades_without_bluez(tmp_path) -> None:
     bus = EventBus(dispatch_on_main=False)
     events: list[BluetoothSnapshot] = []
     bus.subscribe("bluetooth_changed", events.append)
 
-    service = BluetoothService(bus)
+    # Empty memory: start() must not touch the host adapter's power.
+    service = BluetoothService(bus, memory_path=tmp_path / "bluetooth.json")
     service.start()
     assert service.snapshot.available is False or isinstance(service.snapshot, BluetoothSnapshot)
     # Either BlueZ is present on the host or we degrade cleanly.
@@ -159,8 +160,8 @@ def test_service_degrades_without_bluez() -> None:
     bus.close()
 
 
-def test_mutations_are_safe_when_unavailable() -> None:
-    service = BluetoothService(EventBus(dispatch_on_main=False))
+def test_mutations_are_safe_when_unavailable(tmp_path) -> None:
+    service = BluetoothService(EventBus(dispatch_on_main=False), memory_path=tmp_path / "bluetooth.json")
     # Without start()/BlueZ these should not raise.
     service.toggle_powered()
     service.start_discovery()

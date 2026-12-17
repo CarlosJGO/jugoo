@@ -42,6 +42,7 @@ from .servicios.portapapeles.servicio import ClipboardService
 from .servicios.audio.audio import AudioService
 from .servicios.audio.audio_visualizer import AudioVisualizerService
 from .servicios.bluetooth.bluetooth import BluetoothService
+from .servicios.descargas import DescargasService
 from .servicios.color.attach import attach_color_service, detach_color_service
 from .servicios.sesion.aplicaciones_inicio import launch_startup_apps_once
 from .servicios.sesion.sonido_inicio import play_login_sound_once
@@ -149,6 +150,7 @@ class ShellApplication(Gtk.Window):
         self.bluetooth_service = BluetoothService(self.event_bus)
         self.media_service = MediaService(self.event_bus)
         self.keyboard_activity = KeyboardActivityService(self.event_bus)
+        self.descargas_service = DescargasService(self.event_bus)
         self.audio_visualizer = AudioVisualizerService(
             self.event_bus,
             self.media_service,
@@ -360,6 +362,7 @@ class ShellApplication(Gtk.Window):
         self._lid_applied = str(self.settings_manager.get("pantalla.lid_action"))
         self._lid_reverting = False
         self.settings_manager.register_hook("pantalla.lid_action", self._apply_lid_action)
+        self.settings_manager.register_hook("barra.download_ring_enabled", self._sync_descargas)
         for key in AIDYC_SETTING_KEYS:
             self.settings_manager.register_hook(key, self._on_aidyc_setting_changed)
         self.settings_manager.set_color_restore_hook(self.color_service.restore_base_theme)
@@ -383,6 +386,7 @@ class ShellApplication(Gtk.Window):
         self.bluetooth_service.start()
         self.media_service.start()
         self._sync_audio_visualizer()
+        self._sync_descargas()
         self.notification_service.start()
         self.tasks_service.start()
         self.task_watcher_bridge.start()
@@ -737,6 +741,14 @@ class ShellApplication(Gtk.Window):
         else:
             self.audio_visualizer.stop_sampling()
 
+    def _sync_descargas(self, *_args) -> None:
+        from . import config as shell_config
+
+        if shell_config.DOWNLOAD_RING_ENABLED:
+            self.descargas_service.start()
+        else:
+            self.descargas_service.close()
+
     def _sync_keyboard_cat(self) -> None:
         from . import config as shell_config
 
@@ -832,6 +844,7 @@ class ShellApplication(Gtk.Window):
         self.audio_service.close()
         self.network_service.close()
         self.bluetooth_service.close()
+        self.descargas_service.close()
         self.media_service.close()
         self.audio_visualizer.close()
         self.notification_service.close()

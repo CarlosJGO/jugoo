@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import logging
+from pathlib import Path
 import re
 from typing import Any
 
@@ -21,7 +23,9 @@ from ...models import (
     BluetoothSnapshot,
     BluetoothTransferSnapshot,
 )
+from ...runtime_paths import bluetooth_memory_path
 from .agent import BluetoothAgent, _PendingInvocation
+from .memoria import load_memory, save_memory
 from .obex import ObexTransferManager, device_supports_object_push
 
 BLUETOOTH_CHANGED = "bluetooth_changed"
@@ -40,6 +44,9 @@ DEVICE_CALL_TIMEOUT_MS = 30_000
 # Gamepads often need a long window to enter pairing mode after the scan starts.
 DISCOVERY_TIMEOUT_MS = 60_000
 RECEIVE_TIMEOUT_MS = 180_000
+# Auto-reconnect of the last device: first try shortly after power-on, then a
+# few retries because headsets often wake up a little after the adapter.
+RECONNECT_DELAYS_MS = (2_000, 8_000, 20_000)
 FALLBACK_POLL_SEC = 30
 REFRESH_DEBOUNCE_MS = 150
 PAIRABLE_WHILE_SCANNING_SEC = 90
@@ -283,8 +290,13 @@ def sort_devices(
 class BluetoothService:
     """Single source of truth for Bluetooth state via BlueZ D-Bus signals."""
 
-    def __init__(self, event_bus: EventBus) -> None:
+    def __init__(self, event_bus: EventBus, *, memory_path: Path | None = None) -> None:
         self._event_bus = event_bus
+        self._memory_path = memory_path or bluetooth_memory_path()
+        self._memory = load_memory(self._memory_path)
+        self._memory_restored = False
+        self._reconnect_source_id = 0
+        self._reconnect_attempt = 0
         self._snapshot = BluetoothSnapshot.empty(
             error_message="BlueZ no está instalado o el servicio no está disponible.",
         )
@@ -329,10 +341,12 @@ class BluetoothService:
         self._agent.register(self._bus)  # type: ignore[arg-type]
         self._obex.connect()
         self._refresh_snapshot(emit=True)
+        self._restore_memory()
 
     def close(self) -> None:
         self._started = False
         self._cancel_refresh()
+        self._cancel_reconnect()
         self._cancel_discovery_timeout()
         self._cancel_receive_timeout()
         self._receiving = False
@@ -362,7 +376,7 @@ class BluetoothService:
         GLib.idle_add(self._toggle_powered_idle)
 
     def set_powered(self, enabled: bool) -> None:
-        GLib.idle_add(self._set_powered_idle, enabled)
+        GLib.idle_add(self._set_powered_idle, enabled, True)
 
     def start_discovery(self) -> None:
         GLib.idle_add(self._start_discovery_idle)
@@ -592,6 +606,7 @@ class BluetoothService:
             self._agent.register(self._bus)  # type: ignore[arg-type]
             self._obex.connect()
             self._refresh_snapshot(emit=True)
+            self._restore_memory()
             self._fallback_source_id = 0
             return False
         if self._bus is not None and not self._adapter_path:
@@ -600,6 +615,7 @@ class BluetoothService:
                 self._obex.connect()
             self._refresh_snapshot(emit=True)
             if self._adapter_path:
+                self._restore_memory()
                 self._fallback_source_id = 0
                 return False
         return True
@@ -658,8 +674,92 @@ class BluetoothService:
                 incoming_file=incoming,
                 transfer=transfer,
             )
+        self._remember_new_connection(previous, self._snapshot)
         if emit and self._snapshot != previous:
             self._event_bus.emit(BLUETOOTH_CHANGED, self._snapshot)
+
+    # ------------------------------------------------------------ memory
+
+    def _update_memory(self, **changes: Any) -> None:
+        memory = replace(self._memory, **changes)
+        if memory != self._memory:
+            self._memory = memory
+            save_memory(self._memory_path, memory)
+
+    def _remember_new_connection(self, previous: BluetoothSnapshot, current: BluetoothSnapshot) -> None:
+        before = {device.address for device in previous.devices if device.connected}
+        for device in current.devices:
+            if device.connected and device.address not in before and device.address:
+                self._update_memory(last_device=device.address)
+                self._cancel_reconnect()
+                return
+
+    def _restore_memory(self) -> None:
+        """Once per run, when the adapter shows up: apply the saved power choice."""
+        if self._memory_restored or not self._adapter_path:
+            return
+        self._memory_restored = True
+        if self._memory.powered is None:
+            return
+        if self._memory.powered:
+            if not self._snapshot.powered:
+                self._set_powered_idle(True)
+            self._schedule_reconnect()
+        elif self._snapshot.powered:
+            self._set_powered_idle(False)
+
+    def _schedule_reconnect(self) -> None:
+        self._cancel_reconnect()
+        if not self._memory.last_device:
+            return
+        self._reconnect_attempt = 0
+        self._reconnect_source_id = GLib.timeout_add(RECONNECT_DELAYS_MS[0], self._reconnect_tick)
+
+    def _cancel_reconnect(self) -> None:
+        if self._reconnect_source_id:
+            GLib.source_remove(self._reconnect_source_id)
+            self._reconnect_source_id = 0
+
+    def _reconnect_tick(self) -> bool:
+        self._reconnect_source_id = 0
+        snapshot = self._snapshot
+        address = self._memory.last_device
+        # Stop if Bluetooth went off or the user (or the device) already connected something.
+        if not self._started or not snapshot.powered or not address:
+            return False
+        if any(device.connected for device in snapshot.devices):
+            return False
+        device = next((d for d in snapshot.devices if d.address == address), None)
+        if device is None or not device.paired or self._bus is None:
+            return False
+        self._bus.call(
+            BLUEZ_BUS_NAME,
+            device.path,
+            DEVICE_INTERFACE,
+            "Connect",
+            None,
+            None,
+            Gio.DBusCallFlags.NONE,
+            DEVICE_CALL_TIMEOUT_MS,
+            None,
+            self._on_reconnect_done,
+            address,
+        )
+        return False
+
+    def _on_reconnect_done(self, bus: Gio.DBusConnection, result: Gio.AsyncResult, address: str) -> None:
+        try:
+            bus.call_finish(result)
+        except GLib.Error as exc:
+            _logger.debug("Bluetooth: auto-reconnect to %s failed: %s", address, exc.message)
+            self._reconnect_attempt += 1
+            if self._started and self._reconnect_attempt < len(RECONNECT_DELAYS_MS):
+                self._reconnect_source_id = GLib.timeout_add(
+                    RECONNECT_DELAYS_MS[self._reconnect_attempt],
+                    self._reconnect_tick,
+                )
+            return
+        self._schedule_refresh()
 
     def _compose_transfer_snapshot(self) -> BluetoothTransferSnapshot | None:
         if not self._obex.transfer_status and not self._obex.transfer_error:
@@ -886,13 +986,19 @@ class BluetoothService:
             return False
 
     def _toggle_powered_idle(self) -> bool:
-        self._set_powered_idle(not self._snapshot.powered)
+        self._set_powered_idle(not self._snapshot.powered, True)
         return False
 
-    def _set_powered_idle(self, enabled: bool) -> bool:
+    def _set_powered_idle(self, enabled: bool, reconnect: bool = False) -> bool:
         if not self._adapter_path:
             return False
+        was_powered = self._snapshot.powered
         if self._set_adapter_property("Powered", GLib.Variant("b", enabled)):
+            self._update_memory(powered=enabled)
+            if not enabled:
+                self._cancel_reconnect()
+            elif reconnect and not was_powered:
+                self._schedule_reconnect()
             adapter = self._objects.setdefault(self._adapter_path, {}).setdefault(
                 ADAPTER_INTERFACE,
                 {},

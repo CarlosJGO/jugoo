@@ -25,7 +25,7 @@ Window {
     LayerShell.Window.margins: CenterApi.barMargins(topOffset)
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
-    property var state: ({enabled: false, media: {}, cat: {}, workspaces: [], tray: [], network: {}, bluetooth: {}, battery: {}, sound: {}, clock: {}, tasks: {}, stats: {}})
+    property var state: ({enabled: false, media: {}, cat: {}, downloads: {}, workspaces: [], tray: [], network: {}, bluetooth: {}, battery: {}, sound: {}, clock: {}, tasks: {}, stats: {}})
     property var spectrum: ({visible: false, bars: []})
     readonly property int topOffset: (state.top_margin || 0) - (state.retract || 0)
     property var buttons: [radial, sound, network, bluetooth, tasks, clock, settings, power]
@@ -82,12 +82,42 @@ Window {
         onWidthChanged: win.scheduleLayout()
         MediaBlock { id: media; anchors.verticalCenter: parent.verticalCenter; bar: win; payload: win.state.media || ({}) }
         BarButton { id: radial; anchors.verticalCenter: parent.verticalCenter; bar: win; target: "radial"; icon: "view-app-grid-symbolic"; tooltip: "Aplicaciones fijadas · clic derecho para administrar"; chrome: true }
-        KeyboardCat {
-            objectName: "bar-keyboard-cat"
-            visible: !!win.state.cat && !!win.state.cat.enabled
+        // The cat turns into the download ring while something downloads or
+        // updates, and back when everything finishes.
+        Item {
+            id: catSlot
+            objectName: "bar-cat-slot"
+            readonly property bool catEnabled: !!win.state.cat && !!win.state.cat.enabled
+            readonly property bool ringOn: !!win.state.downloads && !!win.state.downloads.active
+            visible: catEnabled || ringOn
             width: visible ? 51 : 0; height: parent.height
-            typing: !!win.state.cat && !!win.state.cat.typing
-            source: win.state.cat ? win.state.cat.source || "" : ""
+            KeyboardCat {
+                objectName: "bar-keyboard-cat"
+                anchors.fill: parent
+                visible: catSlot.catEnabled && opacity > 0
+                typing: !!win.state.cat && !!win.state.cat.typing
+                source: win.state.cat ? win.state.cat.source || "" : ""
+                opacity: catSlot.ringOn ? 0 : 1
+                scale: catSlot.ringOn ? 0.35 : 1
+                Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
+                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.InOutBack } }
+            }
+            DownloadRing {
+                id: downloadRing
+                objectName: "bar-download-ring"
+                width: 42; height: 42
+                anchors.centerIn: parent
+                visible: opacity > 0
+                segments: win.state.downloads ? win.state.downloads.segments || [] : []
+                percent: win.state.downloads ? win.state.downloads.percent : null
+                tooltip: win.state.downloads ? win.state.downloads.tooltip || "" : ""
+                opacity: catSlot.ringOn ? 1 : 0
+                scale: catSlot.ringOn ? 1 : 0.35
+                rotation: catSlot.ringOn ? 0 : -120
+                Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
+                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutBack } }
+                Behavior on rotation { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(360); easing.type: Easing.OutCubic } }
+            }
         }
     }
     Row {

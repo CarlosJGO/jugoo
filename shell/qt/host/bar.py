@@ -35,7 +35,7 @@ _EVENTS = (
     "bluetooth_changed", "notifications_changed", "notifications_paused_changed",
     "tasks_changed", "settings_changed", "theme_changed", "workspace_accents_changed",
     "monitor_changed", "keyboard_cat_frame", "task_watcher_heartbeat", "task_watcher_reminder",
-    "task_watcher_ai_reminder",
+    "task_watcher_ai_reminder", "downloads_changed",
 )
 
 
@@ -249,6 +249,7 @@ class QtBarHost:
                 "visualizer_style": config.AUDIO_VISUALIZER_STYLE, "spectrum": self._spectrum,
                 "cat": {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat._typing,
                         "source": (assets_dir() / "cat/keyboard" / cat_file).as_uri()},
+                "downloads": self._downloads_payload(),
                 "tray": tray, "tray_stacked": bool(config.TRAY_STACKED), "stats": stat,
                 "network": {"icon": wifi_icon_name(network), "tooltip": build_wifi_tooltip(network),
                             "state": wifi_visual_state(network)},
@@ -261,6 +262,12 @@ class QtBarHost:
                 "clock": {"time": now.strftime(config.CLOCK_TIME_FORMAT), "date": now.strftime(config.CLOCK_DATE_FORMAT)},
                 "tasks": {"count": shell.tasks_service.snapshot.pending_today_count,
                           "status": shell.tasks_widget.watcher_status}}
+
+    def _downloads_payload(self):
+        service = getattr(self.shell, "descargas_service", None)
+        if service is None or not config.DOWNLOAD_RING_ENABLED:
+            return {"active": False, "percent": None, "segments": [], "tooltip": ""}
+        return service.payload
 
     @staticmethod
     def _battery_payload():
