@@ -23,6 +23,9 @@ _BLOCK_RE = re.compile(
 
 # Classic Hyprland bind lines mirroring packaging/hyprland/jugoo_binds.lua
 # (subset that does not fight common stock chords like SUPER+Return / SUPER+A).
+# Bare F1/F2/F3 used to drive Strawberry volume and launch the player; that
+# fights AidyC / AidyC-web (F1 = finalizar / facturar). System volume stays on
+# XF86* / Super+F1…F5 via AidyCOS.
 _SHELL_BIND_LINES: tuple[str, ...] = (
     "bind = SUPER, R, exec, jugoo action app-wheel",
     "bind = SUPER, period, exec, jugoo action emoji",
@@ -32,9 +35,6 @@ _SHELL_BIND_LINES: tuple[str, ...] = (
     "bind = SUPER ALT, C, exec, jugoo action session",
     "bindl = SUPER, F10, exec, jugoo action playStopMusic",
     "bindl = SUPER SHIFT, F10, exec, jugoo action media",
-    "bindel = , F1, exec, jugoo action musicVolumeDown",
-    "bindel = , F2, exec, jugoo action musicVolumeUp",
-    "bindl = , F3, exec, jugoo action musicMuteToggle",
 )
 
 

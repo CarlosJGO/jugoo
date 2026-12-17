@@ -120,8 +120,19 @@ class LauncherAppRow(Gtk.ListBoxRow):
         favorite_button.connect("button-press-event", self._on_button_press)
         status.pack_start(favorite_button, False, False, 0)
 
-        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.ENTER_NOTIFY_MASK)
         self.connect("button-press-event", self._on_button_press)
+        self.connect("enter-notify-event", self._on_enter_notify)
+
+    def _on_enter_notify(self, _widget: Gtk.Widget, event: Gdk.EventCrossing) -> bool:
+        # Hover uses the same CSS as :selected; keep ListBox selection in sync so
+        # Enter opens the row the user is looking at, not a stale selection.
+        if event.detail == Gdk.NotifyType.INFERIOR:
+            return False
+        parent = self.get_parent()
+        if isinstance(parent, Gtk.ListBox):
+            parent.select_row(self)
+        return False
 
     def _on_button_press(self, _widget: Gtk.Widget, event: Gdk.EventButton) -> bool:
         if event.button != 3:
@@ -206,6 +217,7 @@ class AppLauncherWindow(PickerOverlay):
         self._list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self._list.set_activate_on_single_click(True)
         self._list.connect("row-activated", self._on_row_activated)
+        self._list.connect("row-selected", self._on_list_row_selected)
         self._list.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self._list.connect("button-press-event", self._on_list_button_press)
 
@@ -249,6 +261,7 @@ class AppLauncherWindow(PickerOverlay):
         self._action_menu.hide()
 
         self._search.connect("focus-in-event", self._on_search_focus)
+        self._search.connect("key-press-event", self._on_search_key_press)
 
     def open_launcher(self) -> None:
         self.open_search_mode()
@@ -315,6 +328,18 @@ class AppLauncherWindow(PickerOverlay):
             row = self._rows[index]
             self._list.select_row(row)
             GLib.idle_add(self._ensure_row_visible, row)
+
+    def _on_search_key_press(self, _widget: Gtk.Widget, event: Gdk.EventKey) -> bool:
+        """Enter in the search box must open the highlighted app (not just filter)."""
+        if self._mode != SEARCH_DESTINATION:
+            return False
+        if event.keyval not in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            return False
+        if self._action_menu.get_visible():
+            self._dismiss_action_menu()
+            return True
+        self._launch_selected()
+        return True
 
     def _rebuild_rows(self, *, keep_selection: bool = False) -> None:
         self._dismiss_action_menu()
@@ -465,7 +490,17 @@ class AppLauncherWindow(PickerOverlay):
         self._on_new_instance(app_id)
 
     def _launch_selected(self) -> None:
-        application = self._selected_application()
+        application = None
+        index = self.session.selected_index
+        if 0 <= index < len(self._rows):
+            application = self._rows[index].application
+        if application is None:
+            application = self._selected_application()
+        if application is None and self._rows:
+            row = self._rows[0]
+            self.session.select_index(0)
+            self._list.select_row(row)
+            application = row.application
         if application is None:
             return
         self._open_application(application.id)
@@ -476,6 +511,15 @@ class AppLauncherWindow(PickerOverlay):
             return
         if isinstance(row, LauncherAppRow):
             self._open_application(row.application.id)
+
+    def _on_list_row_selected(self, _list: Gtk.ListBox, row: Gtk.ListBoxRow | None) -> None:
+        if not isinstance(row, LauncherAppRow):
+            return
+        try:
+            index = self._rows.index(row)
+        except ValueError:
+            return
+        self.session.select_index(index)
 
     def _on_key_press(self, widget: Gtk.Widget, event: Gdk.EventKey) -> bool:
         key = event.keyval
@@ -489,6 +533,16 @@ class AppLauncherWindow(PickerOverlay):
             return True
         if key == Gdk.KEY_Escape and self._mode != SEARCH_DESTINATION:
             self._on_nav_selected(SEARCH_DESTINATION)
+            return True
+        if (
+            key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter)
+            and self._mode == SEARCH_DESTINATION
+            and not (state & ~Gdk.ModifierType.SHIFT_MASK)
+        ):
+            if self._action_menu.get_visible():
+                self._dismiss_action_menu()
+                return True
+            self._launch_selected()
             return True
         if super_space:
             self.close_launcher()
