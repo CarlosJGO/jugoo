@@ -13,6 +13,7 @@ _CSD_CLASS = re.compile(
     r"firefox(?:-esr)?|librewolf|zen|"
     r"cursor|code|code-oss|codium|vscodium|"
     r"codex|com\.openai\.(?:codex|chatgpt)|chatgpt|openai-chatgpt|"
+    r"com\.anthropic\.claude|claude(?:-desktop)?|"
     r"discord|slack|spotify|"
     r"org\.gnome\..+|gnome-.+"
     r")$",
@@ -32,6 +33,7 @@ _CSD_EXECUTABLE = frozenset(
         "codium",
         "codex",
         "chatgpt",
+        "claude-desktop",
     }
 )
 _CLASS_MARK = re.compile(r"^# class: (.+)$", re.MULTILINE)

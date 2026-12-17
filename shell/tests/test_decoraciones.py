@@ -22,6 +22,10 @@ def test_chrome_and_cursor_draw_their_own_buttons() -> None:
     assert decoraciones.client_draws_title_buttons(class_name="google-chrome")
     assert decoraciones.client_draws_title_buttons(class_name="cursor")
     assert decoraciones.client_draws_title_buttons(class_name="firefox-esr")
+    assert decoraciones.client_draws_title_buttons(class_name="com.anthropic.Claude")
+    assert decoraciones.client_draws_title_buttons(
+        class_name="unknown", executable="/usr/lib/claude-desktop/claude-desktop"
+    )
     assert decoraciones.client_draws_title_buttons(
         class_name="AidyC", executable="/usr/lib/electron/electron"
     )
