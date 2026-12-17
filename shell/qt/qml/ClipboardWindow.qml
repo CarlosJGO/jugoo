@@ -198,13 +198,13 @@ Window {
                         }
                     }
                     Keys.onPressed: function (event) {
+                        // Arrows move the selection on the first press; focus stays here.
                         if (event.key === Qt.Key_Down) {
-                            if (win.entriesModel.length > 0) {
-                                list.forceActiveFocus()
-                                if (win.selectedIndex < 0)
-                                    win.selectedIndex = 0
-                                event.accepted = true
-                            }
+                            win.moveSelection(1)
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Up) {
+                            win.moveSelection(-1)
+                            event.accepted = true
                         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                             win.activateSelected()
                             event.accepted = true

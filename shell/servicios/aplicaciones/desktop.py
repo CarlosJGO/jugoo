@@ -51,14 +51,30 @@ def scan_desktop_applications(
 
 
 def desktop_directories_stamp(directories: tuple[Path, ...] | None = None) -> tuple[tuple[str, int], ...]:
-    """Cheap mtime fingerprint so the launcher can refresh only when files change."""
+    """Cheap mtime fingerprint so the launcher can refresh only when files change.
+
+    Directory mtime catches added/removed/renamed entries; the newest ``.desktop``
+    mtime catches files rewritten in place (which leave the directory untouched).
+    """
     stamp: list[tuple[str, int]] = []
     for directory in directories if directories is not None else application_directories():
+        mtime_ns = 0
+        newest_ns = 0
         try:
-            mtime_ns = directory.stat().st_mtime_ns if directory.is_dir() else 0
+            if directory.is_dir():
+                mtime_ns = directory.stat().st_mtime_ns
+                with os.scandir(directory) as entries:
+                    for entry in entries:
+                        if not entry.name.endswith(".desktop"):
+                            continue
+                        try:
+                            newest_ns = max(newest_ns, entry.stat().st_mtime_ns)
+                        except OSError:
+                            continue
         except OSError:
-            mtime_ns = 0
+            pass
         stamp.append((str(directory), int(mtime_ns)))
+        stamp.append((str(directory) + "/*.desktop", int(newest_ns)))
     return tuple(stamp)
 
 

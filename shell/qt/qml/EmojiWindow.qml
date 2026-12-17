@@ -233,10 +233,12 @@ Window {
                         }
                     }
                     Keys.onPressed: function (event) {
+                        // Enter the grid and move in the same press (the grid needs
+                        // focus for Left/Right); keep the remembered selection.
                         if (event.key === Qt.Key_Down) {
                             if (win.visibleModel.length > 0) {
                                 grid.forceActiveFocus()
-                                win.selectedIndex = 0
+                                win.moveGrid(0, 1)
                                 event.accepted = true
                             }
                         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {

@@ -15,6 +15,8 @@ Item {
         "general.aplicaciones_inicio_json": true,
         "general.avatar_path": true,
         "general.machine_image_path": true,
+        "general.avatar_crop": true,
+        "general.machine_image_crop": true,
         "pantalla.lock_wallpaper_mode": true,
         "pantalla.lock_wallpaper_path": true,
         "pantalla.desktop_wallpaper_path": true,
@@ -146,11 +148,13 @@ Item {
                             Layout.fillWidth: true
                             definition: root.settingDef("general.avatar_path") || ({ key: "general.avatar_path", label: "Avatar" })
                             value: (root.catalog.values || {})["general.avatar_path"] || ""
+                            cropValue: (root.catalog.values || {})["general.avatar_crop"] || ""
                         }
                         ImagePathEditor {
                             Layout.fillWidth: true
                             definition: root.settingDef("general.machine_image_path") || ({ key: "general.machine_image_path", label: "Foto de la PC" })
                             value: (root.catalog.values || {})["general.machine_image_path"] || ""
+                            cropValue: (root.catalog.values || {})["general.machine_image_crop"] || ""
                         }
                         ProfileFieldsEditor {
                             Layout.fillWidth: true

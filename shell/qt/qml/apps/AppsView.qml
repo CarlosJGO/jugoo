@@ -86,13 +86,14 @@ Item {
                     root.selectedIndex = 0
                 }
                 Keys.onPressed: function (event) {
+                    // Arrows move the selection straight away; focus stays in the
+                    // field so typing keeps filtering (no extra "focus the list" press).
                     if (event.key === Qt.Key_Down) {
-                        if (root.appsModel.length > 0) {
-                            list.forceActiveFocus()
-                            if (root.selectedIndex < 0)
-                                root.selectedIndex = 0
-                            event.accepted = true
-                        }
+                        root.moveSelection(1)
+                        event.accepted = true
+                    } else if (event.key === Qt.Key_Up) {
+                        root.moveSelection(-1)
+                        event.accepted = true
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                         root.launchSelected()
                         event.accepted = true
@@ -273,14 +274,13 @@ Item {
                         anchors.rightMargin: 36
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onDoubleClicked: CenterApi.launchApp(modelData.id)
                         onClicked: function (mouse) {
                             root.selectedIndex = rowRoot.index
                             list.currentIndex = rowRoot.index
                             if (mouse.button === Qt.RightButton) {
                                 contextMenu.app = modelData
                                 contextMenu.popup()
-                            } else if (mouse.button === Qt.LeftButton && (mouse.modifiers & Qt.ControlModifier)) {
+                            } else if (mouse.button === Qt.LeftButton) {
                                 CenterApi.launchApp(modelData.id)
                             }
                         }

@@ -254,6 +254,8 @@ class QtCenterHost:
             self._on_clipboard_prepare()
         if view == "emoji" and self._on_emoji_prepare is not None:
             self._on_emoji_prepare()
+        if view == "search":
+            self._schedule_apps_refresh()
         if view == "notes":
             self.notes.service.submit("refresh")
         if view == "power":
@@ -1255,6 +1257,21 @@ class QtCenterHost:
             "url": value_path.resolve().as_uri() if value_path.is_file() else "",
         }
 
+    def _schedule_apps_refresh(self) -> None:
+        """Rescan .desktop dirs when they changed, without delaying the open."""
+
+        def refresh() -> bool:
+            try:
+                self._applications.refresh_catalog()
+            except Exception as error:  # noqa: BLE001
+                print(f"shell: qt center: app catalog refresh failed: {error}")
+            return False
+
+        if GLib is None:
+            refresh()
+        else:
+            GLib.idle_add(refresh)
+
     def _on_apps_changed(self, _snapshot: object) -> None:
         if not self._server.client_count:
             return
@@ -1288,6 +1305,8 @@ class QtCenterHost:
         if key in {
             "general.avatar_path",
             "general.machine_image_path",
+            "general.avatar_crop",
+            "general.machine_image_crop",
             "general.profile_fields_json",
         }:
             self._server.broadcast(

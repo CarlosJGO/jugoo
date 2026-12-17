@@ -52,43 +52,15 @@ Item {
             width: parent.width
             spacing: 10
 
-            Item {
+            CircleImage {
+                objectName: "user-avatar"
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: 120
                 Layout.preferredHeight: 120
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: width / 2
-                    color: Theme.surface("surface_alt")
-                    border.width: 1
-                    border.color: Theme.c("border", "#3a3358")
-                    clip: true
-
-                    Image {
-                        id: avatarImg
-                        anchors.fill: parent
-                        // Decode larger than display so the circle stays sharp.
-                        source: root.profile.avatar_url || ""
-                        sourceSize.width: 256
-                        sourceSize.height: 256
-                        fillMode: Image.PreserveAspectCrop
-                        smooth: true
-                        mipmap: true
-                        asynchronous: true
-                        visible: status === Image.Ready
-                    }
-
-                    Image {
-                        anchors.centerIn: parent
-                        width: 56
-                        height: 56
-                        visible: !avatarImg.visible
-                        source: "image://themeIcon/avatar-default-symbolic?tint=" + encodeURIComponent(Theme.c("text_muted"))
-                        sourceSize.width: 56
-                        sourceSize.height: 56
-                    }
-                }
+                source: root.profile.avatar_url || ""
+                crop: root.profile.avatar_crop || ({})
+                fallbackIcon: "avatar-default-symbolic"
+                fallbackSize: 56
             }
 
             Text {
@@ -142,42 +114,15 @@ Item {
                 opacity: 0.7
             }
 
-            Item {
+            CircleImage {
+                objectName: "machine-image"
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: 96
                 Layout.preferredHeight: 96
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Theme.r(16)
-                    color: Theme.surface("surface_alt")
-                    border.width: 1
-                    border.color: Theme.c("border", "#3a3358")
-                    clip: true
-
-                    Image {
-                        id: machineImg
-                        anchors.fill: parent
-                        source: root.profile.machine_image_url || ""
-                        sourceSize.width: 256
-                        sourceSize.height: 256
-                        fillMode: Image.PreserveAspectCrop
-                        smooth: true
-                        mipmap: true
-                        asynchronous: true
-                        visible: status === Image.Ready
-                    }
-
-                    Image {
-                        anchors.centerIn: parent
-                        width: 40
-                        height: 40
-                        visible: !machineImg.visible
-                        source: "image://themeIcon/computer-symbolic?tint=" + encodeURIComponent(Theme.c("text_muted"))
-                        sourceSize.width: 40
-                        sourceSize.height: 40
-                    }
-                }
+                source: root.profile.machine_image_url || ""
+                crop: root.profile.machine_image_crop || ({})
+                fallbackIcon: "computer-symbolic"
+                fallbackSize: 40
             }
 
             Text {

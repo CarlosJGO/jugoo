@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import pwd
 from pathlib import Path
@@ -76,9 +77,38 @@ def serialize_user_profile(
         "username": user.pw_name,
         "avatar_url": _path_to_url(avatar),
         "machine_image_url": _path_to_url(machine),
+        "avatar_crop": parse_image_crop(settings_get("general.avatar_crop")),
+        "machine_image_crop": parse_image_crop(settings_get("general.machine_image_crop")),
         "hostname": hostname or "PC",
         "fields": fields,
         "hardware": hardware,
+    }
+
+
+def parse_image_crop(raw: Any) -> dict[str, float]:
+    """``{"x", "y", "zoom"}`` framing for a circular picture; centred cover by default."""
+    data: Any = raw
+    if isinstance(raw, str):
+        try:
+            data = json.loads(raw) if raw.strip() else {}
+        except json.JSONDecodeError:
+            data = {}
+    if not isinstance(data, dict):
+        data = {}
+
+    def number(key: str, default: float, low: float, high: float) -> float:
+        try:
+            value = float(data.get(key, default))
+        except (TypeError, ValueError):
+            return default
+        if value != value:  # NaN
+            return default
+        return max(low, min(high, value))
+
+    return {
+        "x": number("x", 0.5, 0.0, 1.0),
+        "y": number("y", 0.5, 0.0, 1.0),
+        "zoom": number("zoom", 1.0, 1.0, 4.0),
     }
 
 

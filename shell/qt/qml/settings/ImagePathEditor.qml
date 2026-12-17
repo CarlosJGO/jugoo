@@ -3,11 +3,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import theme 1.0
 import Jugoo.Center 1.0
+import "../components"
 
 Rectangle {
     id: root
     property var definition: ({})
     property var value: ""
+    // Stored framing JSON ({"x","y","zoom"}) for this picture; "" = centred.
+    property var cropValue: ""
 
     radius: Theme.r(12)
     color: Theme.surface("surface_alt")
@@ -16,6 +19,8 @@ Rectangle {
     implicitHeight: column.implicitHeight + 20
     Layout.fillWidth: true
 
+    readonly property bool isMachine: definition.key === "general.machine_image_path"
+    readonly property string cropKey: isMachine ? "general.machine_image_crop" : "general.avatar_crop"
     readonly property string path: String(value || "")
     readonly property string previewUrl: {
         if (!path)
@@ -24,6 +29,43 @@ Rectangle {
             return path
         return "file://" + path
     }
+
+    // Working framing while dragging; committed to settings on release.
+    property var draft: parseCrop(cropValue)
+    onCropValueChanged: if (!panArea.pressed && !commitTimer.running) draft = parseCrop(cropValue)
+
+    function parseCrop(raw) {
+        var data = raw
+        if (typeof raw === "string") {
+            try { data = raw ? JSON.parse(raw) : {} } catch (e) { data = {} }
+        }
+        data = data || {}
+        function clamp(v, d, lo, hi) {
+            var n = Number(v)
+            return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d
+        }
+        return { x: clamp(data.x, 0.5, 0, 1), y: clamp(data.y, 0.5, 0, 1), zoom: clamp(data.zoom, 1, 1, 4) }
+    }
+
+    function setDraft(x, y, zoom) {
+        draft = {
+            x: Math.max(0, Math.min(1, x)),
+            y: Math.max(0, Math.min(1, y)),
+            zoom: Math.max(1, Math.min(4, zoom))
+        }
+    }
+
+    function commit() {
+        commitTimer.stop()
+        var rounded = {
+            x: Math.round(draft.x * 1000) / 1000,
+            y: Math.round(draft.y * 1000) / 1000,
+            zoom: Math.round(draft.zoom * 100) / 100
+        }
+        CenterApi.setSettingJson(cropKey, JSON.stringify(rounded))
+    }
+
+    Timer { id: commitTimer; interval: 250; onTriggered: root.commit() }
 
     ColumnLayout {
         id: column
@@ -52,39 +94,47 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 12
+            spacing: 14
 
-            Rectangle {
-                width: definition.key === "general.avatar_path" ? 72 : 72
-                height: 72
-                radius: definition.key === "general.avatar_path" ? 36 : 14
-                color: Theme.surface("surface")
-                border.width: 1
-                border.color: Theme.c("border", "#3a3358")
-                clip: true
+            CircleImage {
+                id: preview
+                objectName: root.cropKey + "-preview"
+                Layout.preferredWidth: 120
+                Layout.preferredHeight: 120
+                source: root.previewUrl
+                crop: root.draft
+                fallbackIcon: root.isMachine ? "computer-symbolic" : "avatar-default-symbolic"
+                fallbackSize: 40
+                ringColor: panArea.containsMouse || panArea.pressed ? Theme.c("accent", "#8b5cf6") : Theme.c("border", "#3a3358")
 
-                Image {
-                    id: preview
+                MouseArea {
+                    id: panArea
                     anchors.fill: parent
-                    source: root.previewUrl
-                    sourceSize.width: 256
-                    sourceSize.height: 256
-                    fillMode: Image.PreserveAspectCrop
-                    smooth: true
-                    mipmap: true
-                    asynchronous: true
-                    visible: status === Image.Ready
-                }
-                Image {
-                    anchors.centerIn: parent
-                    width: 32
-                    height: 32
-                    visible: !preview.visible
-                    source: definition.key === "general.machine_image_path"
-                            ? "image://themeIcon/computer-symbolic?tint=" + encodeURIComponent(Theme.c("text_muted"))
-                            : "image://themeIcon/avatar-default-symbolic?tint=" + encodeURIComponent(Theme.c("text_muted"))
-                    sourceSize.width: 32
-                    sourceSize.height: 32
+                    enabled: preview.ready
+                    hoverEnabled: true
+                    // Keep the drag on the picture: without this the settings
+                    // Flickable takes over and scrolls the whole section.
+                    preventStealing: true
+                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    property point last
+                    onPressed: function (mouse) { last = Qt.point(mouse.x, mouse.y) }
+                    onPositionChanged: function (mouse) {
+                        if (!pressed)
+                            return
+                        var dx = mouse.x - last.x, dy = mouse.y - last.y
+                        last = Qt.point(mouse.x, mouse.y)
+                        // Dragging the picture right reveals more of its left side.
+                        root.setDraft(
+                            preview.overflowX > 0 ? root.draft.x - dx / preview.overflowX : root.draft.x,
+                            preview.overflowY > 0 ? root.draft.y - dy / preview.overflowY : root.draft.y,
+                            root.draft.zoom)
+                    }
+                    onReleased: root.commit()
+                    onWheel: function (wheel) {
+                        var step = wheel.angleDelta.y > 0 ? 1.1 : (wheel.angleDelta.y < 0 ? 1 / 1.1 : 1)
+                        root.setDraft(root.draft.x, root.draft.y, root.draft.zoom * step)
+                        commitTimer.restart()
+                    }
                 }
             }
 
@@ -98,20 +148,52 @@ Rectangle {
                     font.pixelSize: 11
                     elide: Text.ElideMiddle
                 }
-                Button {
-                    text: "Elegir imagen…"
-                    onClicked: CenterApi.pickImage(definition.key, definition.label || "Seleccionar imagen")
-                    contentItem: Text {
-                        text: parent.text
-                        color: Theme.c("text", "#f2f0ff")
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
+                Text {
+                    Layout.fillWidth: true
+                    visible: preview.ready
+                    text: "Arrastra la imagen para elegir qué parte se ve; la rueda o la barra ajustan el zoom."
+                    color: Theme.c("text_muted", "#a9a4d6")
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: preview.ready
+                    spacing: 8
+                    Text {
+                        text: "Zoom"
+                        color: Theme.c("text_muted", "#a9a4d6")
+                        font.pixelSize: 11
                     }
-                    background: Rectangle {
-                        radius: Theme.r(8)
-                        color: Theme.surface("surface")
-                        border.color: Theme.c("accent", "#8b5cf6")
-                        border.width: 1
+                    Slider {
+                        objectName: root.cropKey + "-zoom"
+                        Layout.fillWidth: true
+                        from: 1; to: 4; stepSize: 0.01
+                        palette.highlight: Theme.c("accent")
+                        value: root.draft.zoom
+                        onMoved: root.setDraft(root.draft.x, root.draft.y, value)
+                        onPressedChanged: if (!pressed) root.commit()
+                        Accessible.name: "Zoom de " + (definition.label || "imagen")
+                    }
+                }
+                RowLayout {
+                    spacing: 8
+                    ThemedButton {
+                        text: "Elegir imagen…"
+                        onClicked: {
+                            var picked = CenterApi.pickImage(definition.key, definition.label || "Seleccionar imagen")
+                            if (picked) {
+                                // A new picture starts centred.
+                                root.setDraft(0.5, 0.5, 1)
+                                root.commit()
+                            }
+                        }
+                    }
+                    ThemedButton {
+                        text: "Centrar"
+                        visible: preview.ready
+                        enabled: root.draft.x !== 0.5 || root.draft.y !== 0.5 || root.draft.zoom !== 1
+                        onClicked: { root.setDraft(0.5, 0.5, 1); root.commit() }
                     }
                 }
             }

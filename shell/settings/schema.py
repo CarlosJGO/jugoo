@@ -416,7 +416,7 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             category=CategoryId.GENERAL,
             label="Avatar de usuario",
             description=(
-                "Imagen circular del panel de usuario. "
+                "Imagen circular del panel de usuario; arrástrala para encuadrarla. "
                 "Al elegirla, Jugoo guarda una copia en assets/usuario. "
                 "Si aún no hay copia, se intenta ~/.face y ~/.face.icon."
             ),
@@ -431,10 +431,32 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             category=CategoryId.GENERAL,
             label="Foto de la PC",
             description=(
-                "Imagen de esta máquina en el panel de usuario. "
+                "Imagen circular de esta máquina en el panel de usuario; arrástrala para encuadrarla. "
                 "Al elegirla, Jugoo guarda una copia en assets/pc."
             ),
             value_type="path",
+            default="",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Perfil",
+        ),
+        SettingDef(
+            key="general.avatar_crop",
+            category=CategoryId.GENERAL,
+            label="Encuadre del avatar",
+            description="Parte visible del avatar dentro del círculo (posición y zoom).",
+            value_type="string",
+            default="",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Perfil",
+        ),
+        SettingDef(
+            key="general.machine_image_crop",
+            category=CategoryId.GENERAL,
+            label="Encuadre de la foto de la PC",
+            description="Parte visible de la foto de la PC dentro del círculo (posición y zoom).",
+            value_type="string",
             default="",
             apply=APPLY_LIVE,
             tier="A",
