@@ -48,6 +48,13 @@ Window {
     readonly property int duration: Theme.animations ? Math.max(300, Math.min(420, Theme.animMs * 2)) : 0
     readonly property int columns: Math.max(1, Math.min(notes.length, Math.floor((width - 112) / 250)))
 
+    function followCursor(flick, area) {
+        if (!area.activeFocus) return
+        var r = area.cursorRectangle, pad = 12
+        var top = area.y + r.y - pad, bottom = area.y + r.y + r.height + pad
+        if (top < flick.contentY) flick.contentY = Math.max(0, top)
+        else if (bottom > flick.contentY + flick.height) flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), bottom - flick.height)
+    }
     function copy(value) { return JSON.parse(JSON.stringify(value)) }
     function reload() {
         state = JSON.parse(CenterApi.notesJson || "{}")
@@ -330,11 +337,13 @@ Window {
                                 }
                             }
                         }
-                        ScrollView {
+                        Flickable {
                             id: textScroll
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            contentWidth: width - 12; clip: true
+                            contentWidth: width - 12; contentHeight: textPage.height; clip: true
+                            boundsBehavior: Flickable.StopAtBounds
                             Item {
+                                id: textPage
                                 width: textScroll.width - 12
                                 height: Math.max(textScroll.height, editor.contentHeight + 72)
                                 NotePaper { objectName: "note-open-paper"; anchors.fill: parent; style: win.draft.style || ({}); ruleTop: 56 + Math.round((win.draft.style.font_size || 16) * 0.45) }
@@ -350,6 +359,7 @@ Window {
                                     font.pixelSize: win.draft.style.font_size || 16
                                     background: null
                                     onTextChanged: { if (!win.loading && win.editing && text !== win.draft.text) win.change("text", text) }
+                                    onCursorRectangleChanged: win.followCursor(textScroll, editor)
                                     Keys.onPressed: function(event) { if (event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && (event.modifiers & Qt.ShiftModifier))) { groupField.forceActiveFocus(); event.accepted = true } }
                                     Keys.onEscapePressed: function(event) { win.closeNote(); event.accepted = true }
                                 }

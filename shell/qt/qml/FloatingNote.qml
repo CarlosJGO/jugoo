@@ -43,6 +43,13 @@ Window {
         if (error) { awaitingSave = false; dirty = true }
         return !error
     }
+    function followCursor(flick, area) {
+        if (!area.activeFocus) return
+        var r = area.cursorRectangle, pad = 12
+        var top = area.y + r.y - pad, bottom = area.y + r.y + r.height + pad
+        if (top < flick.contentY) flick.contentY = Math.max(0, top)
+        else if (bottom > flick.contentY + flick.height) flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), bottom - flick.height)
+    }
     function edited() { if (!loading) { dirty = true; timer.restart() } }
     function closeCard() {
         closingRequested = true
@@ -76,11 +83,13 @@ Window {
         onTextEdited: card.edited()
         Keys.onEscapePressed: card.closeCard()
     }
-    ScrollView {
+    Flickable {
         id: scroll
         x: 8; y: 76; width: parent.width - 16; height: parent.height - y - 26
-        contentWidth: width - 12; clip: true
+        contentWidth: width - 12; contentHeight: scrollPage.height; clip: true
+        boundsBehavior: Flickable.StopAtBounds
         Item {
+            id: scrollPage
             width: scroll.width - 12
             height: Math.max(scroll.height, editor.contentHeight + 40)
             NotePaper { anchors.fill: parent; style: Object.assign({}, card.note.style, {pinned: false, radius: 0}); ruleTop: 36 + Math.round((card.note.style.font_size || 16) * 0.45) }
@@ -95,6 +104,7 @@ Window {
                 color: card.note.style.ink || "#273044"; background: null
                 selectionColor: Qt.alpha(Theme.c("accent"), 0.3); selectedTextColor: color
                 onTextChanged: { if (!card.loading && text !== card.note.text) card.edited() }
+                onCursorRectangleChanged: card.followCursor(scroll, editor)
                 Keys.onEscapePressed: card.closeCard()
             }
         }
