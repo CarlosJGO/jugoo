@@ -156,6 +156,41 @@ def test_floating_clients_from_raw_filters() -> None:
     assert clients[0].workspace_id == 2
 
 
+def test_fullscreen_workspaces_ignore_maximize() -> None:
+    from shell.servicios.escritorio.bar_retract import fullscreen_workspace_ids
+
+    raw = [
+        {"workspace": {"id": 1}, "fullscreen": 1, "mapped": True},  # maximize
+        {"workspace": {"id": 2}, "fullscreen": 2, "mapped": True},
+        {"workspace": {"id": 3}, "fullscreen": 3, "mapped": True},
+        {"workspace": {"id": 4}, "fullscreen": 2, "mapped": False},
+        {"workspace": {"id": 5}, "fullscreen": 2, "hidden": True},
+    ]
+    assert fullscreen_workspace_ids(raw) == frozenset({2, 3})
+    assert fullscreen_workspace_ids(None) == frozenset()
+
+
+def test_bar_monitor_fullscreen_follows_visible_workspace() -> None:
+    from shell.servicios.escritorio.bar_retract import (
+        monitor_has_fullscreen,
+        visible_workspace_by_monitor,
+    )
+
+    monitors = [
+        {"name": "eDP-1", "activeWorkspace": {"id": 2}, "specialWorkspace": {"id": 0, "name": ""}},
+        {"name": "HDMI-A-1", "activeWorkspace": {"id": 5}, "specialWorkspace": {"id": -98, "name": "special:magic"}},
+    ]
+    shown = visible_workspace_by_monitor(monitors)
+    assert shown == {"eDP-1": 2, "HDMI-A-1": -98}
+    assert monitor_has_fullscreen("eDP-1", shown, frozenset({2}))
+    assert not monitor_has_fullscreen("eDP-1", shown, frozenset({3}))
+    # An open special workspace covers the fullscreen one behind it.
+    assert not monitor_has_fullscreen("HDMI-A-1", shown, frozenset({5}))
+    # Unknown bar monitor: only a single output is unambiguous.
+    assert monitor_has_fullscreen("", {"eDP-1": 2}, frozenset({2}))
+    assert not monitor_has_fullscreen("", shown, frozenset({2}))
+
+
 if __name__ == "__main__":
     test_no_overlap_means_no_retract()
     test_partial_intrusion_retracts_only_needed()
@@ -164,4 +199,6 @@ if __name__ == "__main__":
     test_horizontal_miss_does_not_retract()
     test_step_retract_eases_toward_target()
     test_floating_clients_from_raw_filters()
+    test_fullscreen_workspaces_ignore_maximize()
+    test_bar_monitor_fullscreen_follows_visible_workspace()
     print("bar retract tests OK")

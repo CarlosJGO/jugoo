@@ -14,6 +14,11 @@ import time
 from typing import Any
 
 from ...eventbus import EventBus
+from .bar_retract import (
+    fullscreen_workspace_ids,
+    monitor_has_fullscreen,
+    visible_workspace_by_monitor,
+)
 from ...icons import DESKTOP_ICON, application_for_window, icon_for_window
 from ...models import (
     ActiveWindow,
@@ -62,6 +67,10 @@ class HyprlandService:
         self._snapshot_lock = threading.RLock()
         self._floating_clients: tuple[FloatingClient, ...] = ()
         self._active_workspace_id = 0
+        # Bar fullscreen hint: workspaces with a real fullscreen client, and
+        # the workspace each monitor is showing.
+        self._fullscreen_workspaces: frozenset[int] = frozenset()
+        self._monitor_workspaces: dict[str, int] = {}
         self._stop_event = threading.Event()
         self._socket: socket.socket | None = None
         self._socket_lock = threading.Lock()
@@ -99,6 +108,41 @@ class HyprlandService:
         with self._snapshot_lock:
             return self._active_workspace_id
 
+    def monitor_has_fullscreen(self, monitor_name: str) -> bool:
+        """True while ``monitor_name`` shows a window in real fullscreen."""
+        with self._snapshot_lock:
+            return monitor_has_fullscreen(
+                monitor_name,
+                self._monitor_workspaces,
+                self._fullscreen_workspaces,
+            )
+
+    def _fast_fullscreen_hint(self, payload: str) -> None:
+        """React to ``fullscreen>>0`` before the slow full refresh.
+
+        The full refresh runs several ``hyprctl`` calls, which slow down a lot
+        while windows animate; the bar would come back late. Leaving fullscreen
+        concerns the focused workspace, so drop it from the fullscreen set now
+        and let the refresh that follows confirm the real state.
+        """
+        if payload.strip() != "0":
+            return
+        with self._snapshot_lock:
+            workspace_id = self._active_workspace_id
+            if workspace_id not in self._fullscreen_workspaces:
+                return
+            self._fullscreen_workspaces = self._fullscreen_workspaces - {workspace_id}
+            floating = self._floating_clients
+        self._event_bus.emit(FLOATING_LAYOUT_CHANGED, floating)
+
+    def _refresh_monitor_workspaces(self) -> None:
+        try:
+            shown = visible_workspace_by_monitor(self._json("monitors"))
+        except HyprlandError:
+            return
+        with self._snapshot_lock:
+            self._monitor_workspaces = shown
+
     def poll_floating_layout(self) -> tuple[FloatingClient, ...]:
         """Refresh floating client geometry (used while dragging near the bar)."""
         try:
@@ -107,7 +151,9 @@ class HyprlandService:
         except HyprlandError:
             return self.floating_clients
         clients = self._floating_clients_from_raw(clients_raw)
+        fullscreen_ids = fullscreen_workspace_ids(clients_raw)
         with self._snapshot_lock:
+            self._fullscreen_workspaces = fullscreen_ids
             changed = (
                 clients != self._floating_clients
                 or active_workspace_id != self._active_workspace_id
@@ -343,8 +389,10 @@ class HyprlandService:
             lines = pending.split(b"\n")
             pending = lines.pop()
             for raw_line in lines:
-                event, separator, _payload = raw_line.decode("utf-8", errors="replace").partition(">>")
+                event, separator, payload = raw_line.decode("utf-8", errors="replace").partition(">>")
                 if separator:
+                    if event == "fullscreen":
+                        self._fast_fullscreen_hint(payload)
                     self._handle_socket_event(event)
 
     def _handle_socket_event(self, event: str) -> None:
@@ -408,6 +456,8 @@ class HyprlandService:
         active_workspace_id = int(self._json("activeworkspace").get("id", 0))
         active_window = self._active_window(self._json("activewindow"))
         floating = self._floating_clients_from_raw(clients_raw)
+        fullscreen_ids = fullscreen_workspace_ids(clients_raw)
+        self._refresh_monitor_workspaces()
         snapshot = HyprlandSnapshot(
             workspaces=compose_workspaces(
                 records,
@@ -426,6 +476,7 @@ class HyprlandService:
             )
             self._floating_clients = floating
             self._active_workspace_id = active_workspace_id
+            self._fullscreen_workspaces = fullscreen_ids
         replaced = self._replace_snapshot(snapshot)
         if floating_changed:
             self._event_bus.emit(FLOATING_LAYOUT_CHANGED, floating)
@@ -437,6 +488,7 @@ class HyprlandService:
         snapshot = self.snapshot
         if snapshot is None or not any(workspace.id == active_workspace_id for workspace in snapshot.workspaces):
             return self._refresh_full()
+        self._refresh_monitor_workspaces()
         return self._replace_snapshot(
             replace(
                 snapshot,

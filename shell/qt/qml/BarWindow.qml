@@ -21,13 +21,40 @@ Window {
     LayerShell.Window.scope: "shell"
     LayerShell.Window.layer: LayerShell.Window.LayerTop
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-    LayerShell.Window.exclusionZone: Math.max(0, height - (state.retract || 0))
+    // Reserved strip follows the retract target once (not every frame); the
+    // fullscreen slide keeps it whole so tiled windows stay put.
+    LayerShell.Window.exclusionZone: state.retract_keep_zone ? height : Math.max(0, height - (state.retract || 0))
     LayerShell.Window.margins: CenterApi.barMargins(topOffset)
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
     property var state: ({enabled: false, media: {}, cat: {}, downloads: {}, workspaces: [], tray: [], network: {}, bluetooth: {}, battery: {}, sound: {}, clock: {}, tasks: {}, stats: {}})
     property var spectrum: ({visible: false, bars: []})
-    readonly property int topOffset: (state.top_margin || 0) - (state.retract || 0)
+    // The host sends retract targets; the slide runs here on Qt's render loop
+    // so it stays smooth even while the shell's GTK thread is busy.
+    property real retractShown: 0
+    property real retractTarget: 0
+    NumberAnimation {
+        id: retractSlide
+        target: win; property: "retractShown"
+        easing.type: Easing.OutCubic
+    }
+    function syncRetract() {
+        var next = state.retract || 0
+        if (next === retractTarget)
+            return
+        retractTarget = next
+        retractSlide.stop()
+        var ms = state.retract_ms || 0
+        if (!visible || ms <= 0) {
+            retractShown = next
+            return
+        }
+        retractSlide.from = retractShown
+        retractSlide.to = next
+        retractSlide.duration = ms
+        retractSlide.start()
+    }
+    readonly property int topOffset: (state.top_margin || 0) - Math.round(retractShown)
     property var buttons: [radial, sound, network, bluetooth, tasks, clock, settings, power]
 
     function itemRect(item) {
@@ -56,6 +83,7 @@ Window {
     }
     function reload() {
         state = JSON.parse(CenterApi.barJson || "{}")
+        syncRetract()
         Theme.applyJson(JSON.stringify(state.theme || {}))
         scheduleLayout()
     }

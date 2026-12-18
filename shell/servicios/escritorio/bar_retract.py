@@ -59,13 +59,92 @@ def compute_bar_retract_px(
     return min(int(needed), bar_height)
 
 
-def step_retract_px(*, current: float, target: float) -> float:
-    """Ease ``current`` toward ``target`` for a soft retract animation."""
+def step_retract_px(
+    *,
+    current: float,
+    target: float,
+    rate: float = 0.42,
+    min_step: float = 2.0,
+) -> float:
+    """Ease ``current`` toward ``target`` for a soft retract animation.
+
+    The defaults are quick enough to follow a dragged window; a lower ``rate``
+    gives the slower glide used when the bar hides/returns for fullscreen.
+    """
     delta = float(target) - float(current)
     if abs(delta) < 0.5:
         return float(target)
-    # Fast enough to feel responsive while dragging; never stalls near the end.
-    step = max(2.0, abs(delta) * 0.42)
+    # Never stalls near the end thanks to ``min_step``.
+    step = max(float(min_step), abs(delta) * float(rate))
     if delta > 0:
         return min(float(target), float(current) + step)
     return max(float(target), float(current) - step)
+
+
+# Hyprland ``fullscreen`` is a bit mask: 1 = maximize (respects the bar's
+# reserved zone), 2 = real fullscreen (covers the bar).
+_FULLSCREEN_BIT = 2
+
+
+def fullscreen_workspace_ids(raw_clients: object) -> frozenset[int]:
+    """Workspaces holding a mapped client in real (not maximize) fullscreen."""
+    ids: set[int] = set()
+    if not isinstance(raw_clients, list):
+        return frozenset()
+    for item in raw_clients:
+        if not isinstance(item, dict):
+            continue
+        if not bool(item.get("mapped", True)) or bool(item.get("hidden", False)):
+            continue
+        try:
+            mode = int(item.get("fullscreen", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if not mode & _FULLSCREEN_BIT:
+            continue
+        workspace = item.get("workspace") or {}
+        try:
+            ids.add(int(workspace.get("id")))
+        except (TypeError, ValueError):
+            continue
+    return frozenset(ids)
+
+
+def visible_workspace_by_monitor(raw_monitors: object) -> dict[str, int]:
+    """Monitor name -> workspace shown on it (an open special workspace wins)."""
+    shown: dict[str, int] = {}
+    if not isinstance(raw_monitors, list):
+        return shown
+    for item in raw_monitors:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "")
+        if not name:
+            continue
+        special = item.get("specialWorkspace") or {}
+        active = item.get("activeWorkspace") or {}
+        for workspace in (special, active):
+            try:
+                workspace_id = int(workspace.get("id"))
+            except (TypeError, ValueError):
+                continue
+            if workspace_id != 0 and (workspace is active or workspace.get("name")):
+                shown[name] = workspace_id
+                break
+    return shown
+
+
+def monitor_has_fullscreen(
+    monitor_name: str,
+    shown: dict[str, int],
+    fullscreen_ids: frozenset[int],
+) -> bool:
+    """Whether the bar's monitor currently shows a fullscreen window.
+
+    With an unknown bar monitor and a single output, that output is used.
+    """
+    if monitor_name in shown:
+        return shown[monitor_name] in fullscreen_ids
+    if not monitor_name and len(shown) == 1:
+        return next(iter(shown.values())) in fullscreen_ids
+    return False
