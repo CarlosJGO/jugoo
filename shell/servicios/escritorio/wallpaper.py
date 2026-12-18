@@ -38,8 +38,10 @@ def _empty_config() -> Path:
     cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "jugoo"
     cache.mkdir(parents=True, exist_ok=True)
     config = cache / "hyprpaper.conf"
-    if not config.exists():
-        config.write_text("# Generado por Jugoo: el fondo se fija por IPC.\n", encoding="utf-8")
+    # splash = false: hyprpaper no dibuja las frases de Hyprland sobre el fondo.
+    content = "# Generado por Jugoo: el fondo se fija por IPC.\nsplash = false\n"
+    if not config.exists() or config.read_text(encoding="utf-8") != content:
+        config.write_text(content, encoding="utf-8")
     return config
 
 
