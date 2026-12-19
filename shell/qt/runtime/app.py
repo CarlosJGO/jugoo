@@ -83,6 +83,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         qml_root / "SteamWindow.qml",
         qml_root / "NotesWindow.qml",
         qml_root / "FloatingNotes.qml",
+        qml_root / "MonitorConfirmWindow.qml",
     ):
         if not path.is_file():
             print(f"jugoo --qt-center: missing {path}", file=sys.stderr)
@@ -102,14 +103,16 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     engine.load(QUrl.fromLocalFile(str(qml_root / "SteamWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "NotesWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "FloatingNotes.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "MonitorConfirmWindow.qml")))
     if radial_available:
         engine.load(QUrl.fromLocalFile(str(qml_root / "RadialLauncherWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "BarWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "TrayMenuWindow.qml")))
+        engine.load(QUrl.fromLocalFile(str(qml_root / "AppDockWindow.qml")))
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (17 if radial_available else 14):
+    if len(roots) < (19 if radial_available else 15):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,
@@ -127,6 +130,10 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         name = obj.objectName() or ""
         if name == "jugoo-qt-floating-notes":
             obj.setTitle("Jugoo Qt Floating Notes")
+        elif name == "jugoo-qt-app-dock":
+            obj.setTitle("Jugoo Qt App Dock")
+        elif name == "jugoo-qt-monitor-confirm":
+            obj.setTitle("Jugoo Qt Monitor Confirm")
         elif name == "jugoo-qt-notes":
             obj.setTitle("Jugoo Qt Notes")
         elif name == "jugoo-qt-steam":

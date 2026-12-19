@@ -21,7 +21,7 @@ def bar(monkeypatch):
     active = ActiveWindow("0x1", "terminal", "Terminal", "Prueba", "utilities-terminal")
     shell = NS(event_bus=EventBus(), active_window_widget=Mock(_active_window=active),
                media_service=Mock(display_mode="window", snapshot=MediaSnapshot.empty(), transport_busy=False),
-               hyprland=Mock(snapshot=HyprlandSnapshot((Workspace(1,"1",True,(),(),None), Workspace(-3,"special:scratch",False,(),(),None)),active)),
+               hyprland=Mock(monitor_has_fullscreen=Mock(return_value=False), snapshot=HyprlandSnapshot((Workspace(1,"1",True,(),(),None), Workspace(-3,"special:scratch",False,(),(),None)),active)),
                audio_service=Mock(snapshot=AudioSnapshot(())),
                network_service=Mock(snapshot=NetworkSnapshot.empty()),
                bluetooth_service=Mock(snapshot=BluetoothSnapshot.empty()),
@@ -299,3 +299,19 @@ def test_bar_snapshot_carries_stats_display_mode(bar, monkeypatch):
     from shell import config
     monkeypatch.setattr(config, "STATS_DISPLAY_MODE", "icon")
     assert bar.snapshot()["stats"]["display_mode"] == "icon"
+
+
+def test_dock_follows_setting_and_click_focuses_window(bar, monkeypatch):
+    from shell import config
+    from shell.models import Window
+    window = Window(address="0x7", app_class="kitty", title="uno", workspace_id=1)
+    active = bar.shell.hyprland.snapshot.active_window
+    bar.shell.hyprland.snapshot = HyprlandSnapshot((Workspace(1, "1", True, (window,), (), None),), active)
+    asked = []
+    bar.bus.subscribe("window_focus_requested", asked.append)
+    assert [app["key"] for app in bar.snapshot()["dock"]["apps"]] == ["kitty"]
+    bar.handle({"kind": "dock", "target": "kitty"})
+    bar.handle({"kind": "dock", "target": "cerrada"})
+    assert asked == ["0x7"]
+    monkeypatch.setattr(config, "APP_DOCK_ENABLED", False)
+    assert bar.snapshot()["dock"] == {"enabled": False, "fullscreen": False, "apps": []}

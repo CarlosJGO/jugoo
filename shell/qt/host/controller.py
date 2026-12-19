@@ -669,6 +669,22 @@ class QtCenterHost:
                 return {"ok": False, "error": str(error)}
             return {"ok": True}
 
+        if op in {"monitors.disable", "monitors.enable", "monitors.confirm", "monitors.revert"}:
+            from ...servicios.pantalla import monitores
+
+            try:
+                if op == "monitors.disable":
+                    return {"ok": True} | monitores.start_disable_trial(payload["name"])
+                if op == "monitors.enable":
+                    monitores.set_monitor_disabled(payload["name"], False)
+                elif op == "monitors.confirm":
+                    monitores.confirm_disable_trial(payload["token"])
+                else:
+                    monitores.revert_disable_trial(payload["token"])
+            except (monitores.MonitorRuleError, OSError) as error:
+                return {"ok": False, "error": str(error)}
+            return {"ok": True}
+
         if op == "wallpaper.preview":
             return self._wallpaper_preview(
                 str(payload.get("mode") or "random"),

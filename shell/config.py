@@ -65,6 +65,8 @@ KEYBOARD_CAT_ENABLED = True
 BATTERY_INDICATOR_ENABLED = True
 # The cat turns into a ring while the system downloads or updates.
 DOWNLOAD_RING_ENABLED = True
+# Open-app icons that slide in from the left screen edge.
+APP_DOCK_ENABLED = True
 WORKSPACE_MINI_CAVA_ENABLED = True
 AUDIO_VISUALIZER_ENABLED = True
 

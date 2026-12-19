@@ -40,6 +40,10 @@ KNOWN_OPS = frozenset(
         "desktop_wallpaper.apply",
         "monitors.snapshot",
         "monitors.set",
+        "monitors.disable",
+        "monitors.enable",
+        "monitors.confirm",
+        "monitors.revert",
         "wallpaper.preview",
         "theme.snapshot",
         "profile.snapshot",
@@ -285,7 +289,7 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
         return
     if op == "bar.event":
         kind = payload.get("kind")
-        if kind not in {"layout", "click", "enter", "leave", "reorder", "scroll", "volume", "menu_open", "menu_activate", "menu_close", "menu_geometry"}:
+        if kind not in {"layout", "click", "enter", "leave", "reorder", "scroll", "volume", "dock", "menu_open", "menu_activate", "menu_close", "menu_geometry"}:
             raise BridgeError("invalid bar event")
         def rect_ok(rect):
             return (isinstance(rect, list) and len(rect) == 4
@@ -477,6 +481,12 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
                 raise BridgeError(f"shortcuts.describe.{field} must be a string")
         if not payload.get("signature"):
             raise BridgeError("shortcuts.describe.signature is required")
+        return
+
+    if op in {"monitors.disable", "monitors.enable", "monitors.confirm", "monitors.revert"}:
+        field = "name" if op in {"monitors.disable", "monitors.enable"} else "token"
+        if not isinstance(payload.get(field), str) or not payload[field].strip():
+            raise BridgeError(f"{op}.{field} must be a non-empty string")
         return
 
     if op == "monitors.set":

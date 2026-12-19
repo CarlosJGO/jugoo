@@ -65,7 +65,26 @@ Rectangle {
         reload()
     }
 
+    function setEnabled(name, enabled) {
+        var error = enabled ? CenterApi.enableMonitor(name) : CenterApi.disableMonitor(name)
+        statusError = !!error
+        statusText = error ? error : enabled ? name + " activado."
+                                             : "Confirma en la ventana que acaba de salir o " + name + " se volverá a activar."
+        reload()
+    }
+
     Component.onCompleted: reload()
+    Connections {
+        target: CenterApi
+        // Cambio confirmado, revertido o monitor recién (des)activado.
+        function onMonitorsChanged() { settle.restart() }
+        function onMonitorTrialJsonChanged() {
+            if (CenterApi.monitorTrialJson === "{}" && !root.statusError)
+                root.statusText = ""
+        }
+    }
+    // Hyprland tarda un instante en aplicar la recarga.
+    Timer { id: settle; interval: 600; onTriggered: root.reload() }
 
     ColumnLayout {
         id: content
@@ -130,6 +149,9 @@ Rectangle {
                     anchors.margins: 8
                     spacing: 6
 
+                    RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
                     Text {
                         Layout.fillWidth: true
                         text: card.modelData.name + (card.modelData.description ? " — " + card.modelData.description : "")
@@ -138,11 +160,20 @@ Rectangle {
                         font.bold: true
                         elide: Text.ElideRight
                     }
+                    ThemedButton {
+                        objectName: "toggle-" + card.modelData.name
+                        text: card.modelData.disabled ? "Activar" : "Desactivar"
+                        primary: !!card.modelData.disabled
+                        enabled: !!card.modelData.disabled || !!card.modelData.can_disable
+                        onClicked: root.setEnabled(card.modelData.name, !!card.modelData.disabled)
+                    }
+                    }
                     Text {
                         Layout.fillWidth: true
                         text: card.modelData.disabled
                               ? "Desactivado"
                               : "Ahora: " + root.prettyMode(card.modelData.current) + " · escala " + card.modelData.current_scale + "×"
+                                + (card.modelData.can_disable ? "" : " · es el único encendido, no se puede desactivar")
                         color: Theme.c("text_muted", "#a9a4d6")
                         font.pixelSize: 11
                     }

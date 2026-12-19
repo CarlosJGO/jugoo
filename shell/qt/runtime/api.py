@@ -38,6 +38,9 @@ class CenterApi(QObject):
     barJsonChanged = pyqtSignal()
     barSpectrumJsonChanged = pyqtSignal()
     volumeOsdJsonChanged = pyqtSignal()
+    monitorTrialJsonChanged = pyqtSignal()
+    dockJsonChanged = pyqtSignal()
+    monitorsChanged = pyqtSignal()
     notesJsonChanged = pyqtSignal()
     steamJsonChanged = pyqtSignal()
     powerJsonChanged = pyqtSignal()
@@ -84,8 +87,10 @@ class CenterApi(QObject):
         self._toasts_json = "{}"
         self._bar_menu_json = '{"visible":false}'
         self._bar_json = '{"enabled":false}'
+        self._dock_json = "{}"
         self._bar_spectrum_json = '{"visible":false,"bars":[]}'
         self._volume_osd_json = '{"visible":false}'
+        self._monitor_trial: dict[str, Any] = {}
         self._notes_json = "{}"
         self._steam_json = "{}"
         self._power_json = "{}"
@@ -235,6 +240,24 @@ class CenterApi(QObject):
     @pyqtProperty(str, notify=barJsonChanged)
     def barJson(self):
         return self._bar_json
+
+    def _apply_dock(self, bar):
+        # bar.state llega cada segundo (reloj): solo avisa si cambia lo suyo,
+        # para no rehacer los iconos bajo el ratón.
+        data = json.dumps(bar.get("dock") or {}, ensure_ascii=False)
+        if data != self._dock_json:
+            self._dock_json = data
+            self.dockJsonChanged.emit()
+
+    @pyqtProperty(str, notify=dockJsonChanged)
+    def dockJson(self):
+        return self._dock_json
+
+    @pyqtSlot(QObject, int, int, int)
+    def setInputRegion(self, window, top, width, height):
+        """Solo la franja izquierda de ``window`` recibe ratón; el resto lo deja pasar."""
+        from PyQt6.QtGui import QRegion
+        window.setMask(QRegion(0, top, max(1, width), max(1, height)))
 
     @pyqtProperty(str, notify=barSpectrumJsonChanged)
     def barSpectrumJson(self):
@@ -775,6 +798,48 @@ class CenterApi(QObject):
         data = self._safe_request("monitors.snapshot", {})
         return json.dumps(data or {"monitors": [], "scales": []}, ensure_ascii=False)
 
+    @pyqtProperty(str, notify=monitorTrialJsonChanged)
+    def monitorTrialJson(self) -> str:
+        """Monitor recién desactivado a la espera de confirmar: {token, name, seconds} o {}."""
+        return json.dumps(self._monitor_trial, ensure_ascii=False)
+
+    def _monitor_request(self, op: str, payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        data = self._safe_request(op, payload)
+        if not data:
+            return {}, "Sin conexión con Jugoo."
+        if not data.get("ok"):
+            return {}, str(data.get("error") or "No se pudo cambiar el monitor.")
+        return data, ""
+
+    def _set_monitor_trial(self, trial: dict[str, Any]) -> None:
+        self._monitor_trial = trial
+        self.monitorTrialJsonChanged.emit()
+        self.monitorsChanged.emit()
+
+    @pyqtSlot(str, result=str)
+    def disableMonitor(self, name: str) -> str:
+        """Desactiva en vivo y abre la cuenta atrás; "" o el error."""
+        data, error = self._monitor_request("monitors.disable", {"name": name})
+        if not error:
+            self._set_monitor_trial({key: data[key] for key in ("token", "name", "seconds")})
+        return error
+
+    @pyqtSlot(str, result=str)
+    def enableMonitor(self, name: str) -> str:
+        _, error = self._monitor_request("monitors.enable", {"name": name})
+        self.monitorsChanged.emit()
+        return error
+
+    @pyqtSlot(bool, result=str)
+    def resolveMonitorTrial(self, keep: bool) -> str:
+        """Mantener o revertir. Si falla la conexión, el vigilante revierte solo."""
+        token = self._monitor_trial.get("token")
+        if not token:
+            return ""
+        _, error = self._monitor_request("monitors.confirm" if keep else "monitors.revert", {"token": token})
+        self._set_monitor_trial({})
+        return error
+
     @pyqtSlot(str, str, str, result=str)
     def setMonitorMode(self, name: str, mode: str, scale: str) -> str:
         """Save mode/scale for one monitor and reload Hyprland; "" or the error."""
@@ -1144,6 +1209,7 @@ class CenterApi(QObject):
             self._apply_bar_preferences(payload)
             self._bar_json = json.dumps(payload, ensure_ascii=False)
             self.barJsonChanged.emit()
+            self._apply_dock(payload)
             return
         if op == "bar.spectrum":
             self._bar_spectrum_json = json.dumps(payload, ensure_ascii=False)
@@ -1188,6 +1254,7 @@ class CenterApi(QObject):
         self.barMenuJsonChanged.emit()
         self._apply_bar_preferences(hello.get("bar") or {})
         self._bar_json = json.dumps(hello.get("bar") or {"enabled": False}, ensure_ascii=False)
+        self._apply_dock(hello.get("bar") or {})
         self._bar_spectrum_json = json.dumps((hello.get("bar") or {}).get("spectrum") or {}, ensure_ascii=False)
         self.barJsonChanged.emit()
         self.barSpectrumJsonChanged.emit()

@@ -590,6 +590,18 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             section="Comportamiento",
         ),
         SettingDef(
+            key="barra.app_dock_enabled",
+            category=CategoryId.BARRA,
+            label="Barrita de apps abiertas",
+            description="Lleva el ratón al borde izquierdo para ver las apps abiertas. En pantalla completa, el borde se ilumina y sale con triple clic.",
+            value_type="bool",
+            default=shell_config.APP_DOCK_ENABLED,
+            config_attr="APP_DOCK_ENABLED",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Comportamiento",
+        ),
+        SettingDef(
             key="barra.keyboard_cat_enabled",
             category=CategoryId.BARRA,
             label="Gato del teclado",
