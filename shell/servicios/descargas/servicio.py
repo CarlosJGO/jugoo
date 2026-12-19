@@ -12,10 +12,12 @@ import threading
 import time
 from pathlib import Path
 
+from .aur import Aur
 from .externos import CarpetaProgreso, LauncherEntry
 from .modelo import Ciclo
 from .navegadores import Chrome, Firefox
 from .paquetes import gestores_del_sistema
+from .terminal import Terminal
 
 REPOSO_SEGUNDOS = 2.0
 ACTIVO_SEGUNDOS = 1.0
@@ -56,7 +58,8 @@ class DescargasService:
             home = Path.home()
             carpetas = [c for c in (_carpeta_descargas(), home) if c is not None]
             self._fuentes = [Firefox(home), Chrome(home, list(dict.fromkeys(carpetas))),
-                             *gestores_del_sistema(), CarpetaProgreso()]
+                             *gestores_del_sistema(), *([Aur()] if Path("/etc/pacman.conf").exists() else []),
+                             Terminal(), CarpetaProgreso()]
         if self._launcher is None:
             self._launcher = LauncherEntry()
         self._launcher.al_cambiar = self._despertar.set

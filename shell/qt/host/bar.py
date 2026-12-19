@@ -268,7 +268,7 @@ class QtBarHost:
     def _downloads_payload(self):
         service = getattr(self.shell, "descargas_service", None)
         if service is None or not config.DOWNLOAD_RING_ENABLED:
-            return {"active": False, "percent": None, "segments": [], "tooltip": ""}
+            return {"active": False, "percent": None, "progress": 0, "cuts": [], "waiting": False, "tooltip": ""}
         return service.payload
 
     @staticmethod

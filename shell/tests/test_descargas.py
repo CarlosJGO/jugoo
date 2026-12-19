@@ -21,38 +21,88 @@ from shell.servicios.descargas.servicio import DescargasService
 
 # ------------------------------------------------------------ ciclo
 
-def test_ciclo_reparte_y_suma():
+def test_ciclo_una_barra_que_suma():
     ciclo = Ciclo()
     ciclo.actualizar([Proceso("a", "A", 0.5), Proceso("b", "B", 1.0), Proceso("c", "C", None)], 0)
     data = ciclo.payload()
-    assert data["active"]
-    # Lo desconocido tiene su parte pero no cuenta en el número.
-    assert data["percent"] == 75
-    assert [s["color"] for s in data["segments"]] == [0, 1, 2]
-    assert data["segments"][2]["progress"] == -1
+    assert data["active"] and data["cuts"] == [] and not data["waiting"]
+    # Lo desconocido no cuenta en la barra.
+    assert data["percent"] == 75 and data["progress"] == pytest.approx(0.75)
+    assert "segments" not in data
+
+
+def test_ciclo_corta_al_terminar_y_sigue_desde_el_corte():
+    ciclo = Ciclo()
+    ciclo.actualizar([Proceso(k, k, 0.0) for k in "abc"], 0)
+    ciclo.actualizar([Proceso("a", "a", 0.9), Proceso("b", "b", 0.3), Proceso("c", "c", 0.3)], 1)
+    assert ciclo.avance == pytest.approx(0.5)
+    ciclo.actualizar([Proceso("b", "b", 0.4), Proceso("c", "c", 0.4)], 2)  # «a» terminó
+    # Salta con «a» al 100 %: (1 + .3 + .3) / 3 y ahí se corta.
+    corte = (1 + 0.3 + 0.3) / 3
+    assert ciclo.cortes == [pytest.approx(corte, abs=1e-4)]
+    assert ciclo.avance > corte
+    # Desde el corte, lo que queda lo reparten b y c (cuentan desde 0.3).
+    ciclo.actualizar([Proceso("b", "b", 0.65), Proceso("c", "c", 0.65)], 3)
+    assert ciclo.avance == pytest.approx(corte + (1 - corte) * 0.5, abs=1e-4)
+    ciclo.actualizar([Proceso("c", "c", 0.85)], 4)  # «b» terminó
+    assert len(ciclo.cortes) == 2 and ciclo.cortes[1] > ciclo.cortes[0]
+    ciclo.actualizar([], 5)  # todo terminó: lleno, sin corte al final
+    assert ciclo.porcentaje() == 100 and len(ciclo.cortes) == 2
+
+
+def test_ciclo_no_retrocede_al_entrar_otro():
+    ciclo = Ciclo()
+    # Con sitio de sobra (queda > 20 %), entrar otro no hace retroceder.
+    ciclo.actualizar([Proceso("a", "A", 0.5)], 0)
+    ciclo.actualizar([Proceso("a", "A", 0.6), Proceso("b", "B", 0.0)], 1)
+    assert ciclo.avance == pytest.approx(0.6)
+    ciclo.actualizar([Proceso("a", "A", 1.0), Proceso("b", "B", 1.0)], 2)
+    assert ciclo.avance == pytest.approx(1.0)
 
 
 def test_ciclo_termina_lleno_y_vuelve_al_gato():
     ciclo = Ciclo()
     ciclo.actualizar([Proceso("a", "A", 0.2), Proceso("b", "B", 0.4)], 0)
-    ciclo.actualizar([Proceso("b", "B", 0.6)], 1)  # «a» terminó
-    seg = ciclo.payload()["segments"]
-    assert seg[0]["done"] and seg[0]["progress"] == 1
-    assert ciclo.porcentaje() == 80
     ciclo.actualizar([], 2)  # todo terminó: se queda al 100 %
     assert ciclo.activo and ciclo.porcentaje() == 100
     ciclo.actualizar([], 2 + modelo.FINAL_SEGUNDOS)
     assert not ciclo.activo
-    # Un ciclo nuevo vuelve a empezar los colores.
     ciclo.actualizar([Proceso("z", "Z", 0.1)], 10)
-    assert ciclo.payload()["segments"][0]["color"] == 0
+    assert ciclo.cortes == [] and ciclo.avance == pytest.approx(0.1)
+
+
+def test_ciclo_solo_desconocidos_late():
+    ciclo = Ciclo()
+    ciclo.actualizar([Proceso("u", "AidyCOS", None)], 0)
+    data = ciclo.payload()
+    assert data["waiting"] and data["percent"] is None
+
+
+def test_ciclo_vuelve_a_empezar_si_no_queda_barra():
+    ciclo = Ciclo()
+    ciclo.actualizar([Proceso("f", "fuentes", 0.5)], 0)
+    ciclo.actualizar([], 1)  # terminó: lleno
+    assert ciclo.avance == 1.0
+    reinicios = ciclo.payload()["restarts"]
+    ciclo.actualizar([Proceso("c", "compilar", 0.1)], 2)  # llega otro: ciclo nuevo
+    data = ciclo.payload()
+    assert data["restarts"] == reinicios + 1 and data["cuts"] == []
+    assert data["progress"] == pytest.approx(0.1) and "fuentes" not in data["tooltip"]
+
+
+def test_ciclo_casi_lleno_retrocede_con_lo_activo():
+    ciclo = Ciclo()
+    ciclo.actualizar([Proceso("a", "A", 0.9)], 0)
+    ciclo.actualizar([Proceso("a", "A", 0.9), Proceso("b", "B", 0.1)], 1)
+    assert ciclo.avance == pytest.approx(0.5)  # (0.9 + 0.1) / 2
 
 
 def test_ciclo_quita_lo_cancelado():
     ciclo = Ciclo()
     ciclo.actualizar([Proceso("a", "A", 0.2), Proceso("b", "B", 0.4)], 0)
     ciclo.actualizar([Proceso("a", "A", cancelado=True), Proceso("b", "B", 0.5)], 1)
-    assert [s["label"] for s in ciclo.payload()["segments"]] == ["B"]
+    assert ciclo.cortes == [] and "A" not in ciclo.payload()["tooltip"]
+    assert ciclo.avance == pytest.approx(0.5, abs=1e-4)
 
 
 # ------------------------------------------------------------ navegadores
@@ -294,12 +344,10 @@ def test_barra_cambia_gato_por_circulo():
         cat = window.findChild(QObject, "bar-keyboard-cat")
         assert not ring.property("visible") and cat.property("visible")
 
-        downloads = {"active": True, "percent": 58, "tooltip": "a\nb", "segments": [
-            {"label": "zen", "progress": 0.9, "color": 0, "done": False},
-            {"label": "pacman", "progress": 0.25, "color": 1, "done": False},
-            {"label": "apt", "progress": -1, "color": 2, "done": False}]}
+        downloads = {"active": True, "percent": 58, "progress": 0.58, "cuts": [0.3],
+                     "waiting": False, "tooltip": "a\nb"}
         api._handle_push(Message(op="bar.state", payload=base | {"downloads": downloads}))
-        QTest.qWait(700)
+        QTest.qWait(1500)
         assert ring.property("visible") and ring.property("opacity") == pytest.approx(1)
         assert not cat.property("visible")
         percent = window.findChild(QObject, "download-ring-percent")
@@ -308,7 +356,7 @@ def test_barra_cambia_gato_por_circulo():
             from PyQt6.QtCore import QPointF
 
             punto = ring.mapToScene(QPointF(0, 0))
-            window.grabWindow().copy(int(punto.x()) - 30, 0, 110, 55).scaled(330, 165).save(
+            window.grabWindow().copy(int(punto.x()) - 60, 0, 130, 55).scaled(390, 165).save(
                 os.environ["JUGOO_GUARDAR_ANILLO"])
     finally:
         for root in engine.rootObjects():
@@ -316,3 +364,119 @@ def test_barra_cambia_gato_por_circulo():
         engine.deleteLater()
         app.processEvents()
     assert not [w for w in warnings if "not a wayland window" not in w]
+
+
+# ------------------------------------------------------------ AUR (yay/paru)
+
+def _proc_falso(raiz: Path, pid: int, ppid: int, comm: str, argv: list[str], cwd: Path | None = None,
+                tty: int = 0, inicio: int = 0) -> None:
+    d = raiz / str(pid)
+    d.mkdir(parents=True)
+    (raiz / "uptime").write_text("1000.0 0.0")
+    resto = " ".join(["0"] * 14)
+    (d / "stat").write_text(f"{pid} ({comm}) S {ppid} 0 0 {tty} {resto} {inicio * 100}")
+    (d / "cmdline").write_bytes(b"\0".join(a.encode() for a in argv) + b"\0")
+    (d / "environ").write_bytes(b"")
+    if cwd is not None:
+        (d / "cwd").symlink_to(cwd)
+
+
+def test_aur_fuentes_y_compilacion(tmp_path):
+    from shell.servicios.descargas.aur import Aur, nombre_fuente
+
+    assert nombre_fuente("x::git+https://h/a/b.git") == ("x", True)
+    assert nombre_fuente("git+https://h/a/quill-icons.git#branch=main") == ("quill-icons", True)
+    assert nombre_fuente("https://h/v1.0/app-1.0.tar.gz") == ("app-1.0.tar.gz", False)
+    assert nombre_fuente("arreglo.patch") is None
+
+    build = tmp_path / "cache/hyprfm-git"
+    build.mkdir(parents=True)
+    (build / ".SRCINFO").write_text(
+        "pkgbase = hyprfm-git\n\tsource = hyprfm-git::git+https://h/hyprfm.git\n"
+        "\tsource = git+https://h/quill.git\n\tsource = git+https://h/quill-icons.git\n"
+        "\tsource_aarch64 = https://h/solo-arm.tar.gz\n\tsource = local.patch\n")
+    (build / "hyprfm-git").mkdir()
+    (build / "quill").mkdir()          # clonándose ahora mismo
+    proc = tmp_path / "proc"
+    _proc_falso(proc, 10, 1, "fish", ["fish"])
+    _proc_falso(proc, 20, 10, "yay", ["yay", "-S", "hyprfm-git"])
+    aur = Aur(proc=proc, arch="x86_64")
+    assert aur.sondear() == []  # esperando una respuesta: nada
+
+    _proc_falso(proc, 30, 20, "makepkg", ["/usr/bin/bash", "/usr/bin/makepkg", "--verifysource"], build)
+    _proc_falso(proc, 31, 30, "git", ["git", "clone", "--mirror", "https://h/quill.git", str(build / "quill")])
+    (p,) = aur.sondear()
+    assert p.id == "aur:20:hyprfm-git:fuentes" and p.titulo.startswith("yay · hyprfm-git")
+    assert p.progreso == pytest.approx(1 / 3)  # «quill» aún no cuenta; quill-icons no está
+
+    import shutil
+    shutil.rmtree(proc / "31")
+    (p,) = aur.sondear()
+    assert p.progreso == pytest.approx(2 / 3)
+
+    shutil.rmtree(proc / "30")
+    _proc_falso(proc, 40, 20, "makepkg", ["/usr/bin/bash", "/usr/bin/makepkg", "-f", "-c"], build)
+    (p,) = aur.sondear()
+    assert p.id == "aur:20:hyprfm-git:compilar" and p.progreso is None
+
+    # yay -> sudo -> pacman -U: lo cuenta la fuente de pacman.
+    shutil.rmtree(proc / "40")
+    _proc_falso(proc, 50, 20, "sudo", ["sudo", "pacman", "-U", "x.pkg.tar.zst"])
+    _proc_falso(proc, 51, 50, "pacman", ["pacman", "-U", "x.pkg.tar.zst"])
+    assert aur.sondear() == []
+
+
+def test_progreso_ninja(tmp_path):
+    from shell.servicios.descargas import compilacion
+
+    build = tmp_path / "build"
+    build.mkdir()
+    ahora = time.time()
+    viejo, nuevo = int((ahora - 3600) * 1e9), int(ahora * 1e9)
+    (build / ".ninja_log").write_text(
+        "# ninja log v7\n"
+        f"0\t5\t{viejo}\tviejo.o\taaa\n"
+        f"0\t5\t{nuevo}\ta.o\tbbb\n"
+        f"0\t5\t{nuevo}\t/abs/a.o\tbbb\n"   # misma orden, dos salidas
+        f"0\t5\t{nuevo}\tb.o\tccc\n")
+    cache = {("ninja", str(build)): 4}
+    assert compilacion.progreso_ninja(build, ahora - 60, cache) == pytest.approx(0.5)
+
+
+def test_terminal_busqueda_y_archivo(tmp_path):
+    from shell.servicios.descargas.terminal import Terminal, raices_busqueda
+
+    raiz = tmp_path / "datos"
+    for nombre in ("a", "b", "c", "d"):
+        (raiz / nombre / "x").mkdir(parents=True)
+    orden = [e.name for e in os.scandir(raiz)]  # orden de readdir
+    assert raices_busqueda("find", ["find", str(raiz), "-name", "*.py"], tmp_path) == [raiz]
+    assert raices_busqueda("find", ["find", "-name", "x"], raiz) == [raiz]
+    assert raices_busqueda("grep", ["grep", "patron", "f.txt"], tmp_path) is None
+    assert raices_busqueda("grep", ["grep", "-rn", "patron", "datos"], tmp_path) == [raiz]
+    assert raices_busqueda("rg", ["rg", "-e", "x", "datos"], tmp_path) == [raiz]
+
+    proc = tmp_path / "proc"
+    _proc_falso(proc, 10, 1, "fish", ["fish"], tty=34816)
+    # find por la tercera carpeta (en orden de readdir) de cuatro.
+    actual = raiz / orden[2]
+    _proc_falso(proc, 20, 10, "find", ["find", str(raiz)], cwd=actual, tty=34816, inicio=900)
+    (proc / "20/fd").mkdir()
+    (proc / "20/fd/3").symlink_to(raiz)
+    (proc / "20/fd/4").symlink_to(actual)
+    # Archivo grande a medio leer.
+    grande = tmp_path / "grande.iso"
+    with grande.open("wb") as f:
+        f.truncate(40 * 1024 * 1024)
+    _proc_falso(proc, 30, 10, "xz", ["xz", "-9", str(grande)], cwd=tmp_path, tty=34816, inicio=900)
+    (proc / "30/fd").mkdir()
+    (proc / "30/fdinfo").mkdir()
+    (proc / "30/fd/3").symlink_to(grande)
+    (proc / "30/fdinfo/3").write_text(f"pos:\t{10 * 1024 * 1024}\nflags:\t0100000\n")
+    # Recién empezado y sin terminal: no salen.
+    _proc_falso(proc, 40, 10, "find", ["find", "/"], tty=34816, inicio=999)
+    _proc_falso(proc, 50, 1, "cargo", ["cargo", "check"], cwd=tmp_path, inicio=0)
+
+    salida = {p.titulo: p.progreso for p in Terminal(proc=proc).sondear()}
+    assert salida == {f"find: buscando en {raiz.name}": pytest.approx(0.5),
+                      "xz: grande.iso": pytest.approx(0.25)}

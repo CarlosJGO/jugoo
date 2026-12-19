@@ -136,7 +136,10 @@ Window {
                 width: 42; height: 42
                 anchors.centerIn: parent
                 visible: opacity > 0
-                segments: win.state.downloads ? win.state.downloads.segments || [] : []
+                active: catSlot.ringOn
+                progress: win.state.downloads ? win.state.downloads.progress || 0 : 0
+                cuts: win.state.downloads ? win.state.downloads.cuts || [] : []
+                waiting: !!win.state.downloads && !!win.state.downloads.waiting
                 percent: win.state.downloads ? win.state.downloads.percent : null
                 tooltip: win.state.downloads ? win.state.downloads.tooltip || "" : ""
                 opacity: catSlot.ringOn ? 1 : 0
