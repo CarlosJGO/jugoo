@@ -631,12 +631,17 @@ class QtCenterHost:
                     item.to_dict() | {"keys_display": item.keys_display, "target": item.target_label}
                     for item in list_user_app_shortcuts()
                 ],
-                "active_binds": [
-                    {"keys": item.keys, "description": item.description, "category": item.category}
-                    for item in snapshot.entries
-                    if not item.editable
-                ],
+                "active_binds": _active_binds_payload(snapshot.entries),
             }
+
+        if op == "shortcuts.describe":
+            from ...servicios.atajos import descripciones
+
+            try:
+                descripciones.guardar(str(payload["signature"]), str(payload.get("description") or ""))
+            except (OSError, ValueError) as error:
+                return {"ok": False, "error": str(error)}
+            return {"ok": True}
 
         if op in {"shortcuts.add", "shortcuts.update", "shortcuts.remove"}:
             return self._edit_shortcut(op, payload)
@@ -1204,6 +1209,7 @@ class QtCenterHost:
                 "command": str(payload.get("command") or ""),
                 "mods": tuple(str(payload.get("mods") or "").split()),
                 "key": str(payload.get("key") or ""),
+                "description": str(payload.get("description") or ""),
             }
             if op == "shortcuts.add":
                 add_user_app_shortcut(**args)
@@ -1404,3 +1410,24 @@ def _available_settings(catalog):
     if has_lid():
         return catalog
     return tuple(item for item in catalog if item.key != LID_KEY)
+
+
+def _active_binds_payload(entries) -> list[dict[str, Any]]:
+    """Binds de base (no los personalizados) para Configuración → Atajos.
+
+    Una fila por combinación: Hyprland puede tener varios binds en la misma
+    (SUPER+TAB+1 y SUPER+1 se ven iguales) y la descripción es por combinación.
+    """
+    from ...servicios.atajos.keys import keys_signature
+
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in entries:
+        signature = keys_signature(item.keys)
+        if item.editable or not signature or signature in seen:
+            continue
+        seen.add(signature)
+        rows.append({"keys": item.keys, "signature": signature, "description": item.description,
+                     "default_description": item.default_description or item.description,
+                     "custom": item.custom_description, "category": item.category})
+    return rows

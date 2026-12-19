@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import Any, Callable
 
+from . import descripciones
 from .hyprland import (
     fetch_hyprctl_binds_json,
     load_conf_binds,
@@ -67,6 +69,7 @@ class ShortcutRegistry:
 
         # Physical binds stay intact in Hyprland; display may compose monocle pairs.
         display = merge_monocle_stack_pairs(tuple(entries))
+        display = describe_entries(display)
         display = merge_user_app_shortcuts(display)
         ordered = sort_entries(display)
         return ShortcutSnapshot(
@@ -74,6 +77,28 @@ class ShortcutRegistry:
             duplicates=find_duplicate_keys(ordered),
             source_note=note,
         )
+
+
+def describe_entries(
+    entries: tuple[ShortcutEntry, ...],
+    *,
+    user: dict[str, str] | None = None,
+    base: dict[str, str] | None = None,
+) -> tuple[ShortcutEntry, ...]:
+    """Pone a cada bind de base su descripción (ver ``descripciones``)."""
+    user = descripciones.del_usuario() if user is None else user
+    base = descripciones.base() if base is None else base
+    categories = descripciones.categorias()
+    result = []
+    for entry in entries:
+        signature = keys_signature(entry.keys)
+        shown, default, custom = descripciones.resolver(
+            signature, de_hyprland=entry.hypr_description, automatica=entry.description,
+            usuario=user, de_base=base)
+        result.append(dataclasses.replace(entry, description=shown, default_description=default,
+                                          custom_description=custom,
+                                          category=categories.get(signature, entry.category)))
+    return tuple(result)
 
 
 def merge_user_app_shortcuts(
@@ -97,7 +122,7 @@ def merge_user_app_shortcuts(
             ShortcutEntry(
                 id=f"user-app:{item.id}",
                 keys=item.keys_display,
-                description=item.app_name or item.target_label,
+                description=item.description or item.app_name or item.target_label,
                 category="Aplicaciones",
                 source="application",
                 action=item.target_label,

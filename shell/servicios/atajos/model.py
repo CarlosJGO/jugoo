@@ -26,6 +26,7 @@ CATEGORY_ORDER: tuple[str, ...] = (
     "Jugoo",
     "Multimedia",
     "Sistema",
+    "Utilidades",
     "Otros",
 )
 
@@ -47,6 +48,12 @@ class ShortcutEntry:
     note: str = ""
     # Reserved for a future editor; ignored by the read-only viewer.
     editable: bool = False
+    # Descripción sin la del usuario (Hyprland > descripciones.json > automática)
+    # y si el usuario puso la suya (Configuración → Atajos).
+    default_description: str = ""
+    custom_description: bool = False
+    # Lo que el bind dice de sí en Hyprland (hl.bind(..., { description = … })).
+    hypr_description: str = ""
 
 
 @dataclass(frozen=True, slots=True)

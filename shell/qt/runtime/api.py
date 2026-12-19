@@ -703,13 +703,19 @@ class CenterApi(QObject):
             return "Datos del atajo no válidos."
         payload = {
             field: str(entry.get(field) or "")
-            for field in ("kind", "app_id", "app_name", "command", "mods", "key")
+            for field in ("kind", "app_id", "app_name", "command", "mods", "key", "description")
         }
         payload["kind"] = payload["kind"] or "app"
         if ident:
             payload["id"] = ident
         data = self._safe_request("shortcuts.update" if ident else "shortcuts.add", payload)
         return self._shortcut_result(data)
+
+    @pyqtSlot(str, str, result=str)
+    def describeBind(self, signature: str, description: str) -> str:
+        """Descripción propia de un bind de base; vacía = volver a la de base."""
+        return self._shortcut_result(self._safe_request(
+            "shortcuts.describe", {"signature": signature, "description": description}))
 
     @pyqtSlot(str, result=str)
     def deleteShortcut(self, ident: str) -> str:

@@ -38,7 +38,10 @@ def render_lua(shortcuts: tuple[UserAppShortcut, ...]) -> str:
     for item in shortcuts:
         chord = lua_string(item.lua_chord())
         lines.append(f"-- {item.app_name}".replace("\n", " "))
-        lines.append(f"hl.bind({chord}, hl.dsp.exec_cmd({lua_string(item.exec_command)}))")
+        # La descripción viaja a Hyprland (hyprctl binds la devuelve).
+        description = item.description or item.app_name
+        options = f", {{ description = {lua_string(description)} }}" if description else ""
+        lines.append(f"hl.bind({chord}, hl.dsp.exec_cmd({lua_string(item.exec_command)}){options})")
     return "\n".join(lines) + "\n"
 
 

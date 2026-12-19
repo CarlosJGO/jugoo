@@ -16,6 +16,7 @@ from .user_apps import (
     KINDS,
     PROTECTED_KEY_SIGNATURES,
     UserAppShortcut,
+    clean_description,
     load_user_app_shortcuts,
     new_shortcut_id,
     normalize_hypr_key,
@@ -42,6 +43,7 @@ def _build(
     command: str,
     mods: tuple[str, ...],
     key: str,
+    description: str = "",
 ) -> UserAppShortcut:
     kind = kind if kind in KINDS else "app"
     app_id = normalize_desktop_id(app_id) if kind == "app" else ""
@@ -54,6 +56,7 @@ def _build(
         key=normalize_hypr_key(key),
         kind=kind,
         command=command,
+        description=clean_description(description),
     )
 
 
@@ -65,6 +68,7 @@ def add_user_app_shortcut(
     app_id: str = "",
     app_name: str = "",
     command: str = "",
+    description: str = "",
     path: Path | None = None,
     lua_path: Path | None = None,
     sync: bool = True,
@@ -72,7 +76,7 @@ def add_user_app_shortcut(
     live_chords=None,
 ) -> UserAppShortcut:
     shortcut = _build(new_shortcut_id(), kind=kind, app_id=app_id, app_name=app_name,
-                      command=command, mods=mods, key=key)
+                      command=command, mods=mods, key=key, description=description)
     _assert_valid(shortcut)
     current = list(load_user_app_shortcuts(path))
     _assert_no_conflict(shortcut, current, ignore_id=None, live_chords=live_chords)
@@ -92,6 +96,7 @@ def update_user_app_shortcut(
     app_id: str = "",
     app_name: str = "",
     command: str = "",
+    description: str = "",
     path: Path | None = None,
     lua_path: Path | None = None,
     sync: bool = True,
@@ -103,7 +108,7 @@ def update_user_app_shortcut(
     if index < 0:
         raise UserAppShortcutError("Atajo no encontrado.")
     updated = _build(shortcut_id, kind=kind, app_id=app_id, app_name=app_name,
-                     command=command, mods=mods, key=key)
+                     command=command, mods=mods, key=key, description=description)
     _assert_valid(updated)
     _assert_no_conflict(updated, current, ignore_id=shortcut_id, live_chords=live_chords)
     current[index] = updated

@@ -41,6 +41,8 @@ class RawBind:
     submap: str = ""
     mouse: bool = False
     origin: str = "hyprctl"
+    # hl.bind(..., { description = "…" }) / bindd: lo que el bind dice de sí.
+    description: str = ""
 
 
 def default_hyprland_conf_path() -> Path:
@@ -106,6 +108,7 @@ def parse_hyprctl_binds(payload: list[dict[str, Any]]) -> tuple[RawBind, ...]:
                 submap=str(item.get("submap") or ""),
                 mouse=mouse,
                 origin="hyprctl",
+                description=str(item.get("description") or "").strip() if item.get("has_description", True) else "",
             )
         )
     return tuple(binds)
@@ -174,6 +177,7 @@ def raw_bind_to_entry(bind: RawBind, *, index: int) -> ShortcutEntry | None:
         raw_arg=_sanitize_arg(bind.arg),
         submap=bind.submap,
         editable=False,
+        hypr_description=bind.description,
     )
 
 

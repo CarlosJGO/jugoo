@@ -38,7 +38,11 @@ def test_shortcut_editor_saves_file_shortcut_and_lists_it():
     def fake(op, data):
         requests.append((op, data))
         if op == "shortcuts.snapshot":
-            return {"shortcuts": stored, "active_binds": [{"keys": "SUPER + Q", "description": "Cerrar", "category": "Ventanas"}]}
+            return {"shortcuts": stored, "active_binds": [
+                {"keys": "SUPER + Q", "signature": "SUPER+Q", "description": "Cerrar", "default_description": "Cerrar",
+                 "custom": False, "category": "Ventanas"}]}
+        if op == "shortcuts.describe":
+            return {"ok": True}
         if op == "settings.pick_file":
             return {"ok": True, "path": "/tmp/x.sh", "name": "x.sh", "command": "sh /tmp/x.sh"}
         if op == "shortcuts.add":
@@ -69,14 +73,24 @@ Window { width: 640; height: 600; visible: true
         editor.setProperty("command", picked["command"])
         editor.setProperty("appName", picked["name"])
         window.findChild(QObject, "shortcut-key").setProperty("text", "x")
+        window.findChild(QObject, "shortcut-description").setProperty("text", "  Lanza mi script ")
         editor.save()
         QTest.qWait(30)
         op, payload = [r for r in requests if r[0] == "shortcuts.add"][-1]
         assert payload["kind"] == "file" and payload["command"] == "sh /tmp/x.sh"
         assert payload["mods"] == "SUPER" and payload["key"] == "x"
+        assert payload["description"] == "Lanza mi script"
         assert editor.property("message") == "Atajo guardado y aplicado."
         assert editor.property("editing") == ""
         assert "shortcut-entry-0" in _item_names(window.contentItem())
+
+        # Base binds: listed with their description; editing sends it to the bridge.
+        editor.setProperty("showActive", True)
+        QTest.qWait(30)
+        assert "shortcut-base-0" in _item_names(window.contentItem())
+        bind = editor.property("activeBinds").toVariant()[0]
+        editor.saveDescription(bind, "Cerrar la ventana")
+        assert ("shortcuts.describe", {"signature": "SUPER+Q", "description": "Cerrar la ventana"}) in requests
         assert not [w for w in warnings if "not a wayland window" not in w]
     finally:
         window.hide()

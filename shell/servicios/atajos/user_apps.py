@@ -62,6 +62,7 @@ class UserAppShortcut:
     key: str  # Hyprland key token (e.g. B, Return, Space)
     kind: str = "app"
     command: str = ""  # shell command for kind="file"/"command"
+    description: str = ""  # qué hace, escrito por el usuario (opcional)
 
     @property
     def target_label(self) -> str:
@@ -91,6 +92,7 @@ class UserAppShortcut:
             "command": self.command,
             "mods": list(self.mods),
             "key": self.key,
+            "description": self.description,
         }
 
     def lua_chord(self) -> str:
@@ -153,6 +155,7 @@ def shortcut_from_dict(raw: object) -> UserAppShortcut | None:
     app_name = str(raw.get("app_name") or "").strip() or app_id or command
     mods = normalize_mods(tuple(raw.get("mods") or ()))
     key = normalize_hypr_key(str(raw.get("key") or ""))
+    description = clean_description(str(raw.get("description") or ""))
     if kind not in KINDS or not ident or not mods or not key:
         return None
     if not (app_id if kind == "app" else command) or "\n" in command:
@@ -169,7 +172,13 @@ def shortcut_from_dict(raw: object) -> UserAppShortcut | None:
         key=key,
         kind=kind,
         command=command,
+        description=description,
     )
+
+
+def clean_description(text: str) -> str:
+    """Una línea, sin caracteres de control, como mucho 160 caracteres."""
+    return " ".join("".join(c if ord(c) >= 32 else " " for c in text).split())[:160]
 
 
 def load_user_app_shortcuts(path: Path | None = None) -> tuple[UserAppShortcut, ...]:

@@ -85,6 +85,11 @@ def user_app_shortcuts_path() -> Path:
     return xdg_data_dir() / "user-app-shortcuts.json"
 
 
+def shortcut_descriptions_path() -> Path:
+    """Descriptions the user wrote for base binds (overrides descripciones.json)."""
+    return xdg_data_dir() / "atajos-descripciones.json"
+
+
 def monitor_rules_path() -> Path:
     """Per-monitor mode/scale chosen in Configuración (the Hyprland Lua is generated)."""
     return xdg_data_dir() / "monitores.json"

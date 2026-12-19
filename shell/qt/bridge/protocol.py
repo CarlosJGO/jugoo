@@ -36,6 +36,7 @@ KNOWN_OPS = frozenset(
         "shortcuts.add",
         "shortcuts.update",
         "shortcuts.remove",
+        "shortcuts.describe",
         "desktop_wallpaper.apply",
         "monitors.snapshot",
         "monitors.set",
@@ -459,7 +460,7 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
 
     if op in {"shortcuts.add", "shortcuts.update", "shortcuts.remove"}:
         fields = ("id",) if op == "shortcuts.remove" else (
-            "kind", "app_id", "app_name", "command", "mods", "key"
+            "kind", "app_id", "app_name", "command", "mods", "key", "description"
         )
         if op == "shortcuts.update":
             fields = ("id", *fields)
@@ -468,6 +469,14 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
                 raise BridgeError(f"{op}.{field} must be a string")
         if op != "shortcuts.remove" and payload.get("kind", "app") not in {"app", "file", "command"}:
             raise BridgeError(f"{op}.kind must be app, file or command")
+        return
+
+    if op == "shortcuts.describe":
+        for field in ("signature", "description"):
+            if not isinstance(payload.get(field, ""), str):
+                raise BridgeError(f"shortcuts.describe.{field} must be a string")
+        if not payload.get("signature"):
+            raise BridgeError("shortcuts.describe.signature is required")
         return
 
     if op == "monitors.set":

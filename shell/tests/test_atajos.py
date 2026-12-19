@@ -31,8 +31,9 @@ def test_add_app_file_and_command_write_lua(store):
     assert [i.kind for i in items] == ["app", "file", "command"]
     assert items[0].app_id == "firefox" and items[0].key == "B"
     lua = store["lua_path"].read_text()
-    assert 'hl.bind("SUPER + B", hl.dsp.exec_cmd("gtk-launch firefox"))' in lua
-    assert 'hl.bind("SUPER + CONTROL + P", hl.dsp.exec_cmd("python3 \'/home/u/mi script.py\'"))' in lua
+    assert 'hl.bind("SUPER + B", hl.dsp.exec_cmd("gtk-launch firefox"), { description = "Firefox" })' in lua
+    assert ('hl.bind("SUPER + CONTROL + P", hl.dsp.exec_cmd("python3 \'/home/u/mi script.py\'"), '
+            '{ description = "mi script.py" })') in lua
     assert 'hl.dsp.exec_cmd("notify-send \\"hola\\"")' in lua
 
 
@@ -100,3 +101,57 @@ def test_catalog_lists_atajos_before_avanzado():
 
     ids = [c["id"] for c in serialize_settings_catalog(build_settings_catalog(), {})["categories"]]
     assert ids.index("atajos") == ids.index("avanzado") - 1
+
+
+# ------------------------------------------------------------ descripciones
+
+def test_descripcion_de_atajo_personalizado(store):
+    from shell.servicios.atajos.manager import update_user_app_shortcut
+    from shell.servicios.atajos.registry import merge_user_app_shortcuts
+
+    item = add_user_app_shortcut(kind="command", command="kitty -e btop", mods=("SUPER", "ALT"), key="b",
+                                 description="Monitor\tdel sistema\n", **store)
+    assert item.description == "Monitor del sistema"
+    lua = store["lua_path"].read_text()
+    assert '{ description = "Monitor del sistema" }' in lua
+    update_user_app_shortcut(item.id, kind="command", command="kitty -e btop", mods=("SUPER", "ALT"), key="b",
+                             description="Ver procesos", **store)
+    (loaded,) = load_user_app_shortcuts(store["path"])
+    assert loaded.description == "Ver procesos"
+    (entry,) = merge_user_app_shortcuts((), user_path=store["path"])
+    assert entry.description == "Ver procesos"
+
+
+def test_descripciones_de_base_cubren_y_se_expanden():
+    from shell.servicios.atajos import descripciones as d
+
+    base = d.base()
+    assert base["SUPER+Q"].startswith("Cerrar la ventana")
+    assert base["SUPER+CTRL+←"] == "Ir al espacio anterior del monitor"
+    assert base["SUPER+0"] == "Ir al espacio de trabajo 10" and base["SUPER+3"] == "Ir al espacio de trabajo 3"
+    assert d.categorias()["SUPER+3"] == "Navegación"
+    assert d.firma("SUPER + period") == "SUPER+." and d.firma("SUPER + Return") == "SUPER+ENTER"
+
+
+def test_prioridad_de_descripciones(tmp_path):
+    from shell.servicios.atajos import descripciones as d
+    from shell.servicios.atajos.hyprland import parse_hyprctl_binds, raw_bind_to_entry
+    from shell.servicios.atajos.registry import describe_entries
+
+    ruta = tmp_path / "propias.json"
+    payload = [
+        {"modmask": 64, "key": "Q", "dispatcher": "HL.Dispatcher(exec_cmd)", "arg": "3"},
+        {"modmask": 64, "key": "Y", "dispatcher": "HL.Dispatcher(exec_cmd)", "arg": "4",
+         "has_description": True, "description": "Lo que dice Hyprland"},
+        {"modmask": 65, "key": "F12", "dispatcher": "HL.Dispatcher(focus)", "arg": "5"},
+    ]
+    entries = tuple(raw_bind_to_entry(b, index=i) for i, b in enumerate(parse_hyprctl_binds(payload)))
+    d.guardar("SUPER+Q", "Mi descripción", ruta)
+    q, y, f12 = describe_entries(entries, user=d.del_usuario(ruta))
+    assert (q.description, q.custom_description) == ("Mi descripción", True)
+    assert q.default_description.startswith("Cerrar la ventana") and q.category == "Ventanas"
+    assert y.description == "Lo que dice Hyprland" and not y.custom_description
+    assert f12.description == "Mover foco"  # sin entrada: la automática
+    # Vacía o igual a la de base = quitar la propia.
+    d.guardar("SUPER+Q", "", ruta)
+    assert d.del_usuario(ruta) == {}
