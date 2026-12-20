@@ -1,4 +1,4 @@
-"""Lectura de /proc compartida por las fuentes que miran procesos (AUR, terminal).
+"""Lectura de /proc compartida por las fuentes que miran procesos (pacman/apt, AUR, terminal).
 
 Todo es del propio usuario o de lectura pública: sin root. Los procesos de
 root (``sudo find``) se ven, pero sus descriptores no: su progreso queda como
@@ -49,20 +49,27 @@ def tabla(proc: Path = Path("/proc")) -> dict[int, Proc]:
 
 
 def _leer_tabla(proc: Path) -> dict[int, Proc]:
+    # Se recorre entera cada 2 s: con os.* cuesta menos de la mitad que con pathlib.
     procesos: dict[int, Proc] = {}
+    base = os.fspath(proc)
     try:
-        entradas = list(proc.iterdir())
+        nombres = os.listdir(base)
     except OSError:
         return procesos
     uptime = _uptime(proc)
-    for entrada in entradas:
-        if not entrada.name.isdigit():
+    for nombre in nombres:
+        if not nombre.isdigit():
             continue
         try:
-            estado = (entrada / "stat").read_text()
+            fd = os.open(f"{base}/{nombre}/stat", os.O_RDONLY | os.O_CLOEXEC)
+            try:
+                crudo = os.read(fd, 4096)  # una línea: cabe de sobra
+            finally:
+                os.close(fd)
         except OSError:
             continue
-        cabeza, _, cola = estado.rpartition(")")
+        # El kernel corta el nombre a 15 bytes y puede partir un carácter.
+        cabeza, _, cola = crudo.decode(errors="replace").rpartition(")")
         campos = cola.split()
         try:
             ppid = int(campos[1])
@@ -72,7 +79,8 @@ def _leer_tabla(proc: Path) -> dict[int, Proc]:
         edad = float("inf")
         if uptime is not None and len(campos) > 19 and campos[19].isdigit():
             edad = max(0.0, uptime - int(campos[19]) / _TICKS)
-        procesos[int(entrada.name)] = Proc(int(entrada.name), ppid, cabeza.partition("(")[2], tty, edad)
+        pid = int(nombre)
+        procesos[pid] = Proc(pid, ppid, cabeza.partition("(")[2], tty, edad)
     return procesos
 
 

@@ -239,6 +239,17 @@ def test_pacman_descarga_e_instalacion(tmp_path, monkeypatch):
     assert instalacion.progreso == pytest.approx(1 / 3)
 
 
+def test_tabla_nombre_con_caracter_partido(tmp_path):
+    from shell.servicios.descargas.paquetes import procesos_por_nombre
+    from shell.servicios.descargas.procesos import tabla
+
+    proc = _proc(tmp_path, {7: ("pacman", ["pacman", "-Syu"], 1), 8: ("x", ["x"], 1)})
+    # El kernel corta el nombre a 15 bytes: puede quedar medio carácter, y lleva paréntesis.
+    (proc / "8" / "stat").write_bytes(b"8 (a) (descargaci\xc3) S 7 0 0")
+    assert tabla(proc)[8].ppid == 7 and tabla(proc)[8].comm.startswith("a) (descargaci")
+    assert procesos_por_nombre({"pacman"}, proc) == [(7, ["pacman", "-Syu"])]
+
+
 def test_apt_desde_aidycos(tmp_path, monkeypatch):
     proc = _proc(tmp_path, {
         40: ("bash", ["bash", "/tmp/x/scripts/install-debian-profile.sh", "--no-reboot"], 1),

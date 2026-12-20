@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .modelo import Proceso
+from .procesos import Lector, tabla
 
 _PACMAN_VALOR = {"--config", "--dbpath", "-b", "--root", "-r", "--cachedir", "--arch", "--gpgdir",
                  "--hookdir", "--logfile", "--ignore", "--ignoregroup", "--assume-installed",
@@ -43,23 +44,8 @@ _FRONTENDS = {"yay": "yay", "paru": "paru", "pamac": "pamac"}
 # ------------------------------------------------------------ /proc y red
 
 def procesos_por_nombre(nombres: set[str], proc: Path = Path("/proc")) -> list[tuple[int, list[str]]]:
-    encontrados = []
-    try:
-        entradas = list(proc.iterdir())
-    except OSError:
-        return encontrados
-    for entrada in entradas:
-        if not entrada.name.isdigit():
-            continue
-        try:
-            nombre = (entrada / "comm").read_text().strip()
-            if nombre not in nombres:
-                continue
-            argv = (entrada / "cmdline").read_bytes().split(b"\0")
-        except OSError:
-            continue
-        encontrados.append((int(entrada.name), [a.decode(errors="replace") for a in argv if a]))
-    return encontrados
+    lector = Lector(proc)
+    return [(p.pid, lector.argv(p.pid)) for p in tabla(proc).values() if p.comm in nombres]
 
 
 def _ancestros(pid: int, proc: Path = Path("/proc"), niveles: int = 6) -> list[tuple[str, str]]:
