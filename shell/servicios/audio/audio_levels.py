@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 import struct
 from typing import Sequence
 
+import numpy as np
+
 from ...models import MediaSnapshot
 
 _VISIBILITY_FLOOR = 0.012
-_FFT_SIZE = 512
+FFT_SIZE = 512
+_HANN = np.hanning(FFT_SIZE)
 _F_MIN_HZ = 40.0
 _ATTACK = 0.72
 _RELEASE = 0.18
@@ -71,6 +75,7 @@ def bars_have_energy(bars: Sequence[float]) -> bool:
     return any(float(value) > _VISIBILITY_FLOOR for value in bars)
 
 
+@lru_cache(maxsize=8)
 def logarithmic_band_centers(
     bar_count: int,
     *,
@@ -122,66 +127,12 @@ def frequency_to_rgba(
     return (channels[0], channels[1], channels[2], alpha)
 
 
-def _hann_window(size: int) -> tuple[float, ...]:
-    if size <= 1:
-        return (1.0,)
-    return tuple(
-        0.5 - 0.5 * math.cos(2.0 * math.pi * index / (size - 1))
-        for index in range(size)
-    )
-
-
-def _bit_reverse_permute(real: list[float], imag: list[float]) -> None:
-    n = len(real)
-    j = 0
-    for i in range(1, n):
-        bit = n >> 1
-        while j & bit:
-            j ^= bit
-            bit >>= 1
-        j ^= bit
-        if i < j:
-            real[i], real[j] = real[j], real[i]
-            imag[i], imag[j] = imag[j], imag[i]
-
-
 def fft_magnitudes(samples: Sequence[float]) -> tuple[float, ...]:
-    """Radix-2 FFT magnitude spectrum for a real window (length must be power of 2)."""
+    """Magnitude spectrum of a real window, without the Nyquist bin."""
     n = len(samples)
-    if n == 0 or n & (n - 1):
-        raise ValueError("fft_magnitudes requires a non-empty power-of-two length")
-    real = list(samples)
-    imag = [0.0] * n
-    _bit_reverse_permute(real, imag)
-
-    length = 2
-    while length <= n:
-        angle = -2.0 * math.pi / length
-        w_len_re = math.cos(angle)
-        w_len_im = math.sin(angle)
-        for start in range(0, n, length):
-            w_re = 1.0
-            w_im = 0.0
-            half = length // 2
-            for k in range(half):
-                i = start + k
-                j = i + half
-                even_re = real[i]
-                even_im = imag[i]
-                odd_re = w_re * real[j] - w_im * imag[j]
-                odd_im = w_re * imag[j] + w_im * real[j]
-                real[i] = even_re + odd_re
-                imag[i] = even_im + odd_im
-                real[j] = even_re - odd_re
-                imag[j] = even_im - odd_im
-                next_w_re = w_re * w_len_re - w_im * w_len_im
-                w_im = w_re * w_len_im + w_im * w_len_re
-                w_re = next_w_re
-        length <<= 1
-
-    half = n // 2
-    scale = 2.0 / n
-    return tuple(math.hypot(real[index], imag[index]) * scale for index in range(half))
+    if n == 0:
+        raise ValueError("fft_magnitudes requires a non-empty window")
+    return tuple((np.abs(np.fft.rfft(samples))[: n // 2] * (2.0 / n)).tolist())
 
 
 def band_energies_from_magnitudes(
@@ -309,7 +260,9 @@ def compute_spectrum_frame(
     tuple[tuple[float, float, float, float], ...],
 ]:
     """PCM → FFT → log bands → attack/decay bars, peaks, and RGBA colors."""
-    samples = pcm_s16le_mono_samples(pcm)
+    # Only the newest window is used: do not decode the rest.
+    whole = len(pcm) // 2 * 2
+    samples = np.frombuffer(pcm[max(0, whole - FFT_SIZE * 2) : whole], dtype="<i2")
     if len(samples) < 32:
         bars = decay_bars(previous_bars)
         peaks = decay_peaks(previous_peaks)
@@ -324,15 +277,9 @@ def compute_spectrum_frame(
         )
         return bars, peaks, colors
 
-    window_size = _FFT_SIZE
-    if len(samples) < window_size:
-        padded = list(samples) + [0] * (window_size - len(samples))
-    else:
-        padded = list(samples[-window_size:])
-
-    window = _hann_window(window_size)
-    framed = [padded[index] / 32768.0 * window[index] for index in range(window_size)]
-    magnitudes = fft_magnitudes(framed)
+    framed = np.zeros(FFT_SIZE)
+    framed[: len(samples)] = samples
+    magnitudes = fft_magnitudes(framed / 32768.0 * _HANN)
     energies = band_energies_from_magnitudes(
         magnitudes,
         bar_count=bar_count,

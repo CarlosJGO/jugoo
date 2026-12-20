@@ -138,6 +138,24 @@ def test_fft_magnitudes_peaks_near_tone_bin() -> None:
     assert magnitudes[peak_bin] > magnitudes[1]
 
 
+def test_fft_magnitudes_match_the_definition() -> None:
+    n = 32
+    samples = [math.sin(0.7 * index) + 0.3 * math.cos(2.1 * index) + 0.1 for index in range(n)]
+    for k, magnitude in enumerate(fft_magnitudes(samples)):
+        real = sum(v * math.cos(2 * math.pi * k * i / n) for i, v in enumerate(samples))
+        imag = sum(v * math.sin(2 * math.pi * k * i / n) for i, v in enumerate(samples))
+        assert abs(magnitude - math.hypot(real, imag) * 2 / n) < 1e-9
+
+
+def test_spectrum_uses_only_the_newest_window() -> None:
+    tone = _pcm_sine(amplitude=15000, sample_count=512, freq_hz=900.0)
+    frame = dict(bar_count=8, previous_bars=empty_bars(8), previous_peaks=empty_bars(8))
+    alone = compute_spectrum_frame(tone, **frame)
+    assert compute_spectrum_frame(_pcm_sine(amplitude=20000, sample_count=9000) + tone, **frame) == alone
+    assert compute_spectrum_frame(tone + b"\x01", **frame) == alone  # half a sample is ignored
+    assert all(type(value) is float for value in alone[0])  # they travel as JSON
+
+
 def test_logarithmic_band_centers_increase() -> None:
     centers = logarithmic_band_centers(8, sample_rate=16000)
     assert len(centers) == 8

@@ -27,6 +27,7 @@ from ...models import AudioSnapshot, AudioVisualizerSnapshot, MediaSnapshot
 from ...ui.theme import THEME_CHANGED, Theme, ThemeManager, color_to_rgb
 from .audio import AUDIO_CHANGED, AudioService
 from .audio_levels import (
+    FFT_SIZE,
     bars_have_energy,
     compute_spectrum_frame,
     empty_bars,
@@ -42,7 +43,7 @@ AUDIO_VISUALIZER_CHANGED = "audio_visualizer_changed"
 
 _logger = logging.getLogger(__name__)
 _DEBUG_LOG_INTERVAL_SEC = 2.0
-_PCM_BUFFER_BYTES = AUDIO_VISUALIZER_PCM_RATE * 2  # ~1s of s16 mono
+_PCM_BUFFER_BYTES = FFT_SIZE * 2  # one FFT window of s16 mono
 
 
 class AudioVisualizerService:
