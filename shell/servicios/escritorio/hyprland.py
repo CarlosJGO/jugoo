@@ -54,6 +54,9 @@ class HyprlandError(RuntimeError):
     """Raised when the compositor IPC cannot provide a valid answer."""
 
 
+_TITLES_SETTLE_SEC = 0.15
+
+
 class HyprlandService:
     """Owns one socket listener, the current snapshot, and all Hyprland commands."""
 
@@ -389,7 +392,15 @@ class HyprlandService:
 
     def _read_events(self, event_socket: socket.socket) -> None:
         pending = b""
+        titles_due: float | None = None
         while not self._stop_event.is_set():
+            wait = 1.0
+            if titles_due is not None:
+                wait = titles_due - time.monotonic()
+                if wait <= 0:
+                    titles_due, wait = None, 1.0
+                    self._handle_socket_event("windowtitlev2")
+            event_socket.settimeout(wait)
             try:
                 chunk = event_socket.recv(4096)
             except socket.timeout:
@@ -402,6 +413,15 @@ class HyprlandService:
             for raw_line in lines:
                 event, separator, payload = raw_line.decode("utf-8", errors="replace").partition(">>")
                 if separator:
+                    if event == "windowtitle":
+                        continue  # always followed by windowtitlev2
+                    if event == "windowtitlev2":
+                        # Titles come in bursts (spinners, pages loading): one
+                        # refresh per burst. The focused window's own title
+                        # arrives at once through ``activewindow``.
+                        if titles_due is None:
+                            titles_due = time.monotonic() + _TITLES_SETTLE_SEC
+                        continue
                     if event == "fullscreen":
                         self._fast_fullscreen_hint(payload)
                     self._handle_socket_event(event)
@@ -432,7 +452,6 @@ class HyprlandService:
                 "renameworkspace",
                 "urgent",
                 "changefloatingmode",
-                "windowtitle",
                 "windowtitlev2",
             }:
                 snapshot = self._refresh_full()

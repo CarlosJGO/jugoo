@@ -93,6 +93,20 @@ def test_invisible_changes_send_nothing_and_stats_travel_alone(bar,monkeypatch):
     assert op=="bar.state" and payload["battery"]["tooltip"]=="2 h 9 min" and payload["stats"]["cpu"]==11
 
 
+def test_background_title_change_does_not_resend_the_bar(bar,monkeypatch):
+    from shell.models import Window
+    monkeypatch.setattr("shell.qt.host.bar.config.CLOCK_TIME_FORMAT","hora")
+    monkeypatch.setattr("shell.qt.host.bar.config.APP_DOCK_ENABLED",True)
+    active=bar.shell.hyprland.snapshot.active_window
+    def titled(title):
+        window=Window("0x2","zen",title,1,application_name="Zen",icon="zen")
+        bar.shell.hyprland.snapshot=HyprlandSnapshot((Workspace(1,"1",True,(window,),("zen",),None),),active)
+    titled("Uno");bar.publish();_sent(bar)
+    titled("Dos");bar.publish()
+    (op,payload),=_sent(bar)
+    assert op=="bar.live" and list(payload)==["dock"] and payload["dock"]["apps"][0]["tooltip"]=="Zen\nDos"
+
+
 def test_key_press_moves_the_cat_without_a_snapshot(bar):
     cat=bar.shell.keyboard_cat_widget
     bar.publish();_sent(bar)

@@ -8,7 +8,7 @@ import re
 import subprocess
 import threading
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 from ... import config as shell_config
@@ -205,6 +205,15 @@ def audio_output_icon_name(state: SystemVolumeState | None) -> str:
     return "audio-speakers-symbolic"
 
 
+@dataclass(frozen=True)
+class _PactlState:
+    sinks: list[dict[str, Any]]
+    sources: list[dict[str, Any]]
+    playback: list[dict[str, Any]]
+    capture: list[dict[str, Any]]
+    default_sink: str
+
+
 class AudioService:
     """Monitors audio streams and maps them to workspaces using EventBus snapshot events."""
 
@@ -214,6 +223,8 @@ class AudioService:
         self._snapshot_lock = threading.RLock()
         self._refresh_lock = threading.RLock()
         self._hyprland_windows: tuple[Window, ...] = ()
+        # Last pactl reply; window changes are mapped onto it without asking again.
+        self._pactl_state: _PactlState | None = None
         self._stop_event = threading.Event()
         self._wake = threading.Event()
         self._query_failed = False
@@ -416,7 +427,15 @@ class AudioService:
             windows: list[Window] = []
             for ws in payload.workspaces:
                 windows.extend(ws.windows)
+            if tuple(windows) == self._hyprland_windows:
+                return
             self._hyprland_windows = tuple(windows)
+            # Windows only decide where each stream is shown. Changes in the
+            # streams themselves arrive through ``pactl subscribe``.
+            with self._refresh_lock:
+                if self._pactl_state is not None:
+                    self._publish(self._pactl_state)
+                    return
             self._refresh_audio()
 
     def _monitor_loop(self) -> None:
@@ -485,25 +504,28 @@ class AudioService:
         return succeeded
 
     def _refresh_audio_locked(self) -> None:
-        sinks_raw = self._query_pactl_json("sinks")
-        sources_raw = self._query_pactl_json("sources")
-        output_devices = self._devices_from_sinks(sinks_raw)
-        input_devices = self._devices_from_sources(sources_raw)
+        self._pactl_state = _PactlState(
+            sinks=self._query_pactl_json("sinks"),
+            sources=self._query_pactl_json("sources"),
+            playback=self._query_pactl_json("sink-inputs"),
+            capture=self._query_pactl_json("source-outputs"),
+            default_sink=self._query_default_sink_name(),
+        )
+        self._publish(self._pactl_state)
+
+    def _publish(self, state: _PactlState) -> None:
+        output_devices = self._devices_from_sinks(state.sinks)
+        input_devices = self._devices_from_sources(state.sources)
         output_by_id = {device.id: device for device in output_devices}
         input_by_id = {device.id: device for device in input_devices}
 
-        playback_raw = self._query_pactl_json("sink-inputs")
-        capture_raw = self._query_pactl_json("source-outputs")
         mapped_states = self._build_workspace_states(
-            playback_raw,
-            capture_raw,
+            state.playback,
+            state.capture,
             output_by_id,
             input_by_id,
         )
-        system_volume = build_system_volume_state(
-            sinks_raw,
-            self._query_default_sink_name(),
-        )
+        system_volume = build_system_volume_state(state.sinks, state.default_sink)
         new_snapshot = AudioSnapshot(
             workspaces_audio=tuple(mapped_states.values()),
             output_devices=tuple(output_devices),

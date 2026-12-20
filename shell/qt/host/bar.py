@@ -41,7 +41,8 @@ _EVENTS = (
 
 # Sections that change often and by themselves. They travel alone in
 # ``bar.live``: the whole ``bar.state`` re-evaluates every binding of the bar.
-_LIVE_SECTIONS = ("stats", "cat", "downloads")
+# ``dock`` carries every window title (tooltips) and only its own window reads it.
+_LIVE_SECTIONS = ("stats", "cat", "downloads", "dock")
 
 
 def _steady(payload):

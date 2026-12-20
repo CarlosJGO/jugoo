@@ -245,7 +245,7 @@ class CenterApi(QObject):
         return self._bar_json
 
     def _apply_dock(self, bar):
-        # bar.state llega por muchos motivos: solo avisa si cambia lo suyo,
+        # bar.state y bar.live llegan por muchos motivos: solo avisa si cambia lo suyo,
         # para no rehacer los iconos bajo el ratón.
         data = json.dumps(bar.get("dock") or {}, ensure_ascii=False)
         if data != self._dock_json:
@@ -1242,8 +1242,12 @@ class CenterApi(QObject):
             self._apply_dock(payload)
             return
         if op == "bar.live":
-            self._bar_live_json = json.dumps(payload, ensure_ascii=False)
-            self.barLiveJsonChanged.emit()
+            if "dock" in payload:
+                self._apply_dock(payload)
+                payload = {key: value for key, value in payload.items() if key != "dock"}
+            if payload:
+                self._bar_live_json = json.dumps(payload, ensure_ascii=False)
+                self.barLiveJsonChanged.emit()
             return
         if op == "bar.spectrum":
             self._bar_spectrum_json = json.dumps(payload, ensure_ascii=False)

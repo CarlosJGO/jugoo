@@ -81,3 +81,38 @@ def test_invalid_reply_is_a_hyprland_error(hypr_server):
     hypr_server(b"unknown request")
     with pytest.raises(HyprlandError):
         HyprlandService._json("clients")
+
+
+def test_title_bursts_become_one_refresh_and_do_not_delay_other_events(monkeypatch):
+    import socket
+    import threading
+    import time
+
+    from shell.eventbus import EventBus
+    from shell.servicios.escritorio.hyprland import HyprlandService
+
+    service = HyprlandService(EventBus(), None)
+    handled = []
+    monkeypatch.setattr(service, "_handle_socket_event", lambda event: handled.append((event, time.monotonic())))
+    ours, theirs = socket.socketpair()
+    reader = threading.Thread(target=service._read_events, args=(ours,), daemon=True)
+    reader.start()
+    try:
+        start = time.monotonic()
+        for n in range(10):
+            theirs.sendall(f"windowtitle>>abc\nwindowtitlev2>>abc,{n}\n".encode())
+        theirs.sendall(b"openwindow>>abc,1,kitty,kitty\n")
+        deadline = start + 3
+        while len(handled) < 2 and time.monotonic() < deadline:
+            time.sleep(0.005)
+        assert [event for event, _ in handled] == ["openwindow", "windowtitlev2"]
+        assert handled[1][1] - start >= 0.15
+        theirs.sendall(b"windowtitlev2>>abc,fin\n")  # a later change is not lost
+        while len(handled) < 3 and time.monotonic() < deadline:
+            time.sleep(0.005)
+        assert [event for event, _ in handled][2:] == ["windowtitlev2"]
+    finally:
+        theirs.close()
+        reader.join(timeout=3)
+        ours.close()
+    assert not reader.is_alive()

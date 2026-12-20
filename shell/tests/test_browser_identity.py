@@ -36,6 +36,5 @@ def test_title_event_refreshes_workspace_and_active_icon():
     service._event_bus.subscribe('workspace_changed',lambda state:events.append(state))
     service._refresh_full=lambda: 'updated'
     service._emit_active_window=lambda state:events.append('active')
-    for event in ('windowtitle','windowtitlev2'):
-        service._handle_socket_event(event)
-    assert events==['updated','active','updated','active']
+    service._handle_socket_event('windowtitlev2')
+    assert events==['updated','active']

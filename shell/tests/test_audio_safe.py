@@ -389,3 +389,36 @@ def test_microphone_commands_use_real_pactl_names(monkeypatch):
         ["pactl", "move-source-output", "7"],
     ]
     assert targets == ["sinks", "sources", "sink-inputs", "source-outputs"]
+
+
+def test_window_changes_remap_streams_without_asking_pactl(monkeypatch):
+    from dataclasses import replace
+    from shell.models import ActiveWindow, HyprlandSnapshot, Workspace
+    replies = {"sinks": SAMPLE_SINKS, "sources": SAMPLE_SOURCES,
+               "sink-inputs": [SAMPLE_SINK_INPUT], "source-outputs": []}
+    service, queries = _service_with_windows(), []
+    monkeypatch.setattr(service, "_query_pactl_json", lambda target: queries.append(target) or replies[target])
+    monkeypatch.setattr(service, "_query_default_sink_name", lambda: SAMPLE_SINKS[0]["name"])
+    (window,) = service._hyprland_windows
+    active = ActiveWindow(address="", app_class="", application_name="", title="", icon="")
+
+    def emit(*windows):
+        workspace = Workspace(id=2, name="2", active=True, windows=windows, icons=(), focused_window_address=None)
+        service._on_hyprland_workspace_changed(HyprlandSnapshot(workspaces=(workspace,), active_window=active))
+
+    def where():
+        return [(s.workspace_id, s.window_address) for ws in service.snapshot.workspaces_audio for s in ws.streams]
+
+    service._refresh_audio()
+    assert where() == [(2, "0xabc")] and len(queries) == 4
+    emit(replace(window, title="Otra pestaña"))
+    assert where() == [(2, "0xabc")]
+    emit(replace(window, workspace_id=5))
+    assert where() == [(5, "0xabc")]
+    # Two windows of one process: the title still decides, and it can change.
+    other = replace(window, address="0xdef", title="Nada", workspace_id=7)
+    emit(replace(window, title="Nada"), replace(other, title="Example Track"))
+    assert where() == [(7, "0xdef")]
+    emit()
+    assert where() == []
+    assert len(queries) == 4

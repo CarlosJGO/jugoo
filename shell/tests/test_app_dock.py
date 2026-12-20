@@ -164,3 +164,19 @@ def test_clock_ticks_do_not_rebuild_icons():
     for second in range(3):
         api._apply_dock({"clock": second, "dock": {"enabled": True, "apps": []}})
     assert len(seen) == 1 and json.loads(api.dockJson)["enabled"]
+
+
+def test_dock_travels_alone_without_touching_the_bar():
+    from shell.qt.bridge.protocol import Message
+    from shell.qt.runtime.api import CenterApi
+    from shell.tests.qt_support import gui_application
+
+    gui_application()
+    api, seen = CenterApi(), []
+    api.dockJsonChanged.connect(lambda: seen.append("dock"))
+    api.barLiveJsonChanged.connect(lambda: seen.append("live"))
+    api.barJsonChanged.connect(lambda: seen.append("bar"))
+    api._handle_push(Message(op="bar.live", payload={"dock": {"enabled": True, "apps": []}}))
+    assert seen == ["dock"] and json.loads(api.dockJson)["enabled"]
+    api._handle_push(Message(op="bar.live", payload={"dock": {"enabled": False}, "cat": {"typing": True}}))
+    assert seen == ["dock", "dock", "live"] and json.loads(api.barLiveJson) == {"cat": {"typing": True}}

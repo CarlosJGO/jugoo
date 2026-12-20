@@ -1,7 +1,7 @@
 """Barrita de apps abiertas (borde izquierdo): un icono por app.
 
 Solo prepara datos para ``qt/qml/AppDockWindow.qml`` y decide qué ventana
-enfoca cada clic. Viaja dentro de ``bar.state`` (``dock``), que ya se publica
+enfoca cada clic. Viaja en ``bar.state`` y ``bar.live`` (``dock``), que ya se publica
 al abrir, cerrar o cambiar de ventana.
 """
 
