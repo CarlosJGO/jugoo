@@ -66,9 +66,9 @@ def test_helper_refuses_to_run_without_root():
     assert json.loads(result.stdout)["ok"] is False
 
 
-def test_setting_lives_in_pantalla_and_matches_helper():
+def test_setting_lives_in_bloqueo_and_matches_helper():
     definition = settings_by_key()[lid.SETTING_KEY]
-    assert definition.category.value == "pantalla_bloqueo"
+    assert definition.category.value == "bloqueo"
     assert {value for value, _ in definition.choices} == set(lid.ACTIONS)
     helper = (ROOT / "shell/helpers/jugoo-lid-helper").read_text()
     for action in lid.ACTIONS:

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from shell.settings.layout_model import DEFAULT_LAYOUT, parse_layout
-from shell.settings.schema import CategoryId, build_settings_catalog, settings_by_key
+from shell.settings.schema import CATEGORY_META, EDITOR_ONLY_CATEGORIES, CategoryId, build_settings_catalog, settings_by_key
 from shell.settings.store import SettingsStore
 
 
@@ -41,12 +41,22 @@ class SettingsStoreTests(unittest.TestCase):
         catalog = build_settings_catalog()
         keys = [item.key for item in catalog]
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertIn(CategoryId.MODO_NOCHE, {item.category for item in catalog})
-        self.assertIn(CategoryId.PANTALLA_BLOQUEO, {item.category for item in catalog})
+        self.assertEqual(
+            {item.category for item in catalog} | set(EDITOR_ONLY_CATEGORIES), set(CATEGORY_META)
+        )
         self.assertIn("tema.active", settings_by_key())
         self.assertIn("pantalla.lock_timeout_min", settings_by_key())
         self.assertIn("notificaciones.grouping_mode", settings_by_key())
         self.assertIn("notificaciones.grouping_exceptions", settings_by_key())
+
+    def test_each_section_is_contiguous_and_lives_in_one_page(self) -> None:
+        runs: list[tuple[CategoryId, str]] = []
+        for item in build_settings_catalog():
+            place = (item.category, item.section)
+            if not runs or runs[-1] != place:
+                runs.append(place)
+        sections = [section for _category, section in runs]
+        self.assertEqual(len(sections), len(set(sections)))
 
     def test_notification_sound_settings_are_exposed_in_layer_menu(self) -> None:
         catalog = build_settings_catalog()
@@ -54,13 +64,14 @@ class SettingsStoreTests(unittest.TestCase):
         sound_settings = {
             item.key
             for item in catalog
-            if item.category is CategoryId.NOTIFICACIONES and item.section == "Sonido"
+            if item.category is CategoryId.MULTIMEDIA and item.section == "Sonido de notificaciones"
         }
 
         self.assertEqual(
             sound_settings,
             {
                 "notificaciones.sound_enabled",
+                "multimedia.notification_sound_path",
                 "notificaciones.sound_max_executions_per_window",
                 "notificaciones.sound_window_seconds",
                 "notificaciones.sound_block_duration_seconds",

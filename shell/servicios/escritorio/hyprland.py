@@ -15,8 +15,11 @@ from typing import Any
 
 from ...eventbus import EventBus
 from .bar_retract import (
+    WorkspaceKey,
+    active_workspace_names,
     fullscreen_workspace_ids,
     monitor_has_fullscreen,
+    monitor_workspace_name,
     visible_workspace_by_monitor,
 )
 from ...icons import DESKTOP_ICON, application_for_window, icon_for_window
@@ -69,8 +72,9 @@ class HyprlandService:
         self._active_workspace_id = 0
         # Bar fullscreen hint: workspaces with a real fullscreen client, and
         # the workspace each monitor is showing.
-        self._fullscreen_workspaces: frozenset[int] = frozenset()
-        self._monitor_workspaces: dict[str, int] = {}
+        self._fullscreen_workspaces: frozenset[WorkspaceKey] = frozenset()
+        self._monitor_workspaces: dict[str, WorkspaceKey] = {}
+        self._monitor_workspace_names: dict[str, str] = {}
         self._stop_event = threading.Event()
         self._socket: socket.socket | None = None
         self._socket_lock = threading.Lock()
@@ -117,6 +121,11 @@ class HyprlandService:
                 self._fullscreen_workspaces,
             )
 
+    def workspace_name_on(self, monitor_name: str) -> str:
+        """Name of the regular workspace ``monitor_name`` shows ('' if unknown)."""
+        with self._snapshot_lock:
+            return monitor_workspace_name(monitor_name, self._monitor_workspace_names)
+
     def _fast_fullscreen_hint(self, payload: str) -> None:
         """React to ``fullscreen>>0`` before the slow full refresh.
 
@@ -137,11 +146,12 @@ class HyprlandService:
 
     def _refresh_monitor_workspaces(self) -> None:
         try:
-            shown = visible_workspace_by_monitor(self._json("monitors"))
+            monitors = self._json("monitors")
         except HyprlandError:
             return
         with self._snapshot_lock:
-            self._monitor_workspaces = shown
+            self._monitor_workspaces = visible_workspace_by_monitor(monitors)
+            self._monitor_workspace_names = active_workspace_names(monitors)
 
     def poll_floating_layout(self) -> tuple[FloatingClient, ...]:
         """Refresh floating client geometry (used while dragging near the bar)."""

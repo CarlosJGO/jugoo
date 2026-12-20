@@ -27,13 +27,13 @@ from shell.settings.schema import CategoryId, build_settings_catalog, settings_b
 def test_catalog_exposes_pantalla_y_bloqueo() -> None:
     catalog = build_settings_catalog()
     by_key = settings_by_key(catalog)
-    assert CategoryId.PANTALLA_BLOQUEO in {item.category for item in catalog}
-    assert by_key["pantalla.lock_timeout_min"].category is CategoryId.PANTALLA_BLOQUEO
+    assert CategoryId.BLOQUEO in {item.category for item in catalog}
+    assert by_key["pantalla.lock_timeout_min"].category is CategoryId.BLOQUEO
     assert by_key["pantalla.suspend_timeout_min"].default == "30"
     assert ("never", "Nunca") in by_key["pantalla.lock_timeout_min"].choices
     assert by_key["pantalla.lock_wallpaper_mode"].default == "random"
-    assert by_key["sddm.background_mode"].category is CategoryId.PANTALLA_BLOQUEO
-    assert by_key["sddm.background_path"].category is CategoryId.PANTALLA_BLOQUEO
+    assert by_key["sddm.background_mode"].category is CategoryId.BLOQUEO
+    assert by_key["sddm.background_path"].category is CategoryId.BLOQUEO
 
 
 def test_parse_timeout_minutes() -> None:

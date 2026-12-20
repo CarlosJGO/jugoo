@@ -26,6 +26,13 @@ _IMAGE_MIME_TYPES = (
     "image/svg+xml",
 )
 
+_IMAGE_PATTERNS = ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.bmp", "*.svg")
+_AUDIO_MIME_TYPES = ("audio/*",)
+_AUDIO_PATTERNS = ("*.ogg", "*.oga", "*.opus", "*.wav", "*.mp3", "*.flac", "*.m4a", "*.aac")
+# (name, mime types, patterns) offered first in the chooser.
+_IMAGE_FILTER = ("Imágenes", _IMAGE_MIME_TYPES, _IMAGE_PATTERNS)
+_AUDIO_FILTER = ("Sonidos", _AUDIO_MIME_TYPES, _AUDIO_PATTERNS)
+
 _FILE_CHOOSER_WIDTH = 760
 _FILE_CHOOSER_HEIGHT = 520
 
@@ -36,7 +43,7 @@ def choose_image_path(
     title: str = "Seleccionar imagen",
 ) -> Path | None:
     """Open a floating layer-shell file chooser for images. Cancel → ``None``."""
-    return _choose_path(parent, title=title, image_only=True)
+    return _choose_path(parent, title=title, kind=_IMAGE_FILTER)
 
 
 def choose_file_path(
@@ -45,14 +52,23 @@ def choose_file_path(
     title: str = "Seleccionar archivo",
 ) -> Path | None:
     """Open a floating layer-shell file chooser. Cancel → ``None``."""
-    return _choose_path(parent, title=title, image_only=False)
+    return _choose_path(parent, title=title)
+
+
+def choose_audio_path(
+    parent: Gtk.Window | None,
+    *,
+    title: str = "Seleccionar sonido",
+) -> Path | None:
+    """Open a floating layer-shell file chooser for audio. Cancel → ``None``."""
+    return _choose_path(parent, title=title, kind=_AUDIO_FILTER)
 
 
 def _choose_path(
     parent: Gtk.Window | None,
     *,
     title: str,
-    image_only: bool,
+    kind: tuple[str, tuple[str, ...], tuple[str, ...]] | None = None,
 ) -> Path | None:
     """Show a floating chooser above exclusive overlays (control center stays open).
 
@@ -109,15 +125,16 @@ def _choose_path(
     chooser.set_hexpand(True)
     chooser.set_vexpand(True)
     chooser.get_style_context().add_class("shell-file-chooser-widget")
-    if image_only:
-        image_filter = Gtk.FileFilter()
-        image_filter.set_name("Imágenes")
-        for mime in _IMAGE_MIME_TYPES:
-            image_filter.add_mime_type(mime)
-        for pattern in ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.bmp", "*.svg"):
-            image_filter.add_pattern(pattern)
-        chooser.add_filter(image_filter)
-        chooser.set_filter(image_filter)
+    if kind is not None:
+        name, mime_types, patterns = kind
+        kind_filter = Gtk.FileFilter()
+        kind_filter.set_name(name)
+        for mime in mime_types:
+            kind_filter.add_mime_type(mime)
+        for pattern in patterns:
+            kind_filter.add_pattern(pattern)
+        chooser.add_filter(kind_filter)
+        chooser.set_filter(kind_filter)
         any_filter = Gtk.FileFilter()
         any_filter.set_name("Todos los archivos")
         any_filter.add_pattern("*")

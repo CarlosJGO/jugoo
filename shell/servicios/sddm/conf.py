@@ -16,6 +16,10 @@ class SddmThemeOptions:
     show_clock: bool
     form_opacity: float
     form_radius: int
+    avatar: str = ""  # theme-relative circle PNG
+    default_user: str = ""
+    default_session: str = "hyprland.desktop"
+    clock_12h: bool = False
 
 
 def render_theme_conf(theme: Theme, options: SddmThemeOptions) -> str:
@@ -35,6 +39,10 @@ def render_theme_conf(theme: Theme, options: SddmThemeOptions) -> str:
         f"dimColor={colors.background}",
         f"showAvatar={'true' if options.show_avatar else 'false'}",
         f"showClock={'true' if options.show_clock else 'false'}",
+        f"avatar={options.avatar}",
+        f"defaultUser={options.default_user}",
+        f"defaultSession={options.default_session}",
+        f"clock12h={'true' if options.clock_12h else 'false'}",
         f"formOpacity={opacity:.2f}",
         f"formRadius={radius}",
         f"backgroundColor={colors.background}",

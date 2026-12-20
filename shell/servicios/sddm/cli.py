@@ -41,24 +41,12 @@ def run_sddm_cli(action: str) -> int:
             store.save()
     else:
         print("Jugoo SDDM: aplicando (Polkit puede pedir contraseña)…", flush=True)
-        settings = {key: store.get(key) for key in _SDDM_KEYS}
+        settings = service.settings_snapshot(store.get)
         result = service.apply(settings)
 
     _print_result(result)
     return 0 if result.ok else 1
 
-
-_SDDM_KEYS = (
-    "sddm.enabled",
-    "sddm.background_mode",
-    "sddm.background_path",
-    "sddm.background_dim",
-    "sddm.background_fill",
-    "sddm.show_avatar",
-    "sddm.show_clock",
-    "sddm.form_opacity",
-    "sddm.form_radius",
-)
 
 
 def _print_result(result: SddmApplyResult) -> None:

@@ -10,6 +10,11 @@ from typing import Callable
 
 BackendName = str
 
+_MISSING_TOOL = (
+    "Falta el programa que cambia el color de la pantalla. "
+    "Instálalo con: sudo pacman -S hyprsunset"
+)
+
 
 @dataclass(frozen=True)
 class NightModeStatus:
@@ -80,6 +85,19 @@ class NightModeService:
         """Called periodically when auto schedule is on."""
         return self.apply()
 
+    def status_text(self) -> tuple[bool, str]:
+        """(ok, text) for Settings: what night mode is doing right now, and why not."""
+        if not self._enabled:
+            return True, "Apagado."
+        if self._find_backend() is None:
+            return False, _MISSING_TOOL
+        hours = f"de {self._start_hour:02d}:00 a {self._end_hour:02d}:00"
+        if not self._should_be_active():
+            return True, f"En espera: el horario automático lo enciende {hours}."
+        if self._process is not None and self._process.poll() not in (None, 0):
+            return False, f"{self._backend} se cerró con un error; la pantalla no cambia."
+        return True, f"Activo: {self._temperature} K" + (f", {hours}." if self._auto_schedule else ".")
+
     def close(self) -> None:
         self._stop_process()
         if self._backend == "hyprsunset":
@@ -101,12 +119,15 @@ class NightModeService:
             return start <= hour < end
         return hour >= start or hour < end
 
-    def _activate(self) -> tuple[bool, str]:
+    def _find_backend(self) -> BackendName | None:
+        # Looked up again while missing: it may be installed with Jugoo running.
         if self._backend is None:
-            return False, (
-                "No hay herramienta de luz cálida. Instala hyprsunset "
-                "(recomendado) o gammastep/wlsunset/redshift."
-            )
+            self._backend = detect_backend()
+        return self._backend
+
+    def _activate(self) -> tuple[bool, str]:
+        if self._find_backend() is None:
+            return False, _MISSING_TOOL
         if self._backend == "hyprsunset":
             return self._activate_hyprsunset()
         if self._backend == "wlsunset":

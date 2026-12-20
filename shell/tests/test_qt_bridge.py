@@ -163,7 +163,7 @@ def test_serialize_apps_snapshot_filters() -> None:
 def test_serialize_setting_def_includes_choices() -> None:
     definition = SettingDef(
         key="demo.choice",
-        category=CategoryId.AVANZADO,
+        category=CategoryId.GENERAL,
         label="Demo",
         description="",
         value_type="choice",
@@ -346,7 +346,7 @@ def test_catalog_no_longer_exposes_qt_center_fallback_flag() -> None:
     catalog = build_settings_catalog()
     keys = {item.key for item in catalog}
     assert "avanzado.qt_center_enabled" not in keys
-    assert any(item.category is CategoryId.AVANZADO for item in catalog)
+    assert any(item.category is CategoryId.GENERAL for item in catalog)
 
 
 def test_process_pid_helpers(tmp_path: Path) -> None:

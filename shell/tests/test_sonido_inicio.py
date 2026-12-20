@@ -1,4 +1,4 @@
-"""Login sound: once per session, toggle only, fixed asset."""
+"""Login sound: once per session, with Jugoo's own file by default."""
 
 from __future__ import annotations
 

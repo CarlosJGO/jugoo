@@ -95,12 +95,12 @@ def test_bridge_validates_shortcut_ops():
         validate_message(_msg("shortcuts.remove", {"id": 3}))
 
 
-def test_catalog_lists_atajos_before_avanzado():
+def test_catalog_lists_pages_in_menu_order():
     from shell.qt.bridge.serialize import serialize_settings_catalog
-    from shell.settings.schema import build_settings_catalog
+    from shell.settings.schema import CATEGORY_META, build_settings_catalog
 
     ids = [c["id"] for c in serialize_settings_catalog(build_settings_catalog(), {})["categories"]]
-    assert ids.index("atajos") == ids.index("avanzado") - 1
+    assert ids == [category.value for category in CATEGORY_META] and "atajos" in ids
 
 
 # ------------------------------------------------------------ descripciones

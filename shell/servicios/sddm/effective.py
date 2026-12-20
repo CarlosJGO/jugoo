@@ -6,6 +6,14 @@ import configparser
 from pathlib import Path
 
 # sddm.conf(5): directories first (alphabetical), then /etc/sddm.conf (highest precedence).
+_DISPLAY_MANAGER_UNIT = Path("/etc/systemd/system/display-manager.service")
+
+
+def active_display_manager(unit: Path = _DISPLAY_MANAGER_UNIT) -> str:
+    """Login manager systemd starts ("sddm", "plasmalogin"...), or "" if unknown."""
+    return unit.resolve().stem if unit.is_symlink() else ""
+
+
 _SYSTEM_DROPIN_DIR = Path("/usr/lib/sddm/sddm.conf.d")
 _LOCAL_DROPIN_DIR = Path("/etc/sddm.conf.d")
 _LOCAL_CONF = Path("/etc/sddm.conf")

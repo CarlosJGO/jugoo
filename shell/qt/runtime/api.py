@@ -41,6 +41,7 @@ class CenterApi(QObject):
     monitorTrialJsonChanged = pyqtSignal()
     dockJsonChanged = pyqtSignal()
     monitorsChanged = pyqtSignal()
+    sddmChanged = pyqtSignal(str)
     notesJsonChanged = pyqtSignal()
     steamJsonChanged = pyqtSignal()
     powerJsonChanged = pyqtSignal()
@@ -709,6 +710,25 @@ class CenterApi(QObject):
             ensure_ascii=False,
         )
 
+    @pyqtSlot(str, str)
+    def pickSound(self, key: str, title: str) -> None:
+        """Host audio chooser; the host saves it and ``settings.changed`` updates the page."""
+        self._safe_request("settings.pick_sound", {"key": key, "title": title or "Seleccionar sonido"})
+
+    @pyqtSlot(str)
+    def previewSound(self, key: str) -> None:
+        self._safe_request("settings.preview_sound", {"key": key})
+
+    @pyqtSlot(result=str)
+    def nightModeStatus(self) -> str:
+        """JSON {ok, message}: what night mode is doing right now."""
+        return json.dumps(self._safe_request("night_mode.status", {}) or {}, ensure_ascii=False)
+
+    @pyqtSlot(str, result=str)
+    def sddmAction(self, kind: str) -> str:
+        """status/apply/restore; JSON state now, ``sddmChanged`` when it finishes."""
+        return json.dumps(self._safe_request("sddm.action", {"kind": kind}) or {}, ensure_ascii=False)
+
     @pyqtSlot(result=str)
     def shortcutsJson(self) -> str:
         """User shortcuts + active Hyprland binds (read-only), as JSON."""
@@ -1183,6 +1203,9 @@ class CenterApi(QObject):
             return
         if op == "apps.changed":
             self._apply_apps_payload(payload)
+            return
+        if op == "sddm.changed":
+            self.sddmChanged.emit(json.dumps(payload, ensure_ascii=False))
             return
         if op == "settings.changed":
             self._merge_settings_values(payload)

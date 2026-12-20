@@ -5,7 +5,7 @@ import theme 1.0
 import Jugoo.Center 1.0
 import "../components"
 
-// Configuración → Pantalla y bloqueo → Monitores.
+// Configuración → Pantalla → Monitores.
 // Resolución y escala por monitor. "Automático" no escribe regla: manda
 // config/monitors.lua de hyprConfig (highres = la resolución más alta).
 Rectangle {

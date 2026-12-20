@@ -392,7 +392,10 @@ class ShellApplication(Gtk.Window):
         self.task_watcher_bridge.start()
         GLib.idle_add(self._ensure_task_watcher)
         GLib.timeout_add(700, self._startup_briefing.schedule)
-        play_login_sound_once(bool(self.settings_manager.get("general.sonido_inicio_sesion")))
+        play_login_sound_once(
+            bool(self.settings_manager.get("general.sonido_inicio_sesion")),
+            self.settings_manager.get("multimedia.startup_sound_path"),
+        )
         GLib.timeout_add(2500, self._launch_startup_apps)
         GLib.timeout_add(3000, self._sync_aidyc_tasks_at_startup)
         # The GTK window still owns the legacy modules used as popup anchors
@@ -674,44 +677,11 @@ class ShellApplication(Gtk.Window):
         self.theme_manager.reload_current()
 
     def apply_sddm_theme(self) -> None:
-        """Kick off SDDM apply off the GTK thread (Polkit must not freeze the shell)."""
-        from gi.repository import GLib
-
-        from .servicios.sddm import SddmService
-
-        service = SddmService()
-
-        def on_done(result) -> bool:
-            print(f"Jugoo SDDM apply: {result.message}", flush=True)
-            return False
-
-        started = service.apply_async(
-            service.settings_snapshot(self.settings_manager.get),
-            lambda result: GLib.idle_add(on_done, result),
-        )
-        if started:
-            print("Jugoo SDDM: aplicando en segundo plano…", flush=True)
-        else:
-            print("Jugoo SDDM: operación ya en curso", flush=True)
+        """Runs off the GTK thread (Polkit must not freeze the shell)."""
+        self.qt_center.sddm.run("apply")
 
     def restore_sddm_theme(self) -> None:
-        from gi.repository import GLib
-
-        from .servicios.sddm import SddmService
-
-        def on_done(result) -> bool:
-            if result.ok:
-                self.settings_manager.set("sddm.enabled", False)
-            print(f"Jugoo SDDM restore: {result.message}", flush=True)
-            return False
-
-        started = SddmService().restore_async(
-            lambda result: GLib.idle_add(on_done, result),
-        )
-        if started:
-            print("Jugoo SDDM: restaurando en segundo plano…", flush=True)
-        else:
-            print("Jugoo SDDM: operación ya en curso", flush=True)
+        self.qt_center.sddm.run("restore")
 
     def _theme_choices(self) -> tuple[tuple[str, str], ...]:
         return tuple(

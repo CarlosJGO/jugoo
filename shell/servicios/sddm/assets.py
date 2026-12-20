@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import math
 import shutil
 from pathlib import Path
 
@@ -42,3 +44,47 @@ def clear_user_backgrounds(backgrounds_dir: Path) -> None:
                 path.unlink()
             except OSError:
                 pass
+
+
+def render_avatar(source: Path, crop: object, dest: Path, *, size: int = 384) -> None:
+    """Write ``source`` as a circular PNG with the framing chosen in Settings.
+
+    Same geometry as ``CircleImage.qml``: x/y pick the visible part, zoom >= 1.
+    """
+    import cairo
+    import gi
+
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import Gdk, GdkPixbuf
+
+    try:
+        data = json.loads(str(crop)) if crop else {}
+    except json.JSONDecodeError:
+        data = {}
+    data = data if isinstance(data, dict) else {}
+
+    def number(key: str, default: float, low: float, high: float) -> float:
+        try:
+            value = float(data.get(key, default))
+        except (TypeError, ValueError):
+            return default
+        return max(low, min(high, value)) if math.isfinite(value) else default
+
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(source))
+    pixbuf = pixbuf.apply_embedded_orientation() or pixbuf
+    width, height = pixbuf.get_width(), pixbuf.get_height()
+    scale = size / min(width, height) * number("zoom", 1, 1, 4)
+    # Scaled here: cairo alone would alias a big photo.
+    width, height = max(size, round(width * scale)), max(size, round(height * scale))
+    pixbuf = pixbuf.scale_simple(width, height, GdkPixbuf.InterpType.BILINEAR)
+
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    context = cairo.Context(surface)
+    context.arc(size / 2, size / 2, size / 2, 0, 2 * math.pi)
+    context.clip()
+    Gdk.cairo_set_source_pixbuf(
+        context, pixbuf, (size - width) * number("x", 0.5, 0, 1), (size - height) * number("y", 0.5, 0, 1)
+    )
+    context.paint()
+    surface.write_to_png(str(dest))

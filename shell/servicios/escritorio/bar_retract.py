@@ -86,9 +86,22 @@ def step_retract_px(
 _FULLSCREEN_BIT = 2
 
 
-def fullscreen_workspace_ids(raw_clients: object) -> frozenset[int]:
+# Hyprland 0.57 gives numeric ids only to numbered workspaces; named and special
+# ones are told apart by name.
+WorkspaceKey = int | str
+
+
+def _workspace_key(workspace: dict) -> WorkspaceKey | None:
+    try:
+        workspace_id = int(workspace.get("id"))
+    except (TypeError, ValueError):
+        return str(workspace.get("name") or "") or None
+    return workspace_id or None
+
+
+def fullscreen_workspace_ids(raw_clients: object) -> frozenset[WorkspaceKey]:
     """Workspaces holding a mapped client in real (not maximize) fullscreen."""
-    ids: set[int] = set()
+    ids: set[WorkspaceKey] = set()
     if not isinstance(raw_clients, list):
         return frozenset()
     for item in raw_clients:
@@ -102,17 +115,15 @@ def fullscreen_workspace_ids(raw_clients: object) -> frozenset[int]:
             continue
         if not mode & _FULLSCREEN_BIT:
             continue
-        workspace = item.get("workspace") or {}
-        try:
-            ids.add(int(workspace.get("id")))
-        except (TypeError, ValueError):
-            continue
+        key = _workspace_key(item.get("workspace") or {})
+        if key is not None:
+            ids.add(key)
     return frozenset(ids)
 
 
-def visible_workspace_by_monitor(raw_monitors: object) -> dict[str, int]:
+def visible_workspace_by_monitor(raw_monitors: object) -> dict[str, WorkspaceKey]:
     """Monitor name -> workspace shown on it (an open special workspace wins)."""
-    shown: dict[str, int] = {}
+    shown: dict[str, WorkspaceKey] = {}
     if not isinstance(raw_monitors, list):
         return shown
     for item in raw_monitors:
@@ -124,20 +135,35 @@ def visible_workspace_by_monitor(raw_monitors: object) -> dict[str, int]:
         special = item.get("specialWorkspace") or {}
         active = item.get("activeWorkspace") or {}
         for workspace in (special, active):
-            try:
-                workspace_id = int(workspace.get("id"))
-            except (TypeError, ValueError):
-                continue
-            if workspace_id != 0 and (workspace is active or workspace.get("name")):
-                shown[name] = workspace_id
+            key = _workspace_key(workspace)
+            if key is not None and (workspace is active or workspace.get("name")):
+                shown[name] = key
                 break
     return shown
 
 
+def active_workspace_names(raw_monitors: object) -> dict[str, str]:
+    """Monitor name -> its regular workspace's name, even under an open special one."""
+    if not isinstance(raw_monitors, list):
+        return {}
+    return {
+        str(item["name"]): str((item.get("activeWorkspace") or {}).get("name") or "")
+        for item in raw_monitors
+        if isinstance(item, dict) and item.get("name")
+    }
+
+
+def monitor_workspace_name(monitor_name: str, names: dict[str, str]) -> str:
+    """Workspace name on the bar's monitor; a single output needs no monitor name."""
+    if not monitor_name and len(names) == 1:
+        return next(iter(names.values()))
+    return names.get(monitor_name, "")
+
+
 def monitor_has_fullscreen(
     monitor_name: str,
-    shown: dict[str, int],
-    fullscreen_ids: frozenset[int],
+    shown: dict[str, WorkspaceKey],
+    fullscreen_ids: frozenset[WorkspaceKey],
 ) -> bool:
     """Whether the bar's monitor currently shows a fullscreen window.
 

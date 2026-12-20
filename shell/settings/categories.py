@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 from .manager import SettingsManager
-from .schema import CategoryId
+from .schema import CATEGORY_META, CategoryId
 
 SEARCH_DESTINATION = "__search__"
 
 
 def ordered_categories(manager: SettingsManager) -> tuple[CategoryId, ...]:
-    return (CategoryId.GENERAL,) + tuple(
-        category
-        for category in manager.categories_present()
-        if category is not CategoryId.GENERAL
-    )
+    present = set(manager.categories_present())
+    return tuple(category for category in CATEGORY_META if category in present)

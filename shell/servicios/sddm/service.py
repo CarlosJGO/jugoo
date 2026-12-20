@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import getpass
 import json
 import os
 import shutil
@@ -14,7 +15,7 @@ from typing import Any, Callable, Mapping
 from ...identity import assets_dir, project_root
 from ...runtime_paths import xdg_cache_dir
 from ...ui.theme import Theme, active_theme, load_theme
-from .assets import clear_user_backgrounds, install_background
+from .assets import clear_user_backgrounds, install_background, render_avatar
 from .conf import SddmThemeOptions, render_theme_conf
 from .effective import read_effective_current
 from .polkit_agent import ensure_polkit_agent
@@ -132,13 +133,25 @@ class SddmService:
         else:
             form_radius = int(radius_setting)
 
+        avatar_rel = ""
+        avatar = Path(str(settings.get("general.avatar_path") or "")).expanduser()
+        if avatar.is_file():
+            try:
+                render_avatar(avatar, settings.get("general.avatar_crop"), staging / "avatar.png")
+                avatar_rel = "avatar.png"
+            except Exception as error:  # noqa: BLE001 — a bad picture must not block the login theme
+                print(f"Jugoo SDDM: avatar not usable: {error}", flush=True)
+
         options = SddmThemeOptions(
+            avatar=avatar_rel,
+            default_user=getpass.getuser(),
+            clock_12h="%I" in str(settings.get("widgets.clock_time_format") or ""),
             background=background_rel,
             background_dim=float(settings.get("sddm.background_dim", 0.45)),
             background_fill=str(settings.get("sddm.background_fill") or "crop"),
             show_avatar=bool(settings.get("sddm.show_avatar", True)),
             show_clock=bool(settings.get("sddm.show_clock", True)),
-            form_opacity=float(settings.get("sddm.form_opacity", 0.88)),
+            form_opacity=float(settings.get("sddm.form_opacity", 0.55)),
             form_radius=form_radius,
         )
         (staging / "theme.conf").write_text(
@@ -221,6 +234,10 @@ class SddmService:
             "sddm.show_clock",
             "sddm.form_opacity",
             "sddm.form_radius",
+            "general.avatar_path",
+            "general.avatar_crop",
+            "pantalla.desktop_wallpaper_path",
+            "widgets.clock_time_format",
         )
         return {key: getter(key) for key in keys}
 
@@ -375,6 +392,8 @@ def _resolve_login_background(settings: Mapping[str, Any]) -> Path | None:
     raw = str(settings.get("sddm.background_path") or "").strip()
     if mode == MODE_RANDOM:
         return resolve_lock_wallpaper(MODE_RANDOM, raw)
+    # Nothing chosen for the login: use the desktop's wallpaper.
+    raw = raw or str(settings.get("pantalla.desktop_wallpaper_path") or "").strip()
     if not raw:
         return None
     path = Path(raw)

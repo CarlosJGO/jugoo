@@ -191,6 +191,32 @@ def test_bar_monitor_fullscreen_follows_visible_workspace() -> None:
     assert not monitor_has_fullscreen("", shown, frozenset({2}))
 
 
+def test_named_workspaces_without_numeric_id() -> None:
+    from shell.servicios.escritorio.bar_retract import (
+        active_workspace_names,
+        fullscreen_workspace_ids,
+        monitor_has_fullscreen,
+        monitor_workspace_name,
+        visible_workspace_by_monitor,
+    )
+
+    gaming = {"address": "gaming", "type": "normal", "name": "gaming"}
+    closed = {"address": "", "type": "", "name": ""}
+    scratch = {"address": "special:magic", "type": "special", "name": "special:magic"}
+    fullscreen = fullscreen_workspace_ids([{"workspace": gaming, "fullscreen": 2}])
+
+    monitors = [{"name": "eDP-1", "activeWorkspace": gaming, "specialWorkspace": closed}]
+    assert monitor_has_fullscreen("eDP-1", visible_workspace_by_monitor(monitors), fullscreen)
+
+    monitors[0]["specialWorkspace"] = scratch
+    assert visible_workspace_by_monitor(monitors) == {"eDP-1": "special:magic"}
+    # The bar stays hidden on gaming even with a scratchpad open over it.
+    names = active_workspace_names(monitors)
+    assert monitor_workspace_name("eDP-1", names) == "gaming"
+    assert monitor_workspace_name("", names) == "gaming"
+    assert monitor_workspace_name("HDMI-A-1", names) == ""
+
+
 if __name__ == "__main__":
     test_no_overlap_means_no_retract()
     test_partial_intrusion_retracts_only_needed()
@@ -201,4 +227,5 @@ if __name__ == "__main__":
     test_floating_clients_from_raw_filters()
     test_fullscreen_workspaces_ignore_maximize()
     test_bar_monitor_fullscreen_follows_visible_workspace()
+    test_named_workspaces_without_numeric_id()
     print("bar retract tests OK")

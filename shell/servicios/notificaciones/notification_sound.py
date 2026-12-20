@@ -171,11 +171,7 @@ def play_notification_sound(path: Path, *, enabled: bool) -> None:
                     )
                     continue
                 except subprocess.TimeoutExpired:
-                    print(
-                        "shell: notifications: sound playback timed out with "
-                        f"{command[0]}"
-                    )
-                    continue
+                    return  # A long file: it was playing, so do not start it over.
                 except OSError as exc:
                     print(
                         "shell: notifications: sound playback OS error with "

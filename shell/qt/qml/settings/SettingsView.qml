@@ -9,25 +9,36 @@ Item {
     property string categoryId: CenterApi.category
     property var catalog: ({ categories: [], values: {} })
 
-    // Keys rendered by dedicated editors (skip generic SettingRow).
-    readonly property var customKeys: ({
-        "general.profile_fields_json": true,
-        "general.aplicaciones_inicio_json": true,
-        "general.avatar_path": true,
-        "general.machine_image_path": true,
+    // Keys with their own editor, shown where the catalog places them.
+    readonly property var editors: ({
+        "general.avatar_path": imageEditor,
+        "general.machine_image_path": imageEditor,
+        "general.profile_fields_json": profileFieldsEditor,
+        "general.aplicaciones_inicio_json": startupAppsEditor,
+        "tema.active": themeNote,
+        "pantalla.desktop_wallpaper_path": desktopWallpaperEditor,
+        "pantalla.lock_wallpaper_mode": lockWallpaperEditor,
+        "sddm.background_mode": loginWallpaperEditor,
+        "sddm.enabled": sddmEditor,
+        "modo_noche.enabled": nightModeEditor,
+        "layout.modules_json": layoutEditor,
+        "widgets.workspace_accent_colors_json": accentColorsEditor,
+        "widgets.task_categories_json": taskCategoriesEditor,
+        "widgets.task_priorities_json": taskPrioritiesEditor,
+        "multimedia.notification_sound_path": soundEditor,
+        "multimedia.startup_sound_path": soundEditor
+    })
+    // Saved by the editor of another key.
+    readonly property var coveredKeys: ({
         "general.avatar_crop": true,
         "general.machine_image_crop": true,
-        "pantalla.lock_wallpaper_mode": true,
         "pantalla.lock_wallpaper_path": true,
-        "pantalla.desktop_wallpaper_path": true,
-        "sddm.background_mode": true,
-        "sddm.background_path": true,
-        "layout.modules_json": true,
-        "widgets.workspace_accent_colors_json": true,
-        "widgets.task_categories_json": true,
-        "widgets.task_priorities_json": true,
-        "tema.active": true
+        "sddm.background_path": true
     })
+    // Rows of the open page. Replaced only when the page itself changes: a new
+    // value must not rebuild the editors (they would lose focus and drafts).
+    property var rows: []
+    property string rowsSignature: ""
 
     function reload() {
         try {
@@ -35,6 +46,11 @@ Item {
         } catch (e) {
             catalog = { categories: [], values: {} }
         }
+        refreshRows()
+    }
+    onCategoryIdChanged: {
+        refreshRows()
+        flick.contentY = 0
     }
 
     function currentCategory() {
@@ -46,34 +62,20 @@ Item {
         return cats.length ? cats[0] : null
     }
 
-    function genericSettings() {
+    function refreshRows() {
         var cat = root.currentCategory()
-        if (!cat)
-            return []
-        return (cat.settings || []).filter(function (s) {
-            return !root.customKeys[s.key]
+        var next = ((cat && cat.settings) || []).filter(function (s) {
+            return !root.coveredKeys[s.key]
         })
+        var signature = JSON.stringify([root.categoryId, next])
+        if (signature === rowsSignature)
+            return
+        rowsSignature = signature
+        rows = next
     }
 
-    function settingDef(key) {
-        var cat = root.currentCategory()
-        if (!cat)
-            return null
-        var settings = cat.settings || []
-        for (var i = 0; i < settings.length; ++i) {
-            if (settings[i].key === key)
-                return settings[i]
-        }
-        // Search all categories (avatar defs live in general).
-        var cats = catalog.categories || []
-        for (var c = 0; c < cats.length; ++c) {
-            var list = cats[c].settings || []
-            for (var j = 0; j < list.length; ++j) {
-                if (list[j].key === key)
-                    return list[j]
-            }
-        }
-        return null
+    function valueOf(key) {
+        return (root.catalog.values || {})[key]
     }
 
     Connections {
@@ -113,6 +115,7 @@ Item {
         }
 
         Flickable {
+            id: flick
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -135,178 +138,164 @@ Item {
                     sourceComponent: ShortcutSettings { width: settingsColumn.width }
                 }
 
-                // —— General ——
+                // —— Pantalla: monitores (no SettingDef behind them) ——
                 Loader {
                     Layout.fillWidth: true
-                    active: root.categoryId === "general"
+                    active: root.categoryId === "pantalla"
                     visible: active
-                    height: active && item ? item.implicitHeight : 0
-                    sourceComponent: ColumnLayout {
-                        spacing: 10
-                        width: settingsColumn.width
-                        ImagePathEditor {
-                            Layout.fillWidth: true
-                            definition: root.settingDef("general.avatar_path") || ({ key: "general.avatar_path", label: "Avatar" })
-                            value: (root.catalog.values || {})["general.avatar_path"] || ""
-                            cropValue: (root.catalog.values || {})["general.avatar_crop"] || ""
-                        }
-                        ImagePathEditor {
-                            Layout.fillWidth: true
-                            definition: root.settingDef("general.machine_image_path") || ({ key: "general.machine_image_path", label: "Foto de la PC" })
-                            value: (root.catalog.values || {})["general.machine_image_path"] || ""
-                            cropValue: (root.catalog.values || {})["general.machine_image_crop"] || ""
-                        }
-                        ProfileFieldsEditor {
-                            Layout.fillWidth: true
-                            value: (root.catalog.values || {})["general.profile_fields_json"] || "[]"
-                        }
-                        StartupAppsEditor {
-                            Layout.fillWidth: true
-                            value: (root.catalog.values || {})["general.aplicaciones_inicio_json"] || "[]"
-                        }
-                    }
+                    sourceComponent: MonitorsEditor {}
                 }
 
-                // —— Pantalla y bloqueo ——
-                Loader {
-                    Layout.fillWidth: true
-                    active: root.categoryId === "pantalla_bloqueo"
-                    visible: active
-                    height: active && item ? item.implicitHeight : 0
-                    sourceComponent: ColumnLayout {
-                        spacing: 10
-                        width: settingsColumn.width
-                        MonitorsEditor {
-                            Layout.fillWidth: true
-                        }
-                        DesktopWallpaperEditor {
-                            Layout.fillWidth: true
-                            value: (root.catalog.values || {})["pantalla.desktop_wallpaper_path"] || ""
-                        }
-                        WallpaperEditor {
-                            Layout.fillWidth: true
-                            title: "Fondo de bloqueo"
-                            description: "Vista previa completa. Aleatorio usa el pool de hyprlock."
-                            modeKey: "pantalla.lock_wallpaper_mode"
-                            pathKey: "pantalla.lock_wallpaper_path"
-                            values: root.catalog.values || {}
-                        }
-                        WallpaperEditor {
-                            Layout.fillWidth: true
-                            title: "Fondo de inicio (SDDM)"
-                            description: "Fondo de la pantalla de login."
-                            modeKey: "sddm.background_mode"
-                            pathKey: "sddm.background_path"
-                            values: root.catalog.values || {}
-                        }
-                    }
-                }
-
-                // —— Layout ——
-                Loader {
-                    Layout.fillWidth: true
-                    active: root.categoryId === "layout"
-                    visible: active
-                    height: active && item ? item.implicitHeight : 0
-                    sourceComponent: LayoutPreview {
-                        value: (root.catalog.values || {})["layout.modules_json"] || "[]"
-                    }
-                }
-
-                // —— Widgets: accents + taxonomies ——
-                Loader {
-                    Layout.fillWidth: true
-                    active: root.categoryId === "widgets"
-                    visible: active
-                    height: active && item ? item.implicitHeight : 0
-                    sourceComponent: ColumnLayout {
-                        spacing: 10
-                        width: settingsColumn.width
-                        AccentColorsEditor {
-                            Layout.fillWidth: true
-                            value: (root.catalog.values || {})["widgets.workspace_accent_colors_json"] || "{}"
-                        }
-                        JsonListEditor {
-                            Layout.fillWidth: true
-                            settingKey: "widgets.task_categories_json"
-                            title: "Categorías de tareas"
-                            description: "Se eligen al crear una tarea."
-                            mode: "category"
-                            maxItems: 24
-                            value: (root.catalog.values || {})["widgets.task_categories_json"] || "[]"
-                        }
-                        JsonListEditor {
-                            Layout.fillWidth: true
-                            settingKey: "widgets.task_priorities_json"
-                            title: "Prioridades de tareas"
-                            description: "Orden y peso para clasificar urgencia."
-                            mode: "priority"
-                            maxItems: 16
-                            value: (root.catalog.values || {})["widgets.task_priorities_json"] || "[]"
-                        }
-                    }
-                }
-
-                // —— Tema (selector de temas pendiente en Qt) ——
-                Loader {
-                    Layout.fillWidth: true
-                    active: root.categoryId === "tema"
-                    visible: active
-                    height: active && item ? item.implicitHeight : 0
-                    sourceComponent: Rectangle {
-                        radius: Theme.r(12)
-                        color: Theme.surface("surface_alt")
-                        border.color: Theme.c("border", "#3a3358")
-                        border.width: 1
-                        implicitHeight: temaNote.implicitHeight + 24
-                        Text {
-                            id: temaNote
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.margins: 12
-                            wrapMode: Text.WordWrap
-                            color: Theme.c("text_muted", "#a9a4d6")
-                            font.pixelSize: 12
-                            text: "El selector de temas activos aún no está migrado a Qt. Usa el menú GTK o deja este apartado vacío por ahora; el resto de opciones de Tema siguen abajo."
-                        }
-                    }
-                }
-
-                // —— Generic rows ——
+                // —— Settings of the page, in catalog order ——
                 Repeater {
-                    model: root.genericSettings()
+                    model: root.rows
                     delegate: ColumnLayout {
+                        id: row
                         required property var modelData
                         required property int index
                         Layout.fillWidth: true
                         spacing: 4
 
                         Text {
-                            visible: {
-                                var section = modelData.section || ""
-                                if (!section)
-                                    return false
-                                var settings = root.genericSettings()
-                                var idx = index
-                                if (idx <= 0)
-                                    return true
-                                return (settings[idx - 1].section || "") !== section
-                            }
-                            text: modelData.section || ""
+                            objectName: "section-" + row.modelData.section
+                            visible: !!row.modelData.section
+                                     && (row.index === 0 || root.rows[row.index - 1].section !== row.modelData.section)
+                            text: row.modelData.section || ""
                             color: Theme.c("text", "#f2f0ff")
                             font.pixelSize: 13
                             font.bold: true
                             Layout.topMargin: 6
                         }
 
-                        SettingRow {
+                        Loader {
+                            objectName: "setting-" + row.modelData.key
+                            // Read by the editors below through 'parent'.
+                            readonly property var definition: row.modelData
                             Layout.fillWidth: true
-                            definition: modelData
-                            value: (root.catalog.values || {})[modelData.key]
+                            sourceComponent: root.editors[row.modelData.key] || genericRow
                         }
                     }
                 }
+            }
+        }
+    }
+
+    Component {
+        id: genericRow
+        SettingRow {
+            definition: parent ? parent.definition : ({})
+            value: root.valueOf(definition.key)
+        }
+    }
+    Component {
+        id: sddmEditor
+        SddmEditor {
+            definition: parent ? parent.definition : ({})
+            value: root.valueOf(definition.key)
+        }
+    }
+    Component {
+        id: nightModeEditor
+        NightModeEditor {
+            definition: parent ? parent.definition : ({})
+            value: root.valueOf(definition.key)
+        }
+    }
+    Component {
+        id: imageEditor
+        ImagePathEditor {
+            definition: parent ? parent.definition : ({})
+            value: root.valueOf(definition.key) || ""
+            cropValue: root.valueOf(cropKey) || ""
+        }
+    }
+    Component {
+        id: soundEditor
+        SoundPathEditor {
+            definition: parent ? parent.definition : ({})
+            value: root.valueOf(definition.key) || ""
+        }
+    }
+    Component {
+        id: profileFieldsEditor
+        ProfileFieldsEditor { value: root.valueOf("general.profile_fields_json") || "[]" }
+    }
+    Component {
+        id: startupAppsEditor
+        StartupAppsEditor { value: root.valueOf("general.aplicaciones_inicio_json") || "[]" }
+    }
+    Component {
+        id: desktopWallpaperEditor
+        DesktopWallpaperEditor { value: root.valueOf("pantalla.desktop_wallpaper_path") || "" }
+    }
+    Component {
+        id: lockWallpaperEditor
+        WallpaperEditor {
+            title: "Fondo de bloqueo"
+            description: "Vista previa completa. Aleatorio usa el pool de hyprlock."
+            modeKey: "pantalla.lock_wallpaper_mode"
+            pathKey: "pantalla.lock_wallpaper_path"
+            values: root.catalog.values || {}
+        }
+    }
+    Component {
+        id: loginWallpaperEditor
+        WallpaperEditor {
+            title: "Fondo de inicio (SDDM)"
+            description: "Fondo de la pantalla de login."
+            modeKey: "sddm.background_mode"
+            pathKey: "sddm.background_path"
+            values: root.catalog.values || {}
+        }
+    }
+    Component {
+        id: layoutEditor
+        LayoutPreview { value: root.valueOf("layout.modules_json") || "[]" }
+    }
+    Component {
+        id: accentColorsEditor
+        AccentColorsEditor { value: root.valueOf("widgets.workspace_accent_colors_json") || "{}" }
+    }
+    Component {
+        id: taskCategoriesEditor
+        JsonListEditor {
+            settingKey: "widgets.task_categories_json"
+            title: "Categorías de tareas"
+            description: "Se eligen al crear una tarea."
+            mode: "category"
+            maxItems: 24
+            value: root.valueOf("widgets.task_categories_json") || "[]"
+        }
+    }
+    Component {
+        id: taskPrioritiesEditor
+        JsonListEditor {
+            settingKey: "widgets.task_priorities_json"
+            title: "Prioridades de tareas"
+            description: "Orden y peso para clasificar urgencia."
+            mode: "priority"
+            maxItems: 16
+            value: root.valueOf("widgets.task_priorities_json") || "[]"
+        }
+    }
+    Component {
+        id: themeNote
+        Rectangle {
+            radius: Theme.r(12)
+            color: Theme.surface("surface_alt")
+            border.color: Theme.c("border", "#3a3358")
+            border.width: 1
+            implicitHeight: noteText.implicitHeight + 24
+            Text {
+                id: noteText
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 12
+                wrapMode: Text.WordWrap
+                color: Theme.c("text_muted", "#a9a4d6")
+                font.pixelSize: 12
+                text: "El selector de temas activos aún no está migrado a Qt."
             }
         }
     }

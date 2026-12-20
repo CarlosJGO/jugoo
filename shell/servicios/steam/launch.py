@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 import shutil
 import subprocess
 import threading
@@ -34,7 +35,13 @@ FAILURE_LAUNCH_ERROR = "launch_error"
 # A second Enter/click on the same game inside this window is ignored.
 REPEAT_GUARD_SEC = 3.0
 # uwsm/steam either fail fast or hand the URI to the running client and exit.
-UWSM_WAIT_SEC = 2.0
+SPAWN_WAIT_SEC = 2.0
+# Cold start: logging in takes ~10 s; past the limit the game is sent anyway.
+COLD_START_TIMEOUT_SEC = 60.0
+READY_POLL_SEC = 0.2
+READY_MARKER = b"ExecCommandLine:"
+STEAM_PID_PATH = Path.home() / ".steam/steam.pid"
+STEAM_LOG_PATH = Path.home() / ".steam/steam/logs/console_log.txt"
 
 
 @dataclass(frozen=True)
@@ -69,15 +76,13 @@ def default_handler_id() -> str | None:
     return handler.get_id() or ""
 
 
-def _run_uwsm(handler_id: str, uri: str) -> str | None:
-    """Launch in its own systemd scope like the app launcher. None on success, else the error."""
-    if not handler_id or not shutil.which("uwsm"):
-        return "uwsm unavailable"
+def _spawn(command: list[str]) -> str | None:
+    """Run detached. None on success, else the error."""
     try:
         # No stderr pipe: if Steam was not running, this process becomes the
         # Steam client and would block once an unread pipe filled up.
         process = subprocess.Popen(
-            ["uwsm", "app", "--", handler_id, uri],
+            command,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
@@ -85,10 +90,69 @@ def _run_uwsm(handler_id: str, uri: str) -> str | None:
     except OSError as error:
         return str(error)
     try:
-        code = process.wait(timeout=UWSM_WAIT_SEC)
+        code = process.wait(timeout=SPAWN_WAIT_SEC)
     except subprocess.TimeoutExpired:
         return None
-    return None if code == 0 else f"uwsm exited with {code}"
+    return None if code == 0 else f"{command[0]} exited with {code}"
+
+
+def _steam_running() -> bool:
+    try:
+        pid = int(STEAM_PID_PATH.read_text().strip())
+        # The pid file outlives the client, so the pid may belong to something else.
+        return Path(f"/proc/{pid}/comm").read_text().strip() == "steam"
+    except (OSError, ValueError):
+        return False
+
+
+def _log_size() -> int:
+    try:
+        return STEAM_LOG_PATH.stat().st_size
+    except OSError:
+        return 0
+
+
+def _wait_until_ready(offset: int) -> bool:
+    """Wait for the starting client to log that it handled its own command line."""
+    deadline = time.monotonic() + COLD_START_TIMEOUT_SEC
+    while time.monotonic() < deadline:
+        try:
+            with STEAM_LOG_PATH.open("rb") as log:
+                if _log_size() < offset:
+                    offset = 0  # Steam rotated the log
+                log.seek(offset)
+                if READY_MARKER in log.read():
+                    return True
+        except OSError:
+            pass
+        time.sleep(READY_POLL_SEC)
+    return False
+
+
+def _run_steam(handler_id: str, uri: str) -> str | None:
+    """Launch through the native client without showing its main window.
+
+    Steam ignores ``-silent`` when the same command line carries a game URI, so
+    a cold start is two steps: start the client silently, then send the game.
+    """
+    if handler_id != "steam.desktop" or not shutil.which("steam"):
+        return "native steam unavailable"
+    prefix = ["uwsm", "app", "--"] if shutil.which("uwsm") else []
+    if not _steam_running():
+        offset = _log_size()
+        error = _spawn([*prefix, "steam", "-silent"])
+        if error is not None:
+            return error
+        if not _wait_until_ready(offset):
+            print("shell: steam: client not ready in time, sending the game anyway")
+    return _spawn([*prefix, "steam", uri])
+
+
+def _run_uwsm(handler_id: str, uri: str) -> str | None:
+    """Launch in its own systemd scope like the app launcher."""
+    if not handler_id or not shutil.which("uwsm"):
+        return "uwsm unavailable"
+    return _spawn(["uwsm", "app", "--", handler_id, uri])
 
 
 def _open_with_gio(uri: str) -> str | None:
@@ -114,6 +178,7 @@ class SteamGameLauncher:
         self._event_bus = event_bus
         self._resolve_handler = resolve_handler
         self._openers = tuple(openers) if openers is not None else (
+            _run_steam,
             _run_uwsm,
             lambda _handler, uri: _open_with_gio(uri),
         )
@@ -121,6 +186,7 @@ class SteamGameLauncher:
         self._clock = clock
         self._lock = threading.Lock()
         self._last_launch: dict[str, float] = {}
+        self._in_flight: set[str] = set()
         self._started = False
 
     def start(self) -> None:
@@ -145,11 +211,20 @@ class SteamGameLauncher:
         now = self._clock()
         with self._lock:
             last = self._last_launch.get(game.appid)
-            if last is not None and now - last < REPEAT_GUARD_SEC:
+            # A cold start outlasts the repeat guard.
+            if game.appid in self._in_flight or (last is not None and now - last < REPEAT_GUARD_SEC):
                 return False
             self._last_launch[game.appid] = now
-        self._run_async(lambda: self._launch_blocking(game, uri))
+            self._in_flight.add(game.appid)
+        self._run_async(lambda: self._launch_guarded(game, uri))
         return True
+
+    def _launch_guarded(self, game: SteamGame, uri: str) -> None:
+        try:
+            self._launch_blocking(game, uri)
+        finally:
+            with self._lock:
+                self._in_flight.discard(game.appid)
 
     def _launch_blocking(self, game: SteamGame, uri: str) -> None:
         handler = self._resolve_handler()

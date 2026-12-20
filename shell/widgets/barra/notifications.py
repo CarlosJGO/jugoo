@@ -13,11 +13,10 @@ from gi.repository import GLib, Gtk
 
 from ...config import (
     NOTIFICATION_ICON_SIZE,
-    NOTIFICATIONS_SOUND_PATH,
 )
 from ... import config as shell_config
 from ...eventbus import EventBus
-from ...identity import APPLICATION_ID, assets_dir
+from ...identity import APPLICATION_ID
 from ...models import (
     NOTIFICATION_KIND_ASSISTANT,
     ActiveWindow,
@@ -34,6 +33,7 @@ from ...servicios.escritorio.hyprland import (
     FULLSCREEN_CHANGED,
     WINDOW_FOCUS_REQUESTED,
 )
+from ...servicios.audio.sonidos import NOTIFICATION_SOUND_KEY, sound_file
 from ...servicios.notificaciones.notification_sound import play_notification_sound
 from ...servicios.notificaciones.notifications import (
     NOTIFICATIONS_CHANGED,
@@ -118,7 +118,6 @@ class NotificationsWidget(ShellModule):
             on_mark_read=self._mark_read,
         )
         self._refresh_source_id = 0
-        self._sound_path = assets_dir() / Path(NOTIFICATIONS_SOUND_PATH).name
 
         self._event_bus.subscribe(NOTIFICATIONS_CHANGED, self._on_notifications_changed)
         self._event_bus.subscribe(NOTIFICATION_RECEIVED, self._on_notification_received)
@@ -249,6 +248,10 @@ class NotificationsWidget(ShellModule):
         self._refresh_source_id = 0
         self._sync_badge()
         return False
+
+    @property
+    def _sound_path(self) -> Path:
+        return sound_file(NOTIFICATION_SOUND_KEY, shell_config.NOTIFICATIONS_SOUND_CUSTOM_PATH)
 
     def _handle_notification_received(self, snapshot: NotificationSnapshot) -> bool:
         self._sync_badge()

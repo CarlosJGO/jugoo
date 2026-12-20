@@ -123,6 +123,8 @@ class QtCenterHost:
         self.network = QtNetworkPanel(self, network)
         if network is not None:
             self._event_bus.subscribe("network_changed", self.network.changed)
+        from .sddm import QtSddmActions
+        self.sddm = QtSddmActions(self, settings_manager)
         from .power import QtPowerMenu
         self.power = QtPowerMenu(self, on_power_action)
         from .bluetooth import QtBluetoothPanel
@@ -617,6 +619,19 @@ class QtCenterHost:
 
         if op == "settings.pick_image":
             return self._pick_image(str(payload["key"]), str(payload.get("title") or ""))
+
+        if op == "settings.pick_sound":
+            return self._pick_sound(str(payload["key"]), str(payload.get("title") or ""))
+
+        if op == "settings.preview_sound":
+            return self._preview_sound(str(payload["key"]))
+
+        if op == "night_mode.status":
+            ok, message = self._settings.night_mode.status_text()
+            return {"ok": ok, "message": message}
+
+        if op == "sddm.action":
+            return self.sddm.run(str(payload["kind"]))
 
         if op == "settings.pick_file":
             return self._pick_file(str(payload.get("title") or ""))
@@ -1250,6 +1265,30 @@ class QtCenterHost:
         if chosen is None:
             return {"ok": False, "cancelled": True}
         return {"ok": True, "path": str(chosen), "name": chosen.name, "command": command_for_file(chosen)}
+
+    def _pick_sound(self, key: str, title: str) -> dict[str, Any]:
+        from ...ui.image_files import choose_audio_path
+
+        self._outside_dismiss_epoch = getattr(self, "_outside_dismiss_epoch", 0) + 1
+        self._native_dialog_open = True
+        try:
+            chosen = choose_audio_path(None, title=title or "Seleccionar sonido")
+        finally:
+            self._native_dialog_open = False
+            self._outside_dismiss_epoch += 1
+        if chosen is None:
+            return {"ok": False, "cancelled": True}
+        changed = self._settings.set(key, str(chosen))
+        return {"ok": True, "changed": changed, "path": str(chosen)}
+
+    def _preview_sound(self, key: str) -> dict[str, Any]:
+        from ...servicios.audio.sonidos import SoundPreview
+
+        preview = getattr(self, "_sound_preview", None)
+        if preview is None:
+            preview = self._sound_preview = SoundPreview()
+        preview.play(key, self._settings.get(key))
+        return {"ok": True}
 
     def _pick_image(self, key: str, title: str) -> dict[str, Any]:
         from ...ui.image_files import choose_image_path

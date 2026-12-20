@@ -2,7 +2,7 @@
 
 It also slides the whole bar away while its monitor shows a fullscreen window,
 and slides it back in when that ends (leaving fullscreen or switching to a
-workspace without one).
+workspace without one). On ``BAR_HIDDEN_WORKSPACES`` it stays away always.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ class BarRetractController:
         self._applied_retract_px = 0
         self._auto_exclusive = True
         self._motion = MotionHold()
-        # Fullscreen on the bar's monitor: hide the whole bar.
+        # Fullscreen or a bar-less workspace on the bar's monitor: hide the whole bar.
         self._fullscreen_hold = False
         # While the bar hides/returns because of fullscreen, keep its reserved
         # zone so tiled windows do not re-layout on every animation frame.
@@ -105,13 +105,17 @@ class BarRetractController:
         GLib.idle_add(self._evaluate, priority=GLib.PRIORITY_HIGH)
 
     def _evaluate(self) -> bool:
-        if not shell_config.BAR_RETRACT_ENABLED:
+        monitor = self._bar_monitor_name()
+        hidden_here = self._hyprland.workspace_name_on(monitor) in shell_config.BAR_HIDDEN_WORKSPACES
+        if not shell_config.BAR_RETRACT_ENABLED and not hidden_here:
             self._stop_poll()
+            self._fullscreen_hold = False
+            self._zone_locked = False
             self._set_target(0)
             return False
 
         was_holding = self._fullscreen_hold
-        self._fullscreen_hold = self._hyprland.monitor_has_fullscreen(self._bar_monitor_name())
+        self._fullscreen_hold = hidden_here or self._hyprland.monitor_has_fullscreen(monitor)
         if was_holding and not self._fullscreen_hold:
             self._fullscreen_exit_until = time.monotonic() + _FULLSCREEN_EXIT_GRACE_S
         if self._fullscreen_hold:

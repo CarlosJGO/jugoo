@@ -14,7 +14,6 @@ from ...settings.profile_model import parse_profile_fields
 from ...settings.schema import (
     CATEGORY_META,
     EDITOR_ONLY_CATEGORIES,
-    CategoryId,
     SettingDef,
     settings_for_category,
 )
@@ -191,6 +190,7 @@ def serialize_setting_def(definition: SettingDef, *, choices=None) -> dict[str, 
         "choices": [{"value": value, "label": label} for value, label in (definition.choices if choices is None else choices)],
         "section": definition.section,
         "unit": definition.unit,
+        "slider": definition.slider or definition.value_type == "float",
         "tier": definition.tier,
     }
 
@@ -201,17 +201,10 @@ def serialize_settings_catalog(
     *, choices_for: Callable[[str], tuple[tuple[str, str], ...]] | None = None,
 ) -> dict[str, Any]:
     categories: list[dict[str, Any]] = []
-    seen: list[CategoryId] = []
-    for item in catalog:
-        if item.category not in seen:
-            seen.append(item.category)
-    for extra in EDITOR_ONLY_CATEGORIES:
-        if extra not in seen:
-            index = seen.index(CategoryId.AVANZADO) if CategoryId.AVANZADO in seen else len(seen)
-            seen.insert(index, extra)
-    ordered = [CategoryId.GENERAL] + [c for c in seen if c is not CategoryId.GENERAL]
-    for category in ordered:
-        title, subtitle = CATEGORY_META[category]
+    present = {item.category for item in catalog} | set(EDITOR_ONLY_CATEGORIES)
+    for category, (title, subtitle) in CATEGORY_META.items():
+        if category not in present:
+            continue
         defs = settings_for_category(category, catalog)
         categories.append(
             {

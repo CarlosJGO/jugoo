@@ -115,6 +115,64 @@ def test_falls_back_to_next_opener_and_reports_last_error() -> None:
     assert failure_message(outcome) == "No se pudo abrir Super Meat Boy (Operation not supported)."
 
 
+def test_native_steam_cold_start_is_silent_and_sends_the_game_once_ready() -> None:
+    from unittest.mock import patch
+
+    from shell.servicios.steam import launch
+
+    uri = steam_launch_uri(GAME.appid)
+    for running, expected in (
+        (True, [["steam", uri]]),
+        (False, [["steam", "-silent"], "ready", ["steam", uri]]),
+    ):
+        steps: list[object] = []
+        with (
+            patch.object(launch.shutil, "which", lambda name: "/usr/bin/steam" if name == "steam" else None),
+            patch.object(launch, "_steam_running", lambda: running),
+            patch.object(launch, "_wait_until_ready", lambda _offset: steps.append("ready") or True),
+            patch.object(launch, "_spawn", lambda command: steps.append(command)),
+        ):
+            assert launch._run_steam("steam.desktop", uri) is None
+            assert launch._run_steam("com.valvesoftware.Steam.desktop", uri) is not None
+        assert steps == expected
+
+
+def test_ready_wait_only_reads_new_log_lines() -> None:
+    from pathlib import Path
+    import tempfile
+    from unittest.mock import patch
+
+    from shell.servicios.steam import launch
+
+    with tempfile.TemporaryDirectory() as directory:
+        log = Path(directory) / "console_log.txt"
+        log.write_text('ExecCommandLine: "old"\n')
+        with (
+            patch.object(launch, "STEAM_LOG_PATH", log),
+            patch.object(launch, "COLD_START_TIMEOUT_SEC", 0.05),
+            patch.object(launch, "READY_POLL_SEC", 0.01),
+        ):
+            offset = launch._log_size()
+            assert not launch._wait_until_ready(offset)
+            with log.open("a") as stream:
+                stream.write('ExecCommandLine: "new"\n')
+            assert launch._wait_until_ready(offset)
+
+
+def test_launch_in_progress_is_not_repeated() -> None:
+    bus = EventBus()
+    clock = _Clock()
+    pending = []
+    launcher, calls = _launcher(bus, clock=clock)
+    launcher._run_async = pending.append
+    assert launcher.launch(GAME)
+    clock.now += REPEAT_GUARD_SEC + 0.1
+    assert not launcher.launch(GAME)
+    pending.pop()()
+    assert launcher.launch(GAME)
+    assert len(calls) == 1
+
+
 def test_repeat_activation_is_ignored_briefly_but_failures_can_retry() -> None:
     bus = EventBus()
     clock = _Clock()

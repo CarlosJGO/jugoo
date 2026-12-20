@@ -56,6 +56,7 @@ Rectangle {
                     var t = definition.value_type || "string"
                     if (t === "bool") return boolComp
                     if (t === "choice") return choiceComp
+                    if (definition.slider) return sliderComp
                     if (t === "int" || t === "float") return spinComp
                     if (t === "path") return pathComp
                     return stringComp
@@ -150,6 +151,39 @@ Rectangle {
                 background: Rectangle {
                     color: highlighted ? Qt.alpha(Theme.c("accent"), 0.28) : "transparent"
                 }
+            }
+        }
+    }
+
+    Component {
+        id: sliderComp
+        RowLayout {
+            spacing: 8
+            readonly property int decimals: definition.value_type === "int" || definition.step >= 1
+                                            ? 0 : (definition.step >= 0.1 ? 1 : 2)
+            Slider {
+                id: slider
+                objectName: definition.key + "-slider"
+                Layout.preferredWidth: 180
+                from: Number(definition.minimum)
+                to: Number(definition.maximum)
+                stepSize: Number(definition.step)
+                snapMode: Slider.SnapAlways
+                value: Number(root.value || 0)
+                palette.highlight: Theme.c("accent", "#8b5cf6")
+                Accessible.name: definition.label || ""
+                function save() { root.commit(Number(value.toFixed(parent.decimals))) }
+                // Saved on release (or per key press), not on every pixel.
+                onPressedChanged: if (!pressed) save()
+                onMoved: if (!pressed) save()
+            }
+            Text {
+                objectName: definition.key + "-value"
+                Layout.preferredWidth: 52
+                horizontalAlignment: Text.AlignRight
+                text: slider.value.toFixed(parent.decimals) + (definition.unit ? " " + definition.unit : "")
+                color: Theme.c("text", "#f2f0ff")
+                font.pixelSize: 12
             }
         }
     }
