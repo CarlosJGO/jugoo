@@ -60,6 +60,53 @@ def test_snapshot_uses_existing_services_and_keeps_empty_special_workspaces(bar)
     assert len([c for c in bar.center._server.broadcast.call_args_list if c.args[0].op == "bar.state"]) == 1
 
 
+def _sent(bar):
+    """Messages broadcast since the last call, as (op, payload)."""
+    calls=[(c.args[0].op,c.args[0].payload) for c in bar.center._server.broadcast.call_args_list]
+    bar.center._server.broadcast.reset_mock()
+    return calls
+
+
+def _stats(cpu=10.0,temperature=48.0,available=6*1024**3):
+    from shell.servicios.sistema.system import CpuStats,MemoryStats
+    return SystemStats(cpu=CpuStats(cpu,temperature),memory=MemoryStats(total_bytes=8*1024**3,available_bytes=available))
+
+
+def test_invisible_changes_send_nothing_and_stats_travel_alone(bar,monkeypatch):
+    battery=dict(visible=True,percent=80,icon="battery",state="",tooltip="2 h 10 min")
+    monkeypatch.setattr(QtBarHost,"_battery_payload",staticmethod(lambda: dict(battery)))
+    # A clock without minutes, so that the test cannot straddle one.
+    monkeypatch.setattr("shell.qt.host.bar.config.CLOCK_TIME_FORMAT","hora")
+    widget=bar.shell.stats_widget
+    widget._last_stats=_stats(cpu=10.1);bar.publish()
+    assert [op for op,_ in _sent(bar)]==["bar.state"]
+    widget._last_stats=_stats(cpu=10.4,temperature=48.2,available=6*1024**3-1024);battery["tooltip"]="2 h 9 min"
+    bar.publish()
+    assert _sent(bar)==[]
+    widget._last_stats=_stats(cpu=10.5)
+    bar.publish()
+    (op,payload),=_sent(bar)
+    assert op=="bar.live" and list(payload)==["stats"] and payload["stats"]["cpu"]==11
+    battery["percent"]=79
+    bar.publish()
+    (op,payload),=_sent(bar)
+    assert op=="bar.state" and payload["battery"]["tooltip"]=="2 h 9 min" and payload["stats"]["cpu"]==11
+
+
+def test_key_press_moves_the_cat_without_a_snapshot(bar):
+    cat=bar.shell.keyboard_cat_widget
+    bar.publish();_sent(bar)
+    snapshot=bar.snapshot;bar.snapshot=Mock(side_effect=AssertionError)
+    cat._typing=True
+    bar.bus.emit("keyboard_cat_frame",None)
+    bar.bus.emit("keyboard_cat_frame",None)  # same frame again
+    (op,payload),=_sent(bar)
+    assert op=="bar.live" and payload["cat"]["typing"] and payload["cat"]["source"].endswith("keyboard_frame1.svg")
+    bar.snapshot=snapshot
+    bar.publish()
+    assert not [p for _op,p in _sent(bar) if "cat" in p and _op=="bar.live"]
+
+
 def test_native_geometry_hides_fallback_and_drives_legacy_popup_anchors(bar):
     widget=bar.shell.power_widget._button
     payload=dict(kind="layout", monitor="DP-1",geometry=[-1920,0,1920,55],anchors={"power":[-40,8,30,40]})
@@ -163,8 +210,21 @@ def test_qml_bar_loads_all_blocks_and_delivers_clicks_without_recreating_workspa
     x,y,w,h=anchors["power"]
     QTest.mouseClick(window,Qt.MouseButton.LeftButton,pos=QPoint(x+w//2,y+h//2))
     assert any(p.get("target")=="power" and p["kind"]=="click" for op,p in requests)
+    # bar.live touches its own section; state and theme stay as they were.
+    from PyQt6.QtCore import QObject
+    api=engine.singletonInstance("Jugoo.Center","CenterApi")
+    changes=[];window.stateChanged.connect(lambda: changes.append("state"));window.colorChanged.connect(lambda *_: changes.append("color"))
+    frame=bar.snapshot()["cat"]["source"].replace("standy","frame1")
+    api._handle_push(Message(op="bar.live",payload={"cat":{"enabled":True,"typing":True,"source":frame}}))
+    cat=window.findChild(QObject,"bar-keyboard-cat")
+    assert cat.property("typing") and cat.property("source").toString()==frame
+    assert window.property("live").toVariant()["stats"]
+    assert changes==[]
     api._handle_push(Message(op="bar.state",payload=bar.snapshot()))
     QTest.qWait(30)
+    assert changes==["state"] and not cat.property("typing")
+    api._handle_push(Message(op="bar.state",payload=bar.snapshot()|{"theme":{"colors":{"background":"#123456"}}}))
+    assert "color" in changes and window.color().name()=="#123456"
     assert not [w for w in warnings if "not a wayland window" not in w]
     window.hide();engine.rootObjects()[1].hide();engine.deleteLater();app.processEvents()
 

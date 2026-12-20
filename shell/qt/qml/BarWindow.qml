@@ -28,6 +28,8 @@ Window {
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
     property var state: ({enabled: false, media: {}, cat: {}, downloads: {}, workspaces: [], tray: [], network: {}, bluetooth: {}, battery: {}, sound: {}, clock: {}, tasks: {}, stats: {}})
+    // Sections that change on their own (bar.live); the rest of the bar stays put.
+    property var live: ({cat: {}, downloads: {}, stats: {}})
     property var spectrum: ({visible: false, bars: []})
     // The host sends retract targets; the slide runs here on Qt's render loop
     // so it stays smooth even while the shell's GTK thread is busy.
@@ -55,6 +57,9 @@ Window {
         retractSlide.start()
     }
     readonly property int topOffset: (state.top_margin || 0) - Math.round(retractShown)
+    // The compositor only sees a new margin with the next frame, and moving the
+    // surface does not dirty the scene: ask for that frame.
+    onTopOffsetChanged: update()
     property var buttons: [radial, sound, network, bluetooth, tasks, clock, settings, power]
 
     function itemRect(item) {
@@ -83,11 +88,15 @@ Window {
     }
     function reload() {
         state = JSON.parse(CenterApi.barJson || "{}")
+        live = {cat: state.cat, downloads: state.downloads, stats: state.stats}
         syncRetract()
         Theme.applyJson(JSON.stringify(state.theme || {}))
         scheduleLayout()
+        settledLayoutTimer.restart()
     }
     Timer { id: layoutTimer; interval: 20; onTriggered: win.reportLayout() }
+    // Popups open under the reported rects: once more when animations are over.
+    Timer { id: settledLayoutTimer; interval: 1000; onTriggered: win.reportLayout() }
     onWidthChanged: scheduleLayout()
     onHeightChanged: scheduleLayout()
     onScreenChanged: scheduleLayout()
@@ -96,6 +105,7 @@ Window {
     Connections {
         target: CenterApi
         function onBarJsonChanged() { win.reload() }
+        function onBarLiveJsonChanged() { win.live = Object.assign({}, win.live, JSON.parse(CenterApi.barLiveJson || "{}")) }
         function onBarSpectrumJsonChanged() { win.spectrum = JSON.parse(CenterApi.barSpectrumJson || "{}") }
         function onThemeJsonChanged() { Theme.applyJson(CenterApi.themeJson) }
     }
@@ -115,16 +125,16 @@ Window {
         Item {
             id: catSlot
             objectName: "bar-cat-slot"
-            readonly property bool catEnabled: !!win.state.cat && !!win.state.cat.enabled
-            readonly property bool ringOn: !!win.state.downloads && !!win.state.downloads.active
+            readonly property bool catEnabled: !!win.live.cat && !!win.live.cat.enabled
+            readonly property bool ringOn: !!win.live.downloads && !!win.live.downloads.active
             visible: catEnabled || ringOn
             width: visible ? 51 : 0; height: parent.height
             KeyboardCat {
                 objectName: "bar-keyboard-cat"
                 anchors.fill: parent
                 visible: catSlot.catEnabled && opacity > 0
-                typing: !!win.state.cat && !!win.state.cat.typing
-                source: win.state.cat ? win.state.cat.source || "" : ""
+                typing: !!win.live.cat && !!win.live.cat.typing
+                source: win.live.cat ? win.live.cat.source || "" : ""
                 opacity: catSlot.ringOn ? 0 : 1
                 scale: catSlot.ringOn ? 0.35 : 1
                 Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
@@ -137,11 +147,11 @@ Window {
                 anchors.centerIn: parent
                 visible: opacity > 0
                 active: catSlot.ringOn
-                progress: win.state.downloads ? win.state.downloads.progress || 0 : 0
-                cuts: win.state.downloads ? win.state.downloads.cuts || [] : []
-                waiting: !!win.state.downloads && !!win.state.downloads.waiting
-                percent: win.state.downloads ? win.state.downloads.percent : null
-                tooltip: win.state.downloads ? win.state.downloads.tooltip || "" : ""
+                progress: win.live.downloads ? win.live.downloads.progress || 0 : 0
+                cuts: win.live.downloads ? win.live.downloads.cuts || [] : []
+                waiting: !!win.live.downloads && !!win.live.downloads.waiting
+                percent: win.live.downloads ? win.live.downloads.percent : null
+                tooltip: win.live.downloads ? win.live.downloads.tooltip || "" : ""
                 opacity: catSlot.ringOn ? 1 : 0
                 scale: catSlot.ringOn ? 1 : 0.35
                 rotation: catSlot.ringOn ? 0 : -120
@@ -271,7 +281,7 @@ Window {
                 }
             }
         }
-        StatsBlock { id: stats; anchors.verticalCenter: parent.verticalCenter; bar: win; payload: win.state.stats || ({}) }
+        StatsBlock { id: stats; anchors.verticalCenter: parent.verticalCenter; bar: win; payload: win.live.stats || ({}) }
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: dateRow.width + 8; height: 40; radius: Theme.r(11)

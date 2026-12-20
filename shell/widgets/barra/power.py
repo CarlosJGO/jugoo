@@ -106,6 +106,7 @@ class PowerWidget(ShellModule):
             print(f"shell: power action {action} failed: {error}")
 
     def _relaunch_shell(self) -> bool:
+        self._shell_window.stop_watcher_processes()
         try:
             relaunch_shell()
         except OSError as error:

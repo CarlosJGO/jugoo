@@ -150,7 +150,6 @@ def test_stats_widget_uses_total_system_ram_usage_not_app_only() -> None:
         memory=MemoryStats(
             total_bytes=10_000,
             available_bytes=4_000,
-            applications_bytes=2_000,
         )
     )
 
@@ -203,6 +202,77 @@ def test_thermal_colors_follow_editable_thresholds() -> None:
             shell_config.STATS_GPU_NORMAL_C,
             shell_config.STATS_GPU_FAN_START_C,
         ) = saved
+
+
+def test_periodic_read_never_scans_processes(monkeypatch) -> None:
+    from shell.servicios.sistema import system
+
+    scans = []
+    monkeypatch.setattr(system, "read_applications_bytes", lambda: scans.append(1))
+    service = system.SystemStatsService()
+    service.read()
+    assert service.read().memory.total_bytes
+    assert not scans
+
+
+def test_applications_are_counted_off_thread_and_only_while_the_popup_is_open(monkeypatch) -> None:
+    import threading
+    from shell.widgets.barra import stats as module
+
+    class Popup:
+        visible, shown = False, None
+        def get_visible(self): return self.visible
+        def open_for(self, _anchor, _stats): self.visible = True
+        def set_applications(self, value): self.shown = value
+
+    popup, threads, pending, clock = Popup(), [], [], [100.0]
+    scanned = threading.Event()
+
+    def scan():
+        threads.append(threading.current_thread())
+        return 3 * 1024**3
+
+    def idle_add(callback, *args):
+        pending.append((callback, args))
+        scanned.set()
+
+    monkeypatch.setattr(module, "read_applications_bytes", scan)
+    monkeypatch.setattr(module, "GLib", types.SimpleNamespace(idle_add=idle_add))
+    monkeypatch.setattr(module, "time", types.SimpleNamespace(monotonic=lambda: clock[0]))
+    widget = object.__new__(StatsWidget)
+    widget._memory_percent_label, widget._memory_value_label = _TestLabel(), _TestLabel()
+    widget._memory_section, widget._timer_id = None, 1
+    widget._popup = types.SimpleNamespace(maybe=popup, get=lambda: popup)
+    widget._stats_service = types.SimpleNamespace(read=SystemStats)
+    widget._applications_running, widget._applications_read_at = False, float("-inf")
+
+    def finish_scan():
+        assert scanned.wait(3)
+        scanned.clear()
+        callback, args = pending.pop()
+        callback(*args)
+
+    widget._update_memory(SystemStats())
+    assert not threads  # closed popup: no scan
+
+    widget._on_memory_press(None, types.SimpleNamespace(button=1))
+    widget._update_memory(SystemStats())  # still running: not started twice
+    finish_scan()
+    assert len(threads) == 1 and threads[0] is not threading.current_thread()
+    assert popup.shown == 3 * 1024**3
+
+    clock[0] += 4
+    widget._update_memory(SystemStats())
+    assert len(threads) == 1
+    clock[0] += 1
+    widget._update_memory(SystemStats())
+    finish_scan()
+    assert len(threads) == 2
+
+    popup.visible = False
+    clock[0] += 60
+    widget._update_memory(SystemStats())
+    assert len(threads) == 2
 
 
 if __name__ == "__main__":

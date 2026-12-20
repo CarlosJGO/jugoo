@@ -18,6 +18,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk
 
 from . import config as shell_config
+from .hypr_socket import hypr_query
 from .identity import (
     APPLICATION_ID,
     APPLICATION_NAME,
@@ -736,26 +737,10 @@ def hyprland_cursor_position() -> tuple[int, int] | None:
 
 
 def _hyprland_socket_query(command: str) -> str | None:
-    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
-    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
-    if not (signature and runtime):
-        return None
-    path = os.path.join(runtime, "hypr", signature, ".socket.sock")
-    chunks: list[bytes] = []
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-            client.settimeout(0.05)
-            client.connect(path)
-            client.sendall(command.encode())
-            client.shutdown(socket.SHUT_WR)
-            while True:
-                chunk = client.recv(4096)
-                if not chunk:
-                    break
-                chunks.append(chunk)
+        return hypr_query(command, timeout=0.05)
     except OSError:
         return None
-    return b"".join(chunks).decode(errors="replace")
 
 
 def _hyprland_socket_request(command: str) -> bool:

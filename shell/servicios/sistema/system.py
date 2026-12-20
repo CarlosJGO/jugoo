@@ -7,8 +7,9 @@ Sources used (no subprocess, no background threads):
 * CPU temperature  -- ``hwmon`` device exposed by ``k10temp`` (AMD Zen).  On
   Ryzen 5000 desktop parts ``Tctl`` carries no offset, so it equals ``Tdie``;
   ``Tdie`` is still preferred when the kernel exports it.
-* Memory           -- ``/proc/meminfo`` plus process PSS from ``smaps_rollup``
-    and zram accounting from ``/sys/block/zram*/mm_stat``.
+* Memory           -- ``/proc/meminfo`` plus zram accounting from
+  ``/sys/block/zram*/mm_stat``. Process PSS from ``smaps_rollup`` is separate
+  (``read_applications_bytes``): it takes ~0.1 s, too slow for every sample.
 * GPU temperatures -- ``hwmon`` device exposed by ``amdgpu``: ``edge`` is the
   package temperature used for UI state, ``junction`` (hot spot) and ``mem``
   are collected for future use only.
@@ -68,7 +69,6 @@ GPU_JUNCTION_LABELS = ("junction", "hotspot")
 GPU_MEMORY_LABELS = ("mem",)
 
 SENSOR_REDISCOVERY_INTERVAL_SEC = 30.0
-PROCESS_PSS_REFRESH_INTERVAL_SEC = 5.0
 
 
 def temperature_level(
@@ -140,7 +140,6 @@ class MemoryStats:
     total_bytes: int | None = None
     available_bytes: int | None = None
     free_bytes: int | None = None
-    applications_bytes: int | None = None
     cache_bytes: int | None = None
     zram_data_bytes: int | None = None
     zram_compressed_bytes: int | None = None
@@ -251,8 +250,6 @@ class SystemStatsService:
         self._last_discovery_monotonic = 0.0
         self._cpu_sample: tuple[int, int] | None = None
         self._last_cpu_usage: float | None = None
-        self._cached_process_pss: int | None = None
-        self._last_process_pss_monotonic = 0.0
         self._cpu_model = _read_cpu_model()
 
         self._discover_sensors()
@@ -387,16 +384,11 @@ class SystemStatsService:
                 if len(values) == len(wanted):
                     break
 
-        now = time.monotonic()
-        if now - self._last_process_pss_monotonic >= PROCESS_PSS_REFRESH_INTERVAL_SEC:
-            self._cached_process_pss = _read_process_pss()
-            self._last_process_pss_monotonic = now
         zram_data, zram_compressed, zram_physical = _read_zram_stats()
         return MemoryStats(
             total_bytes=values.get("MemTotal:"),
             available_bytes=values.get("MemAvailable:"),
             free_bytes=values.get("MemFree:"),
-            applications_bytes=self._cached_process_pss,
             # Cached, buffers, and reclaimable slab are recoverable by Linux.
             cache_bytes=sum(values.get(key, 0) for key in (
                 "Cached:", "Buffers:", "SReclaimable:"
@@ -486,8 +478,12 @@ def _read_integer(path: Path | None) -> int | None:
         return None
 
 
-def _read_process_pss() -> int | None:
-    """Sum process PSS so shared pages are charged proportionally once."""
+def read_applications_bytes() -> int | None:
+    """Sum process PSS so shared pages are charged proportionally once.
+
+    Slow (~0.1 s: the kernel walks every process' mappings); call it off the
+    GTK thread.
+    """
     total = 0
     found = False
     try:

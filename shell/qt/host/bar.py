@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -34,9 +35,31 @@ _EVENTS = (
     "audio_changed", "media_changed", "media_display_mode_changed", "network_changed",
     "bluetooth_changed", "notifications_changed", "notifications_paused_changed",
     "tasks_changed", "settings_changed", "theme_changed", "workspace_accents_changed",
-    "monitor_changed", "keyboard_cat_frame", "task_watcher_heartbeat", "task_watcher_reminder",
+    "monitor_changed", "task_watcher_heartbeat", "task_watcher_reminder",
     "task_watcher_ai_reminder", "downloads_changed", "fullscreen_changed", "floating_layout_changed",
 )
+
+# Sections that change often and by themselves. They travel alone in
+# ``bar.live``: the whole ``bar.state`` re-evaluates every binding of the bar.
+_LIVE_SECTIONS = ("stats", "cat", "downloads")
+
+
+def _steady(payload):
+    """The part of the state whose changes need a whole ``bar.state``."""
+    steady = {key: value for key, value in payload.items()
+              if key not in _LIVE_SECTIONS and key != "spectrum"}  # bar.spectrum
+    # Minutes left: only an accessible name, it can wait for the next message.
+    steady["battery"] = {key: value for key, value in payload["battery"].items() if key != "tooltip"}
+    return steady
+
+
+def _shown(value):
+    """Round as the QML does, so that invisible decimals are not a change."""
+    return None if value is None else math.floor(value + 0.5)
+
+
+def _shown_gib(value):
+    return None if value is None else round(value / 1024**3, 1) * 1024**3
 
 
 class QtBarHost:
@@ -81,6 +104,7 @@ class QtBarHost:
             for event in _EVENTS
         ]
         self._subscriptions.append(("audio_visualizer_changed", self.spectrum_changed))
+        self._subscriptions.append(("keyboard_cat_frame", self.cat_changed))
         for event, callback in self._subscriptions:
             self.bus.subscribe(event, callback)
 
@@ -145,15 +169,34 @@ class QtBarHost:
                           "peaks": list(snapshot.peaks), "colors": list(snapshot.colors)}
         self.center._server.broadcast(Message(op="bar.spectrum", payload=self._spectrum))
 
+    def cat_changed(self, *_args):
+        """A key press only moves the cat; do not rebuild the whole snapshot."""
+        if self._closed or self._last is None:
+            return
+        cat = self._cat_payload()
+        if cat != self._last["cat"]:
+            self._last["cat"] = cat
+            self.center._server.broadcast(Message(op="bar.live", payload={"cat": cat}))
+
     def publish(self):
         self._source = 0
         if self._closed:
             return False
         payload = self.snapshot()
-        if payload != self._last:
-            self._last = payload
+        last, self._last = self._last, payload
+        if last is None or _steady(payload) != _steady(last):
             self.center._server.broadcast(Message(op="bar.state", payload=payload))
+            return False
+        live = {key: payload[key] for key in _LIVE_SECTIONS if payload[key] != last[key]}
+        if live:
+            self.center._server.broadcast(Message(op="bar.live", payload=live))
         return False
+
+    def _cat_payload(self):
+        cat = self.shell.keyboard_cat_widget
+        name = f"keyboard_frame{cat._frame_index + 1}.svg" if cat._typing else "keyboard_standy.svg"
+        return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat._typing,
+                "source": (assets_dir() / "cat/keyboard" / name).as_uri()}
 
     def _tray_icon(self, item):
         pixbuf = item.icon_pixbuf
@@ -213,13 +256,11 @@ class QtBarHost:
         stats = getattr(shell.stats_widget, "_last_stats", None)
         stat = {"display_mode": str(getattr(config, "STATS_DISPLAY_MODE", "detailed") or "detailed")}
         if stats:
-            stat |= {"cpu": stats.cpu.usage_percent, "temperature": stats.cpu.temperature_c,
+            stat |= {"cpu": _shown(stats.cpu.usage_percent), "temperature": _shown(stats.cpu.temperature_c),
                     "cpu_level": stats.cpu.temperature_level,
-                    "cpu_fill": shell.stats_widget._temperature_bar_width(stats.cpu.temperature_c) / config.STATS_CPU_BAR_WIDTH, "memory": stats.memory.usage_percent,
-                    "used": stats.memory.used_bytes, "gpu_level": stats.gpu.temperature_level,
+                    "cpu_fill": shell.stats_widget._temperature_bar_width(stats.cpu.temperature_c) / config.STATS_CPU_BAR_WIDTH, "memory": _shown(stats.memory.usage_percent),
+                    "used": _shown_gib(stats.memory.used_bytes), "gpu_level": stats.gpu.temperature_level,
                     "fan": stats.gpu.fan_spinning, "gpu_tooltip": shell.stats_widget._gpu_tooltip(stats)}
-        cat = shell.keyboard_cat_widget
-        cat_file = f"keyboard_frame{cat._frame_index + 1}.svg" if cat._typing else "keyboard_standy.svg"
         icon_name = audio_output_icon_name(system_volume)
         tray_items = shell.tray_service.snapshots
         if config.TRAY_STACKED:
@@ -251,8 +292,7 @@ class QtBarHost:
                           "volume": round(strawberry.volume * 100) if strawberry else None},
                 "workspaces": rows, "mini_cava": config.WORKSPACE_MINI_CAVA_ENABLED,
                 "visualizer_style": config.AUDIO_VISUALIZER_STYLE, "spectrum": self._spectrum,
-                "cat": {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat._typing,
-                        "source": (assets_dir() / "cat/keyboard" / cat_file).as_uri()},
+                "cat": self._cat_payload(),
                 "downloads": self._downloads_payload(),
                 "dock": self._dock_payload(workspaces, active.address),
                 "tray": tray, "tray_stacked": bool(config.TRAY_STACKED), "stats": stat,

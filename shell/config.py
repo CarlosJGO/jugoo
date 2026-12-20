@@ -93,7 +93,8 @@ ACTIVE_WINDOW_VOLUME_FLASH_MS = 900
 ACTIVE_WINDOW_WIDTH = 280
 WORKSPACE_VISIBLE_ICON_LIMIT = 4
 WORKSPACE_POPUP_OFFSET = 6
-AUDIO_POLL_INTERVAL_SEC = 0.5
+# Audio refreshes on `pactl subscribe` events; this is only the safety re-check.
+AUDIO_POLL_INTERVAL_SEC = 30.0
 
 # Clock display formats (strftime).
 CLOCK_TIME_FORMAT = "%I:%M %p"

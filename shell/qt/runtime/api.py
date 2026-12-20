@@ -37,6 +37,7 @@ class CenterApi(QObject):
     barMenuJsonChanged = pyqtSignal()
     barJsonChanged = pyqtSignal()
     barSpectrumJsonChanged = pyqtSignal()
+    barLiveJsonChanged = pyqtSignal()
     volumeOsdJsonChanged = pyqtSignal()
     monitorTrialJsonChanged = pyqtSignal()
     dockJsonChanged = pyqtSignal()
@@ -90,6 +91,7 @@ class CenterApi(QObject):
         self._bar_json = '{"enabled":false}'
         self._dock_json = "{}"
         self._bar_spectrum_json = '{"visible":false,"bars":[]}'
+        self._bar_live_json = "{}"
         self._volume_osd_json = '{"visible":false}'
         self._monitor_trial: dict[str, Any] = {}
         self._notes_json = "{}"
@@ -243,7 +245,7 @@ class CenterApi(QObject):
         return self._bar_json
 
     def _apply_dock(self, bar):
-        # bar.state llega cada segundo (reloj): solo avisa si cambia lo suyo,
+        # bar.state llega por muchos motivos: solo avisa si cambia lo suyo,
         # para no rehacer los iconos bajo el ratón.
         data = json.dumps(bar.get("dock") or {}, ensure_ascii=False)
         if data != self._dock_json:
@@ -259,6 +261,11 @@ class CenterApi(QObject):
         """Solo la franja izquierda de ``window`` recibe ratón; el resto lo deja pasar."""
         from PyQt6.QtGui import QRegion
         window.setMask(QRegion(0, top, max(1, width), max(1, height)))
+
+    @pyqtProperty(str, notify=barLiveJsonChanged)
+    def barLiveJson(self):
+        """Last ``bar.live``: only the sections that changed (stats, cat, downloads)."""
+        return self._bar_live_json
 
     @pyqtProperty(str, notify=barSpectrumJsonChanged)
     def barSpectrumJson(self):
@@ -1233,6 +1240,10 @@ class CenterApi(QObject):
             self._bar_json = json.dumps(payload, ensure_ascii=False)
             self.barJsonChanged.emit()
             self._apply_dock(payload)
+            return
+        if op == "bar.live":
+            self._bar_live_json = json.dumps(payload, ensure_ascii=False)
+            self.barLiveJsonChanged.emit()
             return
         if op == "bar.spectrum":
             self._bar_spectrum_json = json.dumps(payload, ensure_ascii=False)

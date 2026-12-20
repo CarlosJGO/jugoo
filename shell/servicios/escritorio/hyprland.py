@@ -14,6 +14,7 @@ import time
 from typing import Any
 
 from ...eventbus import EventBus
+from ...hypr_socket import hypr_query
 from .bar_retract import (
     WorkspaceKey,
     active_workspace_names,
@@ -746,14 +747,19 @@ class HyprlandService:
     @staticmethod
     def _json(command: str) -> Any:
         try:
-            completed = subprocess.run(
-                ["hyprctl", "-j", command],
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=2.0,
-            )
-            return json.loads(completed.stdout)
+            try:
+                reply = hypr_query(f"j/{command}", timeout=2.0)
+            except TimeoutError:
+                raise  # Hyprland is stuck; hyprctl would only wait again
+            except OSError:
+                reply = subprocess.run(
+                    ["hyprctl", "-j", command],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=2.0,
+                ).stdout
+            return json.loads(reply)
         except (
             OSError,
             subprocess.CalledProcessError,

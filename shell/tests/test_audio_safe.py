@@ -205,7 +205,7 @@ def test_capture_stream_kind_routes_volume_command() -> None:
         service.set_stream_volume("200", 0.25)
         import time
         time.sleep(0.08)
-    assert calls and calls[0][:3] == ["pactl", "set-source-input-volume", "200"]
+    assert calls and calls[0][:3] == ["pactl", "set-source-output-volume", "200"]
 
 
 def test_set_stream_volume_coalesces_pending_updates_per_stream() -> None:
@@ -290,3 +290,102 @@ def test_system_volume_drag_is_coalesced_to_the_latest_value(monkeypatch):
     volumes = [command[-1] for command in commands]
     assert volumes == ["20%", "55%"]
     assert not service._system_volume_update_running
+
+
+def _wait_until(condition, timeout=3.0):
+    import time
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+def test_only_audio_facilities_wake_a_refresh():
+    from shell.servicios.audio.audio import is_audio_event
+    for facility in ("sink", "sink-input", "source", "source-output", "server", "card"):
+        assert is_audio_event(f"Event 'change' on {facility} #69\n")
+    # Our own queries are clients: reacting to them would loop.
+    for line in ("Event 'new' on client #12\n", "Event 'change' on module #3\n", "", "Got SIGINT, exiting.\n"):
+        assert not is_audio_event(line)
+
+
+def test_monitor_is_idle_without_events_and_coalesces_bursts(monkeypatch):
+    import threading
+    service = AudioService(EventBus())
+    refreshes, busy, gate = [], threading.Event(), threading.Event()
+
+    def refresh():
+        refreshes.append(1)
+        if len(refreshes) == 2:
+            busy.set()
+            gate.wait(3)
+        return True
+
+    monkeypatch.setattr(service, "_refresh_audio", refresh)
+    monkeypatch.setattr(service, "_subscribe_loop", lambda: None)
+    service.start()
+    try:
+        assert _wait_until(lambda: len(refreshes) == 1)
+        assert not _wait_until(lambda: len(refreshes) > 1, timeout=0.7)  # old poll: 0.5 s
+        service._wake.set()
+        assert busy.wait(3)
+        for _ in range(20):
+            service._wake.set()
+        gate.set()
+        assert _wait_until(lambda: len(refreshes) == 3)
+        assert not _wait_until(lambda: len(refreshes) > 3, timeout=0.2)
+    finally:
+        gate.set()
+        service.close()
+
+
+def test_failed_query_is_retried_without_waiting_for_an_event(monkeypatch):
+    service = AudioService(EventBus())
+    results = iter([False, False])
+    calls = []
+
+    def refresh():
+        calls.append(1)
+        return next(results, True)
+
+    monkeypatch.setattr("shell.servicios.audio.audio._QUERY_RETRY_SEC", 0.01)
+    monkeypatch.setattr(service, "_refresh_audio", refresh)
+    monkeypatch.setattr(service, "_subscribe_loop", lambda: None)
+    service.start()
+    try:
+        assert _wait_until(lambda: len(calls) == 3)
+    finally:
+        service.close()
+
+
+def test_refresh_reports_pactl_failures_and_asks_the_monitor_to_retry(monkeypatch):
+    service = AudioService(EventBus())
+    result = mock.Mock(returncode=1, stdout="")
+    monkeypatch.setattr("shell.servicios.audio.audio.subprocess.run", lambda *_a, **_k: result)
+    assert service._refresh_audio() is False
+    assert service._wake.is_set()
+    service._wake.clear()
+    result.returncode, result.stdout = 0, "[]"
+    assert service._refresh_audio() is True
+    assert not service._wake.is_set()
+
+
+def test_microphone_commands_use_real_pactl_names(monkeypatch):
+    service = AudioService(EventBus())
+    commands, targets = [], []
+    monkeypatch.setattr(service, "_stream_kind_for_id", lambda _id: "capture")
+    monkeypatch.setattr(service, "_start_operation", lambda _name, operation: operation())
+    monkeypatch.setattr(service, "_run_command", lambda command: commands.append(command) or True)
+    monkeypatch.setattr(service, "_query_default_sink_name", lambda: "")
+    monkeypatch.setattr(service, "_query_pactl_json", lambda target: targets.append(target) or [])
+    service.set_stream_volume("7", 0.4)
+    service.toggle_stream_mute("7")
+    service.set_capture_source("7", "70")
+    assert [command[:3] for command in commands] == [
+        ["pactl", "set-source-output-volume", "7"],
+        ["pactl", "set-source-output-mute", "7"],
+        ["pactl", "move-source-output", "7"],
+    ]
+    assert targets == ["sinks", "sources", "sink-inputs", "source-outputs"]

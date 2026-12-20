@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import threading
+import time
 
 import cairo
 import gi
@@ -30,6 +32,7 @@ from ...servicios.sistema.system import (
     TEMPERATURE_WARM,
     SystemStats,
     SystemStatsService,
+    read_applications_bytes,
 )
 from ...ui.starfield import install_starfield, resolve_event_bus
 from ...ui import SHELL_MODULE_STACK_SPACING, ShellModule, shell_label
@@ -56,6 +59,8 @@ FAN_HUB_HOLE_RATIO = 0.11
 FAN_REVOLUTIONS_PER_SECOND = 0.5
 FAN_FRAME_INTERVAL_US = 1_000_000 // 24
 BYTES_PER_GIB = 1024**3
+# How often the memory popup recounts "Apps" while it is open.
+APPLICATIONS_REFRESH_SEC = 5.0
 # Keeps the thermal color perceivable when the reading sits at the bar's floor.
 MIN_VISIBLE_FILL_PX = 6
 UNKNOWN_TEMPERATURE = "-- °C"
@@ -119,7 +124,6 @@ class MemoryPopup(Gtk.Window):
         self._anchor = anchor
         memory = stats.memory
         values = {
-            "applications": memory.applications_bytes,
             "cache": memory.cache_bytes,
             "free": memory.free_bytes,
             "available": memory.available_bytes,
@@ -136,6 +140,9 @@ class MemoryPopup(Gtk.Window):
         publish_popup_spawn(self, anchor, title=TITLE_MEMORY_POPUP, offset=6)
         present_popup(self)
         schedule_popup_position(self._position)
+
+    def set_applications(self, value: int | None) -> None:
+        self._rows["applications"].set_text(_format_bytes(value))
 
     def close_popup(self) -> None:
         self._anchor = None
@@ -269,6 +276,8 @@ class StatsWidget(ShellModule):
         self._timer_id: int | None = None
         self._popup = PopupHandle(lambda: MemoryPopup(shell_window))
         self._popup_dismiss = PopupOutsideDismiss()
+        self._applications_running = False
+        self._applications_read_at = float("-inf")
 
         self.pack_start(self._build_cpu_section(), False, False, 0)
         self.pack_start(self._build_memory_section(), False, False, 0)
@@ -397,6 +406,7 @@ class StatsWidget(ShellModule):
         popup = self._popup.maybe
         if popup is not None and popup.get_visible():
             popup.open_for(self._memory_section, stats)
+            self._refresh_applications()
 
     def _on_memory_press(self, _widget: Gtk.Widget, event: Gdk.EventButton) -> bool:
         if event.button != 1:
@@ -406,7 +416,34 @@ class StatsWidget(ShellModule):
             self._close_memory_popup()
         else:
             popup.open_for(self._memory_section, self._stats_service.read())
+            self._refresh_applications()
         return True
+
+    def _refresh_applications(self) -> None:
+        """Recount "Apps" off the GTK thread; only the open popup needs it."""
+        if (
+            self._applications_running
+            or time.monotonic() - self._applications_read_at < APPLICATIONS_REFRESH_SEC
+        ):
+            return
+        self._applications_running = True
+
+        def worker() -> None:
+            value = None
+            try:
+                value = read_applications_bytes()
+            finally:
+                GLib.idle_add(self._apply_applications, value)
+
+        threading.Thread(target=worker, name="stats-applications", daemon=True).start()
+
+    def _apply_applications(self, value: int | None) -> bool:
+        self._applications_running = False
+        self._applications_read_at = time.monotonic()
+        popup = self._popup.maybe
+        if self._timer_id is not None and popup is not None:
+            popup.set_applications(value)
+        return False
 
     def _close_memory_popup(self) -> None:
         popup = self._popup.maybe

@@ -39,7 +39,12 @@ QtObject {
         shape: {radius: radius}, animation: {enabled: animations, duration: animationDuration},
         starfield: starfield})
 
+    // Every window hands over the same theme; applying it again would
+    // re-evaluate every color in all of them.
+    property string appliedJson: ""
+
     function applyJson(jsonText) {
+        if (jsonText === root.appliedJson) return
         try {
             var parsed = JSON.parse(jsonText || "{}")
             if (parsed.colors) {
@@ -61,6 +66,7 @@ QtObject {
                 if (Number.isFinite(parsed.animation.duration)) root.animationDuration = Math.max(0, parsed.animation.duration)
             }
             if (typeof parsed.starfield === "boolean") root.starfield = parsed.starfield
+            root.appliedJson = jsonText
         } catch (e) {
         }
     }

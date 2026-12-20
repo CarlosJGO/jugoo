@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import os
+import signal
 import sys
 from pathlib import Path
 
@@ -34,6 +36,7 @@ from .controllers.workspace_interaction import WorkspaceInteractionController
 from .eventbus import EventBus
 from .identity import project_root
 from .layout import ShellLayout
+from .runtime_relaunch import collect_inherited_children
 from .runtime_paths import settings_path
 from .servicios.aplicaciones.applications import ApplicationsService
 from .servicios.steam.launch import SteamGameLauncher
@@ -799,6 +802,19 @@ class ShellApplication(Gtk.Window):
     def _on_bar_allocated(self, _widget: Gtk.Widget, allocation: Gdk.Rectangle) -> None:
         self.color_service.set_bar_inset(int(allocation.height))
 
+    def stop_watcher_processes(self) -> None:
+        """Stop the children that would outlive this process (relaunch, SIGTERM).
+
+        ``pactl subscribe``, ``wl-paste --watch`` and ``pw-cat`` survive it as
+        orphans. This is not the whole ``_on_destroy`` on purpose: that also
+        turns night mode off, and the screen would flash on every relaunch.
+        """
+        for service in (self.audio_visualizer, self.audio_service, self.clipboard_service):
+            try:
+                service.close()
+            except Exception as error:
+                print(f"shell: {type(service).__name__} did not close: {error}")
+
     def _on_destroy(self, *_args) -> None:
         # No service may enqueue UI work once destruction starts.
         # Color closes first: it still needs the theme manager's restore path
@@ -846,6 +862,7 @@ class ShellGtkApplication(Gtk.Application):
 
     def do_startup(self) -> None:
         Gtk.Application.do_startup(self)
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, self._on_sigterm)
         from .actions import ACTIONS
 
         for action in ACTIONS:
@@ -860,6 +877,14 @@ class ShellGtkApplication(Gtk.Application):
                 legacy = Gio.SimpleAction.new(legacy_name, None)
                 legacy.connect("activate", self._on_named_action, action.name)
                 self.add_action(legacy)
+
+    def _on_sigterm(self) -> bool:
+        """Leave no orphans, then die from the signal as if it was not handled."""
+        if self._shell_window is not None:
+            self._shell_window.stop_watcher_processes()
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGTERM)
+        return False
 
     def do_activate(self) -> None:
         if self._shell_window is None:
@@ -953,6 +978,7 @@ def main() -> None:
 
         raise SystemExit(run_sddm_cli(sys.argv[2]))
 
+    collect_inherited_children()
     init_window_identity()
     app = ShellGtkApplication()
     raise SystemExit(app.run(sys.argv))

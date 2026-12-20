@@ -80,6 +80,7 @@ KNOWN_OPS = frozenset(
         "network.action",
         "network.changed",
         "bar.state",
+        "bar.live",
         "bar.snapshot",
         "bar.spectrum",
         "bar.menu",

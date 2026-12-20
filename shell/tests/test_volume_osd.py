@@ -98,7 +98,7 @@ def test_audio_service_includes_system_volume_in_snapshot() -> None:
         "sinks": [SAMPLE_SINK],
         "sources": [],
         "sink-inputs": [],
-        "source-inputs": [],
+        "source-outputs": [],
     }.get(target, [])), mock.patch.object(
         service,
         "_query_default_sink_name",
