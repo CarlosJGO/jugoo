@@ -1,4 +1,4 @@
-"""Volume OSD controller: one window, hide delay after last default-sink change."""
+"""Volume and brightness OSD: one window, hide delay after the last change of either."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from ..servicios.audio.audio import AUDIO_CHANGED, AudioService
 
 
 class VolumeOsdController:
-    """Shows/updates a single non-interactive volume OSD from AudioService."""
+    """One non-interactive OSD: volume (from AudioService) or brightness, the last to change."""
 
     def __init__(
         self,
@@ -35,6 +35,7 @@ class VolumeOsdController:
         self._hide_source_id = 0
         self._visible = False
         self._closed = False
+        self._brightness: int | None = None  # percent while the OSD is about brightness
 
         self._event_bus.subscribe(AUDIO_CHANGED, self._on_audio_changed)
 
@@ -74,17 +75,31 @@ class VolumeOsdController:
         if state == self._last_volume:
             return False
         self._last_volume = state
-        self._show_or_update(state)
+        self._brightness = None
+        self._show_or_update()
         return False
 
-    def _show_or_update(self, state: SystemVolumeState) -> None:
+    def show_brightness(self, percent: int) -> None:
+        if self._closed:
+            return
+        self._brightness = percent
+        self._show_or_update()
+
+    def _show_or_update(self) -> None:
         self._visible = True
         self._publish()
         self._restart_hide_timer()
 
     def _publish(self) -> None:
         host = getattr(self._shell_window, "qt_center", None)
-        if host is not None:
+        if host is None:
+            return
+        if self._brightness is not None:
+            host.publish_volume_osd({
+                "visible": self._visible, "kind": "brightness", "percent": self._brightness,
+                "muted": False, "device": "Brillo",
+            })
+        else:
             state = self._last_volume
             host.publish_volume_osd({
                 "visible": self._visible and state is not None,

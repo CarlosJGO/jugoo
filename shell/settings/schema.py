@@ -1267,8 +1267,8 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
         SettingDef(
             key="popups.volume_osd_hide_ms",
             category=CategoryId.MULTIMEDIA,
-            label="Duración del OSD de volumen",
-            description="Tiempo visible tras el último cambio de volumen.",
+            label="Duración del OSD de volumen y brillo",
+            description="Tiempo visible tras el último cambio de volumen o de brillo.",
             value_type="int",
             default=shell_config.VOLUME_OSD_HIDE_DELAY_MS,
             config_attr="VOLUME_OSD_HIDE_DELAY_MS",

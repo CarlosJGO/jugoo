@@ -31,6 +31,8 @@ Window {
     LayerShell.Window.activateOnShow: false
     property var state: ({visible: false, percent: 0, muted: false, device: ""})
     property bool showing: false
+    // The same window tells volume and screen brightness, whichever changed last.
+    readonly property bool brightness: state.kind === "brightness"
     readonly property bool motion: state.animations !== false
     readonly property color levelColor: state.muted ? Theme.c("text_muted")
                                         : state.percent > 100 ? Theme.c("warning") : Theme.c("accent")
@@ -86,6 +88,7 @@ Window {
                 // Vector speaker: crisp and monochrome at any output scale.
                 Canvas {
                     id: speaker
+                    visible: !win.brightness
                     anchors.centerIn: parent
                     width: 26; height: 26
                     property color ink: win.levelColor
@@ -114,6 +117,33 @@ Window {
                                 c.moveTo(12 + 11 * Math.cos(-0.65), 13 + 11 * Math.sin(-0.65))
                                 c.arc(12, 13, 11, -0.65, 0.65)
                             }
+                        }
+                        c.stroke()
+                    }
+                }
+                // Sun: its rays grow with the level.
+                Canvas {
+                    objectName: "brightness-sun"
+                    anchors.centerIn: parent
+                    width: 26; height: 26
+                    visible: win.brightness
+                    property color ink: win.levelColor
+                    property int percent: win.state.percent || 0
+                    onInkChanged: requestPaint()
+                    onPercentChanged: requestPaint()
+                    onPaint: {
+                        var c = getContext("2d")
+                        c.reset()
+                        c.strokeStyle = ink
+                        c.lineWidth = 1.8
+                        c.lineCap = "round"
+                        c.beginPath()
+                        c.arc(13, 13, 4.5, 0, 2 * Math.PI)
+                        var reach = 8.8 + 2.7 * Math.min(1, percent / 100)
+                        for (var i = 0; i < 8; ++i) {
+                            var a = i * Math.PI / 4
+                            c.moveTo(13 + 8 * Math.cos(a), 13 + 8 * Math.sin(a))
+                            c.lineTo(13 + reach * Math.cos(a), 13 + reach * Math.sin(a))
                         }
                         c.stroke()
                     }

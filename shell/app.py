@@ -58,6 +58,7 @@ from .servicios.energia.automatico import PerfilAutomatico
 from .servicios.energia.avisos import AvisosBateria
 from .servicios.energia.perfil import PerfilesEnergia
 from .servicios.energia.power import PowerService
+from .servicios.pantalla.brillo import VigilanteBrillo
 from .servicios.sistema.actualizar import Actualizador
 from .servicios.sistema.system import SystemStatsService
 from .servicios.bandeja.tray import SystemTrayService
@@ -284,6 +285,8 @@ class ShellApplication(Gtk.Window):
             self,
         )
 
+        self.brightness_watcher = VigilanteBrillo(self.volume_osd_controller.show_brightness)
+
         self.bar_retract_controller = BarRetractController(
             self.event_bus,
             self.hyprland,
@@ -402,6 +405,7 @@ class ShellApplication(Gtk.Window):
         self.hyprland.start()
         self.audio_service.start()
         self.volume_osd_controller.start()
+        self.brightness_watcher.start()
         self.bar_retract_controller.start()
         self.network_service.start()
         self.bluetooth_service.start()
@@ -858,6 +862,7 @@ class ShellApplication(Gtk.Window):
         self.theme_manager.close()
         self.settings_manager.close()
         self.event_bus.close()
+        self.brightness_watcher.close()
         self.volume_osd_controller.close()
         self.ai_prompt_controller.close()
         self.bar_retract_controller.close()

@@ -180,6 +180,11 @@ El primer cambio de perfil puede pedir la contraseña para instalar un ayudante 
 Las tres opciones están en **Configuración → General → Energía**.
 
 
+### Volumen y brillo
+
+Al cambiar el volumen o el brillo de la pantalla aparece abajo el mismo indicador. El brillo se detecta lo cambie quien lo cambie (teclas, `brightnessctl`…), sin tocar los atajos; en equipos sin luz de fondo regulable no aparece. Su duración está en **Configuración → Sonido y multimedia → Volumen**.
+
+
 ### Buscador
 
 Además de aplicaciones, el buscador (MainMod+Espacio) entiende:
