@@ -58,6 +58,7 @@ from .servicios.energia.automatico import PerfilAutomatico
 from .servicios.energia.avisos import AvisosBateria
 from .servicios.energia.perfil import PerfilesEnergia
 from .servicios.energia.power import PowerService
+from .servicios.sistema.actualizar import Actualizador
 from .servicios.sistema.system import SystemStatsService
 from .servicios.bandeja.tray import SystemTrayService
 from .servicios.tareas.briefing import StartupTaskBriefing
@@ -354,6 +355,7 @@ class ShellApplication(Gtk.Window):
             on_change=lambda: GLib.idle_add(power_panel.refresh),
         )
         power_panel.auto = self.power_auto
+        self.actualizador = Actualizador(self._focus_process, self._notify_update)
         self.battery_alerts = AvisosBateria(self.notification_service.post, self.notification_service.dismiss)
         from .qt.host.tasks import QtTasksPanel
         self.qt_center.tasks = QtTasksPanel(
@@ -646,6 +648,18 @@ class ShellApplication(Gtk.Window):
     def _notify_power(self, summary: str, body: str) -> None:
         self.notification_service.post(
             app_name="Jugoo", summary=summary, body=body, app_icon="preferences-system-power")
+
+    def _notify_update(self, summary: str, body: str) -> None:
+        self.notification_service.post(
+            app_name="Jugoo", summary=summary, body=body, app_icon="system-software-update")
+
+    def _focus_process(self, pid: int) -> None:
+        snapshot = self.hyprland.snapshot
+        for workspace in snapshot.workspaces if snapshot else ():
+            for window in workspace.windows:
+                if window.pid == pid:
+                    self.event_bus.emit("window_focus_requested", window.address)
+                    return
 
     def _close_overlays_for_steam(self) -> None:
         self.ai_prompt_controller.close()

@@ -180,6 +180,11 @@ El primer cambio de perfil puede pedir la contraseña para instalar un ayudante 
 Las tres opciones están en **Configuración → General → Energía**.
 
 
+### Actualizar el sistema
+
+Tres clics seguidos en el gato de la barra abren una terminal que actualiza el sistema: usa tu función o alias `act` (fish, bash o zsh) si la tienes; si no, `yay -Syu`, `sudo pacman -Syu` o, en Debian, `sudo apt update && sudo apt upgrade`. El progreso se ve en el círculo de descargas, que ocupa el lugar del gato mientras dura. Si ya hay una actualización abierta, tres clics te llevan a ella.
+
+
 ### Recomendaciones y estadísticas de Steam
 
 Abre el panel con MainMod+ALT+S y elige **Para ti**. Allí aparecen juegos para estrenar y para retomar (con el porqué), lo último que jugaste, tu top de jugados y unas pocas curiosidades. **Otras ideas** cambia las sugerencias y **Actualizar** relee los datos sin esperar a la semana. Las sugerencias salen de toda tu biblioteca (incluida Steam Families), no solo de lo instalado: comparan las etiquetas y reseñas de cada juego con lo que más juegas. Si eliges uno sin instalar, Steam te ofrece instalarlo.

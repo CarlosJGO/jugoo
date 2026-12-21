@@ -1,0 +1,43 @@
+#!/bin/sh
+# Actualiza el sistema dentro de una terminal (tres clics en el gato de la barra).
+# Orden: tu función `act` → yay → pacman → apt.
+#
+# `act` solo cuenta como función o alias de tu shell: también es el nombre de un
+# programa conocido (GitHub Actions en local) que no tiene nada que ver.
+
+tiene_act() {
+    case "${1##*/}" in
+        fish) "$1" -ic 'functions -q act' ;;
+        bash) "$1" -ic 'case "$(type -t act)" in function|alias) ;; *) exit 1 ;; esac' ;;
+        zsh) "$1" -ic 'case "$(whence -w act)" in *function|*alias) ;; *) exit 1 ;; esac' ;;
+        *) return 1 ;;
+    esac </dev/null >/dev/null 2>&1
+}
+
+# La shell de tu usuario; $SHELL puede ser la de quien arrancó Jugoo.
+shell=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f7)
+shell=${JUGOO_SHELL:-${shell:-${SHELL:-/bin/sh}}}
+
+trap : INT # Ctrl+C corta la actualización, no esta ventana
+if tiene_act "$shell"; then
+    "$shell" -ic act
+elif command -v yay >/dev/null 2>&1; then
+    yay -Syu
+elif command -v pacman >/dev/null 2>&1; then
+    sudo pacman -Syu
+elif command -v apt >/dev/null 2>&1; then
+    sudo apt update && sudo apt upgrade
+else
+    echo 'No sé actualizar este sistema: no encontré yay, pacman ni apt.'
+    false
+fi
+code=$?
+
+if [ "$code" -eq 0 ]; then
+    printf '\n\033[1;32mActualización terminada.\033[0m'
+else
+    printf '\n\033[1;31mLa actualización no terminó bien (código %s).\033[0m' "$code"
+fi
+printf ' Pulsa Enter para cerrar. '
+read -r _
+exit "$code"

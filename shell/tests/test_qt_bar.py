@@ -224,8 +224,17 @@ def test_qml_bar_loads_all_blocks_and_delivers_clicks_without_recreating_workspa
     x,y,w,h=anchors["power"]
     QTest.mouseClick(window,Qt.MouseButton.LeftButton,pos=QPoint(x+w//2,y+h//2))
     assert any(p.get("target")=="power" and p["kind"]=="click" for op,p in requests)
+    # Three quick clicks on the cat, and only three, start the system update.
+    from PyQt6.QtCore import QObject,QPointF
+    slot=window.findChild(QObject,"bar-cat-slot");spot=slot.mapToScene(QPointF(slot.property("width")/2,slot.property("height")/2)).toPoint()
+    updates=lambda: [p for _op,p in requests if p.get("target")=="cat"]
+    def cat_clicks(times):
+        for _ in range(times): QTest.mouseClick(window,Qt.MouseButton.LeftButton,pos=spot)
+    cat_clicks(2);QTest.qWait(600);cat_clicks(2)
+    assert not updates()
+    cat_clicks(1)
+    assert len(updates())==1 and updates()[0]["kind"]=="click"
     # bar.live touches its own section; state and theme stay as they were.
-    from PyQt6.QtCore import QObject
     api=engine.singletonInstance("Jugoo.Center","CenterApi")
     changes=[];window.stateChanged.connect(lambda: changes.append("state"));window.colorChanged.connect(lambda *_: changes.append("color"))
     frame=bar.snapshot()["cat"]["source"].replace("standy","frame1")

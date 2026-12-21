@@ -820,7 +820,7 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             key="barra.keyboard_cat_enabled",
             category=CategoryId.BARRA,
             label="Gato del teclado",
-            description="Animación junto a las apps ancladas. También apaga el listener de /dev/input.",
+            description="Animación junto a las apps ancladas; con tres clics abre la actualización del sistema. También apaga el listener de /dev/input.",
             value_type="bool",
             default=shell_config.KEYBOARD_CAT_ENABLED,
             config_attr="KEYBOARD_CAT_ENABLED",

@@ -129,6 +129,19 @@ Window {
             readonly property bool ringOn: !!win.live.downloads && !!win.live.downloads.active
             visible: catEnabled || ringOn
             width: visible ? 51 : 0; height: parent.height
+            // Tres clics seguidos: actualizar el sistema en una terminal.
+            property int clicks: 0
+            Timer { id: catClicks; interval: 500; onTriggered: catSlot.clicks = 0 }
+            TapHandler {
+                id: catTap
+                onTapped: {
+                    catSlot.clicks += 1
+                    catClicks.restart()
+                    if (catSlot.clicks < 3) return
+                    catClicks.stop(); catSlot.clicks = 0
+                    win.send("click", "cat", 1, null, {})
+                }
+            }
             KeyboardCat {
                 objectName: "bar-keyboard-cat"
                 anchors.fill: parent
@@ -136,7 +149,7 @@ Window {
                 typing: !!win.live.cat && !!win.live.cat.typing
                 source: win.live.cat ? win.live.cat.source || "" : ""
                 opacity: catSlot.ringOn ? 0 : 1
-                scale: catSlot.ringOn ? 0.35 : 1
+                scale: catSlot.ringOn ? 0.35 : catTap.pressed ? 0.88 : 1
                 Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
                 Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.InOutBack } }
             }
