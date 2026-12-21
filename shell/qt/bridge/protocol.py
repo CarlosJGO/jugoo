@@ -21,6 +21,8 @@ KNOWN_OPS = frozenset(
         "quit",
         "apps.snapshot",
         "apps.launch",
+        "search.open_folder",
+        "search.copy",
         "apps.new_instance",
         "apps.pin",
         "apps.favorite",
@@ -440,6 +442,18 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
         glyph = payload.get("glyph")
         if not isinstance(glyph, str) or not glyph.strip():
             raise BridgeError("emoji.select.glyph must be a non-empty string")
+        return
+
+    if op == "search.open_folder":
+        path = payload.get("path")
+        if not isinstance(path, str) or not path.startswith("/") or "\0" in path or len(path) > 4096:
+            raise BridgeError("search.open_folder.path must be an absolute path")
+        return
+
+    if op == "search.copy":
+        text = payload.get("text")
+        if not isinstance(text, str) or not 0 < len(text) <= 256:
+            raise BridgeError("search.copy.text must be a short string")
         return
 
     if op in {"apps.launch", "apps.new_instance", "apps.pin", "apps.favorite", "apps.ignore"}:

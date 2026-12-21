@@ -60,6 +60,8 @@ class CenterApi(QObject):
     notificationsAnchorJsonChanged = pyqtSignal()
     notificationsPointerInsideChanged = pyqtSignal()
     focusSearchRequested = pyqtSignal()
+    settingRequested = pyqtSignal(str)
+    _foldersReady = pyqtSignal()
     focusClipboardSearchRequested = pyqtSignal()
     focusEmojiSearchRequested = pyqtSignal()
     focusNotificationsRequested = pyqtSignal()
@@ -117,6 +119,8 @@ class CenterApi(QObject):
         self._status = "starting"
         self._client = BridgeClient(on_push=self._on_push)
         self._pushReceived.connect(self._handle_push)
+        self._folders = None  # Carpetas, on the first "/" search
+        self._foldersReady.connect(self._on_folders_ready)
         self._reconnect = QTimer(self)
         self._reconnect.setInterval(400)
         self._reconnect.timeout.connect(self._try_connect)
@@ -644,8 +648,68 @@ class CenterApi(QObject):
         self.queryChanged.emit()
         self.refreshApps()
 
+    def _special_rows(self) -> list[dict[str, Any]] | None:
+        """Rows for a sum, ``:setting`` or ``/folder``; None when searching apps."""
+        query = self._query.strip()
+        if query.startswith(":"):
+            from ...servicios.busqueda.ajustes import buscar_ajustes
+
+            return buscar_ajustes(json.loads(self._settings_json or "{}"), query[1:])
+        if query.startswith("/"):
+            if self._folders is None:
+                from ...servicios.busqueda.carpetas import Carpetas
+
+                self._folders = Carpetas(self._foldersReady.emit)
+            self._folders.preparar()
+            return self._folders.buscar(query[1:])
+        # Most searches are names: skip them before loading the calculator.
+        if not any(char.isdigit() for char in query):
+            return None
+        from ...servicios.busqueda.cuentas import calcular
+
+        result = calcular(query)
+        if result is None:
+            return None
+        return [{"kind": "sum", "id": result, "name": result, "comment": "Enter para copiar el resultado",
+                 "icon": "accessories-calculator"}]
+
+    def _on_folders_ready(self) -> None:
+        if self._visible and self._view == "search" and self._query.strip().startswith("/"):
+            self.refreshApps()
+
+    @pyqtProperty("QVariantMap", constant=True)
+    def coveredSettings(self) -> dict[str, bool]:
+        """Settings without a row of their own: the card of another one edits them."""
+        from ...servicios.busqueda.ajustes import CUBIERTOS
+
+        return dict.fromkeys(CUBIERTOS, True)
+
+    @pyqtSlot(str, str, result=str)
+    def openResult(self, kind: str, target: str) -> str:
+        """Open a search row that is not an app; returns "" or the error to show."""
+        if kind == "setting":
+            category, _, key = target.partition("\n")
+            self.setCategory(category)
+            self.settingRequested.emit(key)
+            return ""
+        if kind == "folder":
+            reply = self._safe_request("search.open_folder", {"path": target})
+        elif kind == "sum":
+            reply = self._safe_request("search.copy", {"text": target})
+        else:
+            return ""
+        if reply and reply.get("ok"):
+            self.requestHide()
+            return ""
+        return (reply or {}).get("error") or "No se pudo completar la acción"
+
     @pyqtSlot()
     def refreshApps(self) -> None:
+        rows = self._special_rows()
+        if rows is not None:
+            self._apps_json = json.dumps(rows, ensure_ascii=False)
+            self.appsJsonChanged.emit()
+            return
         data = self._safe_request("apps.snapshot", {"query": self._query})
         if not data:
             return
@@ -1209,7 +1273,11 @@ class CenterApi(QObject):
                 app.quit()
             return
         if op == "apps.changed":
-            self._apply_apps_payload(payload)
+            # The push carries every app: with something typed, ask for its matches.
+            if self._query.strip():
+                self.refreshApps()
+            else:
+                self._apply_apps_payload(payload)
             return
         if op == "sddm.changed":
             self.sddmChanged.emit(json.dumps(payload, ensure_ascii=False))

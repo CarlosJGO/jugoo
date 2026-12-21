@@ -568,6 +568,17 @@ class QtCenterHost:
             query = str(payload.get("query") or "")
             return serialize_apps_snapshot(self._applications.snapshot, query=query)
 
+        if op == "search.open_folder":
+            from ...servicios.busqueda.gestor_archivos import abrir_carpeta
+
+            error = abrir_carpeta(str(payload["path"]))
+            return {"ok": not error, "error": error}
+
+        if op == "search.copy":
+            from ...servicios.portapapeles import copy_text
+
+            return {"ok": copy_text(str(payload["text"]))}
+
         if op == "apps.launch":
             self._applications.launch(str(payload["id"]))
             return {"ok": True}

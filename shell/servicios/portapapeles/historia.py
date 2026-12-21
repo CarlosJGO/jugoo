@@ -13,6 +13,8 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..busqueda.texto import fold_search_text
+
 HISTORY_VERSION = 2
 ENTRY_TEXT = "text"
 ENTRY_IMAGE = "image"
@@ -70,12 +72,6 @@ def preview_text(
     if len(joined) > max_chars:
         return joined[: max(1, max_chars - 1)].rstrip() + "…"
     return joined
-
-
-def fold_search_text(text: str) -> str:
-    """Casefold + strip accents so ``como`` matches ``cómo``."""
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
 def _fold_with_index_map(text: str) -> tuple[str, list[int]]:

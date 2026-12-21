@@ -180,6 +180,15 @@ El primer cambio de perfil puede pedir la contraseña para instalar un ayudante 
 Las tres opciones están en **Configuración → General → Energía**.
 
 
+### Buscador
+
+Además de aplicaciones, el buscador (MainMod+Espacio) entiende:
+
+- **Cuentas:** `12*(3+4)` muestra el resultado mientras escribes; Enter lo copia. Suma, resta, multiplica, divide y acepta paréntesis.
+- **Ajustes:** empieza con `:` (por ejemplo `:inicio`) y Enter abre Configuración en ese ajuste.
+- **Carpetas:** empieza con `/` (por ejemplo `/.config` o `/proyectos/juego`). Busca solo carpetas dentro de tu home y las abre con el administrador de archivos que tengas en SUPER+E; si no lo encuentra, con el del sistema.
+
+
 ### Actualizar el sistema
 
 Tres clics seguidos en el gato de la barra abren una terminal que actualiza el sistema: usa tu función o alias `act` (fish, bash o zsh) si la tienes; si no, `yay -Syu`, `sudo pacman -Syu` o, en Debian, `sudo apt update && sudo apt upgrade`. El progreso se ve en el círculo de descargas, que ocupa el lugar del gato mientras dura. Si ya hay una actualización abierta, tres clics te llevan a ella.

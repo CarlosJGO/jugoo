@@ -11,6 +11,7 @@ Item {
 
     property var appsModel: []
     property int selectedIndex: 0
+    property string errorText: ""
 
     function reload() {
         try {
@@ -38,9 +39,17 @@ Item {
         if (appsModel.length === 0)
             return
         var idx = Math.max(0, Math.min(selectedIndex, appsModel.length - 1))
-        var app = appsModel[idx]
-        if (app && app.id)
-            CenterApi.launchApp(app.id)
+        root.openRow(appsModel[idx])
+    }
+
+    // Rows with a kind are not apps: a sum, a setting or a folder.
+    function openRow(row) {
+        if (!row || !row.id)
+            return
+        if (row.kind)
+            root.errorText = CenterApi.openResult(row.kind, row.id)
+        else
+            CenterApi.launchApp(row.id)
     }
 
     function focusSearch() {
@@ -78,12 +87,13 @@ Item {
             ThemedField {
                 id: search
                 Layout.fillWidth: true
-                placeholderText: "Buscar aplicaciones…"
+                placeholderText: "Apps, cuentas, :ajustes o /carpetas…"
                 text: CenterApi.query
                 onTextChanged: {
                     if (text !== CenterApi.query)
                         CenterApi.setQuery(text)
                     root.selectedIndex = 0
+                    root.errorText = ""
                 }
                 Keys.onPressed: function (event) {
                     // Arrows move the selection straight away; focus stays in the
@@ -118,8 +128,20 @@ Item {
             }
         }
 
+        Text {
+            objectName: "search-error"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: root.errorText
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: Theme.c("error", "#ff6b8a")
+            font.pixelSize: 12
+        }
+
         ListView {
             id: list
+            objectName: "search-results"
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -212,6 +234,7 @@ Item {
                                 width: 28
                                 height: 28
                                 source: "image://themeIcon/" + encodeURIComponent(modelData.icon || "application-x-executable")
+                                        + (modelData.kind === "setting" ? "?tint=" + encodeURIComponent(Theme.c("text")) : "")
                                 sourceSize.width: 28
                                 sourceSize.height: 28
                                 fillMode: Image.PreserveAspectFit
@@ -224,14 +247,16 @@ Item {
                             spacing: 2
                             Text {
                                 text: modelData.name || ""
+                                textFormat: Text.PlainText
                                 color: Theme.c("text", "#f2f0ff")
-                                font.pixelSize: 14
+                                font.pixelSize: modelData.kind === "sum" ? 18 : 14
                                 font.bold: !!modelData.favorite
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             Text {
                                 text: modelData.comment || modelData.id || ""
+                                textFormat: Text.PlainText
                                 color: Theme.c("text_muted", "#a9a4d6")
                                 font.pixelSize: 11
                                 elide: Text.ElideRight
@@ -251,6 +276,7 @@ Item {
                         }
 
                         ToolButton {
+                            visible: !modelData.kind
                             flat: true
                             implicitWidth: 28
                             implicitHeight: 28
@@ -271,17 +297,18 @@ Item {
                     MouseArea {
                         id: rowMouse
                         anchors.fill: parent
-                        anchors.rightMargin: 36
+                        anchors.rightMargin: modelData.kind ? 0 : 36
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: function (mouse) {
                             root.selectedIndex = rowRoot.index
                             list.currentIndex = rowRoot.index
                             if (mouse.button === Qt.RightButton) {
+                                if (modelData.kind) return
                                 contextMenu.app = modelData
                                 contextMenu.popup()
                             } else if (mouse.button === Qt.LeftButton) {
-                                CenterApi.launchApp(modelData.id)
+                                root.openRow(modelData)
                             }
                         }
                     }

@@ -29,12 +29,7 @@ Item {
         "multimedia.startup_sound_path": soundEditor
     })
     // Saved by the editor of another key.
-    readonly property var coveredKeys: ({
-        "general.avatar_crop": true,
-        "general.machine_image_crop": true,
-        "pantalla.lock_wallpaper_path": true,
-        "sddm.background_path": true
-    })
+    readonly property var coveredKeys: CenterApi.coveredSettings
     // Rows of the open page. Replaced only when the page itself changes: a new
     // value must not rebuild the editors (they would lose focus and drafts).
     property var rows: []
@@ -74,6 +69,26 @@ Item {
         rows = next
     }
 
+    // A setting opened from the search: bring its card into view and light it up.
+    property string litKey: ""
+    function reveal(key) {
+        litKey = key
+        flick.contentY = 0
+        litTimer.restart()
+        if (key) revealTimer.restart()
+    }
+    function scrollToLit() {
+        for (var i = 0; i < rows.length; ++i) {
+            if (rows[i].key !== litKey) continue
+            var item = settingRows.itemAt(i)
+            if (item) flick.contentY = Math.max(0, Math.min(item.y - 40, flick.contentHeight - flick.height))
+            return
+        }
+    }
+    // The cards of the page need a moment to be laid out.
+    Timer { id: revealTimer; interval: 60; onTriggered: root.scrollToLit() }
+    Timer { id: litTimer; interval: 2200; onTriggered: root.litKey = "" }
+
     function valueOf(key) {
         return (root.catalog.values || {})[key]
     }
@@ -82,6 +97,7 @@ Item {
         target: CenterApi
         function onSettingsJsonChanged() { root.reload() }
         function onCategoryChanged() { root.categoryId = CenterApi.category }
+        function onSettingRequested(key) { root.reveal(key) }
     }
 
     Component.onCompleted: reload()
@@ -148,6 +164,7 @@ Item {
 
                 // —— Settings of the page, in catalog order ——
                 Repeater {
+                    id: settingRows
                     model: root.rows
                     delegate: ColumnLayout {
                         id: row
@@ -173,6 +190,18 @@ Item {
                             readonly property var definition: row.modelData
                             Layout.fillWidth: true
                             sourceComponent: root.editors[row.modelData.key] || genericRow
+                            Rectangle {
+                                objectName: "lit-" + row.modelData.key
+                                z: 1
+                                anchors.fill: parent
+                                radius: Theme.r(12)
+                                color: "transparent"
+                                border.width: 2
+                                border.color: Theme.c("accent")
+                                opacity: root.litKey === row.modelData.key ? 1 : 0
+                                visible: opacity > 0
+                                Behavior on opacity { NumberAnimation { duration: Theme.duration(300) } }
+                            }
                         }
                     }
                 }
