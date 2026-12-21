@@ -130,6 +130,12 @@ class HyprlandService:
         with self._snapshot_lock:
             return monitor_workspace_name(monitor_name, self._monitor_workspace_names)
 
+    @property
+    def visible_workspace_names(self) -> frozenset[str]:
+        """Regular workspaces on screen, one per monitor."""
+        with self._snapshot_lock:
+            return frozenset(self._monitor_workspace_names.values())
+
     def _fast_fullscreen_hint(self, payload: str) -> None:
         """React to ``fullscreen>>0`` before the slow full refresh.
 

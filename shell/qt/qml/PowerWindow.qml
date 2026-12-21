@@ -143,7 +143,7 @@ AnchoredPanelWindow {
                             implicitHeight: 54
                             padding: 4
                             Accessible.name: "Perfil " + modelData.label + (modelData.active ? ", activo" : "")
-                            onClicked: if (!modelData.active) win.send("profile", modelData.id)
+                            onClicked: if (!modelData.active || (energy.info.auto && energy.info.auto.enabled)) win.send("profile", modelData.id)
                             contentItem: ColumnLayout {
                                 spacing: 2
                                 Image { Layout.alignment: Qt.AlignHCenter; source: "image://themeIcon/" + profile.modelData.icon + "?tint=" + encodeURIComponent(profile.ink); sourceSize.width: 18; sourceSize.height: 18; Layout.preferredWidth: 18; Layout.preferredHeight: 18 }
@@ -157,6 +157,24 @@ AnchoredPanelWindow {
                                 Behavior on color { ColorAnimation { duration: Theme.animMs } }
                             }
                         }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: !!energy.info.auto
+                    spacing: 8
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Label { Layout.fillWidth: true; text: "Automático"; color: Theme.c("text"); font.pixelSize: 13 }
+                        Label { Layout.fillWidth: true; text: energy.info.auto ? energy.info.auto.reason : ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: Theme.c("text_muted"); font.pixelSize: 11 }
+                    }
+                    NetworkSwitch {
+                        id: autoSwitch
+                        objectName: "power-auto"
+                        Accessible.name: "Perfil automático"
+                        onToggled: win.send("auto", checked ? "on" : "off")
+                        Binding { target: autoSwitch; property: "checked"; value: !!energy.info.auto && energy.info.auto.enabled }
                     }
                 }
                 Label { Layout.fillWidth: true; visible: !!energy.info.needs_password; text: "El primer cambio de perfil pide tu contraseña; después ya no."; wrapMode: Text.Wrap; color: Theme.c("text_muted"); font.pixelSize: 11 }

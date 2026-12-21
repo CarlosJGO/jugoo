@@ -172,7 +172,12 @@ jugoo --reload-theme
 
 El botón de energía de la barra (o la propia batería) abre el panel con el porcentaje, el tiempo que queda, la salud de la batería y el perfil: **Ahorro**, **Equilibrado** o **Rendimiento**. En equipos de mesa la salud es la de la fuente si el hardware la informa; si no, ∞.
 
-El primer cambio de perfil puede pedir la contraseña para instalar un ayudante en `/usr/lib/jugoo`; después ya no. Los avisos de batería al 20 % y al 10 % se activan en **Configuración → Barra → Indicadores**, y no existen en equipos sin batería.
+El primer cambio de perfil puede pedir la contraseña para instalar un ayudante en `/usr/lib/jugoo`; después ya no. Los avisos de batería al 20 % y al 10 % no existen en equipos sin batería.
+
+- **Modo juego:** rendimiento mientras hay algo en el workspace `gaming` y lo estás viendo; al salir vuelve tu perfil.
+- **Automático:** rendimiento cuando la CPU va cargada un rato, equilibrado cuando está tranquila y ahorro con la batería baja. Elegir un perfil a mano lo apaga.
+
+Las tres opciones están en **Configuración → General → Energía**.
 
 
 ### Recomendaciones y estadísticas de Steam

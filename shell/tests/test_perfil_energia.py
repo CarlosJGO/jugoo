@@ -231,3 +231,12 @@ def test_protocol_rejects_unknown_profiles():
     for action in ('turbo', 'shutdown', None):
         with pytest.raises(BridgeError):
             encode_message(Message(op='power.event', payload=dict(kind='profile', action=action, session=1)))
+
+
+def test_forced_profiles_are_not_remembered_and_never_prompt(setup):
+    service = setup.make()
+    service.start()
+    assert not service.forzar('performance') and setup.calls == []
+    service.cambiar('power-saver')
+    assert service.forzar('performance') and service.estado.activo == 'performance'
+    assert service.elegido == 'power-saver' and setup.make().elegido == 'power-saver'

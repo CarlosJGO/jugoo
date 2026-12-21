@@ -21,6 +21,7 @@ class QtPowerMenu:
         self.token = ""
         self.geometry = None
         self.profiles = None  # PerfilesEnergia; lo pone la app
+        self.auto = None  # PerfilAutomatico
         self.notify = lambda summary, body: None
         self._source = 0
         self._shown = None
@@ -50,14 +51,20 @@ class QtPowerMenu:
         rows = [] if profiles is None else [
             dict(id=key, label=label, icon=f"power-profile-{key}-symbolic", active=key == profiles.estado.activo)
             for key, label in PERFILES if key in profiles.estado.disponibles]
-        return dict(data, profiles=rows, busy=bool(profiles and profiles.ocupado),
+        auto = None
+        if self.auto is not None and rows:
+            reason = self.auto.motivo
+            if not self.auto.activado:
+                reason = f"{reason} · al salir vuelve el tuyo" if reason else "Elige el perfil según la carga"
+            auto = dict(enabled=self.auto.activado, reason=reason)
+        return dict(data, profiles=rows, auto=auto, busy=bool(profiles and profiles.ocupado),
                     needs_password=bool(profiles and profiles.pide_contrasena))
 
     def place(self, anchor):
         from ...identity import TITLE_QT_POWER
         from ...config import POWER_MENU_OFFSET
         placement, self.geometry = place_control_panel(self.host, anchor, TITLE_QT_POWER,
-            preferred_width=320, preferred_height=600, offset=POWER_MENU_OFFSET)
+            preferred_width=320, preferred_height=640, offset=POWER_MENU_OFFSET)
         self.max_height = self.geometry["height"]
         if self.profiles is not None:
             self.profiles.actualizar()
@@ -81,10 +88,25 @@ class QtPowerMenu:
             self.publish()
         return False
 
+    def _set_auto(self, enabled):
+        if self.auto is None:
+            return {"ok": False, "error": "El perfil automático no está disponible"}
+        self.auto.activar(enabled)
+        if enabled and self.profiles.pide_contrasena:
+            # Sin el ayudante no podría cambiar nada: instalarlo ahora.
+            return self._apply(self.profiles.estado.activo)
+        self.publish()
+        return {"ok": True}
+
     def _set_profile(self, profile):
-        profiles = self.profiles
-        if profiles is None:
+        if self.profiles is None:
             return {"ok": False, "error": "Los perfiles de energía no están disponibles"}
+        if self.auto is not None:
+            self.auto.a_mano()
+        return self._apply(profile)
+
+    def _apply(self, profile):
+        profiles = self.profiles
         asks = profiles.pide_contrasena
 
         def done(error):
@@ -119,6 +141,8 @@ class QtPowerMenu:
         action = payload.get("action")
         if kind == "profile":
             return self._set_profile(action)
+        if kind == "auto":
+            return self._set_auto(action == "on")
         entry = next((entry for entry in POWER_MENU_ENTRIES if entry[0] == action), None)
         if entry is None or kind not in {"select", "confirm"}:
             return {"ok": False, "error": "Acción de energía desconocida"}

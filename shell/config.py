@@ -67,6 +67,10 @@ KEYBOARD_CAT_ENABLED = True
 BATTERY_INDICATOR_ENABLED = True
 # Important notifications at 20 % and 10 % (never on machines without a battery).
 BATTERY_ALERTS_ENABLED = True
+# Performance profile while something runs in the gaming workspace.
+POWER_GAME_MODE_ENABLED = True
+# Power profile chosen from the CPU load (performance/balanced) and low battery (saver).
+POWER_AUTO_ENABLED = True
 # The cat turns into a ring while the system downloads or updates.
 DOWNLOAD_RING_ENABLED = True
 # Open-app icons that slide in from the left screen edge.

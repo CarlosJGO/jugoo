@@ -124,6 +124,7 @@ class PerfilesEnergia:
         self._sources = (root / 'shell/helpers/jugoo-perfil-helper', root / 'packaging/polkit/com.jugoo.perfil.policy')
         self._lock = threading.Lock()
         self._por_demonio = False
+        self._ultimo: str | None = None
         self.estado = EstadoPerfil()
         self.ocupado = False
 
@@ -135,7 +136,7 @@ class PerfilesEnergia:
         """Lee el estado y repone el perfil elegido: cpufreq lo olvida al apagar."""
         def work() -> None:
             self._leer()
-            chosen = self._elegido()
+            chosen = self.elegido
             if (not self._por_demonio and chosen in self.estado.disponibles and chosen != self.estado.activo
                     and self._helper_listo()):  # al arrancar nunca se pide la contraseña
                 error = self._aplicar(chosen)
@@ -154,7 +155,18 @@ class PerfilesEnergia:
                 self._on_change()
         self._run_async(work)
 
-    def cambiar(self, profile: str, on_done: Callable[[str], None] = lambda _error: None) -> bool:
+    @property
+    def elegido(self) -> str:
+        """El último que eligió el usuario, no el que pueda haber puesto el automático."""
+        if self._ultimo is None:
+            self._ultimo = self._elegido()
+        return self._ultimo
+
+    def forzar(self, profile: str, on_done: Callable[[str], None] = lambda _error: None) -> bool:
+        """Cambio automático: ni se recuerda ni pide nunca la contraseña."""
+        return not self.pide_contrasena and self.cambiar(profile, on_done, guardar=False)
+
+    def cambiar(self, profile: str, on_done: Callable[[str], None] = lambda _error: None, *, guardar: bool = True) -> bool:
         if profile not in self.estado.disponibles:
             return False
         with self._lock:
@@ -165,7 +177,7 @@ class PerfilesEnergia:
         def work() -> None:
             try:
                 error = self._aplicar(profile)
-                if not error:
+                if not error and guardar:
                     self._guardar(profile)
                 self._leer()
             except Exception as failure:  # noqa: BLE001 - el panel no puede quedarse ocupado
@@ -209,6 +221,7 @@ class PerfilesEnergia:
             return ''
 
     def _guardar(self, profile: str) -> None:
+        self._ultimo = profile
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             self._path.write_text(json.dumps({'perfil': profile}))

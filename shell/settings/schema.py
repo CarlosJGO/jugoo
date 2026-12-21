@@ -52,7 +52,7 @@ class CategoryId(str, Enum):
 # Title and subtitle of each page, in menu order. A setting's page and section
 # are only where it is shown: its key (and the stored value) never depends on them.
 CATEGORY_META: dict[CategoryId, tuple[str, str]] = {
-    CategoryId.GENERAL: ("General", "Tu perfil y lo que se abre al iniciar sesión"),
+    CategoryId.GENERAL: ("General", "Tu perfil, lo que se abre al iniciar sesión y la energía"),
     CategoryId.APARIENCIA: ("Apariencia", "Tema, colores, tipografía y animaciones"),
     CategoryId.PANTALLA: ("Pantalla", "Monitores, fondo de escritorio y modo noche"),
     CategoryId.BLOQUEO: (
@@ -192,6 +192,45 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             apply=APPLY_LIVE,
             tier="A",
             section="Al iniciar sesión",
+        ),
+        SettingDef(
+            key="energia.modo_juego",
+            category=CategoryId.GENERAL,
+            label="Modo juego",
+            description="Perfil de rendimiento mientras juegas en el workspace gaming; al salir vuelve el tuyo.",
+            value_type="bool",
+            default=shell_config.POWER_GAME_MODE_ENABLED,
+            config_attr="POWER_GAME_MODE_ENABLED",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Energía",
+        ),
+        SettingDef(
+            key="energia.automatico",
+            category=CategoryId.GENERAL,
+            label="Perfil automático",
+            description=(
+                "Rendimiento cuando la CPU va cargada, equilibrado cuando está tranquila y ahorro con la batería baja. "
+                "Elegir un perfil a mano en el panel Energía lo apaga."
+            ),
+            value_type="bool",
+            default=shell_config.POWER_AUTO_ENABLED,
+            config_attr="POWER_AUTO_ENABLED",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Energía",
+        ),
+        SettingDef(
+            key="barra.battery_alerts",
+            category=CategoryId.GENERAL,
+            label="Avisos de batería baja",
+            description="Notificación importante al 20 % y al 10 %, con el tiempo que queda.",
+            value_type="bool",
+            default=shell_config.BATTERY_ALERTS_ENABLED,
+            config_attr="BATTERY_ALERTS_ENABLED",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Energía",
         ),
         # —— Apariencia ——
         SettingDef(
@@ -809,18 +848,6 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             value_type="bool",
             default=shell_config.BATTERY_INDICATOR_ENABLED,
             config_attr="BATTERY_INDICATOR_ENABLED",
-            apply=APPLY_LIVE,
-            tier="A",
-            section="Indicadores",
-        ),
-        SettingDef(
-            key="barra.battery_alerts",
-            category=CategoryId.BARRA,
-            label="Avisos de batería baja",
-            description="Notificación importante al 20 % y al 10 %, con el tiempo que queda.",
-            value_type="bool",
-            default=shell_config.BATTERY_ALERTS_ENABLED,
-            config_attr="BATTERY_ALERTS_ENABLED",
             apply=APPLY_LIVE,
             tier="A",
             section="Indicadores",
