@@ -218,7 +218,7 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("invalid note style")
         return
     if op == "steam.action":
-        if type(payload.get("session")) is not int or payload.get("kind") not in {"activate", "insights"}:
+        if type(payload.get("session")) is not int or payload.get("kind") not in {"activate", "insights", "insights_refresh"}:
             raise BridgeError("invalid Steam action")
         if payload["kind"] == "activate" and (not isinstance(payload.get("appid"), str) or not payload["appid"].isascii() or not payload["appid"].isdigit() or len(payload["appid"]) > 20):
             raise BridgeError("invalid Steam appid")

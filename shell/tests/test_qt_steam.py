@@ -36,7 +36,9 @@ def test_actions_validate_session_membership_and_keep_insight_launch(panel):
     assert panel.handle(dict(kind='activate', appid='20', session=4))['ok']
     assert panel.on_activate.call_args.args[0].name == 'Other'
     assert panel.handle(dict(kind='insights', alternative=True, session=4))['ok']
-    panel.on_insights.assert_called_once_with(True)
+    assert panel.handle(dict(kind='insights', alternative=False, session=4))['ok']
+    assert panel.handle(dict(kind='insights_refresh', session=4))['ok']
+    assert [call.args[0] for call in panel.on_insights.call_args_list] == ['alternative', 'open', 'refresh']
     panel.host.current_view = 'network'
     assert not panel.handle(dict(kind='activate', appid='10', session=4))['ok']
 
@@ -55,6 +57,8 @@ def test_artwork_and_snapshot_preserve_catalog(panel):
     assert data['games'][0]['image_url'] == 'file:///tmp/cover.jpg'
     assert data['summary'] == '1 juego'
     assert data['insights']['recommendations'][0]['appid'] == '20'
+    assert data['insights']['recommendations'][0]['installed'] is False
+    assert data['insights']['recommendations'][0]['image_url'] == ''
     assert data['session'] == 4
 
 

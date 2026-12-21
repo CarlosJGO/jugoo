@@ -208,7 +208,8 @@ Window {
                 visible: win.tab === 1
                 snapshot: win.insights
                 onActivate: function(appid) { win.choose(appid) }
-                onRefresh: function(alternative) { CenterApi.steamAction("insights", "", alternative) }
+                onAlternative: CenterApi.steamAction("insights", "", true)
+                onRefresh: CenterApi.steamAction("insights_refresh", "", false)
             }
         }
     }

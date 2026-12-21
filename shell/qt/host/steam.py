@@ -4,7 +4,8 @@ from pathlib import Path
 
 from ... import config
 from ...models import SteamCatalogSnapshot, SteamGame
-from ...servicios.steam.insights import InsightsSnapshot
+from ...servicios.steam.insights import (INSIGHT_SECTIONS, MODE_ALTERNATIVE, MODE_OPEN,
+    MODE_REFRESH, InsightsSnapshot)
 from ...widgets.juegos.presentation import summary_text, status_message
 from ..bridge.protocol import Message
 
@@ -26,8 +27,14 @@ class QtSteamPanel:
             data = asdict(game)
             data['image_url'] = Path(game.image_path).as_uri() if Path(game.image_path).is_absolute() else ''
             games.append(data)
+        installed = {game.appid for game in self.catalog.games}
+        insights = asdict(self.insights)
+        for section in INSIGHT_SECTIONS:
+            for data in insights[section]:
+                data['image_url'] = Path(data['image_path']).as_uri() if data['image_path'] else ''
+                data['installed'] = data['appid'] in installed
         return dict(games=games, summary=summary_text(self.catalog), status=status_message(self.catalog),
-                    insights=asdict(self.insights), width=max(300, min(900, config.STEAM_PANEL_WIDTH)),
+                    insights=insights, width=max(300, min(900, config.STEAM_PANEL_WIDTH)),
                     card_width=config.STEAM_CARD_WIDTH, duration=duration,
                     session=self.host._show_generation if self.host else -1)
 
@@ -67,12 +74,14 @@ class QtSteamPanel:
             return dict(ok=False, error='El panel Steam ya no está activo')
         kind = payload.get('kind')
         if kind == 'insights':
-            self.on_insights(payload.get('alternative', False))
+            self.on_insights(MODE_ALTERNATIVE if payload.get('alternative') else MODE_OPEN)
+        elif kind == 'insights_refresh':
+            self.on_insights(MODE_REFRESH)
         elif kind == 'activate':
             appid = payload.get('appid')
             game = next((item for item in self.catalog.games if item.appid == appid), None)
             if game is None:
-                insight = next((item for item in (*self.insights.recommendations, *self.insights.top_played) if item.appid == appid), None)
+                insight = next((item for item in self.insights.games if item.appid == appid), None)
                 if insight is None:
                     return dict(ok=False, error='El juego ya no está disponible')
                 game = SteamGame(appid=insight.appid, name=insight.name, library_path='')

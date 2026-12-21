@@ -170,7 +170,9 @@ jugoo --reload-theme
 
 ### Recomendaciones y estadísticas de Steam
 
-Abre el panel con MainMod+ALT+S y elige **Para ti**. Allí aparecen sugerencias explicadas, tu top de jugados y unas pocas curiosidades. **Otras ideas** cambia las sugerencias y **Actualizar** relee los datos locales. Los cálculos se consumen desde el proyecto SteamAnalytics enlazado; Jugoo mantiene su catálogo de instalados habitual.
+Abre el panel con MainMod+ALT+S y elige **Para ti**. Allí aparecen juegos para estrenar y para retomar (con el porqué), lo último que jugaste, tu top de jugados y unas pocas curiosidades. **Otras ideas** cambia las sugerencias y **Actualizar** relee los datos sin esperar a la semana. Las sugerencias salen de toda tu biblioteca (incluida Steam Families), no solo de lo instalado: comparan las etiquetas y reseñas de cada juego con lo que más juegas. Si eliges uno sin instalar, Steam te ofrece instalarlo.
+
+Los datos los lee [steam-game-list](https://github.com/aesxsc/steam-game-list-exporter) de la caché local de Steam, sin red ni clave de API. Se actualizan solos una vez por semana y se guardan en `~/.local/share/waybar-shell/steam-biblioteca.json`. Se instala con `./instalar.sh` (grupo de Steam).
 
 
 ### Notas / post-it

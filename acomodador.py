@@ -55,6 +55,7 @@ OPTIONAL_PACKAGES = (
     "dnsmasq", "nftables", "iw",
     "strawberry", "playerctl",
     "hyprsunset", "uwsm",
+    "python-pipx", "git",
     "kitty", "brightnessctl", "hyprpicker", "flameshot",
 )
 

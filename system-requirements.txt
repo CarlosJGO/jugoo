@@ -76,3 +76,6 @@ llama.cpp (AUR)                           | llama.cpp
 #   sudo usermod -aG input "$USER"
 
 # Steam (panel de juegos): steam instalado normalmente; sin él el panel queda vacío.
+# «Para ti»: biblioteca completa con horas y fechas, leída de la caché local de Steam (sin red ni clave).
+python-pipx git                           | pipx git                       — instala steam-game-list; Jugoo lo ejecuta una vez por semana
+#   pipx ensurepath ; pipx install git+https://github.com/aesxsc/steam-game-list-exporter.git

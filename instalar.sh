@@ -102,12 +102,13 @@ if [ "$DISTRO" = arch ]; then
         pipewire pipewire-audio pipewire-pulse wireplumber libpulse
         networkmanager wl-clipboard wtype grim procps-ng hwdata
     )
-    OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm binds)
+    OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm steam binds)
     OPT_bluetooth=(bluez bluez-utils bluez-obex)
     OPT_hotspot=(dnsmasq nftables iw)
     OPT_musica=(strawberry playerctl)
     OPT_nocturno=(hyprsunset)
     OPT_uwsm=(uwsm)
+    OPT_steam=(python-pipx git)
     OPT_binds=(kitty brightnessctl hyprpicker flameshot)
     AUR_OPTIONAL=(quickshell-overview-git)
 else
@@ -124,12 +125,13 @@ else
         pipewire pipewire-pulse wireplumber pulseaudio-utils
         network-manager wl-clipboard wtype grim procps hwdata
     )
-    OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm binds)
+    OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm steam binds)
     OPT_bluetooth=(bluez bluez-obexd)
     OPT_hotspot=(dnsmasq-base nftables iw)
     OPT_musica=(strawberry playerctl)
     OPT_nocturno=(hyprsunset)
     OPT_uwsm=(uwsm)
+    OPT_steam=(pipx git)
     OPT_binds=(kitty brightnessctl hyprpicker flameshot)
     AUR_OPTIONAL=()
 fi
@@ -140,6 +142,7 @@ declare -A GROUP_LABEL=(
     [musica]="Reproductor integrado y control multimedia"
     [nocturno]="Modo nocturno"
     [uwsm]="Lanzar apps como unidades systemd (uwsm)"
+    [steam]="Recomendaciones de Steam «Para ti» (instala steam-game-list con pipx)"
     [binds]="Programas de los atajos de Hyprland (terminal, brillo, color, capturas)"
 )
 
@@ -185,6 +188,21 @@ install_pkgs() {
     else
         run "${SUDO[@]}" apt-get install "${NOCONFIRM[@]}" "${AVAILABLE[@]}"
     fi
+}
+
+# Biblioteca completa de Steam para «Para ti»; va con pipx porque no está en los repositorios.
+STEAM_EXPORTER=git+https://github.com/aesxsc/steam-game-list-exporter.git
+install_steam_exporter() {
+    if command -v steam-game-list >/dev/null 2>&1 || [ -x "$HOME/.local/bin/steam-game-list" ]; then
+        info "steam-game-list ya está instalado."
+        return 0
+    fi
+    if [ "$DRY_RUN" = 0 ] && ! command -v pipx >/dev/null 2>&1; then
+        warn "Falta pipx: no se instaló steam-game-list."
+        return 1
+    fi
+    run pipx ensurepath || warn "pipx no pudo añadir ~/.local/bin al PATH (Jugoo lo busca ahí igualmente)."
+    run pipx install "$STEAM_EXPORTER"
 }
 
 # ── Inicio ──────────────────────────────────────────────────────────────────
@@ -239,6 +257,9 @@ if ASK_ANSWER=$([ "$WITH_OPTIONAL" = 1 ] && echo S) ask "¿Instalar dependencias
     done
     if [ "${#SELECTED[@]}" -gt 0 ]; then
         install_pkgs "${SELECTED[@]}" || fail "Algunas opcionales no se instalaron."
+        if [[ " ${SELECTED_GROUPS[*]} " = *" steam "* ]]; then
+            install_steam_exporter || fail "No se pudo instalar steam-game-list."
+        fi
     fi
     if [ "${#AUR_OPTIONAL[@]}" -gt 0 ]; then
         aur=""

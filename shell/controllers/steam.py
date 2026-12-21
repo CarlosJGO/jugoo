@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from gi.repository import GLib
+
 from ..eventbus import EventBus
 from ..models import SteamCatalogSnapshot, SteamGame
 from ..qt.host.steam import QtSteamPanel
@@ -22,6 +24,10 @@ from ..servicios.steam.insights import (SteamInsightsService, InsightsSnapshot,
     STEAM_INSIGHTS_CHANGED, STEAM_INSIGHTS_REFRESH_REQUESTED)
 
 Notifier = Callable[[str, str], None]
+
+# La biblioteca se vuelve a exportar cada semana; esto solo mira si ya toca.
+_WEEKLY_FIRST_CHECK_SEC = 120
+_WEEKLY_CHECK_SEC = 6 * 3600
 
 
 class SteamController:
@@ -44,7 +50,8 @@ class SteamController:
         self._steam = steam
         self._close_other_overlays = close_other_overlays
         self._notify = notify
-        self._insights = SteamInsightsService(event_bus)
+        self._insights = SteamInsightsService(event_bus, ignored=lambda: steam.snapshot.ignored_appids)
+        self._weekly_source = GLib.timeout_add_seconds(_WEEKLY_FIRST_CHECK_SEC, self._first_weekly_check)
         self._panel = QtSteamPanel(self._on_game_activated, self._request_insights)
         event_bus.subscribe(STEAM_INSIGHTS_CHANGED, self._on_insights_changed)
         event_bus.subscribe(STEAM_GAMES_CHANGED, self._on_games_changed)
@@ -71,6 +78,7 @@ class SteamController:
             panel.close_panel()
 
     def close(self) -> None:
+        GLib.source_remove(self._weekly_source)
         self._insights.close()
         self._event_bus.unsubscribe(STEAM_INSIGHTS_CHANGED, self._on_insights_changed)
         self._event_bus.unsubscribe(STEAM_GAMES_CHANGED, self._on_games_changed)
@@ -80,8 +88,17 @@ class SteamController:
         if panel is not None:
             panel.dismiss_immediately()
 
-    def _request_insights(self, alternative: bool = False) -> None:
-        self._event_bus.emit(STEAM_INSIGHTS_REFRESH_REQUESTED,{'alternative':alternative})
+    def _first_weekly_check(self) -> bool:
+        self._weekly_source = GLib.timeout_add_seconds(_WEEKLY_CHECK_SEC, self._weekly_check)
+        self._weekly_check()
+        return GLib.SOURCE_REMOVE
+
+    def _weekly_check(self) -> bool:
+        self._insights.request()
+        return GLib.SOURCE_CONTINUE
+
+    def _request_insights(self, mode: str) -> None:
+        self._event_bus.emit(STEAM_INSIGHTS_REFRESH_REQUESTED, mode)
 
     def _on_insights_changed(self, snapshot: object) -> None:
         panel = self._panel
