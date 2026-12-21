@@ -326,6 +326,41 @@ def test_sound_right_click_opens_volume_slider_and_drag_sends_volume(bar):
         request_cleanup()
 
 
+def test_battery_click_opens_the_power_panel(bar,monkeypatch):
+    from PyQt6.QtCore import QObject,QUrl,QPoint,Qt
+    from PyQt6.QtQml import QQmlApplicationEngine,qmlRegisterSingletonInstance
+    from PyQt6.QtTest import QTest
+    from shell.qt.host import bar as bar_host
+    from shell.qt.runtime.api import CenterApi
+    from shell.qt.runtime.layer_shell import configure_layer_shell
+    from shell.qt.runtime.icons_provider import ThemeIconProvider,configure_icon_theme
+    from shell.servicios.sistema.battery import BatteryStatus
+    from shell.tests.qt_support import gui_application
+    monkeypatch.setattr(bar_host,"read_battery",lambda:BatteryStatus(46,"Discharging",False))
+    app=gui_application();api=CenterApi()
+    qmlRegisterSingletonInstance("Jugoo.Center",1,0,"CenterApi",api)
+    engine=QQmlApplicationEngine();assert configure_layer_shell(engine)
+    root=Path(__file__).parents[1]/"qt/qml"
+    engine.addImportPath(str(root));configure_icon_theme();engine.addImageProvider("themeIcon",ThemeIconProvider())
+    engine.load(QUrl.fromLocalFile(str(root/"BarWindow.qml")))
+    window=engine.rootObjects()[0]
+    api=engine.singletonInstance("Jugoo.Center","CenterApi")
+    api._connected=True;requests=[]
+    api._safe_request=lambda op,data:requests.append((op,data)) or {}
+    try:
+        api._handle_push(Message(op="bar.state",payload=bar.snapshot()))
+        window.setWidth(1920);QTest.qWait(100)
+        x,y,w,h=[p for op,p in requests if op=="bar.event" and p["kind"]=="layout"][-1]["anchors"]["bluetooth"]
+        QTest.mouseClick(window,Qt.MouseButton.LeftButton,Qt.KeyboardModifier.NoModifier,
+                         QPoint(x-window.screen().virtualGeometry().x()+w+12,h//2+3));QTest.qWait(30)
+        clicks=[p for op,p in requests if op=="bar.event" and p["kind"]=="click"]
+        assert [p["target"] for p in clicks]==["battery"]
+        assert bar.handle(clicks[0])=={"ok":True}
+        bar.shell.toggle_session.assert_called_once()
+    finally:
+        window.hide();engine.deleteLater();app.processEvents()
+
+
 def _drive_volume_slider(window,requests,x,y,w,h):
     from PyQt6.QtCore import QObject,QPoint,QPointF,Qt
     from PyQt6.QtTest import QTest

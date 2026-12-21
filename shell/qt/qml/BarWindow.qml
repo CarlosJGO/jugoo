@@ -265,7 +265,11 @@ Window {
                     readonly property color ink: Theme.batteryInk(info.state || "")
                     visible: !!info.visible
                     height: 49; spacing: 1; leftPadding: 2; rightPadding: 4
+                    Accessible.role: Accessible.Button
                     Accessible.name: info.tooltip || ""
+                    TapHandler {
+                        onTapped: win.send("click", "battery", 1, win.itemRect(battery), {})
+                    }
                     Image {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 17; height: 17

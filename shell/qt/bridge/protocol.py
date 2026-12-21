@@ -248,10 +248,12 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("tasks.action.month_day must be an integer")
         return
     if op == "power.event":
-        if type(payload.get("session")) is not int or payload.get("kind") not in {"select", "confirm", "cancel"}:
+        if type(payload.get("session")) is not int or payload.get("kind") not in {"select", "confirm", "cancel", "profile"}:
             raise BridgeError("invalid power event")
         if payload["kind"] in {"select", "confirm"} and payload.get("action") not in {"lock", "suspend", "relaunch_shell", "logout", "reboot", "shutdown"}:
             raise BridgeError("invalid power action")
+        if payload["kind"] == "profile" and payload.get("action") not in {"power-saver", "balanced", "performance"}:
+            raise BridgeError("invalid power profile")
         if payload["kind"] == "confirm" and (not isinstance(payload.get("token"), str) or not 1 <= len(payload["token"]) <= 64):
             raise BridgeError("power confirmation token is required")
         return

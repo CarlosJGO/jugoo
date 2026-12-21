@@ -432,6 +432,7 @@ class QtBarHost:
             elif key == "power":
                 if button == 3: shell.toggle_control_center()
                 else: shell.toggle_session()
+            elif key == "battery": shell.toggle_session()
             elif key == "network": shell.ethernet_widget._on_button_press(widget, event)
             elif key == "bluetooth": shell.bluetooth_widget._on_button_press(widget, event)
             elif key == "sound": shell.toggle_notifications()

@@ -26,7 +26,7 @@ AnchoredPanelWindow {
         window: win
         view: "power"
         naturalHeight: outer.implicitHeight + 32
-        maximumHeight: placement.popup_max_height || placement.popup_height || 430
+        maximumHeight: placement.popup_max_height || placement.popup_height || 600
     }
     readonly property int cardHeight: Math.ceil(sizing.visualHeight)
     property var placement: ({})
@@ -95,6 +95,72 @@ AnchoredPanelWindow {
                 NetworkButton { text: "✕"; implicitWidth: 32; Accessible.name: "Cerrar energía"; onClicked: CenterApi.requestHide() }
             }
             Label { Layout.fillWidth: true; visible: !!win.feedback; text: win.feedback; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.c("error"); font.pixelSize: 12; Accessible.role: Accessible.AlertMessage }
+            ColumnLayout {
+                id: energy
+                objectName: "power-energy"
+                readonly property var info: win.state.energy || ({})
+                readonly property var profiles: info.profiles || []
+                visible: !win.confirming && !!info.title
+                Layout.fillWidth: true
+                spacing: 10
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Image {
+                        readonly property color ink: Theme.batteryInk(energy.info.state || "")
+                        source: energy.info.icon ? "image://themeIcon/" + energy.info.icon + "?tint=" + encodeURIComponent(ink) : ""
+                        sourceSize.width: 28; sourceSize.height: 28
+                        Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Label { Layout.fillWidth: true; text: energy.info.title || ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: Theme.c("text"); font.pixelSize: 13; font.bold: true }
+                        Label { Layout.fillWidth: true; visible: !!text; text: energy.info.detail || ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: Theme.c("text_muted"); font.pixelSize: 11 }
+                    }
+                    ColumnLayout {
+                        visible: !!energy.info.health
+                        spacing: 1
+                        Label { Layout.alignment: Qt.AlignRight; text: energy.info.health || ""; textFormat: Text.PlainText; color: Theme.c("text"); font.pixelSize: 13; font.bold: true; Accessible.name: "Salud: " + (text === "∞" ? "sin datos" : text) }
+                        Label { Layout.alignment: Qt.AlignRight; text: "Salud"; color: Theme.c("text_muted"); font.pixelSize: 11 }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: energy.profiles.length > 0
+                    enabled: !energy.info.busy
+                    opacity: enabled ? 1 : 0.5
+                    spacing: 6
+                    Repeater {
+                        model: energy.profiles
+                        delegate: Button {
+                            id: profile
+                            required property var modelData
+                            objectName: "power-profile-" + modelData.id
+                            readonly property color ink: Theme.c(modelData.active ? "primary" : "text")
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            implicitHeight: 54
+                            padding: 4
+                            Accessible.name: "Perfil " + modelData.label + (modelData.active ? ", activo" : "")
+                            onClicked: if (!modelData.active) win.send("profile", modelData.id)
+                            contentItem: ColumnLayout {
+                                spacing: 2
+                                Image { Layout.alignment: Qt.AlignHCenter; source: "image://themeIcon/" + profile.modelData.icon + "?tint=" + encodeURIComponent(profile.ink); sourceSize.width: 18; sourceSize.height: 18; Layout.preferredWidth: 18; Layout.preferredHeight: 18 }
+                                Label { Layout.alignment: Qt.AlignHCenter; text: profile.modelData.label; color: profile.ink; font.pixelSize: 11; font.bold: profile.modelData.active }
+                            }
+                            background: Rectangle {
+                                radius: Theme.r(9)
+                                color: profile.modelData.active ? Qt.alpha(Theme.c("primary"), .18) : profile.hovered || profile.visualFocus ? Qt.alpha(Theme.c("primary"), .1) : Theme.surface("surface")
+                                border.width: profile.modelData.active || profile.visualFocus ? 1 : 0
+                                border.color: Theme.c("primary")
+                                Behavior on color { ColorAnimation { duration: Theme.animMs } }
+                            }
+                        }
+                    }
+                }
+                Label { Layout.fillWidth: true; visible: !!energy.info.needs_password; text: "El primer cambio de perfil pide tu contraseña; después ya no."; wrapMode: Text.Wrap; color: Theme.c("text_muted"); font.pixelSize: 11 }
+            }
             ListView {
                 id: list
                 objectName: "power-actions"

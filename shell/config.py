@@ -65,6 +65,8 @@ DISINTEGRATE_CLOSE_ENABLED = True
 KEYBOARD_CAT_ENABLED = True
 # Laptop battery icon + percent in the bar (auto-hidden when there is no battery).
 BATTERY_INDICATOR_ENABLED = True
+# Important notifications at 20 % and 10 % (never on machines without a battery).
+BATTERY_ALERTS_ENABLED = True
 # The cat turns into a ring while the system downloads or updates.
 DOWNLOAD_RING_ENABLED = True
 # Open-app icons that slide in from the left screen edge.

@@ -75,6 +75,9 @@ llama.cpp (AUR)                           | llama.cpp
 # Gato del teclado: leer /dev/input sin paquetes extra. Tras esto, cerrar sesión:
 #   sudo usermod -aG input "$USER"
 
+# Perfiles de energía (panel Energía): si está power-profiles-daemon o tuned-ppd y controla el equipo, se usa.
+# Si no, Jugoo cambia cpufreq con su propio ayudante; pide la contraseña una vez, al primer cambio.
+
 # Steam (panel de juegos): steam instalado normalmente; sin él el panel queda vacío.
 # «Para ti»: biblioteca completa con horas y fechas, leída de la caché local de Steam (sin red ni clave).
 python-pipx git                           | pipx git                       — instala steam-game-list; Jugoo lo ejecuta una vez por semana

@@ -1459,12 +1459,14 @@ def notification_point_inside(point, anchor, deck_open: bool) -> bool:
 
 
 def _available_settings(catalog):
-    """Hide settings for hardware this machine lacks (the lid on desktops)."""
+    """Hide settings for hardware this machine lacks (lid and battery on desktops)."""
     from ...servicios.energia.lid import SETTING_KEY as LID_KEY, has_lid
+    from ...servicios.sistema.battery import read_battery
 
-    if has_lid():
-        return catalog
-    return tuple(item for item in catalog if item.key != LID_KEY)
+    missing = set() if has_lid() else {LID_KEY}
+    if read_battery() is None:
+        missing.add("barra.battery_alerts")
+    return tuple(item for item in catalog if item.key not in missing)
 
 
 def _active_binds_payload(entries) -> list[dict[str, Any]]:

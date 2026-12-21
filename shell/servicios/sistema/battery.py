@@ -20,6 +20,7 @@ class BatteryStatus:
     status: str  # Charging, Discharging, Full, Not charging, Unknown
     plugged: bool
     minutes_left: int | None = None
+    health: int | None = None  # % de la capacidad de fábrica que conserva
 
     @property
     def charging(self) -> bool:
@@ -74,6 +75,35 @@ def _minutes_left(device: Path, status: str) -> int | None:
     return None
 
 
+def _health(device: Path) -> int | None:
+    for kind in ("energy", "charge"):
+        full = _read_int(device / f"{kind}_full")
+        design = _read_int(device / f"{kind}_full_design")
+        if full and design:
+            return max(1, min(100, round(full * 100 / design)))
+    return None
+
+
+_SUPPLY_HEALTH = {
+    "Good": "buena", "Overheat": "sobrecalentada", "Dead": "agotada", "Over voltage": "sobretensión",
+    "Unspecified failure": "con fallos", "Cold": "fría",
+}
+
+
+def read_supply_health(root: Path = POWER_SUPPLY_ROOT) -> str | None:
+    """Health of a desktop power supply (mains/UPS). Hardly any hardware reports it."""
+    try:
+        devices = sorted(root.iterdir())
+    except OSError:
+        return None
+    for device in devices:
+        if _read(device / "type") in {"Mains", "UPS"}:
+            health = _SUPPLY_HEALTH.get(_read(device / "health") or "")
+            if health:
+                return health
+    return None
+
+
 def read_battery(root: Path = POWER_SUPPLY_ROOT) -> BatteryStatus | None:
     """First system battery, or ``None`` when the machine has none."""
     try:
@@ -93,6 +123,7 @@ def read_battery(root: Path = POWER_SUPPLY_ROOT) -> BatteryStatus | None:
             status=status,
             plugged=plugged,
             minutes_left=_minutes_left(device, status),
+            health=_health(device),
         )
     return None
 
@@ -127,11 +158,27 @@ _STATUS_LABELS = {
 }
 
 
+def _duration(minutes: int) -> str:
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes:02d} min" if hours else f"{minutes} min"
+
+
+def status_label(battery: BatteryStatus) -> str:
+    return _STATUS_LABELS.get(battery.status, "Batería")
+
+
+def remaining_text(battery: BatteryStatus) -> str:
+    """Estimate from the current draw; rounded because the draw jumps every second."""
+    if not battery.minutes_left:
+        return ""
+    minutes = battery.minutes_left
+    if minutes > 15:
+        minutes = round(minutes / 5) * 5
+    return f"Carga completa en {_duration(minutes)}" if battery.charging else f"Quedan unos {_duration(minutes)}"
+
+
 def build_battery_tooltip(battery: BatteryStatus) -> str:
-    label = _STATUS_LABELS.get(battery.status, "Batería")
-    text = f"Batería {battery.percent}% · {label}"
+    text = f"Batería {battery.percent}% · {status_label(battery)}"
     if battery.minutes_left:
-        hours, minutes = divmod(battery.minutes_left, 60)
-        remaining = f"{hours} h {minutes:02d} min" if hours else f"{minutes} min"
-        text += f" · {'hasta llena' if battery.charging else 'restante'}: {remaining}"
+        text += f" · {'hasta llena' if battery.charging else 'restante'}: {_duration(battery.minutes_left)}"
     return text

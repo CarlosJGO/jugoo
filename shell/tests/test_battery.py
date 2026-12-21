@@ -56,3 +56,75 @@ def test_icons_and_states() -> None:
     critical = BatteryStatus(percent=4, status="Discharging", plugged=False)
     assert battery_icon_name(critical) == "battery-level-0-symbolic"
     assert battery_visual_state(critical) == "critical"
+
+
+def test_health_compares_with_factory_capacity(tmp_path: Path) -> None:
+    _supply(tmp_path, "BAT0", type="Battery", present="1", capacity="46", status="Discharging",
+            energy_full="23330000", energy_full_design="37130000")
+    assert read_battery(tmp_path).health == 63
+
+
+def test_supply_health_is_only_shown_when_reported(tmp_path: Path) -> None:
+    from shell.servicios.sistema.battery import read_supply_health
+
+    _supply(tmp_path, "AC0", type="Mains", online="1")
+    assert read_supply_health(tmp_path) is None
+    _supply(tmp_path, "UPS0", type="UPS", health="Good")
+    assert read_supply_health(tmp_path) == "buena"
+
+
+# ── Avisos ───────────────────────────────────────────────────────────────────
+class _Avisos:
+    def __init__(self) -> None:
+        from types import SimpleNamespace
+        from shell.servicios.energia.avisos import AvisosBateria
+
+        self.battery, self.posted, self.dismissed = None, [], []
+
+        def post(**kwargs):
+            self.posted.append(kwargs)
+            return SimpleNamespace(id=len(self.posted))
+
+        self.service = AvisosBateria(post, self.dismissed.append, lambda: self.battery)
+
+    def at(self, percent, status="Discharging", plugged=False, minutes=None):
+        self.battery = BatteryStatus(percent, status, plugged, minutes)
+        self.service.revisar()
+        return len(self.posted)
+
+
+def test_alerts_once_per_level_and_again_after_charging() -> None:
+    alerts = _Avisos()
+    assert [alerts.at(p) for p in (60, 21, 20, 19, 11, 10, 9, 3)] == [0, 0, 1, 1, 1, 2, 2, 2]
+    assert all(item["urgency"] == 2 for item in alerts.posted)
+    assert alerts.posted[1]["expire_timeout_ms"] == 0 and "muy baja" in alerts.posted[1]["summary"]
+    assert alerts.at(9, "Charging", plugged=True) == 2
+    assert alerts.dismissed == [1, 2]  # el del 20 % deja paso al del 10 %, y ese al cargador
+    assert alerts.at(9) == 3
+
+
+def test_alert_includes_time_left_and_can_be_disabled(monkeypatch) -> None:
+    from shell import config
+
+    alerts = _Avisos()
+    alerts.at(18, minutes=72)
+    assert alerts.posted[0]["body"].startswith("Quedan unos 1 h 10 min. ")
+    monkeypatch.setattr(config, "BATTERY_ALERTS_ENABLED", False)
+    assert alerts.at(8) == 1
+
+
+def test_desktops_never_watch_the_battery() -> None:
+    alerts = _Avisos()
+    alerts.service.start()
+    assert alerts.service._source == 0 and alerts.posted == []
+
+
+def test_alert_setting_only_exists_with_a_battery(monkeypatch) -> None:
+    from shell.qt.host import controller
+    from shell.servicios.sistema import battery
+    from shell.settings.schema import build_settings_catalog
+
+    for status, expected in ((None, False), (BatteryStatus(50, "Full", True), True)):
+        monkeypatch.setattr(battery, "read_battery", lambda status=status: status)
+        keys = {item.key for item in controller._available_settings(build_settings_catalog())}
+        assert ("barra.battery_alerts" in keys) is expected

@@ -813,6 +813,18 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             tier="A",
             section="Indicadores",
         ),
+        SettingDef(
+            key="barra.battery_alerts",
+            category=CategoryId.BARRA,
+            label="Avisos de batería baja",
+            description="Notificación importante al 20 % y al 10 %, con el tiempo que queda.",
+            value_type="bool",
+            default=shell_config.BATTERY_ALERTS_ENABLED,
+            config_attr="BATTERY_ALERTS_ENABLED",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="Indicadores",
+        ),
         # —— Paneles y portapapeles ——
         SettingDef(
             key="popups.edge_margin",

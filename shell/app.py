@@ -54,6 +54,8 @@ from .servicios.escritorio.hyprland import HyprlandService
 from .servicios.multimedia.media import MediaService
 from .servicios.red.network import NetworkService
 from .servicios.notificaciones.notifications import NotificationService
+from .servicios.energia.avisos import AvisosBateria
+from .servicios.energia.perfil import PerfilesEnergia
 from .servicios.energia.power import PowerService
 from .servicios.sistema.system import SystemStatsService
 from .servicios.bandeja.tray import SystemTrayService
@@ -342,6 +344,11 @@ class ShellApplication(Gtk.Window):
             theme_colors=self._qt_theme_colors,
         )
         self.steam_controller.bind_qt_host(self.qt_center)
+        power_panel = self.qt_center.power
+        self.power_profiles = PerfilesEnergia(on_change=lambda: GLib.idle_add(power_panel.refresh))
+        power_panel.profiles = self.power_profiles
+        power_panel.notify = self._notify_power
+        self.battery_alerts = AvisosBateria(self.notification_service.post, self.notification_service.dismiss)
         from .qt.host.tasks import QtTasksPanel
         self.qt_center.tasks = QtTasksPanel(
             self.qt_center, self.tasks_service, self.aidyc_tasks, self.settings_manager.get
@@ -380,6 +387,8 @@ class ShellApplication(Gtk.Window):
         self.applications.start()
         self.steam_games.start()
         self.steam_launcher.start()
+        self.power_profiles.start()
+        self.battery_alerts.start()
         self.clipboard_service.start()
         self.hyprland.start()
         self.audio_service.start()
@@ -627,6 +636,10 @@ class ShellApplication(Gtk.Window):
             app_icon="com.jugoo.Shell",
         )
 
+    def _notify_power(self, summary: str, body: str) -> None:
+        self.notification_service.post(
+            app_name="Jugoo", summary=summary, body=body, app_icon="preferences-system-power")
+
     def _close_overlays_for_steam(self) -> None:
         self.ai_prompt_controller.close()
         self.pickers_controller.close_pickers()
@@ -829,6 +842,7 @@ class ShellApplication(Gtk.Window):
         self.bar_retract_controller.close()
         self.audio_service.close()
         self.network_service.close()
+        self.battery_alerts.close()
         self.bluetooth_service.close()
         self.descargas_service.close()
         self.media_service.close()

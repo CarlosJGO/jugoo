@@ -84,8 +84,8 @@ def test_bluetooth_off_devices_and_filter_shrink_without_losing_scroll_cap(load_
 
 def test_power_menu_and_confirmation_use_their_own_heights(load_panel):
     menu=QtPowerMenu(SimpleNamespace(_show_generation=11),None)
-    api,win,requests,data=load_panel('Power','power',menu.snapshot(),430)
-    menu_height=win.property("cardHeight");assert menu_height<430
+    api,win,requests,data=load_panel('Power','power',menu.snapshot(),600)
+    menu_height=win.property("cardHeight");assert menu_height<600
     menu.pending='shutdown';menu.token='test'
     api._apply_power(menu.snapshot());QTest.qWait(320)
     assert win.property("cardHeight")<menu_height

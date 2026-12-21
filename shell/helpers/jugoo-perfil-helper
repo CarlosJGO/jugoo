@@ -1,0 +1,70 @@
+#!/usr/bin/python3 -I
+"""Cambia el perfil de energía de la CPU (cpufreq). Se ejecuta como root con pkexec.
+
+Polkit lo permite sin contraseña a la sesión activa, así que solo acepta los tres
+perfiles y solo escribe en cpufreq: aquí no debe entrar ninguna ruta del usuario
+ni la orden de instalar (eso va aparte y siempre pide contraseña).
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+CPUFREQ = Path("/sys/devices/system/cpu/cpufreq")
+PROFILES = ("power-saver", "balanced", "performance")
+# CPU con preferencia de energía propia (Intel HWP, amd-pstate).
+EPP = {"power-saver": "power", "balanced": "balance_performance", "performance": "performance"}
+DYNAMIC_GOVERNORS = ("schedutil", "ondemand", "conservative")
+# El gobernador «powersave» clavaría la CPU al mínimo; el ahorro limita el turbo.
+SAVER_CAP = 0.6
+
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def apply(policy, profile):
+    governors = read(policy / "scaling_available_governors").split()
+    if read(policy / "energy_performance_available_preferences"):
+        if "powersave" in governors:  # con «performance» el kernel no deja tocar la preferencia
+            (policy / "scaling_governor").write_text("powersave")
+        (policy / "energy_performance_preference").write_text(EPP[profile])
+        return
+    if profile == "performance":
+        governor = "performance"
+    else:
+        governor = next((name for name in DYNAMIC_GOVERNORS if name in governors), "")
+    if governor not in governors:
+        raise ValueError("Esta CPU no permite ese perfil.")
+    top = int(read(policy / "cpuinfo_max_freq"))
+    if profile == "power-saver":
+        top = max(int(read(policy / "cpuinfo_min_freq")), int(top * SAVER_CAP) // 1000 * 1000)
+    (policy / "scaling_max_freq").write_text(str(top))
+    (policy / "scaling_governor").write_text(governor)
+
+
+def main(argv):
+    if len(argv) != 2 or argv[1] not in PROFILES:
+        print(json.dumps({"ok": False, "message": "Perfil no permitido."}))
+        return 2
+    if os.geteuid() != 0:
+        print(json.dumps({"ok": False, "message": "El ayudante necesita permisos de administrador."}, ensure_ascii=False))
+        return 1
+    try:
+        policies = sorted(CPUFREQ.glob("policy*"))
+        if not policies:
+            raise ValueError("Esta CPU no permite cambiar de perfil.")
+        for policy in policies:
+            apply(policy, argv[1])
+    except (OSError, ValueError) as error:
+        print(json.dumps({"ok": False, "message": str(error)}, ensure_ascii=False))
+        return 1
+    print(json.dumps({"ok": True, "message": ""}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

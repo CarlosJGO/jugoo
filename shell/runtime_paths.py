@@ -49,6 +49,11 @@ def steam_library_path() -> Path:
     return xdg_data_dir() / "steam-biblioteca.json"
 
 
+def power_profile_path() -> Path:
+    """Power profile the user chose: cpufreq forgets it on every boot."""
+    return xdg_data_dir() / "perfil-energia.json"
+
+
 def tasks_path() -> Path:
     return xdg_data_dir() / TASKS_PATH
 

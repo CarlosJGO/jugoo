@@ -168,6 +168,13 @@ jugoo --reload-theme
 | **Tema**        | Space                           |
 
 
+### Energía y batería
+
+El botón de energía de la barra (o la propia batería) abre el panel con el porcentaje, el tiempo que queda, la salud de la batería y el perfil: **Ahorro**, **Equilibrado** o **Rendimiento**. En equipos de mesa la salud es la de la fuente si el hardware la informa; si no, ∞.
+
+El primer cambio de perfil puede pedir la contraseña para instalar un ayudante en `/usr/lib/jugoo`; después ya no. Los avisos de batería al 20 % y al 10 % se activan en **Configuración → Barra → Indicadores**, y no existen en equipos sin batería.
+
+
 ### Recomendaciones y estadísticas de Steam
 
 Abre el panel con MainMod+ALT+S y elige **Para ti**. Allí aparecen juegos para estrenar y para retomar (con el porqué), lo último que jugaste, tu top de jugados y unas pocas curiosidades. **Otras ideas** cambia las sugerencias y **Actualizar** relee los datos sin esperar a la semana. Las sugerencias salen de toda tu biblioteca (incluida Steam Families), no solo de lo instalado: comparan las etiquetas y reseñas de cada juego con lo que más juegas. Si eliges uno sin instalar, Steam te ofrece instalarlo.
