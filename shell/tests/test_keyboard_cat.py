@@ -25,6 +25,7 @@ from shell.servicios.teclado.gatos import (
     available_cats,
     cat_choices,
     cat_dir,
+    cat_label,
     cats_root,
     standy_uri,
 )
@@ -189,7 +190,7 @@ def test_discover_falls_back_to_proc(tmp_path: Path) -> None:
 
 
 def test_keyboard_cat_assets_exist() -> None:
-    assert {"blanco", "morado", "mutante"} <= set(available_cats())
+    assert {"blanco", "demonio_negro", "morado", "mutante", "serafin"} <= set(available_cats())
     for name in available_cats():
         for filename in (STANDY, *FRAMES):
             assert (cats_root() / name / filename).is_file(), (name, filename)
@@ -208,6 +209,13 @@ def test_unknown_or_escaping_cat_falls_back_to_a_real_folder() -> None:
     assert standy_uri("../blanco") == ""
     assert standy_uri("morado").endswith("/morado/keyboard_standy.svg")
     assert ("morado", "Morado") in cat_choices()
+
+
+def test_label_comes_from_the_folder_without_the_zip_suffix() -> None:
+    assert cat_label("morado") == "Morado"
+    assert cat_label("demonio_negro_svg") == "Demonio negro"
+    assert cat_label("serafin-svg") == "Serafin"
+    assert cat_label("svg") == "Svg"
 
 
 def test_set_style_swaps_sprites_and_keeps_the_pose() -> None:

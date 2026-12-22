@@ -1,8 +1,8 @@
 """Gatos del teclado: cada carpeta de ``assets/cat/keyboard/`` es un gato.
 
 Una carpeta cuenta como gato si tiene el sprite de reposo; añadir uno es solo
-copiar sus tres archivos en una carpeta nueva. El nombre que se muestra sale
-del de la carpeta (``morado`` -> «Morado»).
+meter su carpeta aquí (tal cual sale del zip). El nombre que se muestra sale
+del de la carpeta, sin el sufijo ``_svg`` (``demonio_negro_svg`` -> «Demonio negro»).
 """
 
 from __future__ import annotations
@@ -36,7 +36,10 @@ def cat_dir(name: object) -> Path:
 
 
 def cat_label(name: str) -> str:
-    return name.replace("_", " ").replace("-", " ").capitalize()
+    words = name.replace("-", " ").replace("_", " ").split()
+    if len(words) > 1 and words[-1].lower() == "svg":
+        words.pop()
+    return " ".join(words).capitalize()
 
 
 def cat_choices() -> tuple[tuple[str, str], ...]:
