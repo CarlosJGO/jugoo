@@ -57,6 +57,13 @@ class HyprlandError(RuntimeError):
 _TITLES_SETTLE_SEC = 0.15
 
 
+def _int(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 class HyprlandService:
     """Owns one socket listener, the current snapshot, and all Hyprland commands."""
 
@@ -618,6 +625,7 @@ class HyprlandService:
             icon=application.icon,
             pid=window.pid,
             is_game=window.is_game,
+            fullscreen=_int(item.get("fullscreen")),
         )
 
     @staticmethod

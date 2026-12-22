@@ -10,29 +10,48 @@ from shell.qt.bridge.protocol import validate_message
 from shell.qt.host.app_dock import AppDock
 
 
-def _w(address, app, title=""):
-    return NS(address=address, app_class=app, application_name=app.title(), title=title, icon=app)
+def _w(address, app, title="", fullscreen=0):
+    return NS(address=address, app_class=app, application_name=app.title(), title=title, icon=app, fullscreen=fullscreen)
+
+
+def _ws(name, *windows, active=False):
+    return NS(name=name, active=active, windows=windows)
 
 
 def test_groups_windows_and_keeps_order():
     dock = AppDock()
-    ws = [NS(windows=(_w("1", "kitty", "uno"), _w("2", "zen"))), NS(windows=(_w("3", "Kitty", "dos"), _w("9", "com.jugoo.Shell")))]
+    ws = [_ws("1", _w("1", "kitty", "uno"), _w("2", "zen")), _ws("2", _w("3", "Kitty", "dos"), _w("9", "com.jugoo.Shell"))]
     rows = dock.apps(ws, "2")
     assert [(r["key"], r["count"], r["focused"]) for r in rows] == [("kitty", 2, False), ("zen", 1, True)]
     assert rows[0]["tooltip"] == "Kitty\nuno\ndos"
     # Mover una ventana de espacio no reordena los iconos.
-    assert [r["key"] for r in dock.apps([NS(windows=(_w("2", "zen"), _w("1", "kitty")))], "2")] == ["kitty", "zen"]
+    assert [r["key"] for r in dock.apps([_ws("1", _w("2", "zen"), _w("1", "kitty"))], "2")] == ["kitty", "zen"]
 
 
 def test_click_goes_to_last_used_then_cycles():
     dock = AppDock()
-    ws = [NS(windows=(_w("1", "kitty"), _w("2", "kitty"), _w("3", "zen")))]
+    ws = [_ws("1", _w("1", "kitty"), _w("2", "kitty"), _w("3", "zen"))]
     dock.apps(ws, "2")
     dock.apps(ws, "3")
     assert dock.target(ws, "kitty") == "2"
     dock.apps(ws, "2")
     assert dock.target(ws, "kitty") == "1"
     assert dock.target(ws, "cerrada") is None
+
+
+def test_hides_the_workspace_in_view_unless_something_covers_it():
+    dock = AppDock()
+    here = _ws("2", _w("1", "kitty"), _w("2", "zen"), active=True)
+    assert dock.apps([here], "2") == []  # todo está a la vista: no hay barrita
+    other = _ws("5", _w("3", "kitty", "lejos"))
+    rows = dock.apps([here, other], "2")
+    assert [(r["key"], r["count"]) for r in rows] == [("kitty", 1)]
+    assert dock.target([here, other], "kitty") == "3"  # va a la de otro espacio, no a la de aquí
+    for mode in (1, 2):  # maximizada o pantalla completa: salen las demás de aquí
+        covered = _ws("2", _w("1", "kitty"), _w("2", "zen", fullscreen=mode), active=True)
+        assert [(r["key"], r["count"]) for r in dock.apps([covered, other], "2")] == [("kitty", 2)]
+    # Con el nombre del espacio del monitor de la barra manda ese, no el activo.
+    assert [r["key"] for r in dock.apps([here, other], "2", current="5")] == ["kitty", "zen"]
 
 
 def test_setting_defaults_on_and_protocol():

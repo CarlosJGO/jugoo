@@ -18,7 +18,8 @@ Window {
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     width: panelWidth + 2 * gap
     height: screen ? screen.height : 720
-    visible: !!dock.enabled && CenterApi.connected
+    // Sin apps que mostrar no hay ni franja sensible (app_dock.py decide cuáles salen).
+    visible: !!dock.enabled && CenterApi.connected && (dock.apps || []).length > 0
     LayerShell.Window.scope: "shell-app-dock"
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
     LayerShell.Window.exclusionZone: -1

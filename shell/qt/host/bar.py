@@ -313,7 +313,7 @@ class QtBarHost:
         if not config.APP_DOCK_ENABLED:
             return {"enabled": False, "fullscreen": False, "apps": []}
         return {"enabled": True, "top": 55, "fullscreen": self.shell.hyprland.monitor_has_fullscreen(self.monitor_name),
-                "apps": self.dock.apps(workspaces, focused)}
+                "apps": self.dock.apps(workspaces, focused, self.shell.hyprland.workspace_name_on(self.monitor_name) or None)}
 
     def _downloads_payload(self):
         service = getattr(self.shell, "descargas_service", None)
@@ -393,7 +393,7 @@ class QtBarHost:
         key = str(payload.get("target", ""))
         if kind == "dock":
             snapshot = self.shell.hyprland.snapshot
-            address = self.dock.target(snapshot.workspaces, key) if snapshot else None
+            address = self.dock.target(snapshot.workspaces, key, self.shell.hyprland.workspace_name_on(self.monitor_name) or None) if snapshot else None
             if address:
                 self.bus.emit("window_focus_requested", address)
             return {"ok": True}

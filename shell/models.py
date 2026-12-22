@@ -19,6 +19,7 @@ class Window:
     icon: str = ""
     pid: int | None = None
     is_game: bool = False
+    fullscreen: int = 0  # Hyprland: 0 normal, 1 maximizada, 2 pantalla completa
 
 
 @dataclass(frozen=True)
