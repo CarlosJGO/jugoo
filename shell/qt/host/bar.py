@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import json
 import math
+import time
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -24,6 +25,7 @@ from ...widgets.multimedia.media_format import (
     compact_bar_primary, compact_bar_secondary, window_bar_primary, window_bar_secondary,
 )
 from ...servicios.multimedia.media import is_strawberry_player
+from ...servicios.multimedia.musica import suena_musica
 from ...servicios.red.network import ethernet_icon_name, ethernet_visual_state, build_ethernet_tooltip, wifi_icon_name, wifi_visual_state, build_wifi_tooltip
 from ...servicios.bluetooth.bluetooth import bluetooth_icon_name, bluetooth_visual_state, build_bluetooth_tooltip
 from ...servicios.sistema.battery import battery_icon_name, battery_visual_state, build_battery_tooltip, read_battery
@@ -42,6 +44,10 @@ _EVENTS = (
 # ``bar.live``: the whole ``bar.state`` re-evaluates every binding of the bar.
 # ``dock`` carries every window title (tooltips) and only its own window reads it.
 _LIVE_SECTIONS = ("stats", "cat", "downloads", "dock")
+
+
+# Between two songs the player stops for a moment: the cat keeps dancing.
+_MUSIC_GRACE_SEC = 1.5
 
 
 def _steady(payload):
@@ -85,6 +91,7 @@ class QtBarHost:
         from .app_dock import AppDock
         self.dock = AppDock()
         self._closed = False
+        self._music_until = 0.0
         self._source = 0
         self._timer = 0
         self._last = None
@@ -166,7 +173,8 @@ class QtBarHost:
 
     def spectrum_changed(self, snapshot):
         self._spectrum = {"visible": snapshot.visible, "bars": list(snapshot.bars),
-                          "peaks": list(snapshot.peaks), "colors": list(snapshot.colors)}
+                          "peaks": list(snapshot.peaks), "colors": list(snapshot.colors),
+                          "levels": list(snapshot.levels), "beat": [value * 1000 for value in snapshot.beat]}
         self.center._server.broadcast(Message(op="bar.spectrum", payload=self._spectrum))
 
     def cat_changed(self, *_args):
@@ -183,6 +191,7 @@ class QtBarHost:
         if self._closed:
             return False
         payload = self.snapshot()
+        self.shell.audio_visualizer.request_levels(payload["cat"]["dance"])
         last, self._last = self._last, payload
         if last is None or _steady(payload) != _steady(last):
             self.center._server.broadcast(Message(op="bar.state", payload=payload))
@@ -195,8 +204,20 @@ class QtBarHost:
     def _cat_payload(self):
         cat = self.shell.keyboard_cat_widget
         name = f"keyboard_frame{cat._frame_index + 1}.svg" if cat._typing else "keyboard_standy.svg"
-        return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat._typing,
+        return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat._typing, "dance": self._cat_dances(),
                 "floor": cat._typing_floor, "source": (cat._assets / name).as_uri()}
+
+    def _cat_dances(self):
+        """Only with music, and never behind a fullscreen window."""
+        shell = self.shell
+        if not (config.KEYBOARD_CAT_ENABLED and config.KEYBOARD_CAT_DANCE_ENABLED):
+            return False
+        if shell.hyprland.monitor_has_fullscreen(self.monitor_name):
+            return False
+        now = time.monotonic()
+        if suena_musica(shell.media_service.snapshot, shell.audio_service.snapshot, shell.hyprland.snapshot):
+            self._music_until = now + _MUSIC_GRACE_SEC
+        return now < self._music_until
 
     def _tray_icon(self, item):
         pixbuf = item.icon_pixbuf

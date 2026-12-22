@@ -25,6 +25,7 @@ from shell.servicios.audio.audio_levels import (
     fft_magnitudes,
     frequency_to_rgba,
     logarithmic_band_centers,
+    PcmStream,
     merge_visualizer_snapshot,
     pcm_rms,
     pcm_s16le_mono_samples,
@@ -482,6 +483,18 @@ def test_visualizer_starts_pwcat_with_sink_capture_properties() -> None:
     assert command[command.index("--target") + 1] == "alsa_output.pci-0000_30_00.6.analog-stereo"
     assert command[command.index("--properties") + 1] == PWCAT_CAPTURE_PROPERTIES
     assert not any(arg.endswith(".monitor") for arg in command)
+
+
+def test_pcm_stream_reads_the_au_output_of_pw_cat() -> None:
+    samples = (1, -2, 300, -32768, 32767)
+    header = b".snd" + struct.pack(">5I", 24, 0xFFFFFFFF, 3, 16000, 1)
+    au = header + struct.pack(">5h", *samples)
+    bare = struct.pack("<5h", *samples)
+    for size in (1, 3, 7, 24, len(au)):
+        for data in (au, bare):
+            stream = PcmStream()
+            decoded = b"".join(stream.decode(data[i : i + size]) for i in range(0, len(data), size))
+            assert decoded == bare
 
 
 if __name__ == "__main__":

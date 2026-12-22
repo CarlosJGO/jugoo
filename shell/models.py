@@ -188,6 +188,7 @@ class MediaPlayerSnapshot:
     volume: float = 1.0
     loop_status: str = "None"  # None | Track | Playlist
     can_control: bool = True
+    url: str = ""  # xesam:url; browsers give the address of the page that plays
 
     @property
     def is_playing(self) -> bool:
@@ -232,6 +233,10 @@ class AudioVisualizerSnapshot:
     bars: tuple[float, ...] = ()
     peaks: tuple[float, ...] = ()
     colors: tuple[tuple[float, float, float, float], ...] = ()
+    # Sampled only for the dancing cat: the spectrum itself must stay hidden.
+    levels: tuple[float, ...] = ()
+    # Music pulse for the cat: (epoch of an even beat, period), in seconds.
+    beat: tuple[float, ...] = ()
 
     @staticmethod
     def hidden(bar_count: int = 8) -> "AudioVisualizerSnapshot":

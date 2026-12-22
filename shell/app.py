@@ -749,12 +749,8 @@ class ShellApplication(Gtk.Window):
         return False
 
     def _sync_audio_visualizer(self) -> None:
-        from . import config as shell_config
-
-        if shell_config.AUDIO_VISUALIZER_ENABLED:
-            self.audio_visualizer.start()
-        else:
-            self.audio_visualizer.stop_sampling()
+        # Turned off, it stops by itself unless the dancing cat needs levels.
+        self.audio_visualizer.start()
 
     def _sync_descargas(self, *_args) -> None:
         from . import config as shell_config

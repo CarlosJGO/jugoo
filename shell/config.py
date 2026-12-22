@@ -63,6 +63,8 @@ SHELL_ANIMATIONS_ENABLED = True
 STARFIELD_ENABLED = True
 DISINTEGRATE_CLOSE_ENABLED = True
 KEYBOARD_CAT_ENABLED = True
+# The cat sways while music plays (reuses the visualizer levels; no extra capture).
+KEYBOARD_CAT_DANCE_ENABLED = True
 # Laptop battery icon + percent in the bar (auto-hidden when there is no battery).
 BATTERY_INDICATOR_ENABLED = True
 # Important notifications at 20 % and 10 % (never on machines without a battery).
@@ -392,6 +394,9 @@ CLIPBOARD_DETAIL_IMAGE_MAX = 520
 
 # Emoji picker (Super+period).
 EMOJI_PICKER_COLUMNS = 9
+
+# Hyprland workspace for music players: whatever sounds there counts as music.
+MUSIC_WORKSPACE = "Musica"
 
 # Audio visualizer (PipeWire monitor sampling for the active-window block).
 AUDIO_VISUALIZER_STYLE = "cava"

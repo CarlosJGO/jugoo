@@ -2,7 +2,8 @@
 
 * Señal D-Bus estándar ``com.canonical.Unity.LauncherEntry.Update`` (la usan
   varias apps y se puede emitir con ``gdbus``): ``progress`` 0–1 y
-  ``progress-visible``.
+  ``progress-visible``. Los reproductores (Strawberry…) la usan para la posición
+  de la canción: no es una descarga y se ignora.
 * Carpeta ``$XDG_RUNTIME_DIR/jugoo/progreso/``: un script deja un ``.json``
   por tarea y lo borra al terminar. Pensada para bash (p. ej. aidycos-update)::
 
@@ -66,7 +67,8 @@ class CarpetaProgreso:
         return procesos
 
 
-def _titulo_de_app(uri: str) -> str:
+def _datos_de_app(uri: str) -> tuple[str, bool]:
+    """(nombre, es un reproductor) según el ``.desktop`` de la app."""
     desktop = uri.removeprefix("application://")
     try:
         try:
@@ -78,10 +80,10 @@ def _titulo_de_app(uri: str) -> str:
             from gi.repository import Gio as Escritorio
         info = Escritorio.DesktopAppInfo.new(desktop)
         if info is not None:
-            return info.get_name()
+            return info.get_name(), "Player" in (info.get_categories() or "").split(";")
     except (ImportError, ValueError, TypeError):
         pass
-    return desktop.removesuffix(".desktop") or uri
+    return desktop.removesuffix(".desktop") or uri, False
 
 
 @dataclass
@@ -96,6 +98,7 @@ class LauncherEntry:
 
     def __init__(self) -> None:
         self._entradas: dict[str, _Entrada] = {}
+        self._apps: dict[str, tuple[str, bool]] = {}  # avisan cada segundo: se mira una vez
         self._lock = threading.Lock()
         self._bus = None
         self._suscripcion = 0
@@ -127,6 +130,11 @@ class LauncherEntry:
 
     def recibir(self, uri: str, propiedades: dict, ahora: float | None = None) -> None:
         ahora = time.time() if ahora is None else ahora
+        if uri not in self._apps:
+            self._apps[uri] = _datos_de_app(uri)
+        nombre, reproductor = self._apps[uri]
+        if reproductor:
+            return
         with self._lock:
             entrada = self._entradas.get(uri)
             visible = propiedades.get("progress-visible")
@@ -134,8 +142,7 @@ class LauncherEntry:
                 self._entradas.pop(uri, None)
             elif "progress" in propiedades and (visible or entrada is not None):
                 progreso = float(propiedades["progress"])
-                titulo = entrada.titulo if entrada else _titulo_de_app(uri)
-                self._entradas[uri] = _Entrada(titulo, progreso, ahora)
+                self._entradas[uri] = _Entrada(nombre, progreso, ahora)
             else:
                 return
         if self.al_cambiar is not None:

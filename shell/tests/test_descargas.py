@@ -491,3 +491,18 @@ def test_terminal_busqueda_y_archivo(tmp_path):
     salida = {p.titulo: p.progreso for p in Terminal(proc=proc).sondear()}
     assert salida == {f"find: buscando en {raiz.name}": pytest.approx(0.5),
                       "xz: grande.iso": pytest.approx(0.25)}
+
+
+def test_launcher_ignora_la_posicion_de_los_reproductores(monkeypatch):
+    from shell.servicios.descargas import externos
+
+    apps = {"application://strawberry.desktop": ("Strawberry", True),
+            "application://descargas.desktop": ("Descargas", False)}
+    monkeypatch.setattr(externos, "_datos_de_app", apps.__getitem__)
+    avisos = []
+    launcher = externos.LauncherEntry()
+    launcher.al_cambiar = lambda: avisos.append(1)
+    for uri in apps:
+        launcher.recibir(uri, {"progress": 0.4, "progress-visible": True}, ahora=10)
+    assert [p.titulo for p in launcher.sondear(ahora=11)] == ["Descargas"]
+    assert len(avisos) == 1  # tampoco despierta el sondeo cada segundo

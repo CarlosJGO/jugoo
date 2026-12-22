@@ -23,7 +23,7 @@ def bar(monkeypatch):
     shell = NS(event_bus=EventBus(), active_window_widget=Mock(_active_window=active),
                media_service=Mock(display_mode="window", snapshot=MediaSnapshot.empty(), transport_busy=False),
                hyprland=Mock(monitor_has_fullscreen=Mock(return_value=False), snapshot=HyprlandSnapshot((Workspace(1,"1",True,(),(),None), Workspace(-3,"special:scratch",False,(),(),None)),active)),
-               audio_service=Mock(snapshot=AudioSnapshot(())),
+               audio_service=Mock(snapshot=AudioSnapshot(())),audio_visualizer=Mock(),
                network_service=Mock(snapshot=NetworkSnapshot.empty()),
                bluetooth_service=Mock(snapshot=BluetoothSnapshot.empty()),
                stats_widget=Mock(_last_stats=SystemStats()),
@@ -217,7 +217,7 @@ def test_qml_bar_loads_all_blocks_and_delivers_clicks_without_recreating_workspa
     assert len(engine.rootObjects())==2,warnings
     window=engine.rootObjects()[0]
     api._handle_push(Message(op="bar.state",payload=bar.snapshot()))
-    window.setWidth(1920);QTest.qWait(100)
+    window.setWidth(1920);QTest.qWait(300)  # the first layout takes ~115 ms
     assert window.isVisible()
     layouts=[p for op,p in requests if op=="bar.event" and p["kind"]=="layout"]
     assert layouts and "workspace:-3" in layouts[-1]["anchors"]
@@ -272,7 +272,7 @@ def test_dead_qt_child_does_not_block_recovery_even_before_it_is_reaped(monkeypa
 
 
 def test_window_mode_preserves_browser_mpris_while_transport_targets_strawberry(bar):
-    player=NS(bus_name="org.mpris.MediaPlayer2.browser",identity="Browser",title="Vídeo",artist="Canal",album="",has_track=True,status="playing",artwork_path="")
+    player=NS(bus_name="org.mpris.MediaPlayer2.browser",identity="Browser",title="Vídeo",artist="Canal",album="",has_track=True,status="playing",is_playing=True,url="",artwork_path="")
     bar.shell.media_service.snapshot=NS(active=player,players=(player,),has_media=True)
     payload=bar.snapshot()["media"]
     assert payload["title"]=="Vídeo"

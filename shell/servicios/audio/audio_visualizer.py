@@ -8,6 +8,7 @@ import select
 import subprocess
 import threading
 import time
+from dataclasses import replace
 
 import gi
 
@@ -28,6 +29,7 @@ from ...ui.theme import THEME_CHANGED, Theme, ThemeManager, color_to_rgb
 from .audio import AUDIO_CHANGED, AudioService
 from .audio_levels import (
     FFT_SIZE,
+    PcmStream,
     bars_have_energy,
     compute_spectrum_frame,
     empty_bars,
@@ -38,6 +40,7 @@ from .audio_levels import (
 )
 from ..multimedia.media import MEDIA_CHANGED, MediaService
 from .pipewire_monitor import pwcat_record_command, resolve_monitor_target
+from .ritmo import Ritmo
 
 AUDIO_VISUALIZER_CHANGED = "audio_visualizer_changed"
 
@@ -66,9 +69,17 @@ class AudioVisualizerService:
         self._peaks = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
         self._colors = empty_colors(AUDIO_VISUALIZER_BAR_COUNT)
         self._pcm_buffer = bytearray()
+        self._pcm_stream = PcmStream()
         self._monitor_target = ""
         self._stop_event = threading.Event()
         self._sampler_enabled = False
+        # The dancing cat needs levels when the spectrum has nothing to show
+        # (music without MPRIS, or the visualizer turned off).
+        self._levels_requested = False
+        self._levels_only = False
+        self._closed = False
+        self._ritmo = Ritmo(AUDIO_VISUALIZER_PCM_RATE)  # only fed while the cat dances
+        self._playing_titles: tuple[str, ...] = ()
         self._sampler_thread: threading.Thread | None = None
         self._pwcat_process: subprocess.Popen[bytes] | None = None
         self._state_lock = threading.RLock()
@@ -88,11 +99,22 @@ class AudioVisualizerService:
             self._on_theme_changed(self._theme_manager.theme)
         self._sync_sampling(force=True)
 
-    def stop_sampling(self) -> None:
-        """Public stop for feature toggles (keeps subscriptions alive)."""
-        self._stop_sampling()
+    def request_levels(self, wanted: bool) -> None:
+        """Sample even if the spectrum is hidden; see ``snapshot.levels``."""
+        if wanted == self._levels_requested:
+            return
+        self._levels_requested = wanted
+        # Stopping pw-cat waits for it: never on the caller's (GTK) thread.
+        threading.Thread(
+            target=self._sync_sampling,
+            kwargs={"force": True},
+            name="audio-visualizer-request",
+            daemon=True,
+        ).start()
 
     def close(self) -> None:
+        with self._state_lock:
+            self._closed = True
         self._event_bus.unsubscribe(MEDIA_CHANGED, self._on_media_changed)
         self._event_bus.unsubscribe(AUDIO_CHANGED, self._on_audio_changed)
         self._event_bus.unsubscribe(THEME_CHANGED, self._on_theme_changed)
@@ -103,7 +125,12 @@ class AudioVisualizerService:
         with self._state_lock:
             self._spectrum_palette = palette
 
-    def _on_media_changed(self, _media_snapshot: MediaSnapshot) -> None:
+    def _on_media_changed(self, media_snapshot: MediaSnapshot) -> None:
+        titles = tuple(player.title for player in media_snapshot.players if player.is_playing)
+        if titles != self._playing_titles:
+            self._playing_titles = titles
+            with self._state_lock:
+                self._ritmo.reset()  # another song: listen anew, keep swaying meanwhile
         self._handle_target_or_sampling_changed()
 
     def _on_audio_changed(self, _audio_snapshot: AudioSnapshot) -> None:
@@ -130,13 +157,18 @@ class AudioVisualizerService:
     def _sync_sampling(self, *, force: bool) -> None:
         from ... import config as shell_config
 
-        if not shell_config.AUDIO_VISUALIZER_ENABLED:
+        enabled = bool(shell_config.AUDIO_VISUALIZER_ENABLED)
+        if not enabled and not self._levels_requested:
             if self._sampler_enabled or force:
                 self._stop_sampling()
             return
-        should_sample = visualizer_should_sample(self._media_service.snapshot)
+        spectrum_wanted = enabled and visualizer_should_sample(self._media_service.snapshot)
         with self._state_lock:
-            if should_sample:
+            if self._closed:
+                return
+            # Neither wanted: keep it, so the fade-out belongs to whoever played.
+            if spectrum_wanted or self._levels_requested:
+                self._levels_only = not spectrum_wanted
                 if not self._monitor_target:
                     self._monitor_target = resolve_monitor_target(
                         self._media_service.snapshot,
@@ -179,6 +211,7 @@ class AudioVisualizerService:
         if thread is not None and thread.is_alive() and thread is not threading.current_thread():
             thread.join(timeout=1.0)
         self._sampler_thread = None
+        self._levels_only = False
         self._bars = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
         self._peaks = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
         self._colors = empty_colors(AUDIO_VISUALIZER_BAR_COUNT)
@@ -210,6 +243,9 @@ class AudioVisualizerService:
                 continue
 
             with self._state_lock:
+                if process is not self._pwcat_process:
+                    continue  # replaced meanwhile: these bytes are the old one's
+                chunk = self._pcm_stream.decode(chunk)
                 self._pcm_buffer.extend(chunk)
                 if len(self._pcm_buffer) > _PCM_BUFFER_BYTES:
                     del self._pcm_buffer[:-_PCM_BUFFER_BYTES]
@@ -222,6 +258,8 @@ class AudioVisualizerService:
                     sample_rate=AUDIO_VISUALIZER_PCM_RATE,
                     palette=self._spectrum_palette,
                 )
+                if self._levels_requested:
+                    self._ritmo.feed(chunk, time.time())
                 bars = tuple(self._bars)
                 target = self._monitor_target
 
@@ -311,6 +349,7 @@ class AudioVisualizerService:
             latency=AUDIO_VISUALIZER_PCM_LATENCY,
         )
         try:
+            self._pcm_stream = PcmStream()
             self._pwcat_process = subprocess.Popen(
                 command,
                 stdout=subprocess.PIPE,
@@ -329,6 +368,7 @@ class AudioVisualizerService:
     def _stop_pwcat_locked(self) -> None:
         process = self._pwcat_process
         self._pwcat_process = None
+        self._ritmo.reset()
         if process is None:
             return
         try:
@@ -348,12 +388,22 @@ class AudioVisualizerService:
             colors=self._colors,
             peaks=self._peaks,
         )
-        next_snapshot = AudioVisualizerSnapshot(
-            visible=visible,
-            bars=bars,
-            peaks=peaks,
-            colors=colors,
-        )
+        pulso = self._ritmo.pulso if self._levels_requested else None
+        beat = (round(pulso.at, 3), round(pulso.period, 4)) if pulso is not None else ()
+        if self._levels_only:
+            next_snapshot = replace(
+                AudioVisualizerSnapshot.hidden(AUDIO_VISUALIZER_BAR_COUNT),
+                levels=bars,
+                beat=beat,
+            )
+        else:
+            next_snapshot = AudioVisualizerSnapshot(
+                visible=visible,
+                bars=bars,
+                peaks=peaks,
+                colors=colors,
+                beat=beat,
+            )
         if not force and next_snapshot == self._snapshot:
             return
         self._snapshot = next_snapshot

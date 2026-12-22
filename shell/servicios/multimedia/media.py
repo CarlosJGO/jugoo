@@ -1484,6 +1484,7 @@ class MediaService:
                 volume=volume,
                 loop_status=loop_status,
                 can_control=bool(_cached_property(player, "CanControl", True)),
+                url=metadata_field(metadata, "xesam:url"),
             )
         except GLib.Error as exc:
             _logger.debug("Failed to read MPRIS player %s: %s", state.bus_name, exc.message)

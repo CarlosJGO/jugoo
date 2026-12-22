@@ -56,6 +56,40 @@ def decay_peaks(
     return tuple(max(0.0, float(value) - fall) for value in peaks)
 
 
+class PcmStream:
+    """Whatever ``pw-cat --record -`` writes, as plain little-endian s16.
+
+    Recent versions send an AU file: a header, then *big-endian* samples. Read
+    as they come, those are noise. Older ones send the bare samples.
+    """
+
+    _MAGIC = b".snd"
+
+    def __init__(self) -> None:
+        self._pending = b""
+        self._started = False
+        self._swap = False
+
+    def decode(self, chunk: bytes) -> bytes:
+        data = self._pending + chunk
+        if not self._started:
+            if self._MAGIC.startswith(data[:4]) and len(data) < 8:
+                self._pending = data
+                return b""
+            if data.startswith(self._MAGIC):
+                header = int.from_bytes(data[4:8], "big")
+                if len(data) < header:
+                    self._pending = data
+                    return b""
+                self._swap = True
+                data = data[header:]
+            self._started = True
+        whole = len(data) // 2 * 2
+        self._pending = data[whole:]
+        data = data[:whole]
+        return np.frombuffer(data, dtype=">i2").astype("<i2").tobytes() if self._swap else data
+
+
 def pcm_s16le_mono_samples(pcm: bytes) -> tuple[int, ...]:
     if len(pcm) < 2:
         return ()

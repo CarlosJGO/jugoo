@@ -149,6 +149,12 @@ Window {
                 typing: !!win.live.cat && !!win.live.cat.typing
                 floor: win.live.cat && win.live.cat.floor > 0 ? win.live.cat.floor : 207 / 299
                 source: win.live.cat ? win.live.cat.source || "" : ""
+                // The host decides when it is music. "levels" comes instead of
+                // "bars" when only the cat needs the sound. Has its own
+                // setting, so it does not follow the interface animations.
+                levels: win.spectrum ? (win.spectrum.visible ? win.spectrum.bars : win.spectrum.levels) || [] : []
+                beat: win.spectrum && win.spectrum.beat || []
+                dance: catSlot.catEnabled && !catSlot.ringOn && !!win.live.cat.dance
                 opacity: catSlot.ringOn ? 0 : 1
                 scale: catSlot.ringOn ? 0.35 : catTap.pressed ? 0.88 : 1
                 Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
