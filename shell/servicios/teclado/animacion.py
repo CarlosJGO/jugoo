@@ -70,7 +70,7 @@ class Animador:
         # (instante de un golpe par, ms entre golpes) de la música, si se conoce.
         self.pulso: tuple[float, float] | None = None
         self.estado = IDLE
-        self._desde = 0
+        self._desde: int | None = None  # hasta el primer cuadro
         self._teclas = 0
         self._pulsado = 0
         self._tecleo_hasta: float = -1
@@ -140,7 +140,7 @@ class Animador:
     def actualizar(self, ahora: int) -> tuple[Path | None, int | None]:
         """(cuadro, ms hasta el próximo cambio o ``None`` si se queda quieto)."""
         estado = self._elegir(ahora)
-        if estado != self.estado:
+        if estado != self.estado or self._desde is None:
             self.estado, self._desde = estado, ahora
         lista = self.gato.estados.get(estado, ())
         if not lista:

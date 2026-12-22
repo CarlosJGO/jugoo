@@ -42,6 +42,12 @@ def completo(tmp_path):
                               pensar=2, caricia=2, caminar=4, bailar=4))
 
 
+@pytest.fixture
+def simple(tmp_path):
+    """Like the first cats: one resting picture and two paws."""
+    return cargar_gato(_crear(tmp_path / "simple", idle=1, teclear=2))
+
+
 def _ver(animador, ahora):
     cuadro, espera = animador.actualizar(ahora)
     return f"{cuadro.parent.name}/{cuadro.stem}", espera
@@ -53,8 +59,8 @@ def test_every_shipped_cat_has_idle_and_typing():
     assert {"blanco", "morado", "mutante", "goku", "blackhole_svg"} <= set(available_cats())
     for nombre in available_cats():
         gato = cargar_gato(cat_dir(nombre))
-        assert set(gato.estados) == {IDLE, TECLEAR}, nombre
-        assert (len(gato.estados[IDLE]), len(gato.estados[TECLEAR])) == (1, 2)
+        assert {IDLE, TECLEAR} <= set(gato.estados), nombre
+        assert gato.estados[IDLE] and gato.estados[TECLEAR], nombre
     assert cargar_gato(cat_dir("morado")).suelo == pytest.approx(207 / 299)
     assert cargar_gato(cat_dir("blanco")).suelo == pytest.approx(203 / 299)
     assert cargar_gato(cat_dir("morado")).alto == pytest.approx(207 / 360)
@@ -101,12 +107,12 @@ def test_idle_rests_and_then_plays(completo):
     assert _ver(a, 4600) == ("idle/1", None)
 
 
-def test_one_idle_frame_needs_no_timer():
-    assert Animador(cargar_gato(cat_dir("morado"))).actualizar(0)[1] is None
+def test_one_idle_frame_needs_no_timer(simple):
+    assert Animador(simple).actualizar(0)[1] is None
 
 
-def test_two_paws_go_down_on_press_and_up_on_release():
-    a = Animador(cargar_gato(cat_dir("morado")))
+def test_two_paws_go_down_on_press_and_up_on_release(simple):
+    a = Animador(simple)
     a.tecla(0)
     assert _ver(a, 0) == ("teclear/1", None)  # held: no timer
     a.soltar(20)
@@ -175,8 +181,13 @@ def test_dance_frames_follow_the_beat(completo):
     assert _ver(a, 2200)[0] == "bailar/1"
 
 
-def test_a_cat_without_states_ignores_them():
-    a = Animador(cargar_gato(cat_dir("morado")))
+def test_idle_starts_from_its_first_frame_whatever_the_clock_says(completo):
+    for ahora in range(0, 12_000, 500):
+        assert _ver(Animador(completo), ahora)[0] == "idle/1"
+
+
+def test_a_cat_without_states_ignores_them(simple):
+    a = Animador(simple)
     a.musica = a.pensando = True
     assert not any(a.disparar(e, 0) for e in (SALUDAR, DESPEDIR, CARICIA, CAMINAR))
     assert _ver(a, 0) == ("idle/1", None)
