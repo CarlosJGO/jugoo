@@ -10,7 +10,9 @@ from .texto import fold_search_text
 _MAX = 40
 # Se editan dentro de la tarjeta de otro ajuste: no tienen fila propia en Configuración.
 CUBIERTOS = frozenset({'general.avatar_crop', 'general.machine_image_crop',
-                       'pantalla.lock_wallpaper_path', 'sddm.background_path'})
+                       'pantalla.lock_wallpaper_path', 'sddm.background_path',
+                       'barra.keyboard_cat_rotation', 'barra.keyboard_cat_rotation_minutes',
+                       'barra.keyboard_cat_rotation_presses'})
 
 
 def buscar_ajustes(catalogo: dict, texto: str) -> list[dict]:

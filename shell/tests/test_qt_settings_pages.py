@@ -16,7 +16,8 @@ from shell.tests.qt_support import gui_application
 
 QML = Path(__file__).parents[1] / "qt/qml"
 # Edited inside the card of a sibling setting.
-COVERED = {"general.avatar_crop", "general.machine_image_crop", "pantalla.lock_wallpaper_path", "sddm.background_path"}
+COVERED = {"general.avatar_crop", "general.machine_image_crop", "pantalla.lock_wallpaper_path", "sddm.background_path",
+           "barra.keyboard_cat_rotation", "barra.keyboard_cat_rotation_minutes", "barra.keyboard_cat_rotation_presses"}
 
 
 def _items(item):
@@ -141,6 +142,19 @@ Window { width: 640; height: 700; visible: true; color: "#14142a"
         QTest.qWait(30)
         if os.environ.get("JUGOO_PAGES_SHOTS"):
             window.grabWindow().save(os.environ["JUGOO_PAGES_SHOTS"] + "/gatos.png")
+        row = lambda key: next(i for i in _items(window.contentItem()) if i.objectName() == "keyboard-cat-row-" + key)
+        assert row("barra.keyboard_cat_rotation").isVisible()
+        assert not row("barra.keyboard_cat_rotation_minutes").isVisible()
+        assert not row("barra.keyboard_cat_rotation_presses").isVisible()
+        payload["values"]["barra.keyboard_cat_rotation"] = "time"
+        api._settings_json = json.dumps(payload)
+        api.settingsJsonChanged.emit()
+        QTest.qWait(30)
+        assert row("barra.keyboard_cat_rotation_minutes").isVisible()
+        assert not row("barra.keyboard_cat_rotation_presses").isVisible()
+        assert row("barra.keyboard_cat_rotation_minutes").property("definition").toVariant()["unit"] == "min"
+        if os.environ.get("JUGOO_PAGES_SHOTS"):
+            window.grabWindow().save(os.environ["JUGOO_PAGES_SHOTS"] + "/gatos-tiempo.png")
         spot = cards["blanco"].mapToScene(QPointF(cards["blanco"].width() / 2, cards["blanco"].height() / 2)).toPoint()
         QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=spot)
         assert ("settings.set", {"key": "barra.keyboard_cat_style", "value": "blanco"}) in sent

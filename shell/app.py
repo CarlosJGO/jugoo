@@ -768,7 +768,13 @@ class ShellApplication(Gtk.Window):
         from . import config as shell_config
 
         enabled = bool(shell_config.KEYBOARD_CAT_ENABLED)
-        self.keyboard_cat_widget.set_style(shell_config.KEYBOARD_CAT_STYLE)
+        cat = self.keyboard_cat_widget
+        cat.set_style(shell_config.KEYBOARD_CAT_STYLE)
+        cat.configure_rotation(
+            shell_config.KEYBOARD_CAT_ROTATION if enabled else "off",
+            shell_config.KEYBOARD_CAT_ROTATION_MINUTES,
+            shell_config.KEYBOARD_CAT_ROTATION_PRESSES,
+        )
         if enabled:
             self.keyboard_cat_widget.show()
             self.keyboard_activity.start()

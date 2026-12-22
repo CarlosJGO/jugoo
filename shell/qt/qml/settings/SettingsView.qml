@@ -244,6 +244,7 @@ Item {
         KeyboardCatEditor {
             definition: parent ? parent.definition : ({})
             value: root.valueOf(definition.key) || ""
+            catalog: root.catalog
         }
     }
     Component {

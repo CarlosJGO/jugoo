@@ -1,4 +1,7 @@
-"""Animated keyboard cat that reacts to global typing activity.
+"""Animated keyboard cat that reacts to global typing and clicks.
+
+It can also swap itself for another cat now and then (by time or by number
+of presses); the chosen cat in Settings stays the base one.
 
 Not a ShellModule: sits free on the bar (no capsule), normally to the right of
 pinned apps, bottom-aligned with the bar edge.
@@ -7,6 +10,7 @@ pinned apps, bottom-aligned with the bar edge.
 from __future__ import annotations
 
 from pathlib import Path
+import random
 
 import gi
 
@@ -22,15 +26,23 @@ from ...eventbus import EventBus
 from ...servicios.teclado.actividad import (
     KEY_PRESS,
     KEY_RELEASE,
+    KEY_RESET,
     KEYBOARD_ACTIVITY,
     KEYBOARD_LISTENER_STATUS,
 )
-from ...servicios.teclado.gatos import FRAMES, STANDY, cat_dir
+from ...servicios.teclado.gatos import FRAMES, STANDY, available_cats, cat_dir
+
+ROTATION_OFF = "off"
+ROTATION_TIME = "time"
+ROTATION_PRESSES = "presses"
+
 
 _PROVISIONAL_SIZE = 22
 # Safety ceiling only (SVG blow-up guard). Real size tracks the bar height.
 _MAX_PIXEL_SIZE = 96
-_IDLE_DELAY_MS = 180
+# The paw goes down on press and up on release, so it follows the typing
+# rhythm; a tap shorter than this still shows its frame this long.
+_MIN_FRAME_MS = 60
 # The typing assets include the lowered paw and marks below the bar floor:
 # only this fraction of a frame (from the top) sits above it. Each cat gets
 # its own value from its file sizes; this is the fallback.
@@ -80,8 +92,13 @@ class KeyboardCatWidget(Gtk.Box):
 
         self._event_bus = event_bus
         self._bar_host = bar_host
-        self._assets = keyboard_cat_assets_dir()
+        self._base_style = str(shell_config.KEYBOARD_CAT_STYLE or "")
+        self._assets = keyboard_cat_assets_dir(self._base_style)
         self._typing_floor = typing_floor(self._assets)
+        self._rotation: tuple[str, int, int] = (ROTATION_OFF, 0, 0)
+        self._rotation_source_id = 0
+        self._presses_left = 0
+        self._pressed_at = 0
         self._pixel_size = _PROVISIONAL_SIZE
         self._frame_index = 0
         self._next_frame = 0
@@ -116,6 +133,7 @@ class KeyboardCatWidget(Gtk.Box):
 
     def _on_destroy(self, *_args) -> None:
         self._cancel_idle()
+        self._stop_rotation_timer()
         if self._fit_source_id:
             GLib.source_remove(self._fit_source_id)
             self._fit_source_id = 0
@@ -126,8 +144,57 @@ class KeyboardCatWidget(Gtk.Box):
             self._bar_allocate_id = 0
 
     def set_style(self, name: object) -> None:
+        """New base cat from Settings: shown at once. The same base again
+        (another setting changed) keeps whichever cat is showing now."""
+        name = str(name or "")
+        if name == self._base_style:
+            return
+        self._base_style = name
+        self._presses_left = self._rotation[2]
+        self._show_cat(keyboard_cat_assets_dir(name))
+
+    def configure_rotation(self, mode: object, minutes: object, presses: object) -> None:
+        """Swap cats at random every ``minutes`` or every ``presses`` key
+        presses/clicks; ``off`` goes back to the base cat."""
+        mode = str(mode or ROTATION_OFF)
+        if mode not in (ROTATION_TIME, ROTATION_PRESSES):
+            mode = ROTATION_OFF
+        rotation = (mode, max(1, int(minutes or 1)), max(1, int(presses or 1)))
+        if rotation == self._rotation:
+            return
+        self._rotation = rotation
+        self._stop_rotation_timer()
+        self._presses_left = rotation[2]
+        if mode == ROTATION_TIME:
+            self._rotation_source_id = GLib.timeout_add_seconds(rotation[1] * 60, self._rotate_on_timer)
+        elif mode == ROTATION_OFF:
+            self._show_cat(keyboard_cat_assets_dir(self._base_style))
+
+    def _stop_rotation_timer(self) -> None:
+        if self._rotation_source_id:
+            GLib.source_remove(self._rotation_source_id)
+            self._rotation_source_id = 0
+
+    def _rotate_on_timer(self) -> bool:
+        self.rotate()
+        return True
+
+    def rotate(self) -> None:
+        """Show another cat, chosen at random (never the one on screen)."""
+        others = [name for name in available_cats() if name != self._assets.name]
+        if others:
+            self._show_cat(keyboard_cat_assets_dir(random.choice(others)))
+
+    def _count_press(self) -> None:
+        if self._rotation[0] != ROTATION_PRESSES:
+            return
+        self._presses_left -= 1
+        if self._presses_left <= 0:
+            self._presses_left = self._rotation[2]
+            self.rotate()
+
+    def _show_cat(self, folder: Path) -> None:
         """Switch to another cat folder; keeps the current pose."""
-        folder = keyboard_cat_assets_dir(name)
         if folder == self._assets:
             return
         self._assets = folder
@@ -226,15 +293,20 @@ class KeyboardCatWidget(Gtk.Box):
             self._on_key_press(code)
         elif kind == KEY_RELEASE:
             self._on_key_release(code)
+        elif kind == KEY_RESET:
+            # Devices were (re)opened: releases from before may be lost.
+            self._return_to_standy()
 
     def _on_key_press(self, code: int) -> None:
         if code < 0 or code in self._pressed_codes:
             return
         self._pressed_codes.add(code)
-        self._schedule_idle()
+        self._cancel_idle()
+        self._pressed_at = GLib.get_monotonic_time()
+        self._count_press()
         if not self._frames:
             return
-        # Every new physical press alternates paws (fast typing included).
+        # Every new physical press (key or click) alternates paws.
         self._frame_index = self._next_frame % len(self._frames)
         self._next_frame = (self._next_frame + 1) % len(self._frames)
         self._show_frame(self._frame_index)
@@ -243,23 +315,28 @@ class KeyboardCatWidget(Gtk.Box):
         if code < 0:
             return
         self._pressed_codes.discard(code)
-        if self._typing:
-            self._schedule_idle()
+        if self._pressed_codes or not self._typing:
+            return  # Something is still held: the paw stays down.
+        shown_ms = (GLib.get_monotonic_time() - self._pressed_at) // 1000
+        if shown_ms >= _MIN_FRAME_MS:
+            self._return_to_standy()
+        else:
+            self._schedule_idle(_MIN_FRAME_MS - shown_ms)
 
     def _cancel_idle(self) -> None:
         if self._idle_source_id:
             GLib.source_remove(self._idle_source_id)
             self._idle_source_id = 0
 
-    def _schedule_idle(self) -> None:
+    def _schedule_idle(self, delay_ms: int) -> None:
         self._cancel_idle()
-        self._idle_source_id = GLib.timeout_add(_IDLE_DELAY_MS, self._return_to_standy)
+        self._idle_source_id = GLib.timeout_add(max(1, int(delay_ms)), self._return_to_standy)
 
     def _return_to_standy(self) -> bool:
         self._cancel_idle()
-        # Releases can be lost when an evdev node is reopened or unplugged.
         self._pressed_codes.clear()
-        self._show_standy()
+        if self._typing or self._shown_pixbuf is not self._standy:
+            self._show_standy()
         return False
 
     def _show_standy(self) -> None:

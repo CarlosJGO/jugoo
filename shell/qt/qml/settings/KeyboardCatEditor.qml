@@ -4,12 +4,26 @@ import theme 1.0
 import Jugoo.Center 1.0
 
 // Chooses the bar cat: one card per folder in assets/cat/keyboard, each
-// showing that cat's idle sprite.
+// showing that cat's idle sprite. Below, whether cats swap by themselves
+// (barra.keyboard_cat_rotation*), edited here instead of in rows of their own.
 Rectangle {
     id: root
     property var definition: ({})
     property var value: ""
+    property var catalog: ({ categories: [], values: {} })
     readonly property string selected: String(value || definition.default || "")
+    readonly property var values: catalog.values || {}
+    readonly property string rotation: String(values["barra.keyboard_cat_rotation"] || "off")
+
+    function definitionOf(key) {
+        var cats = catalog.categories || []
+        for (var i = 0; i < cats.length; ++i) {
+            var settings = cats[i].settings || []
+            for (var j = 0; j < settings.length; ++j)
+                if (settings[j].key === key) return settings[j]
+        }
+        return ({ key: key })
+    }
 
     radius: Theme.r(12)
     color: Theme.surface("surface_alt")
@@ -91,6 +105,45 @@ Rectangle {
                     }
                 }
             }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.topMargin: 2
+            implicitHeight: 1
+            color: Theme.c("border", "#3a3358")
+        }
+        SettingRow {
+            objectName: "keyboard-cat-row-barra.keyboard_cat_rotation"
+            visible: true
+            Layout.fillWidth: true
+            Layout.leftMargin: -10
+            Layout.rightMargin: -10
+            color: "transparent"
+            border.width: 0
+            definition: root.definitionOf("barra.keyboard_cat_rotation")
+            value: root.values["barra.keyboard_cat_rotation"]
+        }
+        SettingRow {
+            objectName: "keyboard-cat-row-barra.keyboard_cat_rotation_minutes"
+            visible: root.rotation === "time"
+            Layout.fillWidth: true
+            Layout.leftMargin: -10
+            Layout.rightMargin: -10
+            color: "transparent"
+            border.width: 0
+            definition: root.definitionOf("barra.keyboard_cat_rotation_minutes")
+            value: root.values["barra.keyboard_cat_rotation_minutes"]
+        }
+        SettingRow {
+            objectName: "keyboard-cat-row-barra.keyboard_cat_rotation_presses"
+            visible: root.rotation === "presses"
+            Layout.fillWidth: true
+            Layout.leftMargin: -10
+            Layout.rightMargin: -10
+            color: "transparent"
+            border.width: 0
+            definition: root.definitionOf("barra.keyboard_cat_rotation_presses")
+            value: root.values["barra.keyboard_cat_rotation_presses"]
         }
     }
 }

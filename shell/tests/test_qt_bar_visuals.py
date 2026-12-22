@@ -61,6 +61,29 @@ Window { width: 51; height: 55; color: "transparent"; visible: true
         assert any(frame.pixelColor(x,y).alpha()>0 for x in range(51) for y in (53,54))
 
 
+def test_another_cat_fades_in_but_a_new_frame_does_not(visual):
+    _app,_api,engine,_warnings=visual
+    engine.loadData(b'''
+import QtQuick
+import "bar"
+Window { width: 51; height: 55; color: "transparent"; visible: true
+    KeyboardCat { objectName: "cat"; anchors.fill: parent }
+}
+''',QUrl.fromLocalFile(str(QML/'CatSwapProbe.qml')))
+    window=engine.rootObjects()[0];cat=window.findChild(QObject,'cat')
+    picture=window.findChild(QObject,'keyboard-cat-picture');leaving=window.findChild(QObject,'keyboard-cat-leaving')
+    url=lambda folder,name:QUrl.fromLocalFile(str(ROOT/'shell/assets/cat/keyboard'/folder/name))
+    cat.setProperty('source',url('morado','keyboard_standy.svg'));QTest.qWait(20)
+    assert not leaving.property('visible') and picture.property('opacity')==1
+    cat.setProperty('typing',True);cat.setProperty('source',url('morado','keyboard_frame1.svg'));QTest.qWait(20)
+    assert not leaving.property('visible')  # same cat, new pose: instant
+    cat.setProperty('source',url('serafin','keyboard_frame1.svg'));QTest.qWait(60)
+    assert leaving.property('visible') and leaving.property('source').toString().endswith('/morado/keyboard_frame1.svg')
+    assert 0<picture.property('opacity')<1 and picture.property('scale')<1
+    QTest.qWait(700)
+    assert not leaving.property('visible') and picture.property('opacity')==1 and picture.property('scale')==1
+
+
 def test_status_and_inactive_named_workspace_keep_their_colors(visual):
     _app,api,engine,_warnings=visual
     engine.load(QUrl.fromLocalFile(str(QML/'BarWindow.qml')))

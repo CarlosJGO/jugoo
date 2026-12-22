@@ -111,6 +111,11 @@ CLOCK_DATE_FORMAT = "%a · %d %b"
 
 # Keyboard cat: one folder per cat under shell/assets/cat/keyboard/.
 KEYBOARD_CAT_STYLE = "morado"
+# Swap to a random cat: "off", "time" (every N minutes) or "presses" (every N
+# key presses/clicks). The chosen cat above stays the base one.
+KEYBOARD_CAT_ROTATION = "off"
+KEYBOARD_CAT_ROTATION_MINUTES = 15
+KEYBOARD_CAT_ROTATION_PRESSES = 500
 # Pixel size is derived from pinned-apps / sibling height.
 # Keep 0 so the glyph can sit flush on the bar floor.
 KEYBOARD_CAT_VERTICAL_INSET = 0
