@@ -13,6 +13,7 @@ import threading
 import time
 from typing import Any
 
+from ... import config
 from ...eventbus import EventBus
 from ...hypr_socket import hypr_query
 from .bar_retract import (
@@ -55,6 +56,10 @@ class HyprlandError(RuntimeError):
 
 
 _TITLES_SETTLE_SEC = 0.15
+
+
+# Solo existe con Configuración → Juegos → Funciones de juego encendida.
+GAMING_WORKSPACE = "gaming"
 
 
 def _int(value: Any) -> int:
@@ -466,6 +471,7 @@ class HyprlandService:
                 "urgent",
                 "changefloatingmode",
                 "windowtitlev2",
+                "configreloaded",  # p. ej. al apagar las funciones de juego
             }:
                 snapshot = self._refresh_full()
                 self._emit(WORKSPACE_CHANGED, snapshot)
@@ -487,6 +493,10 @@ class HyprlandService:
         known_workspace_names = {record.name for record in records}
         for name in self._configured_workspace_names:
             if name in known_workspace_names:
+                continue
+            # Sigue escrito en la config de hypr aunque esté apagado; si de verdad
+            # existe (tiene ventanas), Hyprland ya lo listó arriba.
+            if name == GAMING_WORKSPACE and not config.GAMING_FEATURES_ENABLED:
                 continue
             records.append(
                 WorkspaceRecord(

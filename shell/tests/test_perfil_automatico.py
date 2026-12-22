@@ -124,6 +124,15 @@ def test_game_mode_can_be_disabled(monkeypatch):
     assert s.perfiles.estado.activo == EQUILIBRADO
 
 
+def test_game_features_off_means_no_game_mode(monkeypatch):
+    s = Escena(monkeypatch)
+    monkeypatch.setattr(config, 'GAMING_FEATURES_ENABLED', False)
+    assert s.escritorio(1, 'gaming') == EQUILIBRADO
+    monkeypatch.setattr(config, 'GAMING_FEATURES_ENABLED', True)
+    s.bus.emit('settings_changed', {'key': automatico.AJUSTE_FUNCIONES_JUEGO, 'value': True})
+    assert s.perfiles.estado.activo == RENDIMIENTO
+
+
 def test_auto_needs_sustained_load_and_sustained_calm(monkeypatch):
     s = Escena(monkeypatch, auto=True)
     assert s.pasar(60, uso=40) == EQUILIBRADO  # un vídeo

@@ -22,6 +22,7 @@ from ..sistema.battery import LOW_PERCENT, read_battery
 from .perfil import AHORRO, CPUFREQ, EQUILIBRADO, RENDIMIENTO, PerfilesEnergia
 
 AJUSTE_JUEGO, AJUSTE_AUTO = 'energia.modo_juego', 'energia.automatico'
+AJUSTE_FUNCIONES_JUEGO = 'juegos.funciones'
 WORKSPACE_JUEGO = 'gaming'
 _CADA_SEG = 5
 # Una ventana que no es un juego pasa un instante por gaming antes de que Hyprland la eche.
@@ -116,6 +117,8 @@ class PerfilAutomatico:
     # ── Qué perfil toca ──────────────────────────────────────────────────────
     def _juego(self) -> tuple[bool, bool]:
         """(hay algo en gaming, y además se está viendo)."""
+        if not config.GAMING_FEATURES_ENABLED:
+            return False, False
         snapshot = self._hyprland.snapshot
         abierto = snapshot is not None and any(
             workspace.name == WORKSPACE_JUEGO and workspace.windows for workspace in snapshot.workspaces)
@@ -198,7 +201,7 @@ class PerfilAutomatico:
         return False
 
     def _ajuste_cambio(self, payload: object) -> None:
-        if isinstance(payload, dict) and payload.get('key') in (AJUSTE_JUEGO, AJUSTE_AUTO):
+        if isinstance(payload, dict) and payload.get('key') in (AJUSTE_JUEGO, AJUSTE_AUTO, AJUSTE_FUNCIONES_JUEGO):
             if payload['key'] == AJUSTE_AUTO:
                 self._exigente = False
                 self._media = None

@@ -28,6 +28,7 @@ _WALLPAPER_MODE_CHOICES: tuple[tuple[str, str], ...] = (
 
 SettingType = Literal["bool", "int", "float", "string", "choice", "path"]
 ApplyMode = Literal["live", "reload", "restart"]
+GAMING_FEATURES_KEY = "juegos.funciones"
 
 APPLY_LIVE: ApplyMode = "live"
 APPLY_RELOAD: ApplyMode = "reload"
@@ -1747,6 +1748,22 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             unit="°C",
         ),
         # —— Juegos ——
+        SettingDef(
+            key=GAMING_FEATURES_KEY,
+            category=CategoryId.JUEGOS,
+            label="Funciones de juego",
+            description=(
+                "Activa o desactiva todo lo de juegos: el workspace gaming (los juegos van ahí y "
+                "Super+Shift+G marca uno), el panel de Steam, la recarga semanal de «Para ti» y "
+                "el modo juego de energía."
+            ),
+            value_type="bool",
+            default=shell_config.GAMING_FEATURES_ENABLED,
+            config_attr="GAMING_FEATURES_ENABLED",
+            apply=APPLY_LIVE,
+            tier="A",
+            section="General",
+        ),
         SettingDef(
             key="juegos.steam_extra_library_paths",
             category=CategoryId.JUEGOS,

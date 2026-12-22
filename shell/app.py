@@ -398,6 +398,7 @@ class ShellApplication(Gtk.Window):
         self.applications.start()
         self.steam_games.start()
         self.steam_launcher.start()
+        self.steam_controller.start()
         self.power_profiles.start()
         self.power_auto.start()
         self.battery_alerts.start()

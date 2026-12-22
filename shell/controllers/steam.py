@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import threading
 
 from gi.repository import GLib
 
+from .. import config
 from ..eventbus import EventBus
+from ..servicios.escritorio import juegos_hypr
+from ..settings.manager import SETTINGS_CHANGED
+from ..settings.schema import GAMING_FEATURES_KEY
 from ..models import SteamCatalogSnapshot, SteamGame
 from ..qt.host.steam import QtSteamPanel
 from ..servicios.steam.launch import (
@@ -33,6 +38,9 @@ _WEEKLY_CHECK_SEC = 6 * 3600
 class SteamController:
     """Opening the panel closes other overlays and rescans libraries off the GTK thread.
 
+    Also owns the "Funciones de juego" switch: off, the panel does not open, the
+    weekly refresh skips and Hyprland drops the gaming workspace rules.
+
     Choosing a game asks the launcher (via the bus) and closes the panel right
     away; a failed launch comes back as a Jugoo notification.
     """
@@ -57,6 +65,11 @@ class SteamController:
         event_bus.subscribe(STEAM_GAMES_CHANGED, self._on_games_changed)
         event_bus.subscribe(STEAM_GAME_ARTWORK_CHANGED, self._on_artwork_changed)
         event_bus.subscribe(STEAM_GAME_LAUNCH_FAILED, self._on_launch_failed)
+        event_bus.subscribe(SETTINGS_CHANGED, self._on_settings_changed)
+
+    def start(self) -> None:
+        """After the settings load: bring Hyprland in line with the saved switch."""
+        self._sync_hyprland()
 
     def bind_qt_host(self, host) -> None:
         self._panel.host = host
@@ -66,6 +79,8 @@ class SteamController:
         panel = self._panel
         if panel.is_effectively_open():
             panel.close_panel()
+            return
+        if not config.GAMING_FEATURES_ENABLED:
             return
         self._close_other_overlays()
         panel.set_snapshot(self._steam.snapshot)
@@ -84,6 +99,7 @@ class SteamController:
         self._event_bus.unsubscribe(STEAM_GAMES_CHANGED, self._on_games_changed)
         self._event_bus.unsubscribe(STEAM_GAME_ARTWORK_CHANGED, self._on_artwork_changed)
         self._event_bus.unsubscribe(STEAM_GAME_LAUNCH_FAILED, self._on_launch_failed)
+        self._event_bus.unsubscribe(SETTINGS_CHANGED, self._on_settings_changed)
         panel = self._panel
         if panel is not None:
             panel.dismiss_immediately()
@@ -94,8 +110,22 @@ class SteamController:
         return GLib.SOURCE_REMOVE
 
     def _weekly_check(self) -> bool:
-        self._insights.request()
+        if config.GAMING_FEATURES_ENABLED:
+            self._insights.request()
         return GLib.SOURCE_CONTINUE
+
+    def _on_settings_changed(self, payload: object) -> None:
+        if not isinstance(payload, dict) or payload.get("key") != GAMING_FEATURES_KEY:
+            return
+        if not config.GAMING_FEATURES_ENABLED:
+            self.close_panel()
+        self._sync_hyprland()
+
+    @staticmethod
+    def _sync_hyprland() -> None:
+        # hyprctl reload can take a moment: off the GTK thread.
+        enabled = bool(config.GAMING_FEATURES_ENABLED)
+        threading.Thread(target=juegos_hypr.sync, args=(enabled,), name="jugoo-juegos-hypr", daemon=True).start()
 
     def _request_insights(self, mode: str) -> None:
         self._event_bus.emit(STEAM_INSIGHTS_REFRESH_REQUESTED, mode)

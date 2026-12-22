@@ -284,6 +284,7 @@ def test_full_snapshot_includes_configured_workspace_missing_from_hypr_json() ->
         "workspaces": [],
         "activeworkspace": {"id": 1},
         "activewindow": {},
+        "monitors": [],
     }
 
     with mock.patch.object(service, "_json", side_effect=lambda command: payloads[command]):

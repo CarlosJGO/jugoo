@@ -2,6 +2,11 @@
 local M = {}
 local tag = "jugoo-game"
 
+-- Configuración → Juegos → Funciones de juego. Jugoo writes jugoo_juegos.lua
+-- (out of git); without it the game features stay on.
+local ok, state = pcall(require, "config.jugoo_juegos")
+M.enabled = not (ok and type(state) == "table" and state.enabled == false)
+
 function M.is_game(window)
     local tags = window and window.tags or {}
     if type(tags) == "string" then
@@ -17,6 +22,7 @@ function M.is_game(window)
 end
 
 function M.mark_active()
+    if not M.enabled then return end
     local window = hl.get_active_window()
     if not window or not window.mapped then return end
     local target = "address:" .. window.address
