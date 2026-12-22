@@ -352,6 +352,31 @@ Window {
                         ink: win.state.tasks && win.state.tasks.status === "alive" ? Theme.c("success") : Theme.c("info")
                     }
                     BarButton {
+                        id: weather; bar: win; target: "weather"
+                        readonly property var info: win.state.weather || ({})
+                        visible: !!info.visible
+                        width: visible ? weatherRow.implicitWidth + 10 : 0
+                        tooltip: info.tooltip || "Clima"
+                        Row {
+                            id: weatherRow
+                            anchors.centerIn: parent; spacing: 4
+                            // An old reading (no network for hours) stays, but dimmed.
+                            opacity: weather.info.stale ? 0.55 : 1
+                            Image {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 18; height: 18
+                                sourceSize.width: Math.round(width * dateBox.factor); sourceSize.height: Math.round(height * dateBox.factor)
+                                source: "image://themeIcon/" + encodeURIComponent(weather.info.icon || "weather-few-clouds-symbolic")
+                                        + "?tint=" + encodeURIComponent(Theme.c("primary"))
+                            }
+                            Text {
+                                objectName: "bar-weather-temp"
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: weather.info.temp || "--"; color: Theme.c("text"); font.pixelSize: 12; font.weight: Font.DemiBold
+                            }
+                        }
+                    }
+                    BarButton {
                         id: clock; bar: win; target: "clock"; tooltip: "Calendario y tareas"; width: Math.max(95, clockTime.implicitWidth + 6, clockDate.implicitWidth + 6)
                         Column {
                             anchors.centerIn: parent

@@ -13,6 +13,25 @@
 | Notificaciones | [`shell/servicios/notificaciones/notifications.py`](../../shell/servicios/notificaciones/notifications.py) | `org.freedesktop.Notifications` |
 | Energía | [`shell/servicios/energia/power.py`](../../shell/servicios/energia/power.py) | comandos de sesión |
 | Bandeja | [`shell/servicios/bandeja/tray.py`](../../shell/servicios/bandeja/tray.py) | D-Bus StatusNotifierItem |
+| Clima | [`shell/servicios/clima/servicio.py`](../../shell/servicios/clima/servicio.py) | MET Norway (pronóstico), Nominatim (nombres de lugar), GeoClue 2 (ciudad automática) |
+
+## Clima
+
+- La ciudad elegida en Configuración › Barra › Clima manda. Sin ciudad y con
+  «Ubicación automática», GeoClue da la ciudad (precisión de ciudad). En
+  Hyprland no hay agente de GeoClue: hace falta
+  `/etc/geoclue/conf.d/90-jugoo.conf` con `[com.jugoo.Shell] system=true`
+  (ver el README).
+- MET Norway se consulta cada 30 minutos como mucho (o cuando diga su
+  `Expires`), con `If-Modified-Since` y coordenadas de 2 decimales. Es gratis
+  también para uso comercial y exige un User-Agent con contacto
+  (`shell/servicios/clima/http.py`).
+- Nominatim solo se consulta al pulsar Buscar (su política prohíbe
+  autocompletar) y para nombrar la ubicación automática.
+- Caché: `~/.cache/waybar-shell/clima.json`. Sin red se muestra el último dato
+  con su hora; pasadas 3 h el botón se atenúa.
+- Sin hilos ni procesos residentes: un temporizador de GLib cada minuto y un
+  hilo corto cuando toca consultar.
 
 ## Regla para añadir una métrica
 

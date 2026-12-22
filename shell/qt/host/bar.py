@@ -37,7 +37,7 @@ _EVENTS = (
     "audio_changed", "media_changed", "media_display_mode_changed", "network_changed",
     "bluetooth_changed", "notifications_changed", "notifications_paused_changed",
     "tasks_changed", "settings_changed", "theme_changed", "workspace_accents_changed",
-    "monitor_changed", "task_watcher_heartbeat", "task_watcher_reminder",
+    "monitor_changed", "task_watcher_heartbeat", "clima_changed", "task_watcher_reminder",
     "task_watcher_ai_reminder", "downloads_changed", "fullscreen_changed", "floating_layout_changed",
 )
 
@@ -335,8 +335,13 @@ class QtBarHost:
                           "paused": shell.notification_service.paused,
                           "volume": round(system_volume.volume * 100) if system_volume else 0},
                 "clock": {"time": now.strftime(config.CLOCK_TIME_FORMAT), "date": now.strftime(config.CLOCK_DATE_FORMAT)},
+                "weather": self._weather_payload(),
                 "tasks": {"count": shell.tasks_service.snapshot.pending_today_count,
                           "status": shell.tasks_widget.watcher_status}}
+
+    def _weather_payload(self):
+        service = getattr(self.shell, "clima_service", None)
+        return service.payload_barra() if service is not None else {"visible": False}
 
     def _dock_payload(self, workspaces, focused):
         if not config.APP_DOCK_ENABLED:
@@ -468,6 +473,10 @@ class QtBarHost:
             elif key == "sound": shell.toggle_notifications()
             elif key == "tasks": shell.tasks_widget._on_button_clicked()
             elif key == "clock": shell.clock_widget._toggle_calendar()
+            elif key == "weather":
+                rect = payload.get("rect")
+                shell.control_center_controller.toggle_weather_panel(
+                    dict(zip(("x", "y", "width", "height"), rect)) if rect else None)
             elif key == "memory": shell.stats_widget._on_memory_press(widget, event)
             elif key == "media": shell.active_window_widget._on_open_zone_press(widget, event)
             elif key in {"previous", "play", "next"}:

@@ -45,6 +45,7 @@ from .servicios.portapapeles.servicio import ClipboardService
 from .servicios.audio.audio import AudioService
 from .servicios.audio.audio_visualizer import AudioVisualizerService
 from .servicios.bluetooth.bluetooth import BluetoothService
+from .servicios.clima import ServicioClima
 from .servicios.descargas import DescargasService
 from .servicios.color.attach import attach_color_service, detach_color_service
 from .servicios.sesion.aplicaciones_inicio import launch_startup_apps_once
@@ -159,6 +160,8 @@ class ShellApplication(Gtk.Window):
         self.media_service = MediaService(self.event_bus)
         self.keyboard_activity = KeyboardActivityService(self.event_bus)
         self.descargas_service = DescargasService(self.event_bus)
+        # Weather: a GLib minute check; HTTP only every 30 min, in a short thread.
+        self.clima_service = ServicioClima(self.event_bus, self.settings_manager.get)
         self.audio_visualizer = AudioVisualizerService(
             self.event_bus,
             self.media_service,
@@ -369,6 +372,12 @@ class ShellApplication(Gtk.Window):
         )
         for event in (TASKS_CHANGED, AIDYC_TASKS_CHANGED):
             self.event_bus.subscribe(event, self._on_tasks_panel_data_changed)
+        from .qt.host.weather import QtWeatherPanel
+        self.qt_center.weather = QtWeatherPanel(
+            self.qt_center, self.clima_service,
+            open_settings=lambda: self.qt_center.show(view="settings", category="barra"),
+        )
+        self.event_bus.subscribe("clima_changed", self.qt_center.weather.changed)
         from .qt.host.bar import QtBarHost
         self.qt_bar = QtBarHost(self, self.qt_center)
         self.qt_center.bar = self.qt_bar
@@ -421,6 +430,7 @@ class ShellApplication(Gtk.Window):
         self.task_watcher_bridge.start()
         GLib.idle_add(self._ensure_task_watcher)
         GLib.timeout_add(700, self._startup_briefing.schedule)
+        self.clima_service.start()
         play_login_sound_once(
             bool(self.settings_manager.get("general.sonido_inicio_sesion")),
             self.settings_manager.get("multimedia.startup_sound_path"),
@@ -879,6 +889,7 @@ class ShellApplication(Gtk.Window):
         self.battery_alerts.close()
         self.bluetooth_service.close()
         self.descargas_service.close()
+        self.clima_service.close()
         self.media_service.close()
         self.audio_visualizer.close()
         self.notification_service.close()

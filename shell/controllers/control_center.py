@@ -88,7 +88,11 @@ class ControlCenterController:
     def toggle_power_panel(self) -> None:
         self._toggle_qt_panel("power", self._power_widget.get_anchor_button())
 
-    def _toggle_qt_panel(self, view: str, button: Gtk.Widget) -> None:
+    def toggle_weather_panel(self, anchor: dict | None) -> None:
+        """The weather button lives only in the Qt bar: it sends its own rect."""
+        self._toggle_qt_panel("weather", None, anchor=anchor)
+
+    def _toggle_qt_panel(self, view: str, button: Gtk.Widget | None, anchor: dict | None = None) -> None:
         from ..window_identity import anchor_button_geometry
         shell = self._shell_window
         qt = getattr(shell, "qt_center", None)
@@ -102,8 +106,9 @@ class ControlCenterController:
         shell.pickers_controller.close_pickers()
         shell.steam_controller.close_panel()
         shell.applications_controller.close_launcher()
-        rect = anchor_button_geometry(button)
-        anchor = dict(x=rect.left, y=rect.top, width=rect.width, height=rect.height) if rect else None
+        if button is not None:
+            rect = anchor_button_geometry(button)
+            anchor = dict(x=rect.left, y=rect.top, width=rect.width, height=rect.height) if rect else None
         qt.toggle(view=view, anchor=anchor)
 
     def toggle_full_control_center(self) -> None:

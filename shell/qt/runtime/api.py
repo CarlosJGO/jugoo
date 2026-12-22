@@ -13,7 +13,7 @@ from ..host.process import write_pid
 from .client import BridgeClient
 
 _CENTER_VIEWS = frozenset({"search", "settings"})
-_ALL_VIEWS = frozenset({"search", "settings", "clipboard", "emoji", "notifications", "network", "bluetooth", "power", "tasks", "steam", "notes"})
+_ALL_VIEWS = frozenset({"search", "settings", "clipboard", "emoji", "notifications", "network", "bluetooth", "power", "tasks", "steam", "notes", "weather"})
 
 
 class CenterApi(QObject):
@@ -53,6 +53,10 @@ class CenterApi(QObject):
     bluetoothAnchorJsonChanged = pyqtSignal()
     networkJsonChanged = pyqtSignal()
     networkAnchorJsonChanged = pyqtSignal()
+    weatherJsonChanged = pyqtSignal()
+    weatherAnchorJsonChanged = pyqtSignal()
+    # Answer of weatherSearch(), from its thread: {"query", "results", "error"}.
+    weatherSearchDone = pyqtSignal(str)
     radialJsonChanged = pyqtSignal()
     notificationPopupHeightChanged = pyqtSignal()
     notificationsJsonChanged = pyqtSignal()
@@ -106,6 +110,8 @@ class CenterApi(QObject):
         self._bluetooth_anchor_json = "{}"
         self._network_json = "{}"
         self._network_anchor_json = "{}"
+        self._weather_json = "{}"
+        self._weather_anchor_json = "{}"
         self._radial_json = '{"visible":false}'
         self._notification_popup_height = 540
         self._notifications_json = "{}"
@@ -303,7 +309,7 @@ class CenterApi(QObject):
 
     @pyqtSlot(str, int)
     def panelResize(self, view, height):
-        if not self._visible or self._view != view or view not in {"network", "bluetooth", "power", "tasks"}:
+        if not self._visible or self._view != view or view not in {"network", "bluetooth", "power", "tasks", "weather"}:
             return
         state = json.loads(getattr(self, "_" + view + "_json"))
         payload = dict(view=view, height=height, session=state.get("session", -1))
@@ -506,6 +512,48 @@ class CenterApi(QObject):
         data["session"] = json.loads(self._bluetooth_json).get("session", -1)
         reply = self._safe_request("bluetooth.action", data)
         return "" if reply and reply.get("ok") else (reply or {}).get("error", "Sin conexión con Jugoo")
+
+    @pyqtProperty(str, notify=weatherJsonChanged)
+    def weatherJson(self):
+        return self._weather_json
+
+    @pyqtProperty(str, notify=weatherAnchorJsonChanged)
+    def weatherAnchorJson(self):
+        return self._weather_anchor_json
+
+    def _apply_weather(self, payload):
+        self._weather_json = json.dumps(payload, ensure_ascii=False)
+        self.weatherJsonChanged.emit()
+
+    @pyqtSlot()
+    def refreshWeather(self):
+        data = self._safe_request("weather.snapshot", {})
+        if data is not None:
+            self._apply_weather(data)
+
+    @pyqtSlot(str, result=str)
+    def weatherAction(self, kind):
+        data = dict(kind=kind, session=json.loads(self._weather_json).get("session", -1))
+        reply = self._safe_request("weather.action", data)
+        return "" if reply and reply.get("ok") else (reply or {}).get("error", "Sin conexión con Jugoo")
+
+    @pyqtSlot(str)
+    def weatherSearch(self, query):
+        """City search for Settings. Runs here, in a short thread: the host
+        answers on its UI thread and an HTTP wait there would freeze the bar."""
+        import threading
+
+        def search():
+            from ...servicios.clima import geocodificacion
+            try:
+                answer = {"results": geocodificacion.buscar(query), "error": ""}
+            except geocodificacion.ErrorRed:
+                answer = {"results": [], "error": "Sin conexión: no se pudo buscar"}
+            except geocodificacion.ErrorBusqueda as error:
+                answer = {"results": [], "error": str(error)}
+            self.weatherSearchDone.emit(json.dumps(answer | {"query": query}, ensure_ascii=False))
+
+        threading.Thread(target=search, name="jugoo-clima-buscar", daemon=True).start()
 
     @pyqtProperty(str, notify=networkJsonChanged)
     def networkJson(self):
@@ -1240,6 +1288,9 @@ class CenterApi(QObject):
             if view == "network":
                 self._network_anchor_json = json.dumps(anchor or {})
                 self.networkAnchorJsonChanged.emit()
+            if view == "weather":
+                self._weather_anchor_json = json.dumps(anchor or {})
+                self.weatherAnchorJsonChanged.emit()
             if view == "notifications":
                 if isinstance(anchor, dict):
                     self._notifications_anchor_json = json.dumps(anchor, ensure_ascii=False)
@@ -1264,6 +1315,8 @@ class CenterApi(QObject):
                 QTimer.singleShot(0, self.refreshPower)
             elif view == "tasks":
                 QTimer.singleShot(0, self.refreshTasks)
+            elif view == "weather":
+                QTimer.singleShot(0, self.refreshWeather)
             return
         if op == "hide":
             self._set_visible(False, animate=not bool(payload.get("immediate")))
@@ -1356,6 +1409,9 @@ class CenterApi(QObject):
         if op == "network.changed":
             self._apply_network(payload)
             return
+        if op == "weather.changed":
+            self._apply_weather(payload)
+            return
         if op == "notifications.changed":
             self._apply_notifications_payload(payload)
             return
@@ -1400,6 +1456,7 @@ class CenterApi(QObject):
         self._apply_steam(hello.get("steam") or {})
         self._apply_power(hello.get("power") or {})
         self._apply_tasks(hello.get("tasks") or {})
+        self._apply_weather(hello.get("weather") or {})
         pending = hello.get("pending_show")
         if isinstance(pending, dict):
             self._handle_push(Message(op="show", payload=pending))
@@ -1570,7 +1627,7 @@ class CenterApi(QObject):
             is_notifications = name == "jugoo-qt-notifications" or (
                 title.startswith(TITLE_QT_NOTIFICATIONS) and not is_deck
             )
-            if name in {"jugoo-qt-network", "jugoo-qt-bluetooth", "jugoo-qt-power", "jugoo-qt-tasks"}:
+            if name in {"jugoo-qt-network", "jugoo-qt-bluetooth", "jugoo-qt-power", "jugoo-qt-tasks", "jugoo-qt-weather"}:
                 panel_view = name.removeprefix("jugoo-qt-")
                 show_panel = visible and self._view == panel_view
                 if show_panel or self._view != panel_view or not self._animate_close:

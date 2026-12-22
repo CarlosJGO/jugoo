@@ -209,6 +209,19 @@ Tres clics seguidos en el gato de la barra abren una terminal que actualiza el s
 El gato baila cuando suena música: Strawberry, YouTube Music en cualquier espacio, o cualquier sonido en el espacio `Musica`. Se queda quieto con algo en pantalla completa. Se apaga en Configuración → Barra → «El gato baila con la música».
 
 
+### Clima
+
+La barra muestra la temperatura junto al reloj; al pulsarla se abre el pronóstico. Elige tu ciudad en **Configuración → Barra → Clima**. La ubicación automática necesita GeoClue (`geoclue`) y que autorices a Jugoo, porque Hyprland no trae agente:
+
+```ini
+# /etc/geoclue/conf.d/90-jugoo.conf
+[com.jugoo.Shell]
+allowed=true
+system=true
+users=
+```
+
+
 ### Recomendaciones y estadísticas de Steam
 
 Abre el panel con MainMod+ALT+S y elige **Para ti**. Allí aparecen juegos para estrenar y para retomar (con el porqué), lo último que jugaste, tu top de jugados y unas pocas curiosidades. **Otras ideas** cambia las sugerencias y **Actualizar** relee los datos sin esperar a la semana. Las sugerencias salen de toda tu biblioteca (incluida Steam Families), no solo de lo instalado: comparan las etiquetas y reseñas de cada juego con lo que más juegas. Si eliges uno sin instalar, Steam te ofrece instalarlo.

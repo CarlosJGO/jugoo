@@ -81,6 +81,9 @@ KNOWN_OPS = frozenset(
         "network.snapshot",
         "network.action",
         "network.changed",
+        "weather.snapshot",
+        "weather.action",
+        "weather.changed",
         "bar.state",
         "bar.live",
         "bar.snapshot",
@@ -119,7 +122,7 @@ KNOWN_OPS = frozenset(
 )
 
 _TASK_ACTIONS = frozenset({"view", "toggle", "delete", "snooze", "save", "sync", "login", "logout"})
-_SHOW_VIEWS = frozenset({"search", "settings", "clipboard", "emoji", "notifications", "network", "bluetooth", "power", "tasks", "steam", "notes"})
+_SHOW_VIEWS = frozenset({"search", "settings", "clipboard", "emoji", "notifications", "network", "bluetooth", "power", "tasks", "steam", "notes", "weather"})
 
 
 class BridgeError(ValueError):
@@ -228,7 +231,7 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("invalid Steam alternative")
         return
     if op == "panel.resize":
-        if payload.get("view") not in {"network", "bluetooth", "power", "tasks"}:
+        if payload.get("view") not in {"network", "bluetooth", "power", "tasks", "weather"}:
             raise BridgeError("invalid panel resize view")
         if type(payload.get("session")) is not int or type(payload.get("height")) is not int or not 100 <= payload["height"] <= 2000:
             raise BridgeError("invalid panel resize geometry")
@@ -280,6 +283,10 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("invalid bluetooth PIN")
         if "passkey" in payload and (type(payload["passkey"]) is not int or not 0 <= payload["passkey"] <= 999999):
             raise BridgeError("invalid bluetooth passkey")
+        return
+    if op == "weather.action":
+        if type(payload.get("session")) is not int or payload.get("kind") not in {"settings"}:
+            raise BridgeError("invalid weather action")
         return
     if op == "network.action":
         kind = payload.get("kind")

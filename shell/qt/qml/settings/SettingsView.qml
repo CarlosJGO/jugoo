@@ -21,6 +21,7 @@ Item {
         "sddm.background_mode": loginWallpaperEditor,
         "sddm.enabled": sddmEditor,
         "modo_noche.enabled": nightModeEditor,
+        "clima.ciudad_json": weatherCityEditor,
         "layout.modules_json": layoutEditor,
         "widgets.workspace_accent_colors_json": accentColorsEditor,
         "widgets.task_categories_json": taskCategoriesEditor,
@@ -223,6 +224,13 @@ Item {
         SddmEditor {
             definition: parent ? parent.definition : ({})
             value: root.valueOf(definition.key)
+        }
+    }
+    Component {
+        id: weatherCityEditor
+        WeatherCityEditor {
+            definition: parent ? parent.definition : ({})
+            value: root.valueOf(definition.key) || ""
         }
     }
     Component {

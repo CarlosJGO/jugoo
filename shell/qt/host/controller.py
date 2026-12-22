@@ -44,6 +44,8 @@ except ImportError:  # pragma: no cover — host always has GI in the shell
 _SHOW_RETRY_MS = 50
 _SHOW_RETRY_MAX = 40
 _NOTIFICATIONS_PUSH_COALESCE_MS = 40
+# Control panels anchored under a bar button; each is ``self.<view>``.
+_ANCHORED_PANELS = frozenset({"network", "bluetooth", "power", "tasks", "weather"})
 
 
 class QtCenterHost:
@@ -108,6 +110,8 @@ class QtCenterHost:
         self._power_anchor: dict[str, Any] = {}
         self._tasks_anchor: dict[str, Any] = {}
         self.tasks = None  # QtTasksPanel, bound by the shell (needs the task services)
+        self._weather_anchor: dict[str, Any] = {}
+        self.weather = None  # QtWeatherPanel, bound by the shell (needs ServicioClima)
         self._native_dialog_open = False
         self._outside_dismiss_epoch = 0
         self._volume_osd_payload: dict[str, Any] = {"visible": False}
@@ -269,6 +273,10 @@ class QtCenterHost:
             if self.tasks is None:
                 return
             self._tasks_anchor = dict(anchor or {})
+        if view == "weather":
+            if self.weather is None:
+                return
+            self._weather_anchor = dict(anchor or {})
         if view == "network":
             self._network_anchor = dict(anchor or {})
             if self.network.service is not None:
@@ -318,7 +326,7 @@ class QtCenterHost:
                 }))
 
         close_options = {}
-        if self._current_view in {"network", "bluetooth", "power", "tasks"}:
+        if self._current_view in _ANCHORED_PANELS:
             panel = getattr(self, self._current_view, None)
             if panel is not None and panel.geometry and titles:
                 close_options["card_rects"] = {titles[0]: tuple(panel.geometry[key] for key in ("x", "y", "width", "height"))}
@@ -346,6 +354,9 @@ class QtCenterHost:
         if self._current_view == "tasks":
             from ...identity import TITLE_QT_TASKS
             return (TITLE_QT_TASKS,)
+        if self._current_view == "weather":
+            from ...identity import TITLE_QT_WEATHER
+            return (TITLE_QT_WEATHER,)
         if self._current_view == "clipboard":
             return (TITLE_QT_CLIPBOARD,)
         if self._current_view == "emoji":
@@ -369,7 +380,7 @@ class QtCenterHost:
         epoch = getattr(self, "_outside_dismiss_epoch", 0)
         view = self._current_view
         titles = self._visible_card_titles()
-        anchor = dict((getattr(self, "_" + view + "_anchor", None) if view in {"network", "bluetooth", "power", "tasks"} else self._notifications_anchor) or {})
+        anchor = dict((getattr(self, "_" + view + "_anchor", None) if view in _ANCHORED_PANELS else self._notifications_anchor) or {})
         deck_open = bool(self._open_group_ids)
 
         def probe() -> None:
@@ -380,12 +391,12 @@ class QtCenterHost:
                 if notification_point_inside(point, anchor, deck_open):
                     return
             else:
-                if view in {"network", "bluetooth", "power", "tasks"} and (anchor.get("x", 0) <= point[0] < anchor.get("x", 0) + anchor.get("width", 0)
+                if view in _ANCHORED_PANELS and (anchor.get("x", 0) <= point[0] < anchor.get("x", 0) + anchor.get("width", 0)
                         and anchor.get("y", 0) <= point[1] < anchor.get("y", 0) + anchor.get("height", 0)):
                     return
                 from ...identity import qt_compositor_title
                 from ...ui.disintegrate_hide import _client_global_rect
-                panel = getattr(self, view, None) if view in {"network", "bluetooth", "power", "tasks"} else None
+                panel = getattr(self, view, None) if view in _ANCHORED_PANELS else None
                 if panel is not None and panel.geometry:
                     rects = [tuple(panel.geometry[key] for key in ("x", "y", "width", "height"))]
                 else:
@@ -424,7 +435,7 @@ class QtCenterHost:
             # Spawn rules must land before the Qt toplevel maps.
             if view == "notifications":
                 self._place_notifications_popup(payload.get("anchor"))
-            if view in {"network", "bluetooth", "power", "tasks"}:
+            if view in _ANCHORED_PANELS:
                 panel = getattr(self, view)
                 payload["anchor"] = panel.place(payload.get("anchor"))
                 self._server.broadcast(Message(op=view + ".changed", payload=panel.snapshot()))
@@ -504,6 +515,13 @@ class QtCenterHost:
                 return {"ok": False, "error": "Tareas no disponibles"}
             return self.tasks.handle(payload)
 
+        if op == "weather.snapshot":
+            return self.weather.snapshot() if self.weather is not None else {}
+        if op == "weather.action":
+            if self.weather is None:
+                return {"ok": False, "error": "Clima no disponible"}
+            return self.weather.handle(payload)
+
         if op == "power.snapshot":
             return self.power.snapshot()
         if op == "power.event":
@@ -540,11 +558,11 @@ class QtCenterHost:
                 self._pending_show = None
                 if self._current_view == "notifications":
                     self._place_notifications_popup(pending.get("anchor"))
-                if self._current_view in {"network", "bluetooth", "power", "tasks"}:
+                if self._current_view in _ANCHORED_PANELS:
                     pending["anchor"] = getattr(self, self._current_view).place(pending.get("anchor"))
             elif self._visible:
                 state["pending_show"] = {"view": self._current_view}
-                if self._current_view in {"network", "bluetooth", "power", "tasks"}:
+                if self._current_view in _ANCHORED_PANELS:
                     state["pending_show"]["anchor"] = getattr(self, self._current_view).place(getattr(self, "_" + self._current_view + "_anchor"))
             return {"op": "hello.ok", **state}
 
@@ -1168,6 +1186,7 @@ class QtCenterHost:
             "notifications": self._notifications_payload(),
             "power": self.power.snapshot() if getattr(self, "power", None) else {},
             "tasks": self.tasks.snapshot() if getattr(self, "tasks", None) else {},
+            "weather": self.weather.snapshot() if getattr(self, "weather", None) else {},
             "bluetooth": self.bluetooth.snapshot() if getattr(self, "bluetooth", None) else {},
             "notes": self.notes.snapshot() if getattr(self, "notes", None) else {},
             "steam": self.steam.snapshot() if getattr(self, "steam", None) else {},

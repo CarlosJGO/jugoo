@@ -24,6 +24,7 @@ from ...identity import (
     TITLE_QT_BLUETOOTH,
     TITLE_QT_POWER,
     TITLE_QT_TASKS,
+    TITLE_QT_WEATHER,
 )
 from .. import qml_dir
 from ..host.process import clear_pid, write_pid
@@ -80,6 +81,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         qml_root / "BluetoothWindow.qml",
         qml_root / "PowerWindow.qml",
         qml_root / "TasksWindow.qml",
+        qml_root / "WeatherWindow.qml",
         qml_root / "SteamWindow.qml",
         qml_root / "NotesWindow.qml",
         qml_root / "FloatingNotes.qml",
@@ -100,6 +102,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     engine.load(QUrl.fromLocalFile(str(qml_root / "BluetoothWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "PowerWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "TasksWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "WeatherWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "SteamWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "NotesWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "FloatingNotes.qml")))
@@ -112,7 +115,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (19 if radial_available else 15):
+    if len(roots) < (20 if radial_available else 16):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,
@@ -142,6 +145,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setTitle(TITLE_QT_POWER)
         elif name == "jugoo-qt-tasks":
             obj.setTitle(TITLE_QT_TASKS)
+        elif name == "jugoo-qt-weather":
+            obj.setTitle(TITLE_QT_WEATHER)
         elif name == "jugoo-qt-bluetooth":
             obj.setTitle(TITLE_QT_BLUETOOTH)
         elif name == "jugoo-qt-network":
