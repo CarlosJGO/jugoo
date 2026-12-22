@@ -147,6 +147,7 @@ Window {
                 anchors.fill: parent
                 visible: catSlot.catEnabled && opacity > 0
                 typing: !!win.live.cat && !!win.live.cat.typing
+                floor: win.live.cat && win.live.cat.floor > 0 ? win.live.cat.floor : 207 / 299
                 source: win.live.cat ? win.live.cat.source || "" : ""
                 opacity: catSlot.ringOn ? 0 : 1
                 scale: catSlot.ringOn ? 0.35 : catTap.pressed ? 0.88 : 1

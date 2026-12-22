@@ -768,6 +768,7 @@ class ShellApplication(Gtk.Window):
         from . import config as shell_config
 
         enabled = bool(shell_config.KEYBOARD_CAT_ENABLED)
+        self.keyboard_cat_widget.set_style(shell_config.KEYBOARD_CAT_STYLE)
         if enabled:
             self.keyboard_cat_widget.show()
             self.keyboard_activity.start()

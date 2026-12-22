@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 import gi
+import pytest
 
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk
@@ -18,10 +19,20 @@ from shell.servicios.teclado.actividad import (
     is_key_release_event,
     select_primary_keyboard,
 )
+from shell.servicios.teclado.gatos import (
+    FRAMES,
+    STANDY,
+    available_cats,
+    cat_choices,
+    cat_dir,
+    cats_root,
+    standy_uri,
+)
 from shell.widgets.barra.keyboard_cat import (
     KeyboardCatWidget,
     keyboard_cat_assets_dir,
     pixel_size_for_bar_height,
+    typing_floor,
 )
 
 
@@ -106,7 +117,7 @@ def test_frames_draw_on_the_same_bar_floor() -> None:
             with mock.patch("shell.widgets.barra.keyboard_cat.Gdk.cairo_set_source_pixbuf") as paint:
                 cat._draw_cat(area, cr)
             _pixbuf, _x, y = paint.call_args.args[1:]
-            expected_floor = 207 / 299 if typing else 1.0
+            expected_floor = cat._typing_floor if typing else 1.0
             assert y == 55 - cat._shown_pixbuf.get_height() * expected_floor
             cr.clip.assert_called_once()
     finally:
@@ -178,10 +189,49 @@ def test_discover_falls_back_to_proc(tmp_path: Path) -> None:
 
 
 def test_keyboard_cat_assets_exist() -> None:
-    root = keyboard_cat_assets_dir()
-    assert (root / "keyboard_standy.svg").is_file()
-    assert (root / "keyboard_frame1.svg").is_file()
-    assert (root / "keyboard_frame2.svg").is_file()
+    assert {"blanco", "morado", "mutante"} <= set(available_cats())
+    for name in available_cats():
+        for filename in (STANDY, *FRAMES):
+            assert (cats_root() / name / filename).is_file(), (name, filename)
+    assert keyboard_cat_assets_dir().name == "morado"  # the default cat
+
+
+def test_each_cat_brings_its_own_floor() -> None:
+    assert typing_floor(cat_dir("morado")) == pytest.approx(207 / 299)
+    assert typing_floor(cat_dir("blanco")) == pytest.approx(203 / 299)
+    assert typing_floor(cat_dir("mutante")) == pytest.approx(207 / 299)
+
+
+def test_unknown_or_escaping_cat_falls_back_to_a_real_folder() -> None:
+    for name in ("no-existe", "../../identity", "", None):
+        assert cat_dir(name) == cats_root() / available_cats()[0]
+    assert standy_uri("../blanco") == ""
+    assert standy_uri("morado").endswith("/morado/keyboard_standy.svg")
+    assert ("morado", "Morado") in cat_choices()
+
+
+def test_set_style_swaps_sprites_and_keeps_the_pose() -> None:
+    host = Gtk.Box()
+    bus = EventBus()
+    frames: list[object] = []
+    bus.subscribe("keyboard_cat_frame", lambda *_a: frames.append(1))
+    cat = KeyboardCatWidget(bus, host)
+    try:
+        cat.set_style("morado")
+        before = cat._standy
+        frames.clear()
+        cat.set_style("morado")  # same cat: nothing to do
+        assert not frames and cat._standy is before
+        cat.set_style("blanco")
+        assert cat._assets.name == "blanco" and cat._standy is not before
+        assert cat._shown_pixbuf is cat._standy and frames
+        assert cat._typing_floor == pytest.approx(203 / 299)
+        cat._on_key_press(30)
+        cat.set_style("morado")
+        assert cat._typing and cat._shown_pixbuf is cat._frames[cat._frame_index]
+    finally:
+        cat.destroy()
+        host.destroy()
 
 
 if __name__ == "__main__":

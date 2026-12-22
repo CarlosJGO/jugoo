@@ -33,10 +33,11 @@ def visual():
     assert not [warning for warning in warnings if 'not a wayland window' not in warning]
 
 
-@pytest.mark.parametrize('filename,typing,floor',[
-    ('keyboard_standy.svg',False,1),('keyboard_frame1.svg',True,207/299),('keyboard_frame2.svg',True,207/299),
+@pytest.mark.parametrize('folder,filename,typing,floor',[
+    ('morado','keyboard_standy.svg',False,1),('morado','keyboard_frame1.svg',True,207/299),('morado','keyboard_frame2.svg',True,207/299),
+    ('blanco','keyboard_standy.svg',False,1),('blanco','keyboard_frame1.svg',True,203/299),
 ])
-def test_cat_aligns_the_painted_image_not_its_letterbox(visual,filename,typing,floor):
+def test_cat_aligns_the_painted_image_not_its_letterbox(visual,folder,filename,typing,floor):
     _app,_api,engine,_warnings=visual
     engine.loadData(b'''
 import QtQuick
@@ -46,8 +47,8 @@ Window { width: 51; height: 55; color: "transparent"; visible: true
 }
 ''',QUrl.fromLocalFile(str(QML/'CatProbe.qml')))
     window=engine.rootObjects()[0];cat=window.findChild(QObject,'cat')
-    cat.setProperty('source',QUrl.fromLocalFile(str(ROOT/'shell/assets/cat/keyboard'/filename)))
-    cat.setProperty('typing',typing)
+    cat.setProperty('source',QUrl.fromLocalFile(str(ROOT/'shell/assets/cat/keyboard'/folder/filename)))
+    cat.setProperty('typing',typing);cat.setProperty('floor',floor)
     QTest.qWait(40)
     image=window.findChild(QObject,'keyboard-cat-picture')
     painted=image.property('paintedHeight');height=image.property('height')

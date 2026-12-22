@@ -150,6 +150,10 @@ class SettingsManager:
         definition = self._store.definition(key)
         if key == "tema.active" and self._theme_choices is not None:
             return self._theme_choices()
+        if key == "barra.keyboard_cat_style":
+            from ..servicios.teclado.gatos import cat_choices
+
+            return cat_choices()
         if key == "apariencia.ui_font" and self._font_choices is not None:
             from ..ui.fonts import SYSTEM_UI_FONT_CHOICE, normalize_ui_font
 
@@ -229,6 +233,7 @@ class SettingsManager:
         self._hooks["popups.volume_osd_hide_ms"] = self._apply_volume_osd
         self._hooks["widgets.workspace_accent_colors_json"] = self._apply_workspace_accents
         self._hooks["barra.keyboard_cat_enabled"] = self._apply_keyboard_cat
+        self._hooks["barra.keyboard_cat_style"] = self._apply_keyboard_cat
         self._hooks["multimedia.visualizer_enabled"] = self._apply_visualizer
         self._hooks["multimedia.visualizer_style"] = self._apply_visualizer
         self._hooks["ia.watcher_enabled"] = self._apply_task_watcher

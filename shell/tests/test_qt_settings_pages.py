@@ -93,3 +93,59 @@ Window { width: 640; height: 700; visible: true; color: "#14142a"
         window.hide()
         engine.deleteLater()
         app.processEvents()
+
+
+def test_keyboard_cat_picker_shows_each_idle_sprite_and_saves_the_click():
+    from PyQt6.QtCore import Qt
+    from shell.servicios.teclado.gatos import cat_choices
+
+    app = gui_application()
+    registered = CenterApi()
+    qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CenterApi", registered)
+    engine = QQmlApplicationEngine()
+    engine.addImportPath(str(QML))
+    engine.addImageProvider("themeIcon", ThemeIconProvider())
+    warnings = []
+    engine.warnings.connect(lambda rows: warnings.extend(row.toString() for row in rows))
+    engine.loadData(b'''
+import QtQuick
+import "settings"
+Window { width: 640; height: 700; visible: true; color: "#14142a"
+    SettingsView { objectName: "view"; anchors.fill: parent }
+}''', QUrl.fromLocalFile(str(QML / "CatPickerProbe.qml")))
+    window = engine.rootObjects()[0]
+    api = engine.singletonInstance("Jugoo.Center", "CenterApi") or registered
+    api._connected = True
+    sent = []
+    api._safe_request = lambda op, data: sent.append((op, data)) or {}
+    catalog = build_settings_catalog()
+    values = {item.key: item.default for item in catalog}
+    choices = lambda key: cat_choices() if key == "barra.keyboard_cat_style" else None
+    payload = serialize_settings_catalog(catalog, values, choices_for=choices)
+    try:
+        api._settings_json = json.dumps(payload)
+        api.settingsJsonChanged.emit()
+        window.findChild(QObject, "view").setProperty("categoryId", "barra")
+        QTest.qWait(60)
+        items = list(_items(window.contentItem()))
+        cards = {i.objectName()[len("keyboard-cat-choice-"):]: i for i in items
+                 if i.objectName().startswith("keyboard-cat-choice-")}
+        assert set(cards) == {name for name, _label in cat_choices()}
+        assert cards["morado"].property("current") and not cards["blanco"].property("current")
+        for card in cards.values():
+            sprite = next(i for i in _items(card) if i.objectName() == "keyboard-cat-sprite")
+            assert sprite.property("source").toString().endswith("/keyboard_standy.svg")
+            assert sprite.property("paintedHeight") > 0
+        flick = next(i for i in items if i.property("contentY") is not None and i.property("contentHeight") is not None)
+        flick.setProperty("contentY", max(0, cards["blanco"].mapToItem(flick.property("contentItem"), QPointF(0, 0)).y() - 100))
+        QTest.qWait(30)
+        if os.environ.get("JUGOO_PAGES_SHOTS"):
+            window.grabWindow().save(os.environ["JUGOO_PAGES_SHOTS"] + "/gatos.png")
+        spot = cards["blanco"].mapToScene(QPointF(cards["blanco"].width() / 2, cards["blanco"].height() / 2)).toPoint()
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=spot)
+        assert ("settings.set", {"key": "barra.keyboard_cat_style", "value": "blanco"}) in sent
+        assert not [w for w in warnings if "not a wayland window" not in w]
+    finally:
+        window.hide()
+        engine.deleteLater()
+        app.processEvents()

@@ -16,30 +16,43 @@ gi.require_version("GdkPixbuf", "2.0")
 
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
+from ... import config as shell_config
 from ...config import KEYBOARD_CAT_VERTICAL_INSET
 from ...eventbus import EventBus
-from ...identity import assets_dir
 from ...servicios.teclado.actividad import (
     KEY_PRESS,
     KEY_RELEASE,
     KEYBOARD_ACTIVITY,
     KEYBOARD_LISTENER_STATUS,
 )
-
-_STANDY = "keyboard_standy.svg"
-_FRAME1 = "keyboard_frame1.svg"
-_FRAME2 = "keyboard_frame2.svg"
+from ...servicios.teclado.gatos import FRAMES, STANDY, cat_dir
 
 _PROVISIONAL_SIZE = 22
 # Safety ceiling only (SVG blow-up guard). Real size tracks the bar height.
 _MAX_PIXEL_SIZE = 96
 _IDLE_DELAY_MS = 180
-# The typing assets include the lowered paw and marks below the bar floor.
+# The typing assets include the lowered paw and marks below the bar floor:
+# only this fraction of a frame (from the top) sits above it. Each cat gets
+# its own value from its file sizes; this is the fallback.
 _TYPING_FLOOR = 207 / 299
 
 
-def keyboard_cat_assets_dir() -> Path:
-    return assets_dir() / "cat" / "keyboard"
+def keyboard_cat_assets_dir(name: object = None) -> Path:
+    """Folder of the chosen cat (the configured one by default)."""
+    return cat_dir(shell_config.KEYBOARD_CAT_STYLE if name is None else name)
+
+
+def typing_floor(folder: Path) -> float:
+    """Part of a typing frame above the bar floor, so the body lines up with
+    the idle sprite: (idle height / width) / (frame height / width)."""
+    try:
+        _fmt, sw, sh = GdkPixbuf.Pixbuf.get_file_info(str(folder / STANDY))
+        _fmt, fw, fh = GdkPixbuf.Pixbuf.get_file_info(str(folder / FRAMES[0]))
+    except (GLib.Error, TypeError):
+        return _TYPING_FLOOR
+    if min(sw, sh, fw, fh) <= 0:
+        return _TYPING_FLOOR
+    return max(0.05, min(1.0, (sh / sw) / (fh / fw)))
 
 
 def pixel_size_for_bar_height(
@@ -68,6 +81,7 @@ class KeyboardCatWidget(Gtk.Box):
         self._event_bus = event_bus
         self._bar_host = bar_host
         self._assets = keyboard_cat_assets_dir()
+        self._typing_floor = typing_floor(self._assets)
         self._pixel_size = _PROVISIONAL_SIZE
         self._frame_index = 0
         self._next_frame = 0
@@ -110,6 +124,19 @@ class KeyboardCatWidget(Gtk.Box):
         if self._bar_allocate_id:
             self._bar_host.disconnect(self._bar_allocate_id)
             self._bar_allocate_id = 0
+
+    def set_style(self, name: object) -> None:
+        """Switch to another cat folder; keeps the current pose."""
+        folder = keyboard_cat_assets_dir(name)
+        if folder == self._assets:
+            return
+        self._assets = folder
+        self._typing_floor = typing_floor(folder)
+        self._reload_pixbufs(self._pixel_size)
+        if self._typing:
+            self._show_frame(self._frame_index)
+        else:
+            self._show_standy()
 
     def _on_listener_status(self, status: object) -> None:
         if status != "listening":
@@ -166,11 +193,9 @@ class KeyboardCatWidget(Gtk.Box):
 
     def _reload_pixbufs(self, pixel_size: int) -> None:
         size = max(1, min(int(pixel_size), _MAX_PIXEL_SIZE))
-        standy = self._load_pixbuf(_STANDY, size)
-        frame1 = self._load_pixbuf(_FRAME1, size)
-        frame2 = self._load_pixbuf(_FRAME2, size)
+        standy = self._load_pixbuf(STANDY, size)
         self._standy = standy
-        frames = tuple(p for p in (frame1, frame2) if p is not None)
+        frames = tuple(p for p in (self._load_pixbuf(name, size) for name in FRAMES) if p is not None)
         self._frames = frames if frames else ((standy,) if standy is not None else ())
         # Square requisition keeps SVG aspect ratio (width follows height).
         self._image.set_size_request(size, size)
@@ -258,7 +283,7 @@ class KeyboardCatWidget(Gtk.Box):
         if pixbuf is None:
             return False
         width, height = area.get_allocated_width(), area.get_allocated_height()
-        floor = _TYPING_FLOOR if self._typing else 1.0
+        floor = self._typing_floor if self._typing else 1.0
         x = (width - pixbuf.get_width()) / 2
         y = height - pixbuf.get_height() * floor
         cr.save()

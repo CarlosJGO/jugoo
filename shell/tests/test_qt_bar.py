@@ -12,6 +12,7 @@ from shell.models import (ActiveWindow, AudioSnapshot, BluetoothSnapshot, Hyprla
                           MediaSnapshot, NetworkSnapshot, Workspace)
 from shell.qt.bridge.protocol import BridgeError, Message, encode_message
 from shell.qt.host.bar import QtBarHost
+from shell.servicios.teclado.gatos import cat_dir
 from shell.servicios.sistema.system import SystemStats
 
 
@@ -26,7 +27,7 @@ def bar(monkeypatch):
                network_service=Mock(snapshot=NetworkSnapshot.empty()),
                bluetooth_service=Mock(snapshot=BluetoothSnapshot.empty()),
                stats_widget=Mock(_last_stats=SystemStats()),
-               keyboard_cat_widget=Mock(_typing=False,_frame_index=0),
+               keyboard_cat_widget=Mock(_typing=False,_frame_index=0,_assets=cat_dir("morado"),_typing_floor=207/299),
                tray_service=Mock(snapshots=()),
                notification_service=Mock(unread_count=0,paused=False),
                notifications_widget=Mock(),settings_manager=Mock(),

@@ -109,7 +109,8 @@ AUDIO_POLL_INTERVAL_SEC = 30.0
 CLOCK_TIME_FORMAT = "%I:%M %p"
 CLOCK_DATE_FORMAT = "%a · %d %b"
 
-# Keyboard cat (SVG frames under shell/assets/cat/keyboard/).
+# Keyboard cat: one folder per cat under shell/assets/cat/keyboard/.
+KEYBOARD_CAT_STYLE = "morado"
 # Pixel size is derived from pinned-apps / sibling height.
 # Keep 0 so the glyph can sit flush on the bar floor.
 KEYBOARD_CAT_VERTICAL_INSET = 0

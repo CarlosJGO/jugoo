@@ -830,6 +830,19 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             section="Indicadores",
         ),
         SettingDef(
+            key="barra.keyboard_cat_style",
+            category=CategoryId.BARRA,
+            label="Aspecto del gato",
+            description="Qué gato se muestra en la barra.",
+            value_type="choice",
+            default=shell_config.KEYBOARD_CAT_STYLE,
+            config_attr="KEYBOARD_CAT_STYLE",
+            apply=APPLY_LIVE,
+            choices=(),  # filled at runtime: one per folder in assets/cat/keyboard
+            tier="A",
+            section="Indicadores",
+        ),
+        SettingDef(
             key="barra.download_ring_enabled",
             category=CategoryId.BARRA,
             label="Círculo de descargas",

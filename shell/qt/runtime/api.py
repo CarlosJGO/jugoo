@@ -771,6 +771,13 @@ class CenterApi(QObject):
         return str(data.get("name") or "")
 
     @pyqtSlot(str, result=str)
+    def keyboardCatPreviewUrl(self, name: str) -> str:
+        """Idle sprite of a cat, read straight from the assets folder."""
+        from ...servicios.teclado.gatos import standy_uri
+
+        return standy_uri(name)
+
+    @pyqtSlot(str, result=str)
     def pickFile(self, title: str) -> str:
         """Host file chooser; JSON {path, name, command} or "" if cancelled."""
         data = self._safe_request("settings.pick_file", {"title": title or "Seleccionar archivo"})
