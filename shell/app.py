@@ -359,6 +359,9 @@ class ShellApplication(Gtk.Window):
         )
         power_panel.auto = self.power_auto
         self.actualizador = Actualizador(self._focus_process, self._notify_update)
+        # Crea lo que falte en ~/.config/hypr y abre instalar.sh si falta un paquete.
+        from .autorreparar import revisar_en_segundo_plano
+        revisar_en_segundo_plano(lambda: self.settings_manager.get("juegos.funciones") is not False)
         self.battery_alerts = AvisosBateria(self.notification_service.post, self.notification_service.dismiss)
         from .qt.host.tasks import QtTasksPanel
         self.qt_center.tasks = QtTasksPanel(

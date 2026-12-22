@@ -31,6 +31,16 @@ if "--qt-center" in sys.argv[1:]:
 
     raise SystemExit(qt_center_main())
 
+if "--reparar" in sys.argv[1:]:
+    from .autorreparar import main as reparar_main
+
+    raise SystemExit(reparar_main())
+
+# Sin GTK/PyQt6 la barra no carga: abre instalar.sh en vez de morir en un import.
+from .autorreparar import comprobar_antes_de_cargar
+
+comprobar_antes_de_cargar()
+
 from .app import main
 
 #Jugoo
