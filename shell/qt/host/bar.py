@@ -226,7 +226,7 @@ class QtBarHost:
 
     @property
     def height(self):
-        return bar_height(self._widget_scales())
+        return bar_height(config.BAR_HEIGHT, self._widget_scales())
 
     def _tray_icon(self, item):
         pixbuf = item.icon_pixbuf

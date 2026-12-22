@@ -76,6 +76,8 @@ Window {
         CenterApi.barEvent(JSON.stringify(payload))
     }
     function factor(widget) { return (state.widget_scales || {})[widget] || 1 }
+    // Height of a widget that gives up its spare room in a short bar, in its own px.
+    function fitted(natural, widget) { return Math.min(natural, height / factor(widget)) }
     function scheduleLayout() { layoutTimer.restart() }
     function reportLayout() {
         if (!visible || !screen) return
@@ -125,7 +127,7 @@ Window {
         onWidthChanged: win.scheduleLayout()
         ScaledWidget {
             bar: win; factor: win.factor("media"); anchors.verticalCenter: parent.verticalCenter
-            MediaBlock { id: media; bar: win; payload: win.state.media || ({}) }
+            MediaBlock { id: media; height: win.fitted(51, "media"); bar: win; payload: win.state.media || ({}) }
         }
         ScaledWidget {
             id: radialBox
@@ -180,7 +182,7 @@ Window {
                 DownloadRing {
                     id: downloadRing
                     objectName: "bar-download-ring"
-                    width: 42; height: 42
+                    width: height; height: Math.min(42, catSlot.height - 2)
                     anchors.centerIn: parent
                     visible: opacity > 0
                     active: catSlot.ringOn
@@ -220,7 +222,8 @@ Window {
             id: statusBox
             bar: win; factor: win.factor("status"); anchors.verticalCenter: parent.verticalCenter
             Rectangle {
-                width: status.width + 4; height: 51; radius: 0
+                id: statusPanel
+                width: status.width + 4; height: win.fitted(51, "status"); radius: 0
                 color: Theme.surface("surface"); border.width: 0; border.color: Theme.c("border")
                 Row {
                     id: status
@@ -230,7 +233,7 @@ Window {
                         id: soundControl
                         property bool volumeOpen: false
                         readonly property int volume: win.state.sound ? win.state.sound.volume || 0 : 0
-                        width: volumeOpen ? 150 : 26; height: 49
+                        width: volumeOpen ? 150 : 26; height: statusPanel.height - 2
                         clip: true
                         Behavior on width { enabled: Theme.animations; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                         function close() { volumeOpen = false; volumeCloseTimer.stop() }
@@ -249,7 +252,7 @@ Window {
                         }
                         BarButton {
                             // Anchored right: the slider unfolds to the left and the icon stays under the cursor.
-                            id: sound; factor: statusBox.factor; anchors.right: parent.right; radius: 0; width: 26; height: 49; iconSize: 17; bar: win; target: "sound"
+                            id: sound; factor: statusBox.factor; anchors.right: parent.right; radius: 0; width: 26; height: statusPanel.height - 2; iconSize: 17; bar: win; target: "sound"
                             icon: win.state.sound ? win.state.sound.icon || "" : ""
                             badge: win.state.sound ? win.state.sound.unread || 0 : 0
                             tooltip: soundControl.volumeOpen ? "" : "Sonido y notificaciones · clic derecho: volumen"
@@ -298,17 +301,17 @@ Window {
                         }
                         Binding { target: volumeSlider; property: "value"; value: soundControl.volume; when: !volumeSlider.pressed }
                     }
-                    BarButton { id: network; factor: statusBox.factor; radius: 0; bar: win; target: "network"; visible: !!icon; width: visible ? 26 : 0; height: 49; iconSize: 17; icon: win.state.network ? win.state.network.icon || "" : ""; tooltip: win.state.network ? win.state.network.tooltip || "" : ""
+                    BarButton { id: network; factor: statusBox.factor; radius: 0; bar: win; target: "network"; visible: !!icon; width: visible ? 26 : 0; height: statusPanel.height - 2; iconSize: 17; icon: win.state.network ? win.state.network.icon || "" : ""; tooltip: win.state.network ? win.state.network.tooltip || "" : ""
                         ink: Theme.networkInk(win.state.network ? win.state.network.state : "")
                         pulse: !!win.state.network && win.state.network.state === "connecting"
                     }
-                    BarButton { id: bluetooth; factor: statusBox.factor; radius: 0; width: 26; height: 49; iconSize: 17; bar: win; target: "bluetooth"; icon: win.state.bluetooth ? win.state.bluetooth.icon || "" : ""; tooltip: win.state.bluetooth ? win.state.bluetooth.tooltip || "" : ""; ink: Theme.bluetoothInk(win.state.bluetooth ? win.state.bluetooth.state : ""); pulse: !!win.state.bluetooth && win.state.bluetooth.state === "discovering" }
+                    BarButton { id: bluetooth; factor: statusBox.factor; radius: 0; width: 26; height: statusPanel.height - 2; iconSize: 17; bar: win; target: "bluetooth"; icon: win.state.bluetooth ? win.state.bluetooth.icon || "" : ""; tooltip: win.state.bluetooth ? win.state.bluetooth.tooltip || "" : ""; ink: Theme.bluetoothInk(win.state.bluetooth ? win.state.bluetooth.state : ""); pulse: !!win.state.bluetooth && win.state.bluetooth.state === "discovering" }
                     Row {
                         id: battery
                         readonly property var info: win.state.battery || ({})
                         readonly property color ink: Theme.batteryInk(info.state || "")
                         visible: !!info.visible
-                        height: 49; spacing: 1; leftPadding: 2; rightPadding: 4
+                        height: statusPanel.height - 2; spacing: 1; leftPadding: 2; rightPadding: 4
                         Accessible.role: Accessible.Button
                         Accessible.name: info.tooltip || ""
                         TapHandler {
@@ -387,7 +390,7 @@ Window {
         id: workspaceViewport
         x: left.x + left.width + 8
         width: Math.max(0, right.x - x - 8)
-        height: 44 * workspacesBox.factor; anchors.verticalCenter: parent.verticalCenter
+        height: win.fitted(44, "workspaces") * workspacesBox.factor; anchors.verticalCenter: parent.verticalCenter
         contentWidth: workspacesBox.width; contentHeight: height
         clip: true; boundsBehavior: Flickable.StopAtBounds
         interactive: contentWidth > width
@@ -398,6 +401,7 @@ Window {
             WorkspaceStrip {
                 id: workspaces
                 factor: workspacesBox.factor
+                viewHeight: win.fitted(44, "workspaces")
                 bar: win; workspaces: win.state.workspaces || []
             }
         }

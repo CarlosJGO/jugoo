@@ -46,17 +46,22 @@ def test_manual_sizes_stay_in_range():
     assert manual_sizes('{"tray": 5, "date": 900}') == {"tray": 60, "date": 130}
 
 
-def test_bar_grows_for_big_widgets_and_never_shrinks():
-    assert bar_height(widget_scales(100, "{}")) == bar_height(widget_scales(60, "{}")) == 55
-    assert bar_height(widget_scales(130, "{}")) == 71
-    assert bar_height(widget_scales(100, '{"power": 120}')) == 55  # still fits
+def test_bar_height_is_the_chosen_one_unless_widgets_do_not_fit():
+    assert bar_height(55, widget_scales(130, "{}")) == 55
+    assert bar_height(44, widget_scales(100, '{"cat": 130}')) == 44  # the cat has air above
+    assert bar_height(30, widget_scales(100, "{}")) == 40
+    assert bar_height(30, widget_scales(80, "{}")) == 32
+    assert bar_height(30, widget_scales(110, "{}")) == 44
+    assert bar_height(80, widget_scales(60, "{}")) == 80
 
 
 def test_bar_state_carries_sizes_and_height(bar, monkeypatch):  # noqa: F811
     monkeypatch.setattr(config, "BAR_WIDGET_SCALE", 130)
     monkeypatch.setattr(config, "BAR_WIDGET_SCALES_JSON", '{"date": 70}')
     payload = bar.snapshot()
-    assert payload["height"] == 71 and payload["widget_scales"]["date"] == 0.7
+    assert payload["height"] == 55 and payload["widget_scales"]["date"] == 0.7
+    monkeypatch.setattr(config, "BAR_HEIGHT", 71)
+    assert bar.snapshot()["height"] == 71
     assert payload["widget_scales"]["media"] == 1.3
     bar.set_retract(200)
     assert bar.retract == 71  # hides the whole bar, not just 55 px
@@ -86,14 +91,15 @@ def test_bar_draws_each_size_and_reports_where_things_are(bar, monkeypatch):  # 
     sent = []
     api._safe_request = lambda op, data: sent.append(data) or {}
 
-    def show(general, manual="{}"):
+    def show(general, manual="{}", height=55):
+        monkeypatch.setattr(config, "BAR_HEIGHT", height)
         monkeypatch.setattr(config, "BAR_WIDGET_SCALE", general)
         monkeypatch.setattr(config, "BAR_WIDGET_SCALES_JSON", manual)
         sent.clear()
         api._handle_push(Message(op="bar.state", payload=bar.snapshot()))
         QTest.qWait(300)
         if SHOTS:
-            window.grabWindow().save(f"{SHOTS}/barra-{general}-{len(manual)}.png")
+            window.grabWindow().save(f"{SHOTS}/barra-{general}-{len(manual)}-{height}.png")
         return [p for p in sent if p["kind"] == "layout"][-1]["anchors"]
 
     try:
@@ -107,7 +113,19 @@ def test_bar_draws_each_size_and_reports_where_things_are(bar, monkeypatch):  # 
         mixed = show(80, '{"power": 100}')
         assert mixed["power"][2] == normal["power"][2] and mixed["settings"][2] == small["settings"][2]
 
-        big = show(130)
+        for size, asked, real in ((100, 44, 44), (100, 30, 40), (80, 30, 32), (130, 55, 55)):
+            short = show(size, height=asked)
+            assert window.height() == real
+            for key, (_x, y, _w, h) in short.items():
+                drawn = h if size >= 100 else h * size / 100
+                middle = y + h / 2
+                if key.startswith("workspace:"):  # overhang their clipped strip
+                    drawn -= 7 * size / 100
+                assert middle - drawn / 2 >= -1 and middle + drawn / 2 <= real + 1, (size, key, y, h)
+            slot = window.findChild(QObject, "bar-cat-slot")
+            assert slot.mapToScene(QPointF(0, slot.property("height"))).y() == pytest.approx(real)
+
+        big = show(130, height=71)
         assert window.height() == 71
         assert all(y >= 0 and y + h <= 71 for _x, y, _w, h in big.values()), big
         # The cat still stands on the lower edge of the bar.
@@ -117,6 +135,47 @@ def test_bar_draws_each_size_and_reports_where_things_are(bar, monkeypatch):  # 
         sent.clear()
         QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=QPoint(x + w - 2, y + h - 2))
         assert any(p.get("target") == "power" for p in sent)
+        assert not [w for w in warnings if "not a wayland window" not in w]
+    finally:
+        window.hide()
+        engine.deleteLater()
+        app.processEvents()
+
+
+def test_media_block_is_wide_only_while_something_sounds(bar):  # noqa: F811
+    app, engine, warnings, registered = _engine()
+    engine.load(QUrl.fromLocalFile(str(QML / "BarWindow.qml")))
+    window = engine.rootObjects()[0]
+    api = engine.singletonInstance("Jugoo.Center", "CenterApi") or registered
+    api._connected = True
+    api._safe_request = lambda op, data: {}
+    media = window.findChild(QObject, "bar-media")
+
+    def spectrum(visible):
+        api._handle_push(Message(op="bar.spectrum", payload={"visible": visible, "bars": [0.5] * 8}))
+
+    try:
+        window.setWidth(1366)
+        payload = bar.snapshot()
+        payload["media"]["show_spectrum"] = True
+        api._handle_push(Message(op="bar.state", payload=payload))
+        spectrum(False)
+        QTest.qWait(50)
+        assert media.property("width") == 168
+        spectrum(True)
+        QTest.qWait(80)
+        assert 168 < media.property("width") < 280  # on its way, no jump
+        QTest.qWait(500)
+        assert media.property("width") == 280
+        # Between two songs it stays open; after a while in silence it folds.
+        spectrum(False)
+        QTest.qWait(600)
+        spectrum(True)
+        QTest.qWait(1200)
+        assert media.property("width") == 280
+        spectrum(False)
+        QTest.qWait(2200)
+        assert media.property("width") == 168
         assert not [w for w in warnings if "not a wayland window" not in w]
     finally:
         window.hide()

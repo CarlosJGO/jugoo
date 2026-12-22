@@ -196,7 +196,11 @@ Además de aplicaciones, el buscador (MainMod+Espacio) entiende:
 
 ### Tamaño de los widgets de la barra
 
-En **Configuración → Barra → Tamaño de los widgets**, «General» agranda o encoge todos a la vez (60–130 %) y cada widget tiene además su propio control. El que muevas a mano deja de seguir al general; «Nivelar todos» los devuelve a ese número. La barra solo crece si algún widget agrandado no cabe.
+En **Configuración → Barra → Tamaño de los widgets**, «General» agranda o encoge todos a la vez (60–130 %) y cada widget tiene además su propio control. El que muevas a mano deja de seguir al general; «Nivelar todos» los devuelve a ese número.
+
+En la misma categoría, **Alto de la barra** (30–80 px) la hace más baja o más alta. Nunca baja de lo que necesitan los widgets: 40 px con todos al 100 %, 32 px al 80 %.
+
+El bloque de la izquierda (ventana activa y música) solo se alarga mientras suena algo, para dejar sitio al visualizador.
 
 ### Actualizar el sistema
 

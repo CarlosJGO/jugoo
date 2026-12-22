@@ -4,29 +4,42 @@ import theme 1.0
 
 Item {
     id: root
+    objectName: "bar-media"
     property var bar
     property var payload: ({})
-    width: bar.state.active_width || 280; height: 51
+    // Full width only while the spectrum has something to draw.
+    readonly property bool sounding: !!payload.show_spectrum && !!bar.spectrum && !!bar.spectrum.visible
+    property bool expanded: false
+    readonly property int fullWidth: bar.state.active_width || 280
+    onSoundingChanged: {
+        if (sounding) { shrinkTimer.stop(); expanded = true }
+        else shrinkTimer.restart()
+    }
+    // Longer than the gap between two songs, so it does not fold and unfold.
+    Timer { id: shrinkTimer; interval: 1500; onTriggered: root.expanded = false }
+    // A fixed short width, not the title's: the bar would shift on every focus change.
+    width: expanded ? fullWidth : Math.round(fullWidth * 0.6); height: 51
+    Behavior on width { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic } }
     clip: true
     Spectrum {
         anchors.fill: parent
-        anchors.leftMargin: root.payload.mode === "player" ? 46 : 0
+        anchors.leftMargin: root.payload.mode === "player" ? cover.width - 2 : 0
         visible: !!root.payload.show_spectrum
         payload: bar.spectrum
         style: bar.state.visualizer_style || "cava"
     }
     Image {
         id: cover
-        x: 1; y: 1; width: 48; height: 49
+        x: 1; y: 1; width: height - 1; height: root.height - 2
         visible: root.payload.mode === "player" && !root.payload.busy
         source: root.payload.artwork ? "file://" + root.payload.artwork : "image://themeIcon/audio-x-generic-symbolic?tint=" + encodeURIComponent(Theme.c("text_muted"))
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
     }
-    BusyIndicator { x: 2; y: 3; width: 44; height: 44; running: !!root.payload.busy; visible: running }
+    BusyIndicator { anchors.centerIn: cover; width: cover.width - 4; height: width; running: !!root.payload.busy; visible: running }
     Column {
         objectName: "media-metadata"
-        x: root.payload.mode === "player" ? 56 : 10
+        x: root.payload.mode === "player" ? cover.width + 8 : 10
         anchors.top: parent.top
         width: parent.width - x - (root.payload.mode === "player" ? 10 : 35)
         Text { width: parent.width; text: root.payload.title || "Jugoo"; textFormat: Text.PlainText; color: Theme.c("text"); font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideRight }

@@ -8,6 +8,8 @@ Item {
     property var workspaces: []
     property int dragSource: 0
     property real factor: 1
+    // What the bar shows of the strip; cells overhang it by 3.5 px on each side.
+    property real viewHeight: 44
     property var hoveredWorkspaceId: null
     implicitWidth: workspaceRow.implicitWidth
     implicitHeight: workspaceRow.implicitHeight
@@ -99,7 +101,7 @@ Item {
                 required property int index
                 property var ws: strip.workspaces[index] || ({icons: []})
                 width: Math.max(27, icons.width + 10) + (ws.extra > 0 ? 15 : 0) + (ws.id < 1 ? 12 : 0)
-                height: 51
+                height: strip.viewHeight + 7
                 radius: 0
                 color: "transparent"
                 border.width: 0
@@ -120,7 +122,7 @@ Item {
                     readonly property bool horizontalTriple: count === 3
                     readonly property int columns: horizontalTriple ? count : Math.ceil(count / 2)
                     width: count ? columns * 21 + (columns - 1) * 3 : 15
-                    height: 44
+                    height: strip.viewHeight
                     anchors.centerIn: parent
                     anchors.horizontalCenterOffset: cell.ws.extra > 0 ? -7.5 : 0
                     Image {
@@ -169,7 +171,7 @@ Item {
                                ? index * 24 + (21 - width) / 2
                                : (icons.columns - 1 - Math.floor(index / 2)) * 24 + (21 - width) / 2
                             y: icons.count === 1 || icons.horizontalTriple ? (icons.height - height) / 2
-                                                                           : (index % 2) * 22 + (22 - height) / 2
+                                                                           : (index % 2) * icons.height / 2 + (icons.height / 2 - height) / 2
                             sourceSize.width: Math.round(width * strip.factor); sourceSize.height: Math.round(height * strip.factor)
                             source: app.icon.indexOf("/") === 0 ? "file://" + app.icon : "image://themeIcon/" + encodeURIComponent(app.icon)
                         }

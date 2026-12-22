@@ -50,6 +50,8 @@ WORKSPACES_PER_BLOCK = 3
 # Layer-shell top inset. 0 anchors the bar flush with the monitor edge (y=0).
 TOP_MARGIN = 0
 
+# Bar height in px. Grows by itself when the widgets need more (widget_sizes.py).
+BAR_HEIGHT = 55
 # Size of the bar widgets, in %: all of them, and those set by hand ({"tray": 90}).
 BAR_WIDGET_SCALE = 100
 BAR_WIDGET_SCALES_JSON = "{}"
