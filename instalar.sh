@@ -7,6 +7,7 @@
 #                            sin preguntas (para otros instaladores): obligatorias
 #                            sí, opcionales solo con --opcionales, sin AUR, y
 #                            acomodador.py salvo con --sin-hypr
+#   --sin-hypr               no ejecuta acomodador.py (también al preguntar)
 #
 # Se ejecuta en una terminal visible para poder escribir la contraseña de sudo.
 # Si se lanza sin terminal (p. ej. doble clic), se reabre en una.
@@ -302,7 +303,10 @@ done
 echo
 say "${bold}3) Integración con Hyprland${reset}"
 say "   Instala el comando 'jugoo', copia binds/reglas a ~/.config/hypr/config y exporta el tema."
-if ASK_ANSWER=$([ "$SKIP_HYPR" = 1 ] && echo N) ask "¿Ejecutar ahora acomodador.py?" S; then
+if [ "$SKIP_HYPR" = 1 ]; then
+    # También sin --si: quien pasa --sin-hypr gestiona ~/.config/hypr por su cuenta.
+    say "   Omitido (--sin-hypr)."
+elif ask "¿Ejecutar ahora acomodador.py?" S; then
     flags=(--skip-packages)
     [ "$DRY_RUN" = 1 ] && flags+=(--dry-run)
     if ! python3 -c 'import gi' >/dev/null 2>&1; then
