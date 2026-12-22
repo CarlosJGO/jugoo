@@ -46,6 +46,7 @@ from .servicios.audio.audio import AudioService
 from .servicios.audio.audio_visualizer import AudioVisualizerService
 from .servicios.bluetooth.bluetooth import BluetoothService
 from .servicios.clima import ServicioClima
+from .servicios.teclado.gato import GatoTeclado
 from .servicios.descargas import DescargasService
 from .servicios.color.attach import attach_color_service, detach_color_service
 from .servicios.sesion.aplicaciones_inicio import launch_startup_apps_once
@@ -78,7 +79,6 @@ from .widgets.barra.bluetooth import BluetoothWidget
 from .widgets.barra.clock import ClockWidget
 from .widgets.barra.ethernet import EthernetWidget
 from .widgets.barra.wifi import WifiWidget
-from .widgets.barra.keyboard_cat import KeyboardCatWidget
 from .widgets.barra.notifications import NotificationsWidget
 from .widgets.barra.pinned_apps import PinnedAppsWidget
 from .widgets.barra.power import PowerWidget
@@ -222,8 +222,7 @@ class ShellApplication(Gtk.Window):
             on_radial_launcher=self.toggle_radial_launcher_from_bar,
         )
         self.layout.left.add(self.pinned_apps_widget)
-        self.keyboard_cat_widget = KeyboardCatWidget(self.event_bus, self._bar_host)
-        self.layout.left.add(self.keyboard_cat_widget)
+        self.keyboard_cat = GatoTeclado(self.event_bus, self.hyprland.is_locked)
 
         self.ethernet_widget = EthernetWidget(self.event_bus, self.network_service)
         self.wifi_widget = WifiWidget(self.event_bus, self.network_service)
@@ -774,18 +773,17 @@ class ShellApplication(Gtk.Window):
         from . import config as shell_config
 
         enabled = bool(shell_config.KEYBOARD_CAT_ENABLED)
-        cat = self.keyboard_cat_widget
+        cat = self.keyboard_cat
         cat.set_style(shell_config.KEYBOARD_CAT_STYLE)
         cat.configure_rotation(
             shell_config.KEYBOARD_CAT_ROTATION if enabled else "off",
             shell_config.KEYBOARD_CAT_ROTATION_MINUTES,
             shell_config.KEYBOARD_CAT_ROTATION_PRESSES,
         )
+        cat.activar(enabled)
         if enabled:
-            self.keyboard_cat_widget.show()
             self.keyboard_activity.start()
         else:
-            self.keyboard_cat_widget.hide()
             self.keyboard_activity.close()
 
     def _configure_layer_shell(self) -> None:
@@ -890,6 +888,7 @@ class ShellApplication(Gtk.Window):
         self.bluetooth_service.close()
         self.descargas_service.close()
         self.clima_service.close()
+        self.keyboard_cat.cerrar()
         self.media_service.close()
         self.audio_visualizer.close()
         self.notification_service.close()

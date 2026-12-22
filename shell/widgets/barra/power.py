@@ -88,16 +88,21 @@ class PowerWidget(ShellModule):
         }.get(action)
         if handler is None:
             return
-        # Suspend waits for hyprlock; keep the GTK loop responsive.
         if action == ACTION_SUSPEND:
-            threading.Thread(
-                target=self._run_power_handler,
-                args=(action, handler),
-                daemon=True,
-                name="jugoo-suspend",
-            ).start()
+            # The lock screen would hide the cat: let it say goodbye first.
+            GLib.timeout_add(max(1, self._shell_window.keyboard_cat.despedir()), self._suspend, handler)
             return
         self._run_power_handler(action, handler)
+
+    def _suspend(self, handler: Callable[[], None]) -> bool:
+        # Suspend waits for hyprlock; keep the GTK loop responsive.
+        threading.Thread(
+            target=self._run_power_handler,
+            args=(ACTION_SUSPEND, handler),
+            daemon=True,
+            name="jugoo-suspend",
+        ).start()
+        return False
 
     def _run_power_handler(self, action: str, handler: Callable[[], None]) -> None:
         try:

@@ -176,6 +176,7 @@ class QtBarHost:
         self._spectrum = {"visible": snapshot.visible, "bars": list(snapshot.bars),
                           "peaks": list(snapshot.peaks), "colors": list(snapshot.colors),
                           "levels": list(snapshot.levels), "beat": [value * 1000 for value in snapshot.beat]}
+        self.shell.keyboard_cat.golpe(snapshot.beat)
         self.center._server.broadcast(Message(op="bar.spectrum", payload=self._spectrum))
 
     def cat_changed(self, *_args):
@@ -194,6 +195,7 @@ class QtBarHost:
         payload = self.snapshot()
         self.shell.audio_visualizer.request_levels(payload["cat"]["dance"])
         last, self._last = self._last, payload
+        self._sync_cat(payload["cat"]["dance"])  # a new frame travels by itself (cat_changed)
         if last is None or _steady(payload) != _steady(last):
             self.center._server.broadcast(Message(op="bar.state", payload=payload))
             return False
@@ -202,11 +204,15 @@ class QtBarHost:
             self.center._server.broadcast(Message(op="bar.live", payload=live))
         return False
 
+    def _sync_cat(self, dances):
+        cat = self.shell.keyboard_cat
+        cat.quieto(self.shell.hyprland.monitor_has_fullscreen(self.monitor_name))
+        cat.musica(dances)
+
     def _cat_payload(self):
-        cat = self.shell.keyboard_cat_widget
-        name = f"keyboard_frame{cat._frame_index + 1}.svg" if cat._typing else "keyboard_standy.svg"
-        return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat._typing, "dance": self._cat_dances(),
-                "floor": cat._typing_floor, "source": (cat._assets / name).as_uri()}
+        cat = self.shell.keyboard_cat
+        return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat.tecleando, "dance": self._cat_dances(),
+                "floor": cat.gato.suelo, "tall": cat.gato.alto, "source": cat.cuadro.as_uri() if cat.cuadro else ""}
 
     def _cat_dances(self):
         """Only with music, and never behind a fullscreen window."""
@@ -408,7 +414,6 @@ class QtBarHost:
             self.geometry = tuple(payload["geometry"])
             self.monitor_geometry = tuple(payload.get("monitor_rect", self.geometry))
             self.shell.color_service.set_bar_inset(self.geometry[3])
-            self.shell.keyboard_cat_widget._apply_bar_height(self.geometry[3])
             new = {}
             for key, rect in payload.get("anchors", {}).items():
                 widget = self._anchor(key)
@@ -421,8 +426,10 @@ class QtBarHost:
             self._anchors = new
             # Clock's outside-dismiss tracks its event surface, not its root.
             self.shell.clock_widget._hover_surface._jugoo_qt_geometry = getattr(self.shell.clock_widget, "_jugoo_qt_geometry", None)
-            self.ready = True
+            first, self.ready = not self.ready, True
             self.shell.hide()
+            if first:
+                self.shell.keyboard_cat.saludar()
             return {"ok": True}
         key = str(payload.get("target", ""))
         if kind == "dock":
@@ -468,6 +475,7 @@ class QtBarHost:
                 else: shell.toggle_session()
             elif key == "battery": shell.toggle_session()
             elif key == "cat": shell.actualizador.lanzar()
+            elif key == "cat_pet": shell.keyboard_cat.caricia()
             elif key == "network": shell.ethernet_widget._on_button_press(widget, event)
             elif key == "bluetooth": shell.bluetooth_widget._on_button_press(widget, event)
             elif key == "sound": shell.toggle_notifications()

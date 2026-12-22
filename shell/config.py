@@ -124,9 +124,6 @@ KEYBOARD_CAT_STYLE = "morado"
 KEYBOARD_CAT_ROTATION = "off"
 KEYBOARD_CAT_ROTATION_MINUTES = 15
 KEYBOARD_CAT_ROTATION_PRESSES = 500
-# Pixel size is derived from pinned-apps / sibling height.
-# Keep 0 so the glyph can sit flush on the bar floor.
-KEYBOARD_CAT_VERTICAL_INSET = 0
 
 # Tasks module.
 TASKS_PATH = "tasks.json"

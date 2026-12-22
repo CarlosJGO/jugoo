@@ -137,6 +137,13 @@ class HyprlandService:
                 self._fullscreen_workspaces,
             )
 
+    def is_locked(self) -> bool:
+        """True while a session lock (hyprlock) covers the screen."""
+        try:
+            return bool(self._json("locked").get("locked"))
+        except (HyprlandError, AttributeError):
+            return False
+
     def workspace_name_on(self, monitor_name: str) -> str:
         """Name of the regular workspace ``monitor_name`` shows ('' if unknown)."""
         with self._snapshot_lock:

@@ -136,7 +136,7 @@ Window { width: 640; height: 700; visible: true; color: "#14142a"
         assert cards["morado"].property("current") and not cards["blanco"].property("current")
         for card in cards.values():
             sprite = next(i for i in _items(card) if i.objectName() == "keyboard-cat-sprite")
-            assert sprite.property("source").toString().endswith("/keyboard_standy.svg")
+            assert sprite.property("source").toString().endswith("/idle/1.svg")
             assert sprite.property("paintedHeight") > 0
         flick = next(i for i in items if i.property("contentY") is not None and i.property("contentHeight") is not None)
         flick.setProperty("contentY", max(0, cards["blanco"].mapToItem(flick.property("contentItem"), QPointF(0, 0)).y() - 100))

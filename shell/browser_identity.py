@@ -12,8 +12,12 @@ _BROWSER_SUFFIX = re.compile(r'\s+[—–-]\s+(?:Zen Browser|Mozilla Firefox|Fir
 _YOUTUBE = re.compile(r'(?:^|\s+[-–—|]\s+)(YouTube(?: Music)?)$', re.I)
 
 
+def is_browser(app_class: str) -> bool:
+    return app_class.casefold() in _BROWSERS
+
+
 def site_for_window(window: Window) -> tuple[str, str] | None:
-    if window.app_class.casefold() not in _BROWSERS:
+    if not is_browser(window.app_class):
         return None
     title = _BROWSER_SUFFIX.sub('', window.title).strip()
     match = _YOUTUBE.search(title)

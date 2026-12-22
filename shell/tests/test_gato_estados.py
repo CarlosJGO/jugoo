@@ -1,0 +1,432 @@
+"""El gato de la barra: carpetas, máquina de estados, señales y controlador."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest.mock import Mock
+
+import pytest
+from gi.repository import GLib
+
+from shell import config
+from shell.eventbus import EventBus
+from shell.servicios.teclado import gato as modulo_gato
+from shell.servicios.teclado import gatos, senales
+from shell.servicios.teclado.actividad import BTN_LEFT, KEY_PRESS, KEY_RELEASE, KEY_RESET, KEYBOARD_ACTIVITY
+from shell.servicios.teclado.animacion import DESPEDIDA_HASTA, TECLEO_SIGUE, Animador
+from shell.servicios.teclado.gato import GatoTeclado
+from shell.servicios.teclado.gatos import (
+    BAILAR, CAMINAR, CARICIA, DESPEDIR, ESTADOS, IDLE, PENSAR, SALUDAR, TECLEAR,
+    available_cats, cargar_gato, cat_choices, cat_dir, cat_label, cats_root, idle_uri,
+)
+from shell.servicios.teclado.senales import AvisoDesbloqueo, AvisoSesion, CargaPagina
+from shell.servicios.teclado.vigia_ia import VigiaIA, carpetas_de_conversaciones, es_motor_local
+
+
+def _svg(ruta: Path, ancho: int = 100, alto: int = 100) -> None:
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{ancho}" height="{alto}"/>')
+
+
+def _crear(carpeta: Path, **cuantos: int) -> Path:
+    for estado, cantidad in cuantos.items():
+        for numero in range(1, cantidad + 1):
+            _svg(carpeta / estado / f"{numero}.svg")
+    return carpeta
+
+
+@pytest.fixture
+def completo(tmp_path):
+    return cargar_gato(_crear(tmp_path / "completo", idle=2, teclear=4, saludar=2, despedir=3,
+                              pensar=2, caricia=2, caminar=4, bailar=4))
+
+
+def _ver(animador, ahora):
+    cuadro, espera = animador.actualizar(ahora)
+    return f"{cuadro.parent.name}/{cuadro.stem}", espera
+
+
+# —— carpetas ——
+
+def test_every_shipped_cat_has_idle_and_typing():
+    assert {"blanco", "morado", "mutante", "goku", "blackhole_svg"} <= set(available_cats())
+    for nombre in available_cats():
+        gato = cargar_gato(cat_dir(nombre))
+        assert set(gato.estados) == {IDLE, TECLEAR}, nombre
+        assert (len(gato.estados[IDLE]), len(gato.estados[TECLEAR])) == (1, 2)
+    assert cargar_gato(cat_dir("morado")).suelo == pytest.approx(207 / 299)
+    assert cargar_gato(cat_dir("blanco")).suelo == pytest.approx(203 / 299)
+    assert cargar_gato(cat_dir("morado")).alto == pytest.approx(207 / 360)
+
+
+def test_frames_go_in_numeric_order_and_other_files_do_not_count(tmp_path):
+    for nombre in ("10.svg", "2.png", "1.svg", "notas.txt", "3.txt", "portada.svg"):
+        _svg(tmp_path / "pensar" / nombre)
+    (tmp_path / "bailar").mkdir()
+    assert [p.name for p in gatos.cuadros(tmp_path, PENSAR)] == ["1.svg", "2.png", "10.svg"]
+    assert not cargar_gato(tmp_path).tiene(BAILAR)  # empty folder
+    assert not cargar_gato(tmp_path).tiene(SALUDAR)  # no folder
+
+
+def test_a_folder_without_idle_is_not_a_cat(tmp_path, monkeypatch):
+    monkeypatch.setattr(gatos, "cats_root", lambda: tmp_path)
+    _crear(tmp_path / "sin", teclear=2)
+    _crear(tmp_path / "con_svg", idle=1)
+    assert available_cats() == ("con_svg",)
+    assert cat_choices() == (("con_svg", "Con"),)
+
+
+def test_unknown_or_escaping_cat_falls_back_to_a_real_folder():
+    for nombre in ("no-existe", "../../identity", "", None):
+        assert cat_dir(nombre) == cats_root() / available_cats()[0]
+    assert idle_uri("../blanco") == ""
+    assert idle_uri("morado").endswith("/morado/idle/1.svg")
+
+
+def test_label_comes_from_the_folder_without_the_zip_suffix():
+    assert [cat_label(n) for n in ("morado", "demonio_negro_svg", "serafin-svg", "svg")] == [
+        "Morado", "Demonio negro", "Serafin", "Svg"]
+
+
+# —— máquina de estados ——
+
+def test_idle_rests_and_then_plays(completo):
+    a = Animador(completo)
+    assert _ver(a, 0) == ("idle/1", 4000)
+    assert _ver(a, 4000) == ("idle/1", 500)
+    assert _ver(a, 4600) == ("idle/2", 400)
+    assert _ver(a, 5000)[0] == "idle/1"
+    a.quieto = True
+    assert _ver(a, 4600) == ("idle/1", None)
+
+
+def test_one_idle_frame_needs_no_timer():
+    assert Animador(cargar_gato(cat_dir("morado"))).actualizar(0)[1] is None
+
+
+def test_two_paws_go_down_on_press_and_up_on_release():
+    a = Animador(cargar_gato(cat_dir("morado")))
+    a.tecla(0)
+    assert _ver(a, 0) == ("teclear/1", None)  # held: no timer
+    a.soltar(20)
+    assert _ver(a, 20) == ("teclear/1", 40)  # a short tap still shows 60 ms
+    assert _ver(a, 60)[0] == "idle/1"
+    a.tecla(100)
+    assert _ver(a, 100)[0] == "teclear/2"
+    a.soltar(500)
+    assert _ver(a, 500)[0] == "idle/1"
+
+
+def test_a_typing_animation_stays_between_keys(completo):
+    a = Animador(completo)
+    a.tecla(0); a.soltar(50)
+    assert _ver(a, 60) == ("teclear/1", TECLEO_SIGUE - 10)
+    a.tecla(200); a.soltar(250)
+    assert _ver(a, 260)[0] == "teclear/2"
+    assert _ver(a, 250 + TECLEO_SIGUE)[0] == "idle/1"
+
+
+def test_priorities(completo):
+    a = Animador(completo)
+    def estado(ahora):
+        a.actualizar(ahora)
+        return a.estado
+    assert a.disparar(CAMINAR, 0) and estado(0) == CAMINAR
+    a.musica = True
+    assert estado(10) == BAILAR
+    a.pensando = True
+    assert estado(20) == PENSAR
+    a.tecla(30)
+    assert estado(30) == TECLEAR
+    assert a.disparar(CARICIA, 40) and estado(40) == CARICIA
+    assert a.disparar(SALUDAR, 50) and estado(50) == SALUDAR
+    assert not a.disparar(CARICIA, 60)
+    assert a.disparar(DESPEDIR, 70) and estado(70) == DESPEDIR
+    assert not a.disparar(SALUDAR, 80)
+    a.cancelar()
+    assert estado(90) == TECLEAR
+
+
+def test_one_shot_states_repeat_whole_rounds_until_their_minimum(completo):
+    a = Animador(completo)
+    assert a.duracion(SALUDAR) == 4 * 2 * 280  # two frames, 2.2 s at least
+    a.disparar(SALUDAR, 0)
+    assert _ver(a, 280)[0] == "saludar/2" and _ver(a, 560)[0] == "saludar/1"
+    assert _ver(a, a.duracion(SALUDAR))[0].startswith("idle/")
+
+
+def test_goodbye_stays_on_its_last_frame_and_gives_up_in_the_end(completo):
+    a = Animador(completo)
+    a.disparar(DESPEDIR, 0)
+    fin = a.duracion(DESPEDIR)
+    assert 1200 <= fin < 4000
+    assert _ver(a, fin + 100)[0] == "despedir/3"
+    assert _ver(a, DESPEDIDA_HASTA)[0] == "idle/1"
+
+
+def test_dance_frames_follow_the_beat(completo):
+    a = Animador(completo)
+    a.musica = True
+    assert _ver(a, 0) == ("bailar/1", 340)
+    a.pulso = (1000.0, 600.0)
+    assert _ver(a, 1000) == ("bailar/1", 300)
+    assert _ver(a, 1310) == ("bailar/2", 290)
+    assert _ver(a, 2200)[0] == "bailar/1"
+
+
+def test_a_cat_without_states_ignores_them():
+    a = Animador(cargar_gato(cat_dir("morado")))
+    a.musica = a.pensando = True
+    assert not any(a.disparar(e, 0) for e in (SALUDAR, DESPEDIR, CARICIA, CAMINAR))
+    assert _ver(a, 0) == ("idle/1", None)
+    assert a.duracion(DESPEDIR) == 0
+
+
+# —— controlador ——
+
+@pytest.fixture
+def control(tmp_path, monkeypatch):
+    """Two cats, one with every state, and no real D-Bus or browser."""
+    monkeypatch.setattr(gatos, "cats_root", lambda: tmp_path)
+    monkeypatch.setattr(config, "KEYBOARD_CAT_STYLE", "completo")
+    monkeypatch.setattr(AvisoSesion, "activar", Mock())
+    monkeypatch.setattr(VigiaIA, "activar", Mock())
+    _crear(tmp_path / "completo", **{estado: 3 for estado in ESTADOS})
+    _crear(tmp_path / "simple", idle=1, teclear=2)
+    bus = EventBus()
+    cuadros = []
+    bus.subscribe("keyboard_cat_frame", lambda *_: cuadros.append(1))
+    control = GatoTeclado(bus)
+    control.activar(True)
+    yield NS(gato=control, bus=bus, cuadros=cuadros,
+             tecla=lambda tipo, codigo=30: bus.emit(KEYBOARD_ACTIVITY, {"kind": tipo, "code": codigo}))
+    control.cerrar()
+
+
+def test_controller_switches_states_and_reports_each_frame(control):
+    gato = control.gato
+    assert gato.cuadro.parts[-2:] == ("idle", "1.svg")
+    control.cuadros.clear()
+    gato.musica(True); gato.musica(True)
+    assert gato.cuadro.parent.name == BAILAR and len(control.cuadros) == 1
+    gato.caricia()
+    assert gato.cuadro.parent.name == CARICIA
+    assert gato.despedir() == gato.animador.duracion(DESPEDIR) > 0
+    gato._volver_de_suspender()
+    assert gato.cuadro.parent.name == SALUDAR
+
+
+def test_nobody_waits_for_a_goodbye_that_cannot_be_seen(control):
+    control.gato.quieto(True)
+    assert control.gato.despedir() == 0
+    control.gato.quieto(False)
+    control.gato.set_style("simple")
+    assert control.gato.despedir() == 0
+
+
+def test_keys_and_clicks_alternate_paws_and_a_reset_forgets_them(control):
+    control.gato.set_style("simple")
+    vistos = []
+    for codigo in (30, 31, BTN_LEFT):  # rollover: pressed before releasing
+        control.tecla(KEY_PRESS, codigo)
+        control.tecla(KEY_PRESS, codigo)  # repeated without release: ignored
+        vistos.append(control.gato.cuadro.stem)
+    assert vistos == ["1", "2", "1"]
+    control.tecla(KEY_RELEASE, 30)
+    assert control.gato.tecleando
+    control.tecla(KEY_RESET, -1)
+    assert not control.gato.tecleando
+
+
+def test_a_cat_only_listens_to_what_it_can_do(control):
+    gato = control.gato
+    assert gato._desbloqueo._activo and gato._pagina._activo and gato._paseo_id
+    AvisoSesion.activar.assert_called_with(retener=True)
+    gato.set_style("simple")
+    assert not (gato._desbloqueo._activo or gato._pagina._activo or gato._paseo_id or gato._cuadro_id)
+    gato.set_style("completo")
+    paseo = gato._paseo_id
+    gato.activar(False)
+    assert not (gato._desbloqueo._activo or gato._pagina._activo or gato._paseo_id)
+    assert GLib.MainContext.default().find_source_by_id(paseo) is None
+
+
+def test_walks_only_when_nothing_else_happens(control):
+    gato = control.gato
+    gato.musica(True)
+    gato._parar("_paseo_id"); gato._pasear()
+    assert gato.animador.estado == BAILAR and gato._paseo_id
+    gato.musica(False)
+    gato._parar("_paseo_id"); gato._pasear()
+    assert gato.animador.estado == CAMINAR
+
+
+def test_thinks_until_every_reason_is_over(control):
+    gato = control.gato
+    gato._ia._al_cambiar(True)
+    gato._pagina._al_cambiar(True)
+    gato._pagina._al_cambiar(False)
+    assert gato.animador.estado == PENSAR  # the AI is still working
+    gato._ia._al_cambiar(False)
+    assert gato.animador.estado == IDLE
+
+
+def test_changing_cat_keeps_what_it_is_doing(control):
+    control.gato.set_style("simple")
+    control.tecla(KEY_PRESS)
+    control.gato.set_style("completo")
+    assert control.gato.cuadro.parts[-3:-1] == ("completo", TECLEAR)
+    control.cuadros.clear()
+    control.gato.set_style("completo")
+    assert not control.cuadros
+
+
+def test_rotation_by_presses_and_back_to_the_base(control):
+    gato = control.gato
+    gato.configure_rotation("presses", 15, 3)
+    for codigo in (30, 31):
+        control.tecla(KEY_PRESS, codigo); control.tecla(KEY_RELEASE, codigo)
+    assert gato.gato.carpeta.name == "completo"
+    control.tecla(KEY_PRESS, BTN_LEFT)
+    assert gato.gato.carpeta.name == "simple"
+    gato.set_style("completo")  # same base, another setting changed: keep it
+    assert gato.gato.carpeta.name == "simple"
+    gato.configure_rotation("off", 15, 3)
+    assert gato.gato.carpeta.name == "completo"
+
+
+def test_rotation_by_time_uses_one_timer(control, monkeypatch):
+    reloj, quitar = Mock(return_value=4242), Mock()
+    monkeypatch.setattr(modulo_gato.GLib, "timeout_add_seconds", reloj)
+    gato = control.gato
+    gato.configure_rotation("time", 2, 500)
+    reloj.assert_called_once_with(120, gato._rotar_por_tiempo)
+    antes = gato.gato.carpeta
+    assert gato._rotar_por_tiempo() is True and gato.gato.carpeta != antes
+    monkeypatch.setattr(modulo_gato.GLib, "source_remove", quitar)
+    gato.configure_rotation("off", 2, 500)
+    quitar.assert_any_call(4242)
+    monkeypatch.undo()
+
+
+# —— señales ——
+
+def _ventana(titulo, clase="zen", direccion="0x1"):
+    return NS(address=direccion, title=titulo, app_class=clase)
+
+
+def test_unlock_is_noticed_and_an_empty_desktop_is_not_a_lock():
+    bus, bloqueada, avisos = EventBus(), Mock(return_value=False), Mock()
+    aviso = AvisoDesbloqueo(bus, bloqueada, avisos)
+    aviso.activar()
+    bus.emit(senales.ACTIVE_WINDOW_CHANGED, _ventana("x"))
+    assert not aviso._fuente  # with a window there is nothing to ask
+    bus.emit(senales.ACTIVE_WINDOW_CHANGED, _ventana("", direccion=""))
+    assert aviso._fuente and aviso.mirar() and not avisos.called
+    bloqueada.return_value = True
+    assert aviso.mirar()
+    bloqueada.return_value = False
+    assert aviso.mirar()
+    avisos.assert_called_once_with()
+    fuente = aviso._fuente
+    bus.emit(senales.ACTIVE_WINDOW_CHANGED, _ventana("x"))
+    assert not aviso.mirar() and avisos.call_count == 1
+    GLib.source_remove(fuente)
+    aviso.cerrar()
+
+
+def test_a_page_loads_when_the_title_changes_and_data_arrives():
+    bus, cambios, recibidos = EventBus(), [], [0]
+    pagina = CargaPagina(bus, cambios.append, lambda: recibidos[0])
+    pagina.activar()
+    def medir(bajado):
+        recibidos[0] += bajado
+        return pagina.medir()
+    bus.emit(senales.ACTIVE_WINDOW_CHANGED, _ventana("Inicio"))
+    bus.emit(senales.ACTIVE_WINDOW_CHANGED, _ventana("a", "kitty", "0x2"))
+    bus.emit(senales.ACTIVE_WINDOW_CHANGED, _ventana("b", "kitty", "0x2"))
+    bus.emit(senales.ACTIVE_WINDOW_CHANGED, _ventana("Inicio"))
+    assert not pagina._fuente  # another window, or not a browser
+    bus.emit(senales.ACTIVE_WINDOW_CHANGED, _ventana("Noticias"))
+    fuente = pagina._fuente
+    assert fuente
+    assert medir(500_000) and medir(300_000) and medir(100) and cambios == [True]
+    assert not medir(100) and cambios == [True, False]
+    GLib.source_remove(fuente)
+    bus.emit(senales.ACTIVE_WINDOW_CHANGED, _ventana("Otra pestaña"))
+    fuente = pagina._fuente
+    assert medir(900) and not medir(900) and len(cambios) == 2  # no data: just a tab
+    GLib.source_remove(fuente)
+    bus.emit(senales.ACTIVE_WINDOW_CHANGED, _ventana("Vídeo"))
+    muestras = 1
+    while medir(1_000_000):
+        muestras += 1
+    assert muestras == CargaPagina.MAXIMO and cambios[-1] is False
+    GLib.source_remove(pagina._fuente) if pagina._fuente else None
+    pagina.cerrar()
+
+
+def test_network_counter_ignores_loopback(tmp_path):
+    archivo = tmp_path / "dev"
+    archivo.write_text("Inter-|\n face |\n    lo: 999 1 0\n  eth0: 100 1 0\n wlan0:50 1 0\n")
+    assert senales.bytes_recibidos(archivo) == 150
+
+
+def test_shutdown_waits_for_the_goodbye_and_waking_up_greets(monkeypatch):
+    import os
+
+    volver, sesion = Mock(), None
+    sesion = AvisoSesion(lambda: 1300, volver)
+    lectura, sesion._fd = os.pipe()
+    esperas = []
+    monkeypatch.setattr(senales.GLib, "timeout_add", lambda ms, funcion: esperas.append((ms, funcion)) or 7)
+    aviso = lambda valor: NS(unpack=lambda: (valor,))
+    sesion._on_apagado(None, "", "", "", "", aviso(True))
+    assert esperas[0][0] == 1300 and sesion._fd >= 0  # still holding the shutdown
+    esperas[0][1]()
+    assert sesion._fd == -1 and os.read(lectura, 1) == b""  # released
+    sesion._on_suspension(None, "", "", "", "", aviso(True))
+    assert not volver.called
+    sesion._on_suspension(None, "", "", "", "", aviso(False))
+    volver.assert_called_once_with()
+    os.close(lectura)
+
+
+def _esperar(condicion, ms=3000):
+    contexto, fin = GLib.MainContext.default(), GLib.get_monotonic_time() + ms * 1000
+    while not condicion() and GLib.get_monotonic_time() < fin:
+        contexto.iteration(False)
+    return condicion()
+
+
+def test_an_ai_writing_its_conversation_is_working(tmp_path):
+    carpeta = tmp_path / ".claude/projects/-home-x"
+    carpeta.mkdir(parents=True)
+    (tmp_path / "proc").mkdir()
+    cambios = []
+    vigia = VigiaIA(cambios.append, proc=tmp_path / "proc", home=tmp_path)
+    vigia.activar()
+    assert carpetas_de_conversaciones(tmp_path) == (carpeta,)
+    (carpeta / "notas.txt").write_text("x")
+    assert not _esperar(lambda: cambios, 300)
+    (carpeta / "sesion.jsonl").write_text("{}")
+    assert _esperar(lambda: cambios) and cambios == [True]
+    vigia.cerrar()
+    assert cambios == [True, False]
+
+
+def test_a_local_model_counts_only_while_it_uses_cpu(tmp_path):
+    assert es_motor_local("ollama_llama_se") and not es_motor_local("firefox")
+    proceso = tmp_path / "41"
+    proceso.mkdir()
+    (proceso / "comm").write_text("ollama\n")
+    vigia = VigiaIA(Mock(), proc=tmp_path, home=tmp_path)
+    def usar(tics):
+        (proceso / "stat").write_text("41 (ollama) S 1" + " 0" * 9 + f" {tics} 0" + " 0" * 10)
+        return vigia.medir_cpu(0)
+    usar(0)
+    vigia._listar()
+    assert not usar(100)  # first reading: only the reference
+    assert not usar(100 + vigia._hz * 3 // 10)  # 10 %
+    assert usar(100 + vigia._hz * 3 // 10 + vigia._hz * 3)  # 100 %

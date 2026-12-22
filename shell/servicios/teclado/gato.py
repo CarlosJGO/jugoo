@@ -1,0 +1,259 @@
+"""El gato de la barra: junta el teclado, las señales y la máquina de estados.
+
+No dibuja nada: la barra Qt lee ``cuadro`` cada vez que se emite
+``keyboard_cat_frame``. También cambia de gato cada cierto tiempo o número de
+pulsaciones; el elegido en Configuración sigue siendo el de base.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import random
+import time
+from typing import Callable
+
+from gi.repository import GLib
+
+from ... import config as shell_config
+from ...eventbus import EventBus
+from .actividad import KEY_PRESS, KEY_RELEASE, KEY_RESET, KEYBOARD_ACTIVITY, KEYBOARD_LISTENER_STATUS
+from .animacion import Animador
+from .gatos import CAMINAR, CARICIA, DESPEDIR, IDLE, PENSAR, SALUDAR, TECLEAR, available_cats, cargar_gato, cat_dir
+from .senales import AvisoDesbloqueo, AvisoSesion, CargaPagina
+from .vigia_ia import VigiaIA
+
+CUADRO_CAMBIADO = "keyboard_cat_frame"
+
+ROTATION_OFF = "off"
+ROTATION_TIME = "time"
+ROTATION_PRESSES = "presses"
+
+# Cada cuánto se da un paseo, al azar entre estos segundos.
+PASEO_S = (120, 420)
+
+
+def _ahora() -> int:
+    return GLib.get_monotonic_time() // 1000
+
+
+class GatoTeclado:
+    def __init__(self, bus: EventBus, bloqueada: Callable[[], bool] = lambda: False) -> None:
+        self._bus = bus
+        self._base = str(shell_config.KEYBOARD_CAT_STYLE or "")
+        self.animador = Animador(cargar_gato(cat_dir(self._base)))
+        self.cuadro: Path | None = None
+        self._pulsadas: set[int] = set()
+        self._cuadro_id = 0
+        self._paseo_id = 0
+        self._activo = False
+        self._rotacion: tuple[str, int, int] = (ROTATION_OFF, 0, 0)
+        self._rotacion_id = 0
+        self._faltan = 0
+        self._golpe: tuple[float, ...] = ()
+        self._sesion = AvisoSesion(self.despedir, self._volver_de_suspender)
+        self._desbloqueo = AvisoDesbloqueo(bus, bloqueada, self.saludar)
+        self._motivos: set[str] = set()  # por qué piensa: puede haber más de uno
+        self._pagina = CargaPagina(bus, lambda si: self._pensar("pagina", si))
+        self._ia = VigiaIA(lambda si: self._pensar("ia", si))
+        self.actualizar()
+        bus.subscribe(KEYBOARD_ACTIVITY, self._on_actividad)
+        bus.subscribe(KEYBOARD_LISTENER_STATUS, self._on_lector)
+
+    # —— lo que lee la barra ——
+    @property
+    def gato(self):
+        return self.animador.gato
+
+    @property
+    def tecleando(self) -> bool:
+        return self.animador.estado == TECLEAR
+
+    # —— ciclo de vida ——
+    def activar(self, activo: bool) -> None:
+        """Con el gato apagado en Configuración no se escucha nada."""
+        self._activo = bool(activo)
+        self._ajustar_senales()
+
+    def cerrar(self) -> None:
+        self._activo = False
+        self._ajustar_senales()
+        self._parar("_cuadro_id")
+        self._parar("_rotacion_id")
+        self._bus.unsubscribe(KEYBOARD_ACTIVITY, self._on_actividad)
+        self._bus.unsubscribe(KEYBOARD_LISTENER_STATUS, self._on_lector)
+
+    def _parar(self, fuente: str) -> None:
+        if getattr(self, fuente):
+            GLib.source_remove(getattr(self, fuente))
+            setattr(self, fuente, 0)
+
+    def _ajustar_senales(self) -> None:
+        """Solo se escucha lo que este gato sabe hacer: uno sin estados no gasta nada."""
+        sabe = lambda estado: self._activo and self.gato.tiene(estado)
+        if sabe(SALUDAR) or sabe(DESPEDIR):
+            self._sesion.activar(retener=sabe(DESPEDIR))
+        else:
+            self._sesion.cerrar()
+        for senal, estado in ((self._desbloqueo, SALUDAR), (self._pagina, PENSAR), (self._ia, PENSAR)):
+            senal.activar() if sabe(estado) else senal.cerrar()
+        if not sabe(CAMINAR):
+            self._parar("_paseo_id")
+        elif not self._paseo_id:
+            self._programar_paseo()
+
+    # —— cuadros ——
+    def actualizar(self) -> None:
+        self._parar("_cuadro_id")
+        antes = (self.cuadro, self.animador.estado)
+        self.cuadro, espera = self.animador.actualizar(_ahora())
+        if espera is not None:
+            self._cuadro_id = GLib.timeout_add(espera, self._siguiente)
+        if (self.cuadro, self.animador.estado) != antes:
+            self._bus.emit(CUADRO_CAMBIADO)
+
+    def _siguiente(self) -> bool:
+        self._cuadro_id = 0
+        self.actualizar()
+        return False
+
+    # —— estados ——
+    def _disparar(self, estado: str) -> bool:
+        if not self._activo or not self.animador.disparar(estado, _ahora()):
+            return False
+        self.actualizar()
+        return True
+
+    def saludar(self) -> None:
+        self._disparar(SALUDAR)
+
+    def caricia(self) -> None:
+        self._disparar(CARICIA)
+
+    def despedir(self) -> int:
+        """Se despide y devuelve los ms que tarda (0 si no sabe o nadie lo ve)."""
+        if self.animador.quieto or not self._disparar(DESPEDIR):
+            return 0
+        return self.animador.duracion(DESPEDIR)
+
+    def _volver_de_suspender(self) -> None:
+        self.animador.cancelar()
+        self.actualizar()
+        self.saludar()
+
+    def _pensar(self, motivo: str, empieza: bool) -> None:
+        (self._motivos.add if empieza else self._motivos.discard)(motivo)
+        self.animador.pensando = bool(self._motivos)
+        self.actualizar()
+
+    def musica(self, suena: bool) -> None:
+        if suena != self.animador.musica:
+            self.animador.musica = suena
+            self.actualizar()
+
+    def quieto(self, quieto: bool) -> None:
+        """Nadie lo ve (pantalla completa): se paran los bucles y los paseos."""
+        if quieto != self.animador.quieto:
+            self.animador.quieto = quieto
+            self.actualizar()
+
+    def golpe(self, golpe: tuple[float, ...]) -> None:
+        """Pulso de la música: (instante de un golpe par, periodo), en segundos de reloj."""
+        if golpe == self._golpe:
+            return
+        self._golpe = golpe
+        self.animador.pulso = None
+        if len(golpe) == 2 and golpe[1] > 0:
+            self.animador.pulso = (_ahora() - (time.time() - golpe[0]) * 1000, golpe[1] * 1000)
+
+    def _programar_paseo(self) -> None:
+        self._paseo_id = GLib.timeout_add_seconds(random.randint(*PASEO_S), self._pasear)
+
+    def _pasear(self) -> bool:
+        self._paseo_id = 0
+        if self.animador.estado == IDLE and not self.animador.quieto:
+            self._disparar(CAMINAR)
+        self._programar_paseo()
+        return False
+
+    # —— teclado ——
+    def _on_lector(self, estado: object) -> None:
+        if estado != "listening":
+            self._olvidar_teclas()
+
+    def _olvidar_teclas(self) -> None:
+        self._pulsadas.clear()
+        self.animador.olvidar_teclas()
+        self.actualizar()
+
+    def _on_actividad(self, datos: object) -> None:
+        if not isinstance(datos, dict):
+            return
+        clase, codigo = datos.get("kind"), datos.get("code", -1)
+        if clase == KEY_RESET:
+            # Se (re)abrieron los dispositivos: puede faltar alguna suelta.
+            self._olvidar_teclas()
+        elif not isinstance(codigo, int) or codigo < 0:
+            return
+        elif clase == KEY_PRESS and codigo not in self._pulsadas:
+            self._pulsadas.add(codigo)
+            self._contar_pulsacion()
+            self.animador.tecla(_ahora())
+            self.actualizar()
+        elif clase == KEY_RELEASE:
+            self._pulsadas.discard(codigo)
+            if not self._pulsadas:
+                self.animador.soltar(_ahora())
+                self.actualizar()
+
+    # —— qué gato ——
+    def set_style(self, nombre: object) -> None:
+        """Nuevo gato de base desde Configuración: se ve al momento. La misma
+        base otra vez (cambió otro ajuste) conserva el que se esté viendo."""
+        nombre = str(nombre or "")
+        if nombre == self._base:
+            return
+        self._base = nombre
+        self._faltan = self._rotacion[2]
+        self._mostrar(cat_dir(nombre))
+
+    def configure_rotation(self, modo: object, minutos: object, pulsaciones: object) -> None:
+        """Cambia de gato al azar cada ``minutos`` o cada ``pulsaciones``
+        (teclas y clics); ``off`` vuelve al de base."""
+        modo = str(modo or ROTATION_OFF)
+        if modo not in (ROTATION_TIME, ROTATION_PRESSES):
+            modo = ROTATION_OFF
+        rotacion = (modo, max(1, int(minutos or 1)), max(1, int(pulsaciones or 1)))
+        if rotacion == self._rotacion:
+            return
+        self._rotacion = rotacion
+        self._parar("_rotacion_id")
+        self._faltan = rotacion[2]
+        if modo == ROTATION_TIME:
+            self._rotacion_id = GLib.timeout_add_seconds(rotacion[1] * 60, self._rotar_por_tiempo)
+        elif modo == ROTATION_OFF:
+            self._mostrar(cat_dir(self._base))
+
+    def _rotar_por_tiempo(self) -> bool:
+        self.rotar()
+        return True
+
+    def rotar(self) -> None:
+        """Otro gato al azar, nunca el que se está viendo."""
+        otros = [nombre for nombre in available_cats() if nombre != self.gato.carpeta.name]
+        if otros:
+            self._mostrar(cat_dir(random.choice(otros)))
+
+    def _contar_pulsacion(self) -> None:
+        if self._rotacion[0] != ROTATION_PRESSES:
+            return
+        self._faltan -= 1
+        if self._faltan <= 0:
+            self._faltan = self._rotacion[2]
+            self.rotar()
+
+    def _mostrar(self, carpeta: Path) -> None:
+        if carpeta == self.gato.carpeta:
+            return
+        self.animador.cambiar_gato(cargar_gato(carpeta))
+        self._ajustar_senales()
+        self.actualizar()

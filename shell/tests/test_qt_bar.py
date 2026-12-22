@@ -12,7 +12,7 @@ from shell.models import (ActiveWindow, AudioSnapshot, BluetoothSnapshot, Hyprla
                           MediaSnapshot, NetworkSnapshot, Workspace)
 from shell.qt.bridge.protocol import BridgeError, Message, encode_message
 from shell.qt.host.bar import QtBarHost
-from shell.servicios.teclado.gatos import cat_dir
+from shell.servicios.teclado.gatos import cargar_gato,cat_dir
 from shell.servicios.sistema.system import SystemStats
 
 
@@ -27,7 +27,7 @@ def bar(monkeypatch):
                network_service=Mock(snapshot=NetworkSnapshot.empty()),
                bluetooth_service=Mock(snapshot=BluetoothSnapshot.empty()),
                stats_widget=Mock(_last_stats=SystemStats()),
-               keyboard_cat_widget=Mock(_typing=False,_frame_index=0,_assets=cat_dir("morado"),_typing_floor=207/299),
+               keyboard_cat=Mock(tecleando=False,gato=cargar_gato(cat_dir("morado")),cuadro=cat_dir("morado")/"idle/1.svg"),
                tray_service=Mock(snapshots=()),
                notification_service=Mock(unread_count=0,paused=False),
                notifications_widget=Mock(),settings_manager=Mock(),
@@ -109,14 +109,14 @@ def test_background_title_change_does_not_resend_the_bar(bar,monkeypatch):
 
 
 def test_key_press_moves_the_cat_without_a_snapshot(bar):
-    cat=bar.shell.keyboard_cat_widget
+    cat=bar.shell.keyboard_cat
     bar.publish();_sent(bar)
     snapshot=bar.snapshot;bar.snapshot=Mock(side_effect=AssertionError)
-    cat._typing=True
+    cat.tecleando=True;cat.cuadro=cat.gato.estados["teclear"][0]
     bar.bus.emit("keyboard_cat_frame",None)
     bar.bus.emit("keyboard_cat_frame",None)  # same frame again
     (op,payload),=_sent(bar)
-    assert op=="bar.live" and payload["cat"]["typing"] and payload["cat"]["source"].endswith("keyboard_frame1.svg")
+    assert op=="bar.live" and payload["cat"]["typing"] and payload["cat"]["source"].endswith("/morado/teclear/1.svg")
     bar.snapshot=snapshot
     bar.publish()
     assert not [p for _op,p in _sent(bar) if "cat" in p and _op=="bar.live"]
@@ -231,14 +231,16 @@ def test_qml_bar_loads_all_blocks_and_delivers_clicks_without_recreating_workspa
     updates=lambda: [p for _op,p in requests if p.get("target")=="cat"]
     def cat_clicks(times):
         for _ in range(times): QTest.mouseClick(window,Qt.MouseButton.LeftButton,pos=spot)
+    pets=lambda: [p for _op,p in requests if p.get("target")=="cat_pet"]
     cat_clicks(2);QTest.qWait(600);cat_clicks(2)
+    assert len(pets())==2  # one per round of clicks
     assert not updates()
     cat_clicks(1)
     assert len(updates())==1 and updates()[0]["kind"]=="click"
     # bar.live touches its own section; state and theme stay as they were.
     api=engine.singletonInstance("Jugoo.Center","CenterApi")
     changes=[];window.stateChanged.connect(lambda: changes.append("state"));window.colorChanged.connect(lambda *_: changes.append("color"))
-    frame=bar.snapshot()["cat"]["source"].replace("standy","frame1")
+    frame=bar.snapshot()["cat"]["source"].replace("idle/1","teclear/1")
     api._handle_push(Message(op="bar.live",payload={"cat":{"enabled":True,"typing":True,"source":frame}}))
     cat=window.findChild(QObject,"bar-keyboard-cat")
     assert cat.property("typing") and cat.property("source").toString()==frame

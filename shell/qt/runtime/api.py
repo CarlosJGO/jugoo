@@ -821,9 +821,9 @@ class CenterApi(QObject):
     @pyqtSlot(str, result=str)
     def keyboardCatPreviewUrl(self, name: str) -> str:
         """Idle sprite of a cat, read straight from the assets folder."""
-        from ...servicios.teclado.gatos import standy_uri
+        from ...servicios.teclado.gatos import idle_uri
 
-        return standy_uri(name)
+        return idle_uri(name)
 
     @pyqtSlot(str, result=str)
     def pickFile(self, title: str) -> str:

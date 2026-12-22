@@ -126,23 +126,6 @@ box.shell-module-group > box.clock-widget {
     min-width: 0;
 }
 
-/* Free-floating cat: no capsule, sits on the bar floor next to pinned apps. */
-window#shell box#shell-left > box.keyboard-cat-widget,
-box.keyboard-cat-widget {
-    background-color: transparent;
-    border-radius: 0;
-    padding: 0;
-    margin: 0 4px 0 6px;
-    min-height: 0;
-    box-shadow: none;
-}
-
-image.keyboard-cat-image {
-    min-width: 0;
-    min-height: 0;
-    background-color: transparent;
-}
-
 label.shell-text {
     font-family: sans-serif;
 }

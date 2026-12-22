@@ -8,6 +8,10 @@ Item {
     // Part of a typing frame above the bar floor (each cat sends its own).
     property real floor: 207 / 299
     property real imageSize: 51
+    // Visible height of this cat's tallest frame, in widths: a tall cat shrinks
+    // to fit a short bar, by the same amount in every state.
+    property real tall: 207 / 360
+    readonly property real drawnSize: Math.min(imageSize, height > 0 ? height / tall : imageSize)
     // Music sway: the same bar levels the spectrum draws (bar.spectrum), so no
     // second audio capture. With a known beat the cat reaches one side on each
     // beat and bounces there, at 30 fps: a running Animation would make the
@@ -122,17 +126,16 @@ Item {
         angle: root.danceAngle
     }]
 
-    // A sprite from another folder is another cat: the old one fades and
+    // A sprite from another cat folder is another cat: the old one fades and
     // shrinks away while the new one grows in, instead of a sudden swap.
     property url shownSource: ""
     property real shownFactor: 1
-    function folderOf(url) {
-        var text = String(url)
-        return text.substring(0, text.lastIndexOf("/"))
+    function catOf(url) {  // <cat>/<state>/<frame>
+        return String(url).split("/").slice(0, -2).join("/")
     }
     onSourceChanged: {
         var old = String(shownSource)
-        if (old !== "" && folderOf(source) !== folderOf(old) && Theme.animations) {
+        if (old !== "" && catOf(source) !== catOf(old) && Theme.animations) {
             leaving.factor = shownFactor
             leaving.source = old
             swap.restart()
@@ -145,7 +148,7 @@ Item {
     Image {
         id: picture
         objectName: "keyboard-cat-picture"
-        width: root.imageSize; height: root.imageSize
+        width: root.drawnSize; height: root.drawnSize
         anchors.horizontalCenter: parent.horizontalCenter
         // The files preserve their original panoramic proportions. Account
         // for Qt's internal letterbox before aligning the actual painted paw.
@@ -162,7 +165,7 @@ Item {
         objectName: "keyboard-cat-leaving"
         property real factor: 1
         visible: String(source) !== "" && swap.running
-        width: root.imageSize; height: root.imageSize
+        width: root.drawnSize; height: root.drawnSize
         anchors.horizontalCenter: parent.horizontalCenter
         y: root.height - (height - paintedHeight) / 2 - paintedHeight * factor
         transformOrigin: Item.Bottom

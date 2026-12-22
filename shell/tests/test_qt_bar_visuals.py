@@ -34,8 +34,8 @@ def visual():
 
 
 @pytest.mark.parametrize('folder,filename,typing,floor',[
-    ('morado','keyboard_standy.svg',False,1),('morado','keyboard_frame1.svg',True,207/299),('morado','keyboard_frame2.svg',True,207/299),
-    ('blanco','keyboard_standy.svg',False,1),('blanco','keyboard_frame1.svg',True,203/299),
+    ('morado','idle/1.svg',False,1),('morado','teclear/1.svg',True,207/299),('morado','teclear/2.svg',True,207/299),
+    ('blanco','idle/1.svg',False,1),('blanco','teclear/1.svg',True,203/299),
 ])
 def test_cat_aligns_the_painted_image_not_its_letterbox(visual,folder,filename,typing,floor):
     _app,_api,engine,_warnings=visual
@@ -73,15 +73,31 @@ Window { width: 51; height: 55; color: "transparent"; visible: true
     window=engine.rootObjects()[0];cat=window.findChild(QObject,'cat')
     picture=window.findChild(QObject,'keyboard-cat-picture');leaving=window.findChild(QObject,'keyboard-cat-leaving')
     url=lambda folder,name:QUrl.fromLocalFile(str(ROOT/'shell/assets/cat/keyboard'/folder/name))
-    cat.setProperty('source',url('morado','keyboard_standy.svg'));QTest.qWait(20)
+    cat.setProperty('source',url('morado','idle/1.svg'));QTest.qWait(20)
     assert not leaving.property('visible') and picture.property('opacity')==1
-    cat.setProperty('typing',True);cat.setProperty('source',url('morado','keyboard_frame1.svg'));QTest.qWait(20)
+    cat.setProperty('typing',True);cat.setProperty('source',url('morado','teclear/1.svg'));QTest.qWait(20)
     assert not leaving.property('visible')  # same cat, new pose: instant
-    cat.setProperty('source',url('serafin','keyboard_frame1.svg'));QTest.qWait(60)
-    assert leaving.property('visible') and leaving.property('source').toString().endswith('/morado/keyboard_frame1.svg')
+    cat.setProperty('source',url('serafin','teclear/1.svg'));QTest.qWait(60)
+    assert leaving.property('visible') and leaving.property('source').toString().endswith('/morado/teclear/1.svg')
     assert 0<picture.property('opacity')<1 and picture.property('scale')<1
     QTest.qWait(700)
     assert not leaving.property('visible') and picture.property('opacity')==1 and picture.property('scale')==1
+
+
+def test_a_tall_cat_shrinks_to_fit_a_short_bar(visual):
+    _app,_api,engine,_warnings=visual
+    engine.loadData(b'''
+import QtQuick
+import "bar"
+Window { width: 51; height: 40; visible: true
+    KeyboardCat { objectName: "cat"; anchors.fill: parent }
+}
+''',QUrl.fromLocalFile(str(QML/'CatTallProbe.qml')))
+    window=engine.rootObjects()[0];cat=window.findChild(QObject,'cat')
+    picture=window.findChild(QObject,'keyboard-cat-picture')
+    assert picture.property('width')==51  # a flat cat fits as it is
+    cat.setProperty('tall',1.0);QTest.qWait(20)
+    assert picture.property('width')==40 and picture.property('height')==40
 
 
 def test_status_and_inactive_named_workspace_keep_their_colors(visual):

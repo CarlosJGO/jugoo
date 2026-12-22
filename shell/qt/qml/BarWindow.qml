@@ -148,12 +148,13 @@ Window {
                 width: visible ? 51 : 0
                 // The whole bar, whatever its size: the cat stands on the lower edge.
                 height: win.height / catBox.factor
-                // Tres clics seguidos: actualizar el sistema en una terminal.
+                // Un clic: caricia. Tres seguidos: actualizar el sistema en una terminal.
                 property int clicks: 0
                 Timer { id: catClicks; interval: 500; onTriggered: catSlot.clicks = 0 }
                 TapHandler {
                     id: catTap
                     onTapped: {
+                        if (catSlot.clicks === 0 && !catSlot.ringOn) win.send("click", "cat_pet", 1, null, {})
                         catSlot.clicks += 1
                         catClicks.restart()
                         if (catSlot.clicks < 3) return
@@ -167,6 +168,7 @@ Window {
                     visible: catSlot.catEnabled && opacity > 0
                     typing: !!win.live.cat && !!win.live.cat.typing
                     floor: win.live.cat && win.live.cat.floor > 0 ? win.live.cat.floor : 207 / 299
+                    tall: win.live.cat && win.live.cat.tall > 0 ? win.live.cat.tall : 1
                     source: win.live.cat ? win.live.cat.source || "" : ""
                     // The host decides when it is music. "levels" comes instead of
                     // "bars" when only the cat needs the sound. Has its own
