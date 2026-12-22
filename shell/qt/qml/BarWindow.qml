@@ -63,14 +63,19 @@ Window {
     property var buttons: [radial, sound, network, bluetooth, tasks, clock, settings, power]
 
     function itemRect(item) {
-        var p = item.mapToItem(win.contentItem, 0, 0)
-        return [Math.round(win.screen.virtualX + p.x), Math.round(win.screen.virtualY + topOffset + p.y), Math.max(1, Math.round(item.width)), Math.max(1, Math.round(item.height))]
+        var r = item.mapToItem(win.contentItem, 0, 0, item.width, item.height)
+        // Popups open under this rect: a smaller widget keeps its usual height
+        // so they do not climb over the bar.
+        var h = Math.max(r.height, item.height)
+        return [Math.round(win.screen.virtualX + r.x), Math.round(win.screen.virtualY + topOffset + r.y + (r.height - h) / 2),
+                Math.max(1, Math.round(r.width)), Math.max(1, Math.round(h))]
     }
     function send(kind, target, button, rect, extra) {
         var payload = Object.assign({kind: kind, target: target, button: button}, extra || {})
         if (rect) { payload.rect = rect; payload.x = rect[0] + Math.round(rect[2]/2); payload.y = rect[1] + rect[3] }
         CenterApi.barEvent(JSON.stringify(payload))
     }
+    function factor(widget) { return (state.widget_scales || {})[widget] || 1 }
     function scheduleLayout() { layoutTimer.restart() }
     function reportLayout() {
         if (!visible || !screen) return
@@ -118,66 +123,79 @@ Window {
         id: left
         x: 2; height: parent.height; spacing: 8
         onWidthChanged: win.scheduleLayout()
-        MediaBlock { id: media; anchors.verticalCenter: parent.verticalCenter; bar: win; payload: win.state.media || ({}) }
-        BarButton { id: radial; anchors.verticalCenter: parent.verticalCenter; bar: win; target: "radial"; icon: "view-app-grid-symbolic"; tooltip: "Aplicaciones fijadas · clic derecho para administrar"; chrome: true }
+        ScaledWidget {
+            bar: win; factor: win.factor("media"); anchors.verticalCenter: parent.verticalCenter
+            MediaBlock { id: media; bar: win; payload: win.state.media || ({}) }
+        }
+        ScaledWidget {
+            id: radialBox
+            bar: win; factor: win.factor("radial"); anchors.verticalCenter: parent.verticalCenter
+            BarButton { id: radial; factor: radialBox.factor; bar: win; target: "radial"; icon: "view-app-grid-symbolic"; tooltip: "Aplicaciones fijadas · clic derecho para administrar"; chrome: true }
+        }
         // The cat turns into the download ring while something downloads or
         // updates, and back when everything finishes.
-        Item {
-            id: catSlot
-            objectName: "bar-cat-slot"
-            readonly property bool catEnabled: !!win.live.cat && !!win.live.cat.enabled
-            readonly property bool ringOn: !!win.live.downloads && !!win.live.downloads.active
-            visible: catEnabled || ringOn
-            width: visible ? 51 : 0; height: parent.height
-            // Tres clics seguidos: actualizar el sistema en una terminal.
-            property int clicks: 0
-            Timer { id: catClicks; interval: 500; onTriggered: catSlot.clicks = 0 }
-            TapHandler {
-                id: catTap
-                onTapped: {
-                    catSlot.clicks += 1
-                    catClicks.restart()
-                    if (catSlot.clicks < 3) return
-                    catClicks.stop(); catSlot.clicks = 0
-                    win.send("click", "cat", 1, null, {})
+        ScaledWidget {
+            id: catBox
+            bar: win; factor: win.factor("cat"); anchors.verticalCenter: parent.verticalCenter
+            Item {
+                id: catSlot
+                objectName: "bar-cat-slot"
+                readonly property bool catEnabled: !!win.live.cat && !!win.live.cat.enabled
+                readonly property bool ringOn: !!win.live.downloads && !!win.live.downloads.active
+                visible: catEnabled || ringOn
+                width: visible ? 51 : 0
+                // The whole bar, whatever its size: the cat stands on the lower edge.
+                height: win.height / catBox.factor
+                // Tres clics seguidos: actualizar el sistema en una terminal.
+                property int clicks: 0
+                Timer { id: catClicks; interval: 500; onTriggered: catSlot.clicks = 0 }
+                TapHandler {
+                    id: catTap
+                    onTapped: {
+                        catSlot.clicks += 1
+                        catClicks.restart()
+                        if (catSlot.clicks < 3) return
+                        catClicks.stop(); catSlot.clicks = 0
+                        win.send("click", "cat", 1, null, {})
+                    }
                 }
-            }
-            KeyboardCat {
-                objectName: "bar-keyboard-cat"
-                anchors.fill: parent
-                visible: catSlot.catEnabled && opacity > 0
-                typing: !!win.live.cat && !!win.live.cat.typing
-                floor: win.live.cat && win.live.cat.floor > 0 ? win.live.cat.floor : 207 / 299
-                source: win.live.cat ? win.live.cat.source || "" : ""
-                // The host decides when it is music. "levels" comes instead of
-                // "bars" when only the cat needs the sound. Has its own
-                // setting, so it does not follow the interface animations.
-                levels: win.spectrum ? (win.spectrum.visible ? win.spectrum.bars : win.spectrum.levels) || [] : []
-                beat: win.spectrum && win.spectrum.beat || []
-                dance: catSlot.catEnabled && !catSlot.ringOn && !!win.live.cat.dance
-                opacity: catSlot.ringOn ? 0 : 1
-                scale: catSlot.ringOn ? 0.35 : catTap.pressed ? 0.88 : 1
-                Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
-                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.InOutBack } }
-            }
-            DownloadRing {
-                id: downloadRing
-                objectName: "bar-download-ring"
-                width: 42; height: 42
-                anchors.centerIn: parent
-                visible: opacity > 0
-                active: catSlot.ringOn
-                progress: win.live.downloads ? win.live.downloads.progress || 0 : 0
-                cuts: win.live.downloads ? win.live.downloads.cuts || [] : []
-                waiting: !!win.live.downloads && !!win.live.downloads.waiting
-                percent: win.live.downloads ? win.live.downloads.percent : null
-                tooltip: win.live.downloads ? win.live.downloads.tooltip || "" : ""
-                opacity: catSlot.ringOn ? 1 : 0
-                scale: catSlot.ringOn ? 1 : 0.35
-                rotation: catSlot.ringOn ? 0 : -120
-                Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
-                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutBack } }
-                Behavior on rotation { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(360); easing.type: Easing.OutCubic } }
+                KeyboardCat {
+                    objectName: "bar-keyboard-cat"
+                    anchors.fill: parent
+                    visible: catSlot.catEnabled && opacity > 0
+                    typing: !!win.live.cat && !!win.live.cat.typing
+                    floor: win.live.cat && win.live.cat.floor > 0 ? win.live.cat.floor : 207 / 299
+                    source: win.live.cat ? win.live.cat.source || "" : ""
+                    // The host decides when it is music. "levels" comes instead of
+                    // "bars" when only the cat needs the sound. Has its own
+                    // setting, so it does not follow the interface animations.
+                    levels: win.spectrum ? (win.spectrum.visible ? win.spectrum.bars : win.spectrum.levels) || [] : []
+                    beat: win.spectrum && win.spectrum.beat || []
+                    dance: catSlot.catEnabled && !catSlot.ringOn && !!win.live.cat.dance
+                    opacity: catSlot.ringOn ? 0 : 1
+                    scale: catSlot.ringOn ? 0.35 : catTap.pressed ? 0.88 : 1
+                    Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
+                    Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.InOutBack } }
+                }
+                DownloadRing {
+                    id: downloadRing
+                    objectName: "bar-download-ring"
+                    width: 42; height: 42
+                    anchors.centerIn: parent
+                    visible: opacity > 0
+                    active: catSlot.ringOn
+                    progress: win.live.downloads ? win.live.downloads.progress || 0 : 0
+                    cuts: win.live.downloads ? win.live.downloads.cuts || [] : []
+                    waiting: !!win.live.downloads && !!win.live.downloads.waiting
+                    percent: win.live.downloads ? win.live.downloads.percent : null
+                    tooltip: win.live.downloads ? win.live.downloads.tooltip || "" : ""
+                    opacity: catSlot.ringOn ? 1 : 0
+                    scale: catSlot.ringOn ? 1 : 0.35
+                    rotation: catSlot.ringOn ? 0 : -120
+                    Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
+                    Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutBack } }
+                    Behavior on rotation { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(360); easing.type: Easing.OutCubic } }
+                }
             }
         }
     }
@@ -187,176 +205,201 @@ Window {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
         onWidthChanged: win.scheduleLayout()
-        TrayIcons {
-            id: tray
-            bar: win
-            items: win.state.tray || []
-            stacked: !!win.state.tray_stacked
-            anchors.verticalCenter: parent.verticalCenter
+        ScaledWidget {
+            id: trayBox
+            bar: win; factor: win.factor("tray"); anchors.verticalCenter: parent.verticalCenter
+            TrayIcons {
+                id: tray
+                factor: trayBox.factor
+                bar: win
+                items: win.state.tray || []
+                stacked: !!win.state.tray_stacked
+            }
         }
-        Rectangle {
-            width: status.width + 4; height: 51; radius: 0
-            anchors.verticalCenter: parent.verticalCenter
-            color: Theme.surface("surface"); border.width: 0; border.color: Theme.c("border")
-            Row {
-                id: status
-                anchors.centerIn: parent; spacing: 2
-                // Sound: left click = notifications, right click = volume slider.
-                Item {
-                    id: soundControl
-                    property bool volumeOpen: false
-                    readonly property int volume: win.state.sound ? win.state.sound.volume || 0 : 0
-                    width: volumeOpen ? 150 : 26; height: 49
-                    clip: true
-                    Behavior on width { enabled: Theme.animations; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    function close() { volumeOpen = false; volumeCloseTimer.stop() }
-                    HoverHandler {
-                        id: volumeHover
-                        onHoveredChanged: if (hovered) volumeCloseTimer.stop()
-                                          else if (soundControl.volumeOpen && !volumeSlider.pressed) volumeCloseTimer.restart()
-                    }
-                    Timer { id: volumeCloseTimer; interval: 1800; onTriggered: soundControl.close() }
-                    WheelHandler {
-                        enabled: soundControl.volumeOpen
-                        onWheel: event => {
-                            var step = event.angleDelta.y > 0 ? 5 : event.angleDelta.y < 0 ? -5 : 0
-                            if (step) win.send("volume", "sound", 1, sound.rect(), {value: Math.max(0, Math.min(100, soundControl.volume + step))})
+        ScaledWidget {
+            id: statusBox
+            bar: win; factor: win.factor("status"); anchors.verticalCenter: parent.verticalCenter
+            Rectangle {
+                width: status.width + 4; height: 51; radius: 0
+                color: Theme.surface("surface"); border.width: 0; border.color: Theme.c("border")
+                Row {
+                    id: status
+                    anchors.centerIn: parent; spacing: 2
+                    // Sound: left click = notifications, right click = volume slider.
+                    Item {
+                        id: soundControl
+                        property bool volumeOpen: false
+                        readonly property int volume: win.state.sound ? win.state.sound.volume || 0 : 0
+                        width: volumeOpen ? 150 : 26; height: 49
+                        clip: true
+                        Behavior on width { enabled: Theme.animations; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                        function close() { volumeOpen = false; volumeCloseTimer.stop() }
+                        HoverHandler {
+                            id: volumeHover
+                            onHoveredChanged: if (hovered) volumeCloseTimer.stop()
+                                              else if (soundControl.volumeOpen && !volumeSlider.pressed) volumeCloseTimer.restart()
                         }
+                        Timer { id: volumeCloseTimer; interval: 1800; onTriggered: soundControl.close() }
+                        WheelHandler {
+                            enabled: soundControl.volumeOpen
+                            onWheel: event => {
+                                var step = event.angleDelta.y > 0 ? 5 : event.angleDelta.y < 0 ? -5 : 0
+                                if (step) win.send("volume", "sound", 1, sound.rect(), {value: Math.max(0, Math.min(100, soundControl.volume + step))})
+                            }
+                        }
+                        BarButton {
+                            // Anchored right: the slider unfolds to the left and the icon stays under the cursor.
+                            id: sound; factor: statusBox.factor; anchors.right: parent.right; radius: 0; width: 26; height: 49; iconSize: 17; bar: win; target: "sound"
+                            icon: win.state.sound ? win.state.sound.icon || "" : ""
+                            badge: win.state.sound ? win.state.sound.unread || 0 : 0
+                            tooltip: soundControl.volumeOpen ? "" : "Sonido y notificaciones · clic derecho: volumen"
+                            ink: win.state.sound && win.state.sound.paused ? Theme.c("warning") : win.state.sound && win.state.sound.muted ? Theme.c("error") : Theme.c("primary")
+                            localRightClick: true
+                            onRightClicked: {
+                                soundControl.volumeOpen = !soundControl.volumeOpen
+                                if (soundControl.volumeOpen && !volumeHover.hovered) volumeCloseTimer.restart()
+                            }
+                        }
+                        Slider {
+                            id: volumeSlider
+                            objectName: "bar-volume-slider"
+                            anchors.left: volumePercent.right; anchors.leftMargin: 2
+                            anchors.right: sound.left; anchors.rightMargin: 2
+                            anchors.verticalCenter: parent.verticalCenter
+                            // Custom background/handle have no implicit size: without this the slider is 0px tall and unclickable.
+                            height: 24
+                            from: 0; to: 100; stepSize: 1
+                            enabled: soundControl.volumeOpen
+                            opacity: soundControl.volumeOpen ? 1 : 0
+                            Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 120 } }
+                            onMoved: win.send("volume", "sound", 1, sound.rect(), {value: Math.round(value)})
+                            onPressedChanged: if (!pressed && !volumeHover.hovered) volumeCloseTimer.restart()
+                            background: Rectangle {
+                                x: volumeSlider.leftPadding; y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
+                                width: volumeSlider.availableWidth; height: 4; radius: 2
+                                color: Theme.surface("surface_alt")
+                                Rectangle { width: volumeSlider.visualPosition * parent.width; height: parent.height; radius: 2; color: Theme.c("accent") }
+                            }
+                            handle: Rectangle {
+                                x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
+                                y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
+                                width: 12; height: 12; radius: 6
+                                color: Theme.c("text"); border.color: Theme.c("accent")
+                            }
+                        }
+                        Text {
+                            id: volumePercent
+                            anchors.left: parent.left; anchors.leftMargin: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 30; horizontalAlignment: Text.AlignRight
+                            opacity: volumeSlider.opacity
+                            text: Math.round(volumeSlider.value) + "%"
+                            color: Theme.c("text_muted"); font.pixelSize: 10
+                        }
+                        Binding { target: volumeSlider; property: "value"; value: soundControl.volume; when: !volumeSlider.pressed }
+                    }
+                    BarButton { id: network; factor: statusBox.factor; radius: 0; bar: win; target: "network"; visible: !!icon; width: visible ? 26 : 0; height: 49; iconSize: 17; icon: win.state.network ? win.state.network.icon || "" : ""; tooltip: win.state.network ? win.state.network.tooltip || "" : ""
+                        ink: Theme.networkInk(win.state.network ? win.state.network.state : "")
+                        pulse: !!win.state.network && win.state.network.state === "connecting"
+                    }
+                    BarButton { id: bluetooth; factor: statusBox.factor; radius: 0; width: 26; height: 49; iconSize: 17; bar: win; target: "bluetooth"; icon: win.state.bluetooth ? win.state.bluetooth.icon || "" : ""; tooltip: win.state.bluetooth ? win.state.bluetooth.tooltip || "" : ""; ink: Theme.bluetoothInk(win.state.bluetooth ? win.state.bluetooth.state : ""); pulse: !!win.state.bluetooth && win.state.bluetooth.state === "discovering" }
+                    Row {
+                        id: battery
+                        readonly property var info: win.state.battery || ({})
+                        readonly property color ink: Theme.batteryInk(info.state || "")
+                        visible: !!info.visible
+                        height: 49; spacing: 1; leftPadding: 2; rightPadding: 4
+                        Accessible.role: Accessible.Button
+                        Accessible.name: info.tooltip || ""
+                        TapHandler {
+                            onTapped: win.send("click", "battery", 1, win.itemRect(battery), {})
+                        }
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 17; height: 17
+                            sourceSize.width: Math.round(width * statusBox.factor); sourceSize.height: Math.round(height * statusBox.factor)
+                            source: battery.info.icon ? "image://themeIcon/" + encodeURIComponent(battery.info.icon) + "?tint=" + encodeURIComponent(battery.ink) : ""
+                            fillMode: Image.PreserveAspectFit
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: (battery.info.percent !== undefined ? battery.info.percent : "") + "%"
+                            color: battery.ink; font.pixelSize: 11; font.weight: Font.DemiBold
+                        }
+                    }
+                }
+            }
+        }
+        ScaledWidget {
+            bar: win; factor: win.factor("stats"); anchors.verticalCenter: parent.verticalCenter
+            StatsBlock { id: stats; bar: win; payload: win.live.stats || ({}) }
+        }
+        ScaledWidget {
+            id: dateBox
+            bar: win; factor: win.factor("date"); anchors.verticalCenter: parent.verticalCenter
+            Rectangle {
+                width: dateRow.width + 8; height: 40; radius: Theme.r(11)
+                color: Theme.surface("surface"); border.width: 1; border.color: Theme.c("border")
+                Row {
+                    id: dateRow
+                    anchors.centerIn: parent; spacing: 5
+                    BarButton {
+                        id: tasks; factor: dateBox.factor; bar: win; target: "tasks"; icon: "view-list-symbolic"; tooltip: "Tareas · " + (win.state.tasks ? win.state.tasks.status || "" : "")
+                        badge: win.state.tasks ? win.state.tasks.count || 0 : 0
+                        ink: win.state.tasks && win.state.tasks.status === "alive" ? Theme.c("success") : Theme.c("info")
                     }
                     BarButton {
-                        // Anchored right: the slider unfolds to the left and the icon stays under the cursor.
-                        id: sound; anchors.right: parent.right; radius: 0; width: 26; height: 49; iconSize: 17; bar: win; target: "sound"
-                        icon: win.state.sound ? win.state.sound.icon || "" : ""
-                        badge: win.state.sound ? win.state.sound.unread || 0 : 0
-                        tooltip: soundControl.volumeOpen ? "" : "Sonido y notificaciones · clic derecho: volumen"
-                        ink: win.state.sound && win.state.sound.paused ? Theme.c("warning") : win.state.sound && win.state.sound.muted ? Theme.c("error") : Theme.c("primary")
-                        localRightClick: true
-                        onRightClicked: {
-                            soundControl.volumeOpen = !soundControl.volumeOpen
-                            if (soundControl.volumeOpen && !volumeHover.hovered) volumeCloseTimer.restart()
+                        id: clock; bar: win; target: "clock"; tooltip: "Calendario y tareas"; width: Math.max(95, clockTime.implicitWidth + 6, clockDate.implicitWidth + 6)
+                        Column {
+                            anchors.centerIn: parent
+                            Text { id: clockTime; anchors.horizontalCenter: parent.horizontalCenter; text: win.state.clock ? win.state.clock.time || "" : ""; color: Theme.c("text"); font.pixelSize: 12; font.weight: Font.DemiBold }
+                            Text { id: clockDate; anchors.horizontalCenter: parent.horizontalCenter; text: win.state.clock ? win.state.clock.date || "" : ""; color: Theme.c("text_muted"); font.pixelSize: 10 }
                         }
-                    }
-                    Slider {
-                        id: volumeSlider
-                        objectName: "bar-volume-slider"
-                        anchors.left: volumePercent.right; anchors.leftMargin: 2
-                        anchors.right: sound.left; anchors.rightMargin: 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        // Custom background/handle have no implicit size: without this the slider is 0px tall and unclickable.
-                        height: 24
-                        from: 0; to: 100; stepSize: 1
-                        enabled: soundControl.volumeOpen
-                        opacity: soundControl.volumeOpen ? 1 : 0
-                        Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 120 } }
-                        onMoved: win.send("volume", "sound", 1, sound.rect(), {value: Math.round(value)})
-                        onPressedChanged: if (!pressed && !volumeHover.hovered) volumeCloseTimer.restart()
-                        background: Rectangle {
-                            x: volumeSlider.leftPadding; y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
-                            width: volumeSlider.availableWidth; height: 4; radius: 2
-                            color: Theme.surface("surface_alt")
-                            Rectangle { width: volumeSlider.visualPosition * parent.width; height: parent.height; radius: 2; color: Theme.c("accent") }
-                        }
-                        handle: Rectangle {
-                            x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
-                            y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
-                            width: 12; height: 12; radius: 6
-                            color: Theme.c("text"); border.color: Theme.c("accent")
-                        }
-                    }
-                    Text {
-                        id: volumePercent
-                        anchors.left: parent.left; anchors.leftMargin: 4
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 30; horizontalAlignment: Text.AlignRight
-                        opacity: volumeSlider.opacity
-                        text: Math.round(volumeSlider.value) + "%"
-                        color: Theme.c("text_muted"); font.pixelSize: 10
-                    }
-                    Binding { target: volumeSlider; property: "value"; value: soundControl.volume; when: !volumeSlider.pressed }
-                }
-                BarButton { id: network; radius: 0; bar: win; target: "network"; visible: !!icon; width: visible ? 26 : 0; height: 49; iconSize: 17; icon: win.state.network ? win.state.network.icon || "" : ""; tooltip: win.state.network ? win.state.network.tooltip || "" : ""
-                    ink: Theme.networkInk(win.state.network ? win.state.network.state : "")
-                    pulse: !!win.state.network && win.state.network.state === "connecting"
-                }
-                BarButton { id: bluetooth; radius: 0; width: 26; height: 49; iconSize: 17; bar: win; target: "bluetooth"; icon: win.state.bluetooth ? win.state.bluetooth.icon || "" : ""; tooltip: win.state.bluetooth ? win.state.bluetooth.tooltip || "" : ""; ink: Theme.bluetoothInk(win.state.bluetooth ? win.state.bluetooth.state : ""); pulse: !!win.state.bluetooth && win.state.bluetooth.state === "discovering" }
-                Row {
-                    id: battery
-                    readonly property var info: win.state.battery || ({})
-                    readonly property color ink: Theme.batteryInk(info.state || "")
-                    visible: !!info.visible
-                    height: 49; spacing: 1; leftPadding: 2; rightPadding: 4
-                    Accessible.role: Accessible.Button
-                    Accessible.name: info.tooltip || ""
-                    TapHandler {
-                        onTapped: win.send("click", "battery", 1, win.itemRect(battery), {})
-                    }
-                    Image {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 17; height: 17
-                        sourceSize.width: width; sourceSize.height: height
-                        source: battery.info.icon ? "image://themeIcon/" + encodeURIComponent(battery.info.icon) + "?tint=" + encodeURIComponent(battery.ink) : ""
-                        fillMode: Image.PreserveAspectFit
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: (battery.info.percent !== undefined ? battery.info.percent : "") + "%"
-                        color: battery.ink; font.pixelSize: 11; font.weight: Font.DemiBold
                     }
                 }
             }
         }
-        StatsBlock { id: stats; anchors.verticalCenter: parent.verticalCenter; bar: win; payload: win.live.stats || ({}) }
-        Rectangle {
-            anchors.verticalCenter: parent.verticalCenter
-            width: dateRow.width + 8; height: 40; radius: Theme.r(11)
-            color: Theme.surface("surface"); border.width: 1; border.color: Theme.c("border")
-            Row {
-                id: dateRow
-                anchors.centerIn: parent; spacing: 5
-                BarButton {
-                    id: tasks; bar: win; target: "tasks"; icon: "view-list-symbolic"; tooltip: "Tareas · " + (win.state.tasks ? win.state.tasks.status || "" : "")
-                    badge: win.state.tasks ? win.state.tasks.count || 0 : 0
-                    ink: win.state.tasks && win.state.tasks.status === "alive" ? Theme.c("success") : Theme.c("info")
-                }
-                BarButton {
-                    id: clock; bar: win; target: "clock"; tooltip: "Calendario y tareas"; width: Math.max(95, clockTime.implicitWidth + 6, clockDate.implicitWidth + 6)
-                    Column {
-                        anchors.centerIn: parent
-                        Text { id: clockTime; anchors.horizontalCenter: parent.horizontalCenter; text: win.state.clock ? win.state.clock.time || "" : ""; color: Theme.c("text"); font.pixelSize: 12; font.weight: Font.DemiBold }
-                        Text { id: clockDate; anchors.horizontalCenter: parent.horizontalCenter; text: win.state.clock ? win.state.clock.date || "" : ""; color: Theme.c("text_muted"); font.pixelSize: 10 }
+        ScaledWidget {
+            id: settingsBox
+            bar: win; factor: win.factor("settings"); anchors.verticalCenter: parent.verticalCenter
+            BarButton {
+                id: settings; bar: win; target: "settings"; tooltip: "Configuraciones"; chrome: true
+                Canvas {
+                    anchors.centerIn: parent; width: 25; height: 25
+                    property color ink: Theme.c("accent")
+                    onInkChanged: requestPaint()
+                    onPaint: {
+                        var c = getContext("2d"); c.reset(); c.strokeStyle = ink; c.lineWidth = 1.5
+                        c.beginPath(); c.ellipse(1, 8, 23, 9); c.stroke()
+                        c.beginPath(); c.arc(12.5, 12.5, 7, 0, Math.PI * 2); c.stroke()
+                        c.fillStyle = Theme.c("background"); c.beginPath(); c.arc(12.5, 12.5, 4, 0, Math.PI*2); c.fill()
                     }
                 }
             }
         }
-        BarButton {
-            id: settings; bar: win; target: "settings"; tooltip: "Configuraciones"; chrome: true
-            Canvas {
-                anchors.centerIn: parent; width: 25; height: 25
-                property color ink: Theme.c("accent")
-                onInkChanged: requestPaint()
-                onPaint: {
-                    var c = getContext("2d"); c.reset(); c.strokeStyle = ink; c.lineWidth = 1.5
-                    c.beginPath(); c.ellipse(1, 8, 23, 9); c.stroke()
-                    c.beginPath(); c.arc(12.5, 12.5, 7, 0, Math.PI * 2); c.stroke()
-                    c.fillStyle = Theme.c("background"); c.beginPath(); c.arc(12.5, 12.5, 4, 0, Math.PI*2); c.fill()
-                }
-            }
+        ScaledWidget {
+            id: powerBox
+            bar: win; factor: win.factor("power"); anchors.verticalCenter: parent.verticalCenter
+            BarButton { id: power; factor: powerBox.factor; bar: win; target: "power"; icon: "system-shutdown-symbolic"; tooltip: "Sesión · clic derecho: centro de control"; chrome: true; ink: Theme.c("error") }
         }
-        BarButton { id: power; bar: win; target: "power"; icon: "system-shutdown-symbolic"; tooltip: "Sesión · clic derecho: centro de control"; chrome: true; ink: Theme.c("error") }
     }
     Flickable {
         id: workspaceViewport
         x: left.x + left.width + 8
         width: Math.max(0, right.x - x - 8)
-        height: 44; anchors.verticalCenter: parent.verticalCenter
-        contentWidth: workspaces.width; contentHeight: height
+        height: 44 * workspacesBox.factor; anchors.verticalCenter: parent.verticalCenter
+        contentWidth: workspacesBox.width; contentHeight: height
         clip: true; boundsBehavior: Flickable.StopAtBounds
         interactive: contentWidth > width
-        WorkspaceStrip {
-            id: workspaces
-            bar: win; workspaces: win.state.workspaces || []
+        ScaledWidget {
+            id: workspacesBox
+            bar: win; factor: win.factor("workspaces"); anchors.verticalCenter: parent.verticalCenter
             x: Math.max(0, (workspaceViewport.width - width) / 2)
-            anchors.verticalCenter: parent.verticalCenter
+            WorkspaceStrip {
+                id: workspaces
+                factor: workspacesBox.factor
+                bar: win; workspaces: win.state.workspaces || []
+            }
         }
         onContentXChanged: win.scheduleLayout()
     }

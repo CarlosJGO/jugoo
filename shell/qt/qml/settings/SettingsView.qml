@@ -26,6 +26,7 @@ Item {
         "widgets.task_categories_json": taskCategoriesEditor,
         "widgets.task_priorities_json": taskPrioritiesEditor,
         "barra.keyboard_cat_style": keyboardCatEditor,
+        "barra.widget_scale": widgetSizesEditor,
         "multimedia.notification_sound_path": soundEditor,
         "multimedia.startup_sound_path": soundEditor
     })
@@ -244,6 +245,13 @@ Item {
         KeyboardCatEditor {
             definition: parent ? parent.definition : ({})
             value: root.valueOf(definition.key) || ""
+            catalog: root.catalog
+        }
+    }
+    Component {
+        id: widgetSizesEditor
+        WidgetSizesEditor {
+            definition: parent ? parent.definition : ({})
             catalog: root.catalog
         }
     }

@@ -5,6 +5,7 @@ Item {
     property var bar
     property var items: []
     property bool stacked: false
+    property real factor: 1
     property var entries: []
     property var priority: []
     property bool wasStacked: false
@@ -50,6 +51,7 @@ Item {
             required property int index
             property var item: root.entries[index]
             bar: root.bar
+            factor: root.factor
             target: "tray:" + item.id
             icon: item.icon
             tooltip: item.tooltip || ""

@@ -194,6 +194,10 @@ Además de aplicaciones, el buscador (MainMod+Espacio) entiende:
 - **Carpetas:** empieza con `/` (por ejemplo `/.config` o `/proyectos/juego`). Busca solo carpetas dentro de tu home y las abre con el administrador de archivos que tengas en SUPER+E; si no lo encuentra, con el del sistema.
 
 
+### Tamaño de los widgets de la barra
+
+En **Configuración → Barra → Tamaño de los widgets**, «General» agranda o encoge todos a la vez (60–130 %) y cada widget tiene además su propio control. El que muevas a mano deja de seguir al general; «Nivelar todos» los devuelve a ese número. La barra solo crece si algún widget agrandado no cabe.
+
 ### Actualizar el sistema
 
 Tres clics seguidos en el gato de la barra abren una terminal que actualiza el sistema: usa tu función o alias `act` (fish, bash o zsh) si la tienes; si no, `yay -Syu`, `sudo pacman -Syu` o, en Debian, `sudo apt update && sudo apt upgrade`. El progreso se ve en el círculo de descargas, que ocupa el lugar del gato mientras dura. Si ya hay una actualización abierta, tres clics te llevan a ella.

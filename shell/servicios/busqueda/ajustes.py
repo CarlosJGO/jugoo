@@ -12,7 +12,7 @@ _MAX = 40
 CUBIERTOS = frozenset({'general.avatar_crop', 'general.machine_image_crop',
                        'pantalla.lock_wallpaper_path', 'sddm.background_path',
                        'barra.keyboard_cat_rotation', 'barra.keyboard_cat_rotation_minutes',
-                       'barra.keyboard_cat_rotation_presses'})
+                       'barra.keyboard_cat_rotation_presses', 'barra.widget_scales_json'})
 
 
 def buscar_ajustes(catalogo: dict, texto: str) -> list[dict]:

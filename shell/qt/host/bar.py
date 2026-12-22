@@ -16,6 +16,7 @@ from gi.repository import GLib
 
 from ... import config
 from ...runtime_paths import xdg_data_dir
+from ...settings.widget_sizes import bar_height, widget_scales
 from ...models import compose_workspace_blocks
 from ...servicios.audio.audio import audio_output_icon_name
 from ...ui.theme import active_theme
@@ -219,6 +220,14 @@ class QtBarHost:
             self._music_until = now + _MUSIC_GRACE_SEC
         return now < self._music_until
 
+    @staticmethod
+    def _widget_scales():
+        return widget_scales(config.BAR_WIDGET_SCALE, config.BAR_WIDGET_SCALES_JSON)
+
+    @property
+    def height(self):
+        return bar_height(self._widget_scales())
+
     def _tray_icon(self, item):
         pixbuf = item.icon_pixbuf
         if pixbuf is None:
@@ -301,7 +310,7 @@ class QtBarHost:
                  "attention": item.status == "NeedsAttention"} for item in tray_items]
         current_ids = {item.address for item in shell.tray_service.snapshots}
         self._pixbuf_cache = {key: value for key, value in self._pixbuf_cache.items() if key in current_ids}
-        return {"enabled": True, "theme": self.center._theme_payload(), "height": 55, "top_margin": config.TOP_MARGIN, "retract": self.retract, "retract_keep_zone": self.retract_keep_zone, "retract_ms": self.retract_ms,
+        return {"enabled": True, "theme": self.center._theme_payload(), "height": self.height, "widget_scales": self._widget_scales(), "top_margin": config.TOP_MARGIN, "retract": self.retract, "retract_keep_zone": self.retract_keep_zone, "retract_ms": self.retract_ms,
                 "monitor": self.monitor_name, "monitor_origin": self.monitor_origin, "animations": bool(config.SHELL_ANIMATIONS_ENABLED and (theme is None or theme.animation.enabled)),
                 "opacity": theme.effects.opacity if theme else 1, "starfield": config.STARFIELD_ENABLED, "background": theme.effects.background if theme else "space",
                 "radius": theme.shape.radius if theme else 16, "font": shell.settings_manager.get("apariencia.ui_font"),
@@ -332,7 +341,7 @@ class QtBarHost:
     def _dock_payload(self, workspaces, focused):
         if not config.APP_DOCK_ENABLED:
             return {"enabled": False, "fullscreen": False, "apps": []}
-        return {"enabled": True, "top": 55, "fullscreen": self.shell.hyprland.monitor_has_fullscreen(self.monitor_name),
+        return {"enabled": True, "top": self.height, "fullscreen": self.shell.hyprland.monitor_has_fullscreen(self.monitor_name),
                 "apps": self.dock.apps(workspaces, focused, self.shell.hyprland.workspace_name_on(self.monitor_name) or None)}
 
     def _downloads_payload(self):
@@ -356,7 +365,7 @@ class QtBarHost:
 
     def set_retract(self, pixels, keep_zone=False, slide_ms=0):
         """Target retract; the QML bar eases to it over ``slide_ms``."""
-        retract = max(0, min(55, int(pixels)))
+        retract = max(0, min(self.height, int(pixels)))
         keep_zone = bool(keep_zone)
         if retract == self.retract and keep_zone == self.retract_keep_zone:
             return

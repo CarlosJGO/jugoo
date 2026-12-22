@@ -19,6 +19,8 @@ Rectangle {
     property bool hovered: mouse.containsMouse
     property bool interactive: true
     property int iconSize: 20
+    // Size the widget is drawn at (ScaledWidget), so the icon loads at its real size.
+    property real factor: 1
     // When true, right click stays in QML (rightClicked) instead of going to the host.
     property bool localRightClick: false
     signal rightClicked()
@@ -33,10 +35,7 @@ Rectangle {
     Accessible.onPressAction: fire("click", 1)
 
     function rect() {
-        var p = mapToItem(bar.contentItem, 0, 0)
-        return [Math.round(bar.screen.virtualX + p.x),
-                Math.round(bar.screen.virtualY + bar.topOffset + p.y),
-                Math.max(1, Math.round(width)), Math.max(1, Math.round(height))]
+        return bar.itemRect(root)
     }
     function fire(kind, button, extra) {
         if (bar && target) bar.send(kind, target, button || 1, rect(), extra || {})
@@ -57,7 +56,7 @@ Rectangle {
     Image {
         anchors.centerIn: parent
         width: root.iconSize; height: root.iconSize
-        sourceSize.width: width; sourceSize.height: height
+        sourceSize.width: Math.round(width * root.factor); sourceSize.height: Math.round(height * root.factor)
         source: !root.icon ? "" : root.icon.indexOf(":") >= 0 ? root.icon
                          : "image://themeIcon/" + encodeURIComponent(root.icon) + "?tint=" + encodeURIComponent(root.ink)
         visible: !!root.icon

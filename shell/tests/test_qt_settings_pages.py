@@ -17,7 +17,8 @@ from shell.tests.qt_support import gui_application
 QML = Path(__file__).parents[1] / "qt/qml"
 # Edited inside the card of a sibling setting.
 COVERED = {"general.avatar_crop", "general.machine_image_crop", "pantalla.lock_wallpaper_path", "sddm.background_path",
-           "barra.keyboard_cat_rotation", "barra.keyboard_cat_rotation_minutes", "barra.keyboard_cat_rotation_presses"}
+           "barra.keyboard_cat_rotation", "barra.keyboard_cat_rotation_minutes", "barra.keyboard_cat_rotation_presses",
+           "barra.widget_scales_json"}
 
 
 def _items(item):

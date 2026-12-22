@@ -7,6 +7,7 @@ Item {
     property var bar
     property var workspaces: []
     property int dragSource: 0
+    property real factor: 1
     property var hoveredWorkspaceId: null
     implicitWidth: workspaceRow.implicitWidth
     implicitHeight: workspaceRow.implicitHeight
@@ -127,7 +128,7 @@ Item {
                         visible: cell.ws.name !== "gaming" && (!cell.ws.icons || !cell.ws.icons.length)
                         width: visible ? 15 : 0; height: 15
                         anchors.centerIn: parent
-                        sourceSize.width: 15; sourceSize.height: 15
+                        sourceSize.width: Math.round(15 * strip.factor); sourceSize.height: Math.round(15 * strip.factor)
                         source: "image://themeIcon/" + (cell.ws.empty_icon || "view-paged-symbolic") + "?tint=" + encodeURIComponent(cell.ws.accent || (cell.ws.active || cell.ws.special_active ? Theme.c("primary") : Theme.c("text_muted")))
                     }
                     Item {
@@ -169,7 +170,7 @@ Item {
                                : (icons.columns - 1 - Math.floor(index / 2)) * 24 + (21 - width) / 2
                             y: icons.count === 1 || icons.horizontalTriple ? (icons.height - height) / 2
                                                                            : (index % 2) * 22 + (22 - height) / 2
-                            sourceSize.width: width; sourceSize.height: height
+                            sourceSize.width: Math.round(width * strip.factor); sourceSize.height: Math.round(height * strip.factor)
                             source: app.icon.indexOf("/") === 0 ? "file://" + app.icon : "image://themeIcon/" + encodeURIComponent(app.icon)
                         }
                     }

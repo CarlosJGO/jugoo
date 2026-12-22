@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Any, Callable, Literal
 
 from .. import config as shell_config
+from . import widget_sizes
 from .task_taxonomy import default_categories_json, default_priorities_json
 from ..ui.workspace_accents import default_accent_colors_json
 
@@ -649,6 +650,34 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             apply=APPLY_RELOAD,
             tier="B",
             section="Módulos",
+        ),
+        SettingDef(
+            key="barra.widget_scale",
+            category=CategoryId.BARRA,
+            label="Tamaño de los widgets",
+            description="General cambia todos a la vez, menos los que ajustes a mano.",
+            value_type="int",
+            default=shell_config.BAR_WIDGET_SCALE,
+            config_attr="BAR_WIDGET_SCALE",
+            apply=APPLY_LIVE,
+            minimum=widget_sizes.MINIMUM,
+            maximum=widget_sizes.MAXIMUM,
+            step=widget_sizes.STEP,
+            section="Tamaño de los widgets",
+            unit="%",
+            slider=True,
+        ),
+        SettingDef(
+            key="barra.widget_scales_json",
+            category=CategoryId.BARRA,
+            label="Tamaños ajustados a mano",
+            description="Widgets con tamaño propio, que no siguen al general.",
+            value_type="string",
+            default=shell_config.BAR_WIDGET_SCALES_JSON,
+            config_attr="BAR_WIDGET_SCALES_JSON",
+            apply=APPLY_LIVE,
+            choices=tuple((key, name) for key, name, _height in widget_sizes.WIDGETS),
+            section="Tamaño de los widgets",
         ),
         SettingDef(
             key="barra.top_margin",
