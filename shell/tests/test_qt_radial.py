@@ -8,7 +8,7 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
-from PyQt6.QtCore import QPoint, Qt, QUrl
+from PyQt6.QtCore import QObject, QPoint, Qt, QUrl
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtQuick import QQuickWindow
 from PyQt6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
@@ -176,8 +176,18 @@ def test_qml_wedges_keyboard_clicks_empty_close_and_reverse():
     try:
         payload = present(14, 1)
         assert window.isVisible()
+        disc = window.findChild(QObject, "radial-disc")
+        outer = max(p["outer_radius"] for p in payload["layout"]["positions"])
+        assert disc.property("width") == disc.property("height") == pytest.approx(2 * outer)
+        assert disc.property("radius") == pytest.approx(outer)
+        beam = window.findChild(QObject, "radial-beam")
+        middles = [(p["start_angle"] + p["end_angle"]) / 2 for p in payload["layout"]["positions"]]
+        assert beam.property("middle") == pytest.approx(middles[0])
         QTest.keyClick(window, Qt.Key.Key_Left)
         assert window.property("selected") == 13
+        QTest.qWait(260)  # From the first to the last: the short way, not all round.
+        assert abs(beam.property("middle") - middles[0]) <= math.pi
+        assert math.cos(beam.property("middle") - middles[13]) == pytest.approx(1)
         QTest.keyClick(window, Qt.Key.Key_Right)
         assert window.property("selected") == 0
         # Whole outer-ring wedge, away from the icon box.
