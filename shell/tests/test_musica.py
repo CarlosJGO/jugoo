@@ -46,9 +46,9 @@ def test_nada_sonando_no_es_musica():
     assert not suena_musica(_media(), SILENCIO, _hypr(YTM))
 
 
-def test_strawberry_solo_reproduciendo():
-    assert suena_musica(_media(("strawberry", "Strawberry", "playing", "")), SILENCIO, _hypr())
-    assert not suena_musica(_media(("strawberry", "Strawberry", "paused", "")), SILENCIO, _hypr())
+def test_rustica_solo_reproduciendo():
+    assert suena_musica(_media(("rustica", "Rustica", "playing", "")), SILENCIO, _hypr())
+    assert not suena_musica(_media(("rustica", "Rustica", "paused", "")), SILENCIO, _hypr())
 
 
 def test_un_video_en_otro_espacio_no_es_musica():
@@ -82,7 +82,7 @@ def barra():
     from shell.qt.host.bar import QtBarHost
 
     shell = NS(event_bus=EventBus(), hyprland=mock.Mock(snapshot=_hypr()),
-               media_service=mock.Mock(snapshot=_media(("strawberry", "Strawberry", "playing", ""))),
+               media_service=mock.Mock(snapshot=_media(("rustica", "Rustica", "playing", ""))),
                audio_service=mock.Mock(snapshot=SILENCIO))
     shell.hyprland.monitor_has_fullscreen.return_value = False
     host = NS(shell=shell, monitor_name="eDP-1", _music_until=0.0)

@@ -68,6 +68,6 @@ Item {
         visible: root.payload.mode !== "player"
         bar: root.bar; target: "play"; factor: root.factor
         icon: root.payload.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"
-        tooltip: "Reproducir / pausar Strawberry"; width: 28; iconSize: 16
+        tooltip: "Reproducir / pausar Rustica"; width: 28; iconSize: 16
     }
 }

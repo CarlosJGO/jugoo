@@ -2,7 +2,7 @@
 
 No se analiza el sonido: solo se mira de dónde viene.
 
-1. Strawberry está reproduciendo.
+1. Rustica está reproduciendo.
 2. Algo suena en el espacio de trabajo de música (p. ej. un navegador).
 3. YouTube Music está sonando, en el espacio que sea.
 """
@@ -12,7 +12,7 @@ from collections.abc import Iterator
 
 from ...config import MUSIC_WORKSPACE
 from ...models import AudioSnapshot, AudioStream, HyprlandSnapshot, MediaSnapshot
-from .media import strawberry_playback_status
+from .media import rustica_playback_status
 
 _YOUTUBE_MUSIC_HOST = "music.youtube.com"
 _YOUTUBE_MUSIC_NAMES = ("youtube music", "youtube-music", "youtube_music")
@@ -34,7 +34,7 @@ def suena_musica(
     audio: AudioSnapshot,
     hyprland: HyprlandSnapshot | None,
 ) -> bool:
-    if strawberry_playback_status(media.players) == "playing":
+    if rustica_playback_status(media.players) == "playing":
         return True
     # La dirección que publica el navegador vale aunque la pestaña esté detrás.
     if any(player.is_playing

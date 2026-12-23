@@ -106,7 +106,7 @@ if [ "$DISTRO" = arch ]; then
     OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm steam binds)
     OPT_bluetooth=(bluez bluez-utils bluez-obex)
     OPT_hotspot=(dnsmasq nftables iw)
-    OPT_musica=(strawberry playerctl)
+    OPT_musica=(playerctl)
     OPT_nocturno=(hyprsunset)
     OPT_uwsm=(uwsm)
     OPT_steam=(python-pipx git)
@@ -129,7 +129,7 @@ else
     OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm steam binds)
     OPT_bluetooth=(bluez bluez-obexd)
     OPT_hotspot=(dnsmasq-base nftables iw)
-    OPT_musica=(strawberry playerctl)
+    OPT_musica=(playerctl)
     OPT_nocturno=(hyprsunset)
     OPT_uwsm=(uwsm)
     OPT_steam=(pipx git)
@@ -140,7 +140,7 @@ fi
 declare -A GROUP_LABEL=(
     [bluetooth]="Bluetooth (panel, emparejar y enviar archivos)"
     [hotspot]="Punto de acceso Wi-Fi"
-    [musica]="Reproductor integrado y control multimedia"
+    [musica]="Control multimedia con el teclado"
     [nocturno]="Modo nocturno"
     [uwsm]="Lanzar apps como unidades systemd (uwsm)"
     [steam]="Recomendaciones de Steam «Para ti» (instala steam-game-list con pipx)"

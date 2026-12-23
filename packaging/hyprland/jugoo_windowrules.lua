@@ -28,19 +28,11 @@ hl.window_rule({
     suppress_event = "activate activatefocus",
 })
 
--- Strawberry is the dedicated music player; always keep it on the music workspace.
+-- Rustica is the dedicated music player; always keep it on the music workspace.
 hl.window_rule({
-    name = "MUSICA-STRAWBERRY",
+    name = "MUSICA-RUSTICA",
     match = {
-        class = "^strawberry$",
-    },
-    workspace = "name:Musica",
-})
-
-hl.window_rule({
-    name = "MUSICA-STRAWBERRY-CLASS",
-    match = {
-        class = "^org\\.strawberrymusicplayer\\.strawberry$",
+        class = "^rustica$",
     },
     workspace = "name:Musica",
 })

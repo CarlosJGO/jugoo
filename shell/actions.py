@@ -79,15 +79,15 @@ ACTIONS: tuple[ShellAction, ...] = (
     ),
     ShellAction(
         "playStopMusic",
-        "Play or pause music in Strawberry",
+        "Play or pause music in Rustica",
     ),
     ShellAction(
         "musicVolumeUp",
-        "Raise Strawberry player volume",
+        "Raise Rustica player volume",
     ),
     ShellAction(
         "musicVolumeDown",
-        "Lower Strawberry player volume",
+        "Lower Rustica player volume",
     ),
     ShellAction(
         "media",

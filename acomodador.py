@@ -53,7 +53,7 @@ REQUIRED_PACKAGES = (
 OPTIONAL_PACKAGES = (
     "bluez", "bluez-utils", "bluez-obex",
     "dnsmasq", "nftables", "iw",
-    "strawberry", "playerctl",
+    "playerctl",
     "hyprsunset", "uwsm",
     "python-pipx", "git",
     "kitty", "brightnessctl", "hyprpicker", "flameshot",
@@ -85,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--with-optional",
         action="store_true",
-        help="Also install optional packages (e.g. strawberry)",
+        help="Also install optional packages (e.g. playerctl)",
     )
     args = parser.parse_args(argv)
 

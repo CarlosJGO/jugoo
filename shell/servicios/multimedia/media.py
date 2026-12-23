@@ -26,13 +26,13 @@ from ...config import (
     MEDIA_POSITION_POLL_MS,
     MEDIA_REFRESH_DEBOUNCE_MS,
     MEDIA_ROOT_INTERFACE,
-    MEDIA_STRAWBERRY_COMMAND,
-    MEDIA_STRAWBERRY_DESKTOP_IDS,
-    MEDIA_STRAWBERRY_IDLE_KILL_SEC,
-    MEDIA_STRAWBERRY_PLAY_POLL_MAX_MS,
-    MEDIA_STRAWBERRY_PLAY_POLL_MS,
-    MEDIA_STRAWBERRY_PLAY_RETRY_MS,
-    MEDIA_STRAWBERRY_VOLUME_STEP,
+    MEDIA_RUSTICA_COMMAND,
+    MEDIA_RUSTICA_DESKTOP_IDS,
+    MEDIA_RUSTICA_IDLE_KILL_SEC,
+    MEDIA_RUSTICA_PLAY_POLL_MAX_MS,
+    MEDIA_RUSTICA_PLAY_POLL_MS,
+    MEDIA_RUSTICA_PLAY_RETRY_MS,
+    MEDIA_RUSTICA_VOLUME_STEP,
     MEDIA_TRACK_CHANGE_REFRESH_MS,
     MEDIA_VOLUME_FLUSH_MS,
 )
@@ -186,30 +186,30 @@ def select_active_player_bus_name(
     )[0].bus_name
 
 
-def find_strawberry_bus_name(players: tuple[MediaPlayerSnapshot, ...]) -> str | None:
-    """Prefer Strawberry as the dedicated music-player backend."""
+def find_rustica_bus_name(players: tuple[MediaPlayerSnapshot, ...]) -> str | None:
+    """Prefer Rustica as the dedicated music-player backend."""
     for player in players:
-        if is_strawberry_player(player):
+        if is_rustica_player(player):
             return player.bus_name
     return None
 
 
-def is_strawberry_bus_name(bus_name: str) -> bool:
-    return "strawberry" in bus_name.casefold()
+def is_rustica_bus_name(bus_name: str) -> bool:
+    return "rustica" in bus_name.casefold()
 
 
-def is_strawberry_player(player: MediaPlayerSnapshot) -> bool:
+def is_rustica_player(player: MediaPlayerSnapshot) -> bool:
     return (
-        is_strawberry_bus_name(player.bus_name)
-        or player.identity.casefold() == "strawberry"
+        is_rustica_bus_name(player.bus_name)
+        or player.identity.casefold() == "rustica"
     )
 
 
 def window_mode_players(
     players: tuple[MediaPlayerSnapshot, ...],
 ) -> tuple[MediaPlayerSnapshot, ...]:
-    """Window/cava sources never include Strawberry (that belongs to player mode)."""
-    return tuple(player for player in players if not is_strawberry_player(player))
+    """Window/cava sources never include Rustica (that belongs to player mode)."""
+    return tuple(player for player in players if not is_rustica_player(player))
 
 
 def compose_media_snapshot(
@@ -221,16 +221,16 @@ def compose_media_snapshot(
     display_mode: str = MEDIA_DISPLAY_WINDOW,
 ) -> MediaSnapshot:
     if display_mode == MEDIA_DISPLAY_PLAYER:
-        # Never fall back to Firefox/etc. — player mode is Strawberry-only.
+        # Never fall back to Firefox/etc. — player mode is Rustica-only.
         return MediaSnapshot(
             players=players,
-            active_player=find_strawberry_bus_name(players),
+            active_player=find_rustica_bus_name(players),
         )
 
     candidates = window_mode_players(players)
-    effective_manual = None if (manual and is_strawberry_bus_name(manual)) else manual
+    effective_manual = None if (manual and is_rustica_bus_name(manual)) else manual
     effective_previous = (
-        None if (previous and is_strawberry_bus_name(previous)) else previous
+        None if (previous and is_rustica_bus_name(previous)) else previous
     )
     active = select_active_player_bus_name(
         candidates,
@@ -241,10 +241,10 @@ def compose_media_snapshot(
     return MediaSnapshot(players=players, active_player=active)
 
 
-def strawberry_playback_status(players: tuple[MediaPlayerSnapshot, ...]) -> str:
-    """Return Strawberry's MPRIS status, or ``stopped`` when it is absent."""
+def rustica_playback_status(players: tuple[MediaPlayerSnapshot, ...]) -> str:
+    """Return Rustica's MPRIS status, or ``stopped`` when it is absent."""
     for player in players:
-        if is_strawberry_player(player):
+        if is_rustica_player(player):
             return player.status or "stopped"
     return "stopped"
 
@@ -309,7 +309,7 @@ class MediaService:
         self._bus: Gio.DBusConnection | None = None
         self._players: dict[str, _PlayerState] = {}
         self._manual_player: str | None = None
-        # Default Ventana: music priority flips to Reproductor only while Strawberry plays.
+        # Default Ventana: music priority flips to Reproductor only while Rustica plays.
         self._display_mode = MEDIA_DISPLAY_WINDOW
         self._music_playback_status: str | None = None
         self._activity_rank: dict[str, float] = {}
@@ -320,11 +320,11 @@ class MediaService:
         self._position_source_id = 0
         self._track_refresh_source_id = 0
         self._name_owner_signal_id = 0
-        self._strawberry_idle_source_id = 0
+        self._rustica_idle_source_id = 0
         self._pending_play_poll_id = 0
         self._pending_play_deadline = 0.0
         self._pending_play_retries_left = 0
-        self._shell_launched_strawberry = False
+        self._shell_launched_rustica = False
         self._pending_volume: tuple[str, float] | None = None
         self._volume_flush_source_id = 0
         self._volume_write_generation = 0
@@ -354,9 +354,9 @@ class MediaService:
 
     @property
     def display_mode(self) -> str:
-        """``player`` locks to Strawberry; ``window`` uses the chosen MPRIS source for cava/bar.
+        """``player`` locks to Rustica; ``window`` uses the chosen MPRIS source for cava/bar.
 
-        Music has priority: auto-switches to ``player`` while Strawberry is playing,
+        Music has priority: auto-switches to ``player`` while Rustica is playing,
         and back to ``window`` when music is paused/stopped. Manual radio still works
         between those transitions.
         """
@@ -368,7 +368,7 @@ class MediaService:
             return
         self._display_mode = next_mode
         if next_mode == MEDIA_DISPLAY_WINDOW and self._manual_player:
-            if is_strawberry_bus_name(self._manual_player):
+            if is_rustica_bus_name(self._manual_player):
                 self._manual_player = None
         self._event_bus.emit(MEDIA_DISPLAY_MODE_CHANGED, self._display_mode)
         self._refresh_snapshot(emit=True)
@@ -407,7 +407,7 @@ class MediaService:
         self._cancel_position_poll()
         self._cancel_track_change_refresh()
         self._cancel_pending_play_poll()
-        self._cancel_strawberry_idle_watch()
+        self._cancel_rustica_idle_watch()
         self._cancel_volume_flush()
         for state in list(self._players.values()):
             self._remove_player_state(state.bus_name)
@@ -418,7 +418,7 @@ class MediaService:
         self._artwork_cache.close()
 
     def set_active_player(self, bus_name: str) -> None:
-        if is_strawberry_bus_name(bus_name):
+        if is_rustica_bus_name(bus_name):
             return
         if bus_name and bus_name not in self._players:
             return
@@ -458,18 +458,18 @@ class MediaService:
         self._transport_with_track_refresh("Previous")
 
     def play_pause_player(self) -> None:
-        """Bar cava transport: always Strawberry, regardless of Ventana/Reproductor UI mode."""
-        if self.ensure_strawberry_running(want_play=True):
+        """Bar cava transport: always Rustica, regardless of Ventana/Reproductor UI mode."""
+        if self.ensure_rustica_running(want_play=True):
             return
-        self._mark_strawberry_managed()
-        self._call_strawberry_player("PlayPause")
+        self._mark_rustica_managed()
+        self._call_rustica_player("PlayPause")
 
     def previous_track_player(self) -> None:
-        """Bar cava transport: previous track on Strawberry only."""
-        if self.ensure_strawberry_running(want_play=True):
+        """Bar cava transport: previous track on Rustica only."""
+        if self.ensure_rustica_running(want_play=True):
             return
-        self._mark_strawberry_managed()
-        bus_name = find_strawberry_bus_name(self._snapshot.players)
+        self._mark_rustica_managed()
+        bus_name = find_rustica_bus_name(self._snapshot.players)
         if bus_name is None:
             return
         state = self._players.get(bus_name)
@@ -479,11 +479,11 @@ class MediaService:
         self._start_track_transport(state.player_proxy, "Previous", bus_name)
 
     def next_track_player(self) -> None:
-        """Bar cava transport: next track on Strawberry only."""
-        if self.ensure_strawberry_running(want_play=True):
+        """Bar cava transport: next track on Rustica only."""
+        if self.ensure_rustica_running(want_play=True):
             return
-        self._mark_strawberry_managed()
-        bus_name = find_strawberry_bus_name(self._snapshot.players)
+        self._mark_rustica_managed()
+        bus_name = find_rustica_bus_name(self._snapshot.players)
         if bus_name is None:
             return
         state = self._players.get(bus_name)
@@ -493,19 +493,19 @@ class MediaService:
         self._start_track_transport(state.player_proxy, "Next", bus_name)
 
     def volume_up_player(self) -> None:
-        """Bar/global bind: raise Strawberry MPRIS volume."""
-        self.adjust_strawberry_volume(MEDIA_STRAWBERRY_VOLUME_STEP)
+        """Bar/global bind: raise Rustica MPRIS volume."""
+        self.adjust_rustica_volume(MEDIA_RUSTICA_VOLUME_STEP)
 
     def volume_down_player(self) -> None:
-        """Bar/global bind: lower Strawberry MPRIS volume."""
-        self.adjust_strawberry_volume(-MEDIA_STRAWBERRY_VOLUME_STEP)
+        """Bar/global bind: lower Rustica MPRIS volume."""
+        self.adjust_rustica_volume(-MEDIA_RUSTICA_VOLUME_STEP)
 
-    def adjust_strawberry_volume(self, delta: float) -> None:
-        """Change Strawberry player volume (not the system sink)."""
-        if self.ensure_strawberry_running(want_play=False):
+    def adjust_rustica_volume(self, delta: float) -> None:
+        """Change Rustica player volume (not the system sink)."""
+        if self.ensure_rustica_running(want_play=False):
             return
-        self._mark_strawberry_managed()
-        bus_name = find_strawberry_bus_name(self._snapshot.players)
+        self._mark_rustica_managed()
+        bus_name = find_rustica_bus_name(self._snapshot.players)
         if bus_name is None:
             return
         player = next(
@@ -527,8 +527,8 @@ class MediaService:
             self._flush_pending_volume,
         )
 
-    def _call_strawberry_player(self, method: str) -> None:
-        bus_name = find_strawberry_bus_name(self._snapshot.players)
+    def _call_rustica_player(self, method: str) -> None:
+        bus_name = find_rustica_bus_name(self._snapshot.players)
         if bus_name is None:
             return
         state = self._players.get(bus_name)
@@ -536,35 +536,35 @@ class MediaService:
             return
         GLib.idle_add(self._player_method_idle, state.player_proxy, method)
 
-    def _mark_strawberry_managed(self) -> None:
-        """Jugoo owns Strawberry lifecycle (idle kill after pause) for this session."""
-        self._shell_launched_strawberry = True
+    def _mark_rustica_managed(self) -> None:
+        """Jugoo owns Rustica lifecycle (idle kill after pause) for this session."""
+        self._shell_launched_rustica = True
 
-    def ensure_strawberry_running(self, *, want_play: bool = False) -> bool:
-        """Launch Strawberry if player mode needs it and MPRIS is missing.
+    def ensure_rustica_running(self, *, want_play: bool = False) -> bool:
+        """Launch Rustica if player mode needs it and MPRIS is missing.
 
         Returns True when a launch was requested (caller should wait for MPRIS).
         """
-        if find_strawberry_bus_name(self._snapshot.players) is not None:
+        if find_rustica_bus_name(self._snapshot.players) is not None:
             return False
         if want_play:
             self._arm_pending_play_after_launch()
-        GLib.idle_add(self._launch_strawberry_idle)
+        GLib.idle_add(self._launch_rustica_idle)
         return True
 
     def _ensure_player_backend(self, *, want_play: bool = False) -> bool:
         if self._display_mode != MEDIA_DISPLAY_PLAYER:
             return False
-        return self.ensure_strawberry_running(want_play=want_play)
+        return self.ensure_rustica_running(want_play=want_play)
 
     def _arm_pending_play_after_launch(self) -> None:
         self._pending_play_deadline = time.monotonic() + (
-            MEDIA_STRAWBERRY_PLAY_POLL_MAX_MS / 1000.0
+            MEDIA_RUSTICA_PLAY_POLL_MAX_MS / 1000.0
         )
         self._pending_play_retries_left = 4
         self._cancel_pending_play_poll()
         self._pending_play_poll_id = GLib.timeout_add(
-            MEDIA_STRAWBERRY_PLAY_POLL_MS,
+            MEDIA_RUSTICA_PLAY_POLL_MS,
             self._pending_play_poll_tick,
         )
 
@@ -578,14 +578,14 @@ class MediaService:
             self._pending_play_poll_id = 0
             self._pending_play_retries_left = 0
             return False
-        bus_name = find_strawberry_bus_name(self._snapshot.players)
+        bus_name = find_rustica_bus_name(self._snapshot.players)
         if bus_name is None:
             return True
         state = self._players.get(bus_name)
         if state is None:
             return True
-        # Check Strawberry itself — not snapshot.active (Ventana may select Firefox).
-        strawberry = next(
+        # Check Rustica itself — not snapshot.active (Ventana may select Firefox).
+        rustica = next(
             (
                 player
                 for player in self._snapshot.players
@@ -593,7 +593,7 @@ class MediaService:
             ),
             None,
         )
-        if strawberry is not None and strawberry.status == "playing":
+        if rustica is not None and rustica.status == "playing":
             self._pending_play_poll_id = 0
             self._pending_play_retries_left = 0
             return False
@@ -603,7 +603,7 @@ class MediaService:
             # One last delayed Play after MPRIS settles.
             self._pending_play_poll_id = 0
             GLib.timeout_add(
-                MEDIA_STRAWBERRY_PLAY_RETRY_MS,
+                MEDIA_RUSTICA_PLAY_RETRY_MS,
                 self._final_pending_play_idle,
                 bus_name,
             )
@@ -616,9 +616,9 @@ class MediaService:
             self._player_method_idle(state.player_proxy, "Play")
         return False
 
-    def _launch_strawberry_idle(self) -> bool:
-        self._shell_launched_strawberry = True
-        for desktop_id in MEDIA_STRAWBERRY_DESKTOP_IDS:
+    def _launch_rustica_idle(self) -> bool:
+        self._shell_launched_rustica = True
+        for desktop_id in MEDIA_RUSTICA_DESKTOP_IDS:
             try:
                 info = Gio.DesktopAppInfo.new(desktop_id)
             except GLib.Error:
@@ -627,82 +627,82 @@ class MediaService:
                 continue
             try:
                 if info.launch([], None):
-                    _logger.info("Launched Strawberry via %s", desktop_id)
+                    _logger.info("Launched Rustica via %s", desktop_id)
                     return False
             except GLib.Error as exc:
                 _logger.debug("Could not launch %s: %s", desktop_id, exc.message)
         try:
             subprocess.Popen(
-                [MEDIA_STRAWBERRY_COMMAND],
+                [MEDIA_RUSTICA_COMMAND],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
             )
-            _logger.info("Launched Strawberry via %s", MEDIA_STRAWBERRY_COMMAND)
+            _logger.info("Launched Rustica via %s", MEDIA_RUSTICA_COMMAND)
         except OSError as exc:
-            _logger.warning("Could not launch Strawberry: %s", exc)
-            self._shell_launched_strawberry = False
+            _logger.warning("Could not launch Rustica: %s", exc)
+            self._shell_launched_rustica = False
         return False
 
-    def _sync_strawberry_idle_watch(self) -> None:
-        """Single idle timer: stop Jugoo-managed Strawberry after paused idle."""
-        strawberry = None
+    def _sync_rustica_idle_watch(self) -> None:
+        """Single idle timer: stop Jugoo-managed Rustica after paused idle."""
+        rustica = None
         for player in self._snapshot.players:
-            if is_strawberry_player(player):
-                strawberry = player
+            if is_rustica_player(player):
+                rustica = player
                 break
-        if strawberry is not None and strawberry.status == "playing":
-            self._cancel_strawberry_idle_watch()
+        if rustica is not None and rustica.status == "playing":
+            self._cancel_rustica_idle_watch()
             return
-        if strawberry is None or not self._shell_launched_strawberry:
-            self._cancel_strawberry_idle_watch()
+        if rustica is None or not self._shell_launched_rustica:
+            self._cancel_rustica_idle_watch()
             return
-        if self._strawberry_idle_source_id:
+        if self._rustica_idle_source_id:
             return
-        self._strawberry_idle_source_id = GLib.timeout_add_seconds(
-            MEDIA_STRAWBERRY_IDLE_KILL_SEC,
-            self._strawberry_idle_kill_tick,
+        self._rustica_idle_source_id = GLib.timeout_add_seconds(
+            MEDIA_RUSTICA_IDLE_KILL_SEC,
+            self._rustica_idle_kill_tick,
         )
         _logger.info(
-            "Armed Strawberry idle kill in %ss (status=%s)",
-            MEDIA_STRAWBERRY_IDLE_KILL_SEC,
-            strawberry.status,
+            "Armed Rustica idle kill in %ss (status=%s)",
+            MEDIA_RUSTICA_IDLE_KILL_SEC,
+            rustica.status,
         )
 
-    def _cancel_strawberry_idle_watch(self) -> None:
-        if self._strawberry_idle_source_id:
-            GLib.source_remove(self._strawberry_idle_source_id)
-            self._strawberry_idle_source_id = 0
+    def _cancel_rustica_idle_watch(self) -> None:
+        if self._rustica_idle_source_id:
+            GLib.source_remove(self._rustica_idle_source_id)
+            self._rustica_idle_source_id = 0
 
-    def _strawberry_idle_kill_tick(self) -> bool:
-        self._strawberry_idle_source_id = 0
-        strawberry = None
+    def _rustica_idle_kill_tick(self) -> bool:
+        self._rustica_idle_source_id = 0
+        rustica = None
         for player in self._snapshot.players:
-            if is_strawberry_player(player):
-                strawberry = player
+            if is_rustica_player(player):
+                rustica = player
                 break
-        if strawberry is not None and strawberry.status == "playing":
+        if rustica is not None and rustica.status == "playing":
             return False
-        self._kill_strawberry_process()
+        self._kill_rustica_process()
         return False
 
-    def _kill_strawberry_process(self) -> None:
+    def _kill_rustica_process(self) -> None:
         self._cancel_pending_play_poll()
-        self._cancel_strawberry_idle_watch()
-        self._shell_launched_strawberry = False
+        self._cancel_rustica_idle_watch()
+        self._shell_launched_rustica = False
         try:
             subprocess.run(
-                ["pkill", "-x", MEDIA_STRAWBERRY_COMMAND],
+                ["pkill", "-x", MEDIA_RUSTICA_COMMAND],
                 check=False,
                 capture_output=True,
                 timeout=2.0,
             )
             _logger.info(
-                "Stopped idle Strawberry after %ss",
-                MEDIA_STRAWBERRY_IDLE_KILL_SEC,
+                "Stopped idle Rustica after %ss",
+                MEDIA_RUSTICA_IDLE_KILL_SEC,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
-            _logger.debug("Could not stop Strawberry: %s", exc)
+            _logger.debug("Could not stop Rustica: %s", exc)
 
     def _transport_with_track_refresh(self, method: str) -> None:
         active = self.snapshot.active_player
@@ -1204,7 +1204,7 @@ class MediaService:
             return
 
         if volume_changed:
-            # Skip Strawberry Volume echoes while the slider is still coalescing writes.
+            # Skip Rustica Volume echoes while the slider is still coalescing writes.
             if (
                 self._pending_volume is not None
                 or self._volume_flush_source_id
@@ -1362,7 +1362,7 @@ class MediaService:
             )
         self._snapshot = next_snapshot
         self._sync_position_poll()
-        self._sync_strawberry_idle_watch()
+        self._sync_rustica_idle_watch()
         if mode_changed:
             self._event_bus.emit(MEDIA_DISPLAY_MODE_CHANGED, self._display_mode)
         if emit and changed:
@@ -1385,8 +1385,8 @@ class MediaService:
     def _apply_music_priority_display_mode(
         self, players: tuple[MediaPlayerSnapshot, ...]
     ) -> bool:
-        """Flip Ventana/Reproductor when Strawberry starts or stops playing."""
-        current = strawberry_playback_status(players)
+        """Flip Ventana/Reproductor when Rustica starts or stops playing."""
+        current = rustica_playback_status(players)
         previous = self._music_playback_status
         desired = display_mode_for_music_transition(
             previous_status=previous,
@@ -1398,16 +1398,16 @@ class MediaService:
         # so the 60s countdown starts from this pause, not an earlier one.
         if previous == "playing" and current != "playing":
             self._cancel_pending_play_poll()
-            self._cancel_strawberry_idle_watch()
+            self._cancel_rustica_idle_watch()
 
         if desired is None or desired == self._display_mode:
             return False
         self._display_mode = desired
         if desired == MEDIA_DISPLAY_WINDOW and self._manual_player:
-            if is_strawberry_bus_name(self._manual_player):
+            if is_rustica_bus_name(self._manual_player):
                 self._manual_player = None
         _logger.info(
-            "display mode → %s (strawberry %s)",
+            "display mode → %s (rustica %s)",
             desired,
             current,
         )

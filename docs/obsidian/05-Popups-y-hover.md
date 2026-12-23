@@ -41,8 +41,8 @@ Los popups anclados a un bloque de la barra son ventanas normales. Jugoo publica
 
 El popup multimedia es un reproductor vertical (portada, transporte, loop, volumen).
 
-- **Reproductor**: siempre Strawberry (sin fallback a otras fuentes). Si no corre, la barra/popup muestran estado vacío y play lo lanza.
-- **Ventana**: fuentes no musicales (nunca Strawberry) + tarjeta con play/pausa; el cava sigue esa fuente.
+- **Reproductor**: siempre Rustica (sin fallback a otras fuentes). Si no corre, la barra/popup muestran estado vacío y play lo lanza.
+- **Ventana**: fuentes no musicales (nunca Rustica) + tarjeta con play/pausa; el cava sigue esa fuente.
 - El bloque de la barra siempre abre el popup (también sin fuentes MPRIS).
 | Audio por workspace | [`shell/widgets/espacios_trabajo/workspace_audio_popup.py`](../../shell/widgets/espacios_trabajo/workspace_audio_popup.py) | `workspace_interaction.py` |
 | Panel de workspace | [`shell/widgets/espacios_trabajo/workspace_panel.py`](../../shell/widgets/espacios_trabajo/workspace_panel.py) | `workspace_interaction.py` |

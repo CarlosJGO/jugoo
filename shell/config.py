@@ -334,19 +334,18 @@ MEDIA_POPUP_OFFSET = 6
 MEDIA_POPUP_WIDTH = 320
 MEDIA_POPUP_MAX_HEIGHT = 520
 MEDIA_ARTWORK_SIZE = 200
-MEDIA_STRAWBERRY_DESKTOP_IDS = (
-    "org.strawberrymusicplayer.strawberry.desktop",
-    "strawberry.desktop",
+MEDIA_RUSTICA_DESKTOP_IDS = (
+    "rustica.desktop",
 )
-MEDIA_STRAWBERRY_COMMAND = "strawberry"
-MEDIA_STRAWBERRY_IDLE_KILL_SEC = 60
-MEDIA_STRAWBERRY_PLAY_POLL_MS = 400
-MEDIA_STRAWBERRY_PLAY_POLL_MAX_MS = 15_000
-MEDIA_STRAWBERRY_PLAY_RETRY_MS = 500
+MEDIA_RUSTICA_COMMAND = "rustica"
+MEDIA_RUSTICA_IDLE_KILL_SEC = 60
+MEDIA_RUSTICA_PLAY_POLL_MS = 400
+MEDIA_RUSTICA_PLAY_POLL_MAX_MS = 15_000
+MEDIA_RUSTICA_PLAY_RETRY_MS = 500
 # Coalesce MPRIS Volume writes while dragging the popup slider.
 MEDIA_VOLUME_FLUSH_MS = 40
-# Strawberry volume step for global binds (MainMod+Shift+F9/F11).
-MEDIA_STRAWBERRY_VOLUME_STEP = 0.05
+# Rustica volume step for global binds (MainMod+Shift+F9/F11).
+MEDIA_RUSTICA_VOLUME_STEP = 0.05
 
 # Pinned application dock (in-bar; overflow drops below the strip).
 PINNED_APPS_VISIBLE_LIMIT = 9

@@ -273,13 +273,13 @@ def test_dead_qt_child_does_not_block_recovery_even_before_it_is_reaped(monkeypa
     assert not pid_alive(123)
 
 
-def test_window_mode_preserves_browser_mpris_while_transport_targets_strawberry(bar):
+def test_window_mode_preserves_browser_mpris_while_transport_targets_rustica(bar):
     player=NS(bus_name="org.mpris.MediaPlayer2.browser",identity="Browser",title="Vídeo",artist="Canal",album="",has_track=True,status="playing",is_playing=True,url="",artwork_path="")
     bar.shell.media_service.snapshot=NS(active=player,players=(player,),has_media=True)
     payload=bar.snapshot()["media"]
     assert payload["title"]=="Vídeo"
     assert payload["show_spectrum"]
-    assert not payload["playing"]  # The button controls Strawberry.
+    assert not payload["playing"]  # The button controls Rustica.
     assert payload["volume"] is None
 
 

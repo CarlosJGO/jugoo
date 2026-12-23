@@ -29,7 +29,7 @@ from ...servicios.multimedia.media import (
     MEDIA_DISPLAY_PLAYER,
     MEDIA_DISPLAY_WINDOW,
     MediaService,
-    is_strawberry_player,
+    is_rustica_player,
 )
 from ...ui.image_files import load_cover_pixbuf
 from ..multimedia.audio_spectrum import paint_spectrum, paint_waveform
@@ -46,7 +46,7 @@ _PLAYER_ARTWORK_SIZE = ACTIVE_WINDOW_ICON_SIZE
 
 
 class ActiveWindowWidget(Gtk.EventBox):
-    """Bar cava block with a compact Strawberry player in Reproductor mode."""
+    """Bar cava block with a compact Rustica player in Reproductor mode."""
 
     def __init__(
         self,
@@ -80,7 +80,7 @@ class ActiveWindowWidget(Gtk.EventBox):
         self.connect("size-allocate", self._on_size_allocate)
 
         # Same cava chrome, two non-overlapping hit targets:
-        #   [ open_zone → popup ] [ transport → Strawberry only ]
+        #   [ open_zone → popup ] [ transport → Rustica only ]
         body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         body.set_hexpand(True)
         body.get_style_context().add_class("active-window-body")
@@ -131,7 +131,7 @@ class ActiveWindowWidget(Gtk.EventBox):
         meta.pack_start(self._secondary, False, False, 0)
         self._open_zone.add(meta)
 
-        # Always packed inside the bar block; always visible; always Strawberry APIs.
+        # Always packed inside the bar block; always visible; always Rustica APIs.
         self._transport = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         self._transport.get_style_context().add_class("active-window-transport")
         self._transport.set_valign(Gtk.Align.CENTER)
@@ -165,7 +165,7 @@ class ActiveWindowWidget(Gtk.EventBox):
         self._volume_label.set_valign(Gtk.Align.END)
         self._volume_label.set_single_line_mode(True)
         self._volume_label.set_ellipsize(Pango.EllipsizeMode.NONE)
-        self._volume_label.set_tooltip_text("Volumen de Strawberry")
+        self._volume_label.set_tooltip_text("Volumen de Rustica")
         self._volume_label.set_no_show_all(True)
         self._volume_label.hide()
 
@@ -292,7 +292,7 @@ class ActiveWindowWidget(Gtk.EventBox):
     def _showing_media(self) -> bool:
         if self._media_service.display_mode == MEDIA_DISPLAY_PLAYER:
             active = self._media_snapshot.active
-            return active is not None and is_strawberry_player(active)
+            return active is not None and is_rustica_player(active)
         return self._media_snapshot.has_media and self._media_snapshot.active is not None
 
     def _on_visualizer_changed(self, snapshot: AudioVisualizerSnapshot) -> None:
@@ -304,11 +304,11 @@ class ActiveWindowWidget(Gtk.EventBox):
         return False
 
     def _sync_play_glyph(self) -> None:
-        """Play glyph follows Strawberry status when present; otherwise idle ▶."""
+        """Play glyph follows Rustica status when present; otherwise idle ▶."""
         active = self._media_snapshot.active
         playing = (
             active is not None
-            and is_strawberry_player(active)
+            and is_rustica_player(active)
             and active.status == "playing"
         )
         self._play_button.set_label("⏸" if playing else "▶")
@@ -316,15 +316,15 @@ class ActiveWindowWidget(Gtk.EventBox):
             "Pausar (Reproductor)" if playing else "Reproducir (Reproductor)"
         )
 
-    def _strawberry_player(self) -> MediaPlayerSnapshot | None:
+    def _rustica_player(self) -> MediaPlayerSnapshot | None:
         for player in self._media_snapshot.players:
-            if is_strawberry_player(player):
+            if is_rustica_player(player):
                 return player
         return None
 
     def _sync_volume_badge(self) -> None:
-        """Show Strawberry volume % beside transport; punch it when the value moves."""
-        player = self._strawberry_player()
+        """Show Rustica volume % beside transport; punch it when the value moves."""
+        player = self._rustica_player()
         style = self._volume_label.get_style_context()
         if player is None:
             self._last_volume_percent = None
@@ -338,7 +338,7 @@ class ActiveWindowWidget(Gtk.EventBox):
 
         percent = int(round(max(0.0, min(1.0, float(player.volume))) * 100))
         self._volume_label.set_text(f"{percent}%")
-        self._volume_label.set_tooltip_text(f"Volumen de Strawberry: {percent}%")
+        self._volume_label.set_tooltip_text(f"Volumen de Rustica: {percent}%")
         self._volume_label.set_no_show_all(False)
         self._volume_label.show()
 
@@ -384,7 +384,7 @@ class ActiveWindowWidget(Gtk.EventBox):
             self._body_stack.set_visible_child_name(MEDIA_DISPLAY_PLAYER)
             self._sync_transport_visibility()
             active = self._media_snapshot.active
-            if active is not None and is_strawberry_player(active):
+            if active is not None and is_rustica_player(active):
                 style.add_class("active-window-media")
                 self._render_player_media(active)
             else:
@@ -408,8 +408,8 @@ class ActiveWindowWidget(Gtk.EventBox):
         self._body_stack.set_visible_child_name(self._media_service.display_mode)
         self._sync_transport_visibility()
         self._status.hide()
-        # Volume badge may stay hidden when Strawberry is offline.
-        if self._strawberry_player() is None:
+        # Volume badge may stay hidden when Rustica is offline.
+        if self._rustica_player() is None:
             self._volume_label.hide()
         return False
 
@@ -419,7 +419,7 @@ class ActiveWindowWidget(Gtk.EventBox):
             self._transport.hide()
             return
         self._transport.show_all()
-        # These buttons target Strawberry and are inactive in Ventana. Keep the
+        # These buttons target Rustica and are inactive in Ventana. Keep the
         # functional center control without allocating visual controls for them.
         self._prev_button.hide()
         self._next_button.hide()
@@ -501,11 +501,11 @@ class ActiveWindowWidget(Gtk.EventBox):
         self._secondary.set_no_show_all(not bool(secondary.strip()))
 
     def _render_player_media(self, player: MediaPlayerSnapshot) -> None:
-        """Render the dedicated, compact in-bar Strawberry player."""
+        """Render the dedicated, compact in-bar Rustica player."""
         self._set_player_transport_busy(self._media_service.transport_busy)
         if not self._media_service.transport_busy:
             self._set_player_artwork(player.artwork_path)
-        self._player_primary.set_text(player.title or player.identity or "Strawberry")
+        self._player_primary.set_text(player.title or player.identity or "Rustica")
         artist = player.artist or player.identity
         self._player_artist.set_text(artist)
         self._player_artist.set_no_show_all(not bool(artist.strip()))
@@ -545,7 +545,7 @@ class ActiveWindowWidget(Gtk.EventBox):
     def _render_player_idle(self) -> None:
         self._set_player_transport_busy(False)
         self._set_player_artwork("")
-        self._player_primary.set_text("Strawberry")
+        self._player_primary.set_text("Rustica")
         self._player_artist.set_text("Sin reproducción")
         self._player_artist.set_no_show_all(False)
 
@@ -575,7 +575,7 @@ class ActiveWindowWidget(Gtk.EventBox):
             active = self._media_snapshot.active
             artwork_path = (
                 active.artwork_path
-                if active is not None and is_strawberry_player(active)
+                if active is not None and is_rustica_player(active)
                 else ""
             )
             self._set_player_artwork(artwork_path)

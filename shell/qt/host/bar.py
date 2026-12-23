@@ -25,7 +25,7 @@ from ...widgets.barra.workspace import workspace_presentation
 from ...widgets.multimedia.media_format import (
     compact_bar_primary, compact_bar_secondary, window_bar_primary, window_bar_secondary,
 )
-from ...servicios.multimedia.media import is_strawberry_player
+from ...servicios.multimedia.media import is_rustica_player
 from ...servicios.multimedia.musica import suena_musica
 from ...servicios.red.network import ethernet_icon_name, ethernet_visual_state, build_ethernet_tooltip, wifi_icon_name, wifi_visual_state, build_wifi_tooltip
 from ...servicios.bluetooth.bluetooth import bluetooth_icon_name, bluetooth_visual_state, build_bluetooth_tooltip
@@ -253,10 +253,10 @@ class QtBarHost:
         player = media.snapshot.active
         mode = media.display_mode
         active = shell.hyprland.snapshot.active_window if shell.hyprland.snapshot else shell.active_window_widget._active_window
-        showing_media = player is not None and (is_strawberry_player(player) if mode == "player" else media.snapshot.has_media)
-        strawberry = next((p for p in media.snapshot.players if is_strawberry_player(p)), None)
+        showing_media = player is not None and (is_rustica_player(player) if mode == "player" else media.snapshot.has_media)
+        rustica = next((p for p in media.snapshot.players if is_rustica_player(p)), None)
         if mode == "player":
-            title = player.title or player.identity if showing_media else "Strawberry"
+            title = player.title or player.identity if showing_media else "Rustica"
             subtitle = player.artist or player.identity if showing_media else "Sin reproducción"
             icon = "audio-x-generic-symbolic"
         elif showing_media:
@@ -324,8 +324,8 @@ class QtBarHost:
                 "media": {"title": title, "subtitle": subtitle, "icon": icon, "mode": mode,
                           "artwork": player.artwork_path if showing_media else "", "busy": media.transport_busy,
                           "show_spectrum": showing_media,
-                          "playing": bool(player and is_strawberry_player(player) and player.status == "playing"),
-                          "volume": round(strawberry.volume * 100) if strawberry else None},
+                          "playing": bool(player and is_rustica_player(player) and player.status == "playing"),
+                          "volume": round(rustica.volume * 100) if rustica else None},
                 "workspaces": rows, "mini_cava": config.WORKSPACE_MINI_CAVA_ENABLED,
                 "visualizer_style": config.AUDIO_VISUALIZER_STYLE, "spectrum": self._spectrum,
                 "cat": self._cat_payload(),

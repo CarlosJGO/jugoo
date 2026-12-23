@@ -50,7 +50,7 @@ def test_resolve_music_action() -> None:
     assert resolve_actions_from_argv(["--toggle-media"]) == ("media",)
 
 
-def test_dispatch_music_action_uses_strawberry_transport() -> None:
+def test_dispatch_music_action_uses_rustica_transport() -> None:
     calls: list[str] = []
 
     class MediaService:
@@ -170,7 +170,7 @@ if __name__ == "__main__":
     test_radial_launcher_actions_dispatch_to_the_shared_shell_entrypoints()
     test_resolve_legacy_flags()
     test_resolve_music_action()
-    test_dispatch_music_action_uses_strawberry_transport()
+    test_dispatch_music_action_uses_rustica_transport()
     test_resolve_music_volume_actions()
     test_dispatch_media_action_toggles_popup()
     test_resolve_dedupes_and_preserves_order()

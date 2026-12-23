@@ -940,7 +940,7 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             key="barra.keyboard_cat_dance_enabled",
             category=CategoryId.BARRA,
             label="El gato baila con la música",
-            description="El gato se balancea al ritmo cuando suena Strawberry, YouTube Music o cualquier cosa en el espacio de música. Con algo en pantalla completa se queda quieto.",
+            description="El gato se balancea al ritmo cuando suena Rustica, YouTube Music o cualquier cosa en el espacio de música. Con algo en pantalla completa se queda quieto.",
             value_type="bool",
             default=shell_config.KEYBOARD_CAT_DANCE_ENABLED,
             config_attr="KEYBOARD_CAT_DANCE_ENABLED",

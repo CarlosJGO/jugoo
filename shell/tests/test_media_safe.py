@@ -38,10 +38,10 @@ from shell.widgets.multimedia.media_popup_layout import media_popup_dimensions
 
 
 def _window_media_service() -> MediaService:
-    """Most selection tests exercise window/cava sources, not Strawberry lock."""
+    """Most selection tests exercise window/cava sources, not Rustica lock."""
     service = MediaService(EventBus())
     service._display_mode = MEDIA_DISPLAY_WINDOW
-    # Freeze music-priority transitions unless a test changes Strawberry status.
+    # Freeze music-priority transitions unless a test changes Rustica status.
     service._music_playback_status = "stopped"
     return service
 
@@ -124,40 +124,40 @@ def test_select_active_player_honors_manual_choice_among_playing() -> None:
 def test_manual_selection_not_overridden_by_other_playing() -> None:
     players = (
         _player(bus_name="org.mpris.MediaPlayer2.firefox.instance_1", identity="Firefox", status="playing"),
-        _player(bus_name="org.mpris.MediaPlayer2.strawberry", identity="Strawberry", status="playing"),
+        _player(bus_name="org.mpris.MediaPlayer2.rustica", identity="Rustica", status="playing"),
     )
     active = select_active_player_bus_name(
         players,
-        manual="org.mpris.MediaPlayer2.strawberry",
+        manual="org.mpris.MediaPlayer2.rustica",
         previous="org.mpris.MediaPlayer2.firefox.instance_1",
         activity_rank={},
     )
-    assert active == "org.mpris.MediaPlayer2.strawberry"
+    assert active == "org.mpris.MediaPlayer2.rustica"
 
 
 def test_manual_selection_keeps_paused_player_while_other_plays() -> None:
     players = (
         _player(bus_name="org.mpris.MediaPlayer2.firefox.instance_1", identity="Firefox", status="playing"),
-        _player(bus_name="org.mpris.MediaPlayer2.strawberry", identity="Strawberry", status="paused"),
+        _player(bus_name="org.mpris.MediaPlayer2.rustica", identity="Rustica", status="paused"),
     )
     active = select_active_player_bus_name(
         players,
-        manual="org.mpris.MediaPlayer2.strawberry",
+        manual="org.mpris.MediaPlayer2.rustica",
         previous="org.mpris.MediaPlayer2.firefox.instance_1",
         activity_rank={},
     )
-    assert active == "org.mpris.MediaPlayer2.strawberry"
+    assert active == "org.mpris.MediaPlayer2.rustica"
 
 
 def test_auto_mode_switches_when_new_player_starts_playing() -> None:
     players = (
-        _player(bus_name="org.mpris.MediaPlayer2.strawberry", identity="Strawberry", status="paused"),
+        _player(bus_name="org.mpris.MediaPlayer2.rustica", identity="Rustica", status="paused"),
         _player(bus_name="org.mpris.MediaPlayer2.firefox.instance_1", identity="Firefox", status="playing"),
     )
     active = select_active_player_bus_name(
         players,
         manual=None,
-        previous="org.mpris.MediaPlayer2.strawberry",
+        previous="org.mpris.MediaPlayer2.rustica",
         activity_rank={},
     )
     assert active == "org.mpris.MediaPlayer2.firefox.instance_1"
@@ -165,22 +165,22 @@ def test_auto_mode_switches_when_new_player_starts_playing() -> None:
 
 def test_select_active_player_keeps_previous_when_none_playing() -> None:
     players = (
-        _player(bus_name="org.mpris.MediaPlayer2.strawberry", identity="Strawberry", status="paused"),
+        _player(bus_name="org.mpris.MediaPlayer2.rustica", identity="Rustica", status="paused"),
         _player(bus_name="org.mpris.MediaPlayer2.firefox.instance_1", identity="Firefox", status="stopped"),
     )
     active = select_active_player_bus_name(
         players,
         manual=None,
-        previous="org.mpris.MediaPlayer2.strawberry",
+        previous="org.mpris.MediaPlayer2.rustica",
         activity_rank={},
     )
-    assert active == "org.mpris.MediaPlayer2.strawberry"
+    assert active == "org.mpris.MediaPlayer2.rustica"
 
 
 def test_select_active_player_prefers_paused_over_stopped_without_previous() -> None:
     players = (
         _player(bus_name="org.mpris.MediaPlayer2.firefox.instance_1", identity="Firefox", status="stopped"),
-        _player(bus_name="org.mpris.MediaPlayer2.strawberry", identity="Strawberry", status="paused"),
+        _player(bus_name="org.mpris.MediaPlayer2.rustica", identity="Rustica", status="paused"),
     )
     active = select_active_player_bus_name(
         players,
@@ -188,7 +188,7 @@ def test_select_active_player_prefers_paused_over_stopped_without_previous() -> 
         previous=None,
         activity_rank={},
     )
-    assert active == "org.mpris.MediaPlayer2.strawberry"
+    assert active == "org.mpris.MediaPlayer2.rustica"
 
 
 def test_select_active_player_multiple_playing_is_deterministic() -> None:
@@ -451,7 +451,7 @@ def test_set_active_player_updates_preferred_bus_name() -> None:
 
 
 YOUTUBE = "org.mpris.MediaPlayer2.firefox.instance_1"
-STRAWBERRY = "org.mpris.MediaPlayer2.strawberry"
+RUSTICA = "org.mpris.MediaPlayer2.rustica"
 
 
 def _install_player(service: MediaService, player: MediaPlayerSnapshot) -> mock.Mock:
@@ -470,17 +470,17 @@ def _install_player(service: MediaService, player: MediaPlayerSnapshot) -> mock.
 
 def _dual_player_harness(
     youtube_status: str,
-    strawberry_status: str,
+    rustica_status: str,
     *,
     youtube_title: str = "YouTube Track",
-    strawberry_title: str = "Strawberry Track",
+    rustica_title: str = "Rustica Track",
     manual: str | None = None,
 ) -> tuple[MediaService, list[MediaSnapshot], dict[str, MediaPlayerSnapshot]]:
     service = _window_media_service()
-    # Auto source switching is a window-mode concern; player mode locks to Strawberry.
+    # Auto source switching is a window-mode concern; player mode locks to Rustica.
     service._display_mode = MEDIA_DISPLAY_WINDOW
-    # Match current Strawberry status so music-priority does not flip mid-test.
-    service._music_playback_status = strawberry_status
+    # Match current Rustica status so music-priority does not flip mid-test.
+    service._music_playback_status = rustica_status
     seen: list[MediaSnapshot] = []
     service._event_bus.subscribe("media_changed", seen.append)
     states = {
@@ -490,11 +490,11 @@ def _dual_player_harness(
             status=youtube_status,
             title=youtube_title,
         ),
-        STRAWBERRY: _player(
-            bus_name=STRAWBERRY,
-            identity="Strawberry",
-            status=strawberry_status,
-            title=strawberry_title,
+        RUSTICA: _player(
+            bus_name=RUSTICA,
+            identity="Rustica",
+            status=rustica_status,
+            title=rustica_title,
         ),
     }
     for player in states.values():
@@ -518,7 +518,7 @@ def test_dbus_property_names_from_variant_and_invalidated() -> None:
     assert dbus_property_names(changed, ["Metadata"]) == {"PlaybackStatus", "Metadata"}
 
 
-def test_music_priority_switches_to_player_when_strawberry_plays() -> None:
+def test_music_priority_switches_to_player_when_rustica_plays() -> None:
     service, seen, states = _dual_player_harness("playing", "paused")
     read = _read_from(states)
     with mock.patch.object(service, "_resolve_artwork"), mock.patch.object(
@@ -529,16 +529,16 @@ def test_music_priority_switches_to_player_when_strawberry_plays() -> None:
         service._refresh_snapshot(emit=True)
         assert service.display_mode == MEDIA_DISPLAY_WINDOW
         assert service.snapshot.active_player == YOUTUBE
-        states[STRAWBERRY] = replace(states[STRAWBERRY], status="playing")
-        service._handle_property_changes(STRAWBERRY, {"PlaybackStatus"})
+        states[RUSTICA] = replace(states[RUSTICA], status="playing")
+        service._handle_property_changes(RUSTICA, {"PlaybackStatus"})
 
     assert service.display_mode == MEDIA_DISPLAY_PLAYER
-    assert service.snapshot.active_player == STRAWBERRY
+    assert service.snapshot.active_player == RUSTICA
     assert seen[-1].active is not None
-    assert seen[-1].active.identity == "Strawberry"
+    assert seen[-1].active.identity == "Rustica"
 
 
-def test_window_mode_keeps_youtube_when_strawberry_is_only_playing() -> None:
+def test_window_mode_keeps_youtube_when_rustica_is_only_playing() -> None:
     service, seen, states = _dual_player_harness("paused", "playing")
     read = _read_from(states)
     with mock.patch.object(service, "_resolve_artwork"), mock.patch.object(
@@ -547,22 +547,22 @@ def test_window_mode_keeps_youtube_when_strawberry_is_only_playing() -> None:
         side_effect=read,
     ):
         service._refresh_snapshot(emit=True)
-        # Strawberry is playing, but window mode only considers non-Strawberry sources.
+        # Rustica is playing, but window mode only considers non-Rustica sources.
         assert service.snapshot.active_player == YOUTUBE
         states[YOUTUBE] = replace(states[YOUTUBE], status="playing")
         service._handle_property_changes(YOUTUBE, {"PlaybackStatus"})
         assert service.snapshot.active_player == YOUTUBE
         emitted = len(seen)
-        states[STRAWBERRY] = replace(states[STRAWBERRY], title="Other Song")
-        service._handle_property_changes(STRAWBERRY, {"Metadata"})
+        states[RUSTICA] = replace(states[RUSTICA], title="Other Song")
+        service._handle_property_changes(RUSTICA, {"Metadata"})
 
     assert service.snapshot.active_player == YOUTUBE
     assert len(seen) >= emitted
-    strawberry = next(player for player in service.snapshot.players if player.bus_name == STRAWBERRY)
-    assert strawberry.title == "Other Song"
+    rustica = next(player for player in service.snapshot.players if player.bus_name == RUSTICA)
+    assert rustica.title == "Other Song"
 
 
-def test_window_mode_stays_on_youtube_when_strawberry_pauses() -> None:
+def test_window_mode_stays_on_youtube_when_rustica_pauses() -> None:
     service, seen, states = _dual_player_harness("playing", "playing")
     read = _read_from(states)
     with mock.patch.object(service, "_resolve_artwork"), mock.patch.object(
@@ -572,8 +572,8 @@ def test_window_mode_stays_on_youtube_when_strawberry_pauses() -> None:
     ):
         service._refresh_snapshot(emit=True)
         assert service.snapshot.active_player == YOUTUBE
-        states[STRAWBERRY] = replace(states[STRAWBERRY], status="paused")
-        service._handle_property_changes(STRAWBERRY, {"PlaybackStatus"})
+        states[RUSTICA] = replace(states[RUSTICA], status="paused")
+        service._handle_property_changes(RUSTICA, {"PlaybackStatus"})
 
     assert service.snapshot.active_player == YOUTUBE
     assert seen[-1].active is not None
@@ -591,13 +591,13 @@ def test_volume_property_does_not_steal_auto_selection() -> None:
         service._refresh_snapshot(emit=True)
         assert service.snapshot.active_player == YOUTUBE
         emitted = len(seen)
-        service._handle_property_changes(STRAWBERRY, {"Volume"})
+        service._handle_property_changes(RUSTICA, {"Volume"})
 
     assert service.snapshot.active_player == YOUTUBE
     assert len(seen) == emitted
 
 
-def test_manual_yields_to_music_priority_when_strawberry_plays() -> None:
+def test_manual_yields_to_music_priority_when_rustica_plays() -> None:
     service, seen, states = _dual_player_harness("playing", "paused", manual=YOUTUBE)
     read = _read_from(states)
     with mock.patch.object(service, "_resolve_artwork"), mock.patch.object(
@@ -606,15 +606,15 @@ def test_manual_yields_to_music_priority_when_strawberry_plays() -> None:
         side_effect=read,
     ):
         service._refresh_snapshot(emit=True)
-        states[STRAWBERRY] = replace(states[STRAWBERRY], status="playing")
-        service._handle_property_changes(STRAWBERRY, {"PlaybackStatus"})
+        states[RUSTICA] = replace(states[RUSTICA], status="playing")
+        service._handle_property_changes(RUSTICA, {"PlaybackStatus"})
 
     assert service.display_mode == MEDIA_DISPLAY_PLAYER
-    assert service.snapshot.active_player == STRAWBERRY
-    assert seen[-1].active_player == STRAWBERRY
+    assert service.snapshot.active_player == RUSTICA
+    assert seen[-1].active_player == RUSTICA
 
 
-def test_manual_player_removed_returns_to_auto_without_strawberry() -> None:
+def test_manual_player_removed_returns_to_auto_without_rustica() -> None:
     service, seen, states = _dual_player_harness("playing", "playing", manual=YOUTUBE)
     read = _read_from(states)
     with mock.patch.object(service, "_resolve_artwork"), mock.patch.object(
@@ -717,7 +717,7 @@ def test_track_change_updates_visible_popup_without_recreating() -> None:
     assert popup.refresh_calls[-1].active.duration_usec == 240_000_000
 
 
-def test_auto_player_change_follows_music_priority_to_strawberry() -> None:
+def test_auto_player_change_follows_music_priority_to_rustica() -> None:
     service, _seen, states = _dual_player_harness("playing", "paused")
     _controller, popup = _controller_with_popup(service)
     read = _read_from(states)
@@ -727,17 +727,17 @@ def test_auto_player_change_follows_music_priority_to_strawberry() -> None:
         side_effect=read,
     ):
         service._refresh_snapshot(emit=True)
-        states[STRAWBERRY] = replace(states[STRAWBERRY], status="playing", title="Now Playing")
-        service._handle_property_changes(STRAWBERRY, {"PlaybackStatus"})
+        states[RUSTICA] = replace(states[RUSTICA], status="playing", title="Now Playing")
+        service._handle_property_changes(RUSTICA, {"PlaybackStatus"})
 
     assert popup.closed is False
     assert service.display_mode == MEDIA_DISPLAY_PLAYER
-    assert popup.refresh_calls[-1].active_player == STRAWBERRY
+    assert popup.refresh_calls[-1].active_player == RUSTICA
     assert popup.refresh_calls[-1].active is not None
-    assert popup.refresh_calls[-1].active.identity == "Strawberry"
+    assert popup.refresh_calls[-1].active.identity == "Rustica"
 
 
-def test_active_window_follows_music_priority_when_strawberry_plays() -> None:
+def test_active_window_follows_music_priority_when_rustica_plays() -> None:
     service, _seen, states = _dual_player_harness("playing", "paused")
     received: list[MediaSnapshot] = []
     service._event_bus.subscribe("media_changed", received.append)
@@ -748,13 +748,13 @@ def test_active_window_follows_music_priority_when_strawberry_plays() -> None:
         side_effect=read,
     ):
         service._refresh_snapshot(emit=True)
-        states[STRAWBERRY] = replace(states[STRAWBERRY], status="playing", title="Bar Title")
-        service._handle_property_changes(STRAWBERRY, {"PlaybackStatus"})
+        states[RUSTICA] = replace(states[RUSTICA], status="playing", title="Bar Title")
+        service._handle_property_changes(RUSTICA, {"PlaybackStatus"})
 
     assert service.display_mode == MEDIA_DISPLAY_PLAYER
     assert received[-1].active is not None
-    assert received[-1].active_player == STRAWBERRY
-    assert received[-1].active.identity == "Strawberry"
+    assert received[-1].active_player == RUSTICA
+    assert received[-1].active.identity == "Rustica"
 
 
 def _run_transport_timers():
@@ -775,14 +775,14 @@ def test_next_track_keeps_window_source_when_firefox_pauses() -> None:
     service._music_playback_status = "playing"
     service._bus = mock.Mock()
     firefox = "org.mpris.MediaPlayer2.firefox.instance_1"
-    strawberry = "org.mpris.MediaPlayer2.strawberry"
+    rustica = "org.mpris.MediaPlayer2.rustica"
     initial = (
         _player(bus_name=firefox, identity="Firefox", status="playing", title="Old"),
-        _player(bus_name=strawberry, identity="Strawberry", status="playing", title="Other"),
+        _player(bus_name=rustica, identity="Rustica", status="playing", title="Other"),
     )
     updated = (
         _player(bus_name=firefox, identity="Firefox", status="paused", title="Old"),
-        _player(bus_name=strawberry, identity="Strawberry", status="playing", title="New Track"),
+        _player(bus_name=rustica, identity="Rustica", status="playing", title="New Track"),
     )
     for player in initial:
         _install_player(service, player)
@@ -820,14 +820,14 @@ def test_previous_track_keeps_window_source_when_firefox_pauses() -> None:
     service._music_playback_status = "playing"
     service._bus = mock.Mock()
     firefox = "org.mpris.MediaPlayer2.firefox.instance_1"
-    strawberry = "org.mpris.MediaPlayer2.strawberry"
+    rustica = "org.mpris.MediaPlayer2.rustica"
     initial = (
         _player(bus_name=firefox, identity="Firefox", status="playing", title="Current"),
-        _player(bus_name=strawberry, identity="Strawberry", status="playing", title="Other"),
+        _player(bus_name=rustica, identity="Rustica", status="playing", title="Other"),
     )
     updated = (
         _player(bus_name=firefox, identity="Firefox", status="paused", title="Current"),
-        _player(bus_name=strawberry, identity="Strawberry", status="playing", title="Previous Track"),
+        _player(bus_name=rustica, identity="Rustica", status="playing", title="Previous Track"),
     )
     for player in initial:
         _install_player(service, player)
@@ -864,14 +864,14 @@ def test_next_track_keeps_manual_player_selection() -> None:
     service._music_playback_status = "playing"
     service._bus = mock.Mock()
     firefox = "org.mpris.MediaPlayer2.firefox.instance_1"
-    strawberry = "org.mpris.MediaPlayer2.strawberry"
+    rustica = "org.mpris.MediaPlayer2.rustica"
     initial = (
         _player(bus_name=firefox, identity="Firefox", status="playing", title="Manual Track"),
-        _player(bus_name=strawberry, identity="Strawberry", status="playing", title="Other"),
+        _player(bus_name=rustica, identity="Rustica", status="playing", title="Other"),
     )
     updated = (
         _player(bus_name=firefox, identity="Firefox", status="playing", title="Manual Next"),
-        _player(bus_name=strawberry, identity="Strawberry", status="playing", title="Other"),
+        _player(bus_name=rustica, identity="Rustica", status="playing", title="Other"),
     )
     for player in initial:
         _install_player(service, player)
@@ -909,14 +909,14 @@ def test_previous_track_keeps_manual_player_selection() -> None:
     service._music_playback_status = "playing"
     service._bus = mock.Mock()
     firefox = "org.mpris.MediaPlayer2.firefox.instance_1"
-    strawberry = "org.mpris.MediaPlayer2.strawberry"
+    rustica = "org.mpris.MediaPlayer2.rustica"
     initial = (
         _player(bus_name=firefox, identity="Firefox", status="playing", title="Manual Track"),
-        _player(bus_name=strawberry, identity="Strawberry", status="playing", title="Other"),
+        _player(bus_name=rustica, identity="Rustica", status="playing", title="Other"),
     )
     updated = (
         _player(bus_name=firefox, identity="Firefox", status="playing", title="Manual Previous"),
-        _player(bus_name=strawberry, identity="Strawberry", status="playing", title="Other"),
+        _player(bus_name=rustica, identity="Rustica", status="playing", title="Other"),
     )
     for player in initial:
         _install_player(service, player)
@@ -1066,7 +1066,7 @@ def test_display_mode_defaults_to_window_and_toggles() -> None:
     assert modes[-1] == MEDIA_DISPLAY_WINDOW
 
 
-def test_display_mode_follows_strawberry_play_pause() -> None:
+def test_display_mode_follows_rustica_play_pause() -> None:
     from shell.servicios.multimedia.media import (
         MEDIA_DISPLAY_PLAYER,
         MEDIA_DISPLAY_WINDOW,
@@ -1099,7 +1099,7 @@ def test_display_mode_follows_strawberry_play_pause() -> None:
     )
 
 
-def test_player_mode_locks_to_strawberry() -> None:
+def test_player_mode_locks_to_rustica() -> None:
     from shell.servicios.multimedia.media import (
         MEDIA_DISPLAY_PLAYER,
         MEDIA_DISPLAY_WINDOW,
@@ -1108,7 +1108,7 @@ def test_player_mode_locks_to_strawberry() -> None:
 
     players = (
         _player(bus_name="org.mpris.MediaPlayer2.firefox.instance_1", identity="Firefox", status="playing"),
-        _player(bus_name="org.mpris.MediaPlayer2.strawberry", identity="Strawberry", status="paused", artist="Artist Name"),
+        _player(bus_name="org.mpris.MediaPlayer2.rustica", identity="Rustica", status="paused", artist="Artist Name"),
     )
     locked = compose_media_snapshot(
         players,
@@ -1117,7 +1117,7 @@ def test_player_mode_locks_to_strawberry() -> None:
         activity_rank={},
         display_mode=MEDIA_DISPLAY_PLAYER,
     )
-    assert locked.active_player == "org.mpris.MediaPlayer2.strawberry"
+    assert locked.active_player == "org.mpris.MediaPlayer2.rustica"
     assert locked.active is not None
     assert locked.active.artist == "Artist Name"
 
@@ -1144,8 +1144,8 @@ def test_player_mode_locks_to_strawberry() -> None:
 
     ignored = compose_media_snapshot(
         players,
-        manual="org.mpris.MediaPlayer2.strawberry",
-        previous="org.mpris.MediaPlayer2.strawberry",
+        manual="org.mpris.MediaPlayer2.rustica",
+        previous="org.mpris.MediaPlayer2.rustica",
         activity_rank={},
         display_mode=MEDIA_DISPLAY_WINDOW,
     )
@@ -1202,24 +1202,24 @@ def test_parse_metadata_variant_from_glib_variant() -> None:
     assert parsed["mpris:length"] == 120_000_000
 
 
-def test_pause_arms_strawberry_idle_kill_and_stops_pending_play() -> None:
-    from shell.config import MEDIA_STRAWBERRY_IDLE_KILL_SEC
+def test_pause_arms_rustica_idle_kill_and_stops_pending_play() -> None:
+    from shell.config import MEDIA_RUSTICA_IDLE_KILL_SEC
     from shell.servicios.multimedia.media import MEDIA_DISPLAY_PLAYER
 
     service = MediaService(EventBus())
     service._display_mode = MEDIA_DISPLAY_PLAYER
-    service._shell_launched_strawberry = True
+    service._shell_launched_rustica = True
     service._music_playback_status = "playing"
     service._pending_play_poll_id = 99
     playing = _player(
-        bus_name=STRAWBERRY,
-        identity="Strawberry",
+        bus_name=RUSTICA,
+        identity="Rustica",
         status="playing",
         title="Song",
     )
     paused = replace(playing, status="paused")
     _install_player(service, playing)
-    states = {STRAWBERRY: playing}
+    states = {RUSTICA: playing}
     armed: list[int] = []
 
     def fake_timeout_seconds(seconds, callback):
@@ -1241,33 +1241,33 @@ def test_pause_arms_strawberry_idle_kill_and_stops_pending_play() -> None:
     ):
         service._refresh_snapshot(emit=True)
         assert service._pending_play_poll_id == 99  # still playing: keep poll id untouched here
-        states[STRAWBERRY] = paused
+        states[RUSTICA] = paused
         service._music_playback_status = "playing"
         service._refresh_snapshot(emit=True)
 
     assert service.display_mode == MEDIA_DISPLAY_WINDOW
     assert service._pending_play_poll_id == 0
-    assert armed == [MEDIA_STRAWBERRY_IDLE_KILL_SEC]
-    assert service._strawberry_idle_source_id == 42
+    assert armed == [MEDIA_RUSTICA_IDLE_KILL_SEC]
+    assert service._rustica_idle_source_id == 42
 
 
-def test_pending_play_poll_uses_strawberry_status_not_window_active() -> None:
+def test_pending_play_poll_uses_rustica_status_not_window_active() -> None:
     service = MediaService(EventBus())
     service._display_mode = MEDIA_DISPLAY_WINDOW
     service._pending_play_deadline = 10**18
     service._pending_play_retries_left = 2
     service._pending_play_poll_id = 7
     youtube = _player(bus_name=YOUTUBE, identity="Firefox", status="playing")
-    strawberry = _player(
-        bus_name=STRAWBERRY,
-        identity="Strawberry",
+    rustica = _player(
+        bus_name=RUSTICA,
+        identity="Rustica",
         status="playing",
         title="Song",
     )
     _install_player(service, youtube)
-    _install_player(service, strawberry)
+    _install_player(service, rustica)
     service._snapshot = compose_media_snapshot(
-        (youtube, strawberry),
+        (youtube, rustica),
         manual=None,
         previous=None,
         activity_rank={},
@@ -1291,15 +1291,15 @@ def test_pending_play_poll_uses_strawberry_status_not_window_active() -> None:
 def test_track_change_shows_busy_until_refresh_without_call_sync() -> None:
     service = MediaService(EventBus())
     service._display_mode = MEDIA_DISPLAY_PLAYER
-    strawberry = _player(
-        bus_name=STRAWBERRY,
-        identity="Strawberry",
+    rustica = _player(
+        bus_name=RUSTICA,
+        identity="Rustica",
         status="playing",
         title="Before",
     )
-    state = _install_player(service, strawberry)
+    state = _install_player(service, rustica)
     service._snapshot = compose_media_snapshot(
-        (strawberry,),
+        (rustica,),
         manual=None,
         previous=None,
         activity_rank={},
@@ -1325,17 +1325,17 @@ def test_set_volume_is_async_and_coalesced() -> None:
 
     service = MediaService(EventBus())
     service._display_mode = MEDIA_DISPLAY_PLAYER
-    strawberry = replace(
+    rustica = replace(
         _player(
-            bus_name=STRAWBERRY,
-            identity="Strawberry",
+            bus_name=RUSTICA,
+            identity="Rustica",
             status="playing",
         ),
         volume=0.2,
     )
-    _install_player(service, strawberry)
+    _install_player(service, rustica)
     service._snapshot = compose_media_snapshot(
-        (strawberry,),
+        (rustica,),
         manual=None,
         previous=None,
         activity_rank={},
@@ -1367,7 +1367,7 @@ def test_set_volume_is_async_and_coalesced() -> None:
         assert service.snapshot.active is not None
         assert abs(service.snapshot.active.volume - 0.9) < 0.001
         assert scheduled == [MEDIA_VOLUME_FLUSH_MS]
-        assert service._pending_volume == (STRAWBERRY, 0.9)
+        assert service._pending_volume == (RUSTICA, 0.9)
         assert async_calls == []
         service._flush_pending_volume()
 
@@ -1397,16 +1397,16 @@ if __name__ == "__main__":
     test_position_poll_stops_when_player_is_paused()
     test_seek_to_calls_mpris_seek()
     test_dbus_property_names_from_variant_and_invalidated()
-    test_music_priority_switches_to_player_when_strawberry_plays()
-    test_window_mode_keeps_youtube_when_strawberry_is_only_playing()
-    test_window_mode_stays_on_youtube_when_strawberry_pauses()
+    test_music_priority_switches_to_player_when_rustica_plays()
+    test_window_mode_keeps_youtube_when_rustica_is_only_playing()
+    test_window_mode_stays_on_youtube_when_rustica_pauses()
     test_volume_property_does_not_steal_auto_selection()
-    test_manual_yields_to_music_priority_when_strawberry_plays()
-    test_manual_player_removed_returns_to_auto_without_strawberry()
+    test_manual_yields_to_music_priority_when_rustica_plays()
+    test_manual_player_removed_returns_to_auto_without_rustica()
     test_metadata_change_updates_visible_popup()
     test_track_change_updates_visible_popup_without_recreating()
-    test_auto_player_change_follows_music_priority_to_strawberry()
-    test_active_window_follows_music_priority_when_strawberry_plays()
+    test_auto_player_change_follows_music_priority_to_rustica()
+    test_active_window_follows_music_priority_when_rustica_plays()
     test_next_track_keeps_window_source_when_firefox_pauses()
     test_previous_track_keeps_window_source_when_firefox_pauses()
     test_next_track_keeps_manual_player_selection()
@@ -1417,15 +1417,15 @@ if __name__ == "__main__":
     test_play_pause_calls_mpris_method()
     test_media_popup_dimensions_are_standardized()
     test_display_mode_defaults_to_window_and_toggles()
-    test_display_mode_follows_strawberry_play_pause()
-    test_player_mode_locks_to_strawberry()
+    test_display_mode_follows_rustica_play_pause()
+    test_player_mode_locks_to_rustica()
     test_format_media_time_usec()
     test_media_status_helpers()
     test_compact_bar_labels()
     test_artwork_cache_uses_existing_file_without_download()
     test_parse_metadata_variant_from_glib_variant()
-    test_pause_arms_strawberry_idle_kill_and_stops_pending_play()
-    test_pending_play_poll_uses_strawberry_status_not_window_active()
+    test_pause_arms_rustica_idle_kill_and_stops_pending_play()
+    test_pending_play_poll_uses_rustica_status_not_window_active()
     test_track_change_shows_busy_until_refresh_without_call_sync()
     test_set_volume_is_async_and_coalesced()
     print("media safe tests OK")

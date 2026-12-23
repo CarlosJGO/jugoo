@@ -54,7 +54,7 @@ dnsmasq nftables iw                       | dnsmasq-base nftables iw
 #   Con UFW activo, acomodador.py añade DHCP/DNS y reenvío (packaging/network/jugoo-hotspot-firewall).
 
 # Música
-strawberry playerctl                      | strawberry playerctl           — reproductor integrado; playerctl en binds F1/F3
+playerctl                                 | playerctl                      — binds F1/F3; el reproductor integrado es Rustica (se instala desde su propio proyecto)
 
 # Modo nocturno (cualquiera de ellos; Jugoo detecta el primero disponible)
 hyprsunset                                | hyprsunset                     — alternativas: gammastep, wlsunset, redshift

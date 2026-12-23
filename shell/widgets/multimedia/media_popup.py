@@ -23,7 +23,7 @@ from ...servicios.multimedia.media import (
     MEDIA_DISPLAY_PLAYER,
     MEDIA_DISPLAY_WINDOW,
     MediaService,
-    is_strawberry_player,
+    is_rustica_player,
     window_mode_players,
 )
 from ...ui.starfield import install_starfield, resolve_event_bus
@@ -376,7 +376,7 @@ class MediaPopup(Gtk.Window):
         self._apply_mode_chrome()
 
         if player_mode:
-            if player is not None and is_strawberry_player(player):
+            if player is not None and is_rustica_player(player):
                 self._refresh_player(player)
             else:
                 self._refresh_player_idle()
@@ -413,7 +413,7 @@ class MediaPopup(Gtk.Window):
         self._artwork_key = ""
         self._artwork.set_from_icon_name("audio-x-generic-symbolic", Gtk.IconSize.DIALOG)
         self._artwork.set_pixel_size(self._artwork_size)
-        self._title.set_text("Strawberry")
+        self._title.set_text("Rustica")
         self._artist.set_text("No está en ejecución")
         self._artist.set_visible(True)
         self._album.set_text("Pulsa play para abrirlo")
@@ -534,7 +534,7 @@ class MediaPopup(Gtk.Window):
 
         active_id = self._service.manual_player or MEDIA_AUTO_PLAYER_ID
         if active_id != MEDIA_AUTO_PLAYER_ID and any(
-            is_strawberry_player(player) and player.bus_name == active_id
+            is_rustica_player(player) and player.bus_name == active_id
             for player in snapshot.players
         ):
             active_id = MEDIA_AUTO_PLAYER_ID
@@ -557,7 +557,7 @@ class MediaPopup(Gtk.Window):
             self._source_rows[MEDIA_AUTO_PLAYER_ID] = self._make_source_row(
                 MEDIA_AUTO_PLAYER_ID,
                 "Automático",
-                "Navegador / vídeo (sin Strawberry)",
+                "Navegador / vídeo (sin Rustica)",
                 active=(active_id == MEDIA_AUTO_PLAYER_ID),
             )
             self._source_list.add(self._source_rows[MEDIA_AUTO_PLAYER_ID])
@@ -821,7 +821,7 @@ class MediaPopup(Gtk.Window):
 
 def _source_kind_label(player: MediaPlayerSnapshot) -> str:
     blob = f"{player.bus_name} {player.identity}".casefold()
-    if "strawberry" in blob or "spotify" in blob or "rhythmbox" in blob:
+    if "rustica" in blob or "strawberry" in blob or "spotify" in blob or "rhythmbox" in blob:
         return "Música"
     if any(token in blob for token in ("firefox", "chromium", "chrome", "brave", "librewolf")):
         return "Navegador"
