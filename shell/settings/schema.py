@@ -63,7 +63,7 @@ CATEGORY_META: dict[CategoryId, tuple[str, str]] = {
     ),
     CategoryId.BARRA: ("Barra", "Módulos, reloj, workspaces, apps ancladas y bandeja"),
     CategoryId.PANELES: ("Paneles y portapapeles", "Buscador, emoji e historial del portapapeles"),
-    CategoryId.NOTIFICACIONES: ("Notificaciones", "Avisos emergentes, duración, agrupación e historial"),
+    CategoryId.NOTIFICACIONES: ("Notificaciones", "Bloqueos de apps, avisos emergentes, duración, agrupación e historial"),
     CategoryId.MULTIMEDIA: (
         "Sonido y multimedia",
         "Sonidos de Jugoo, volumen, reproductor y visualizador",

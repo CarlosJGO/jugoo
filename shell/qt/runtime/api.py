@@ -60,6 +60,7 @@ class CenterApi(QObject):
     radialJsonChanged = pyqtSignal()
     notificationPopupHeightChanged = pyqtSignal()
     notificationsJsonChanged = pyqtSignal()
+    appRulesJsonChanged = pyqtSignal()
     notificationsGroupJsonChanged = pyqtSignal()
     notificationsAnchorJsonChanged = pyqtSignal()
     notificationsPointerInsideChanged = pyqtSignal()
@@ -115,6 +116,7 @@ class CenterApi(QObject):
         self._radial_json = '{"visible":false}'
         self._notification_popup_height = 540
         self._notifications_json = "{}"
+        self._app_rules_json = "{}"
         self._notifications_group_json = '{"open":false,"items":[]}'
         self._notifications_anchor_json = "{}"
         self._notif_history_hover = False
@@ -634,6 +636,11 @@ class CenterApi(QObject):
     def notificationsJson(self) -> str:
         return self._notifications_json
 
+    @pyqtProperty(str, notify=appRulesJsonChanged)
+    def appRulesJson(self) -> str:
+        """Apps muted or blocked in notifications: {muted: [...], blocked: [...]}."""
+        return self._app_rules_json
+
     @pyqtProperty(str, notify=notificationsGroupJsonChanged)
     def notificationsGroupJson(self) -> str:
         return self._notifications_group_json
@@ -825,13 +832,6 @@ class CenterApi(QObject):
 
         return idle_uri(name)
 
-    @pyqtSlot(str, result=str)
-    def pickFile(self, title: str) -> str:
-        """Host file chooser; JSON {path, name, command} or "" if cancelled."""
-        data = self._safe_request("settings.pick_file", {"title": title or "Seleccionar archivo"})
-        if not data or not data.get("ok"):
-            return ""
-        return json.dumps(
     @pyqtSlot(result=str)
     def themeCatalog(self) -> str:
         """Every theme in themes/, whole, so its card can be drawn with it.
@@ -850,6 +850,13 @@ class CenterApi(QObject):
             for entry in theme_catalog(project_root() / "themes")
         ], ensure_ascii=False)
 
+    @pyqtSlot(str, result=str)
+    def pickFile(self, title: str) -> str:
+        """Host file chooser; JSON {path, name, command} or "" if cancelled."""
+        data = self._safe_request("settings.pick_file", {"title": title or "Seleccionar archivo"})
+        if not data or not data.get("ok"):
+            return ""
+        return json.dumps(
             {"path": data.get("path", ""), "name": data.get("name", ""), "command": data.get("command", "")},
             ensure_ascii=False,
         )
@@ -1116,6 +1123,20 @@ class CenterApi(QObject):
         data = self._safe_request("notifications.snapshot", {})
         if data:
             self._apply_notifications_payload(data)
+
+    @pyqtSlot()
+    def refreshAppRules(self) -> None:
+        data = self._safe_request("notifications.app_rules", {})
+        if data:
+            self._apply_app_rules(data)
+
+    def _apply_app_rules(self, payload: dict[str, Any]) -> None:
+        text = json.dumps(
+            {name: payload.get(name) or [] for name in ("muted", "blocked")}, ensure_ascii=False
+        )
+        if text != self._app_rules_json:
+            self._app_rules_json = text
+            self.appRulesJsonChanged.emit()
 
     @pyqtSlot(int)
     def notificationsMarkRead(self, note_id: int) -> None:
@@ -1432,6 +1453,9 @@ class CenterApi(QObject):
             return
         if op == "notifications.changed":
             self._apply_notifications_payload(payload)
+            return
+        if op == "notifications.app_rules":
+            self._apply_app_rules(payload)
             return
         if op == "notifications.group":
             self._apply_notifications_group_payload(payload)

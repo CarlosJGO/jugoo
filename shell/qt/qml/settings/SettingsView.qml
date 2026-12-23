@@ -165,6 +165,14 @@ Item {
                     sourceComponent: MonitorsEditor {}
                 }
 
+                // —— Notificaciones: apps silenciadas y bloqueadas (no SettingDef behind them) ——
+                Loader {
+                    Layout.fillWidth: true
+                    active: root.categoryId === "notificaciones"
+                    visible: active
+                    sourceComponent: AppRulesEditor {}
+                }
+
                 // —— Settings of the page, in catalog order ——
                 Repeater {
                     id: settingRows

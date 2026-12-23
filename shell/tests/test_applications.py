@@ -341,7 +341,8 @@ def test_strip_exec_field_codes_removes_placeholders() -> None:
     ) == "/usr/bin/flatpak run --file-forwarding com.rtosta.zapzap"
 
 
-def test_application_directories_include_flatpak_exports() -> None:
+def test_application_directories_include_flatpak_exports(monkeypatch) -> None:
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     dirs = application_directories()
     assert Path("/var/lib/flatpak/exports/share/applications") in dirs
     assert Path.home() / ".local/share/flatpak/exports/share/applications" in dirs

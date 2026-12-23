@@ -28,6 +28,7 @@ from ..bridge.serialize import (
     serialize_clipboard_snapshot,
     serialize_emoji_snapshot,
     serialize_notification,
+    serialize_app_rules,
     serialize_notifications_snapshot,
     serialize_settings_catalog,
     serialize_theme_tokens,
@@ -146,10 +147,10 @@ class QtCenterHost:
                 NOTIFICATIONS_PAUSED_CHANGED, self._on_notifications_changed
             )
             self._event_bus.subscribe(
-                NOTIFICATIONS_SOUND_MUTE_CHANGED, self._on_notifications_changed
+                NOTIFICATIONS_SOUND_MUTE_CHANGED, self._on_app_rules_changed
             )
             self._event_bus.subscribe(
-                NOTIFICATIONS_BLOCKED_CHANGED, self._on_notifications_changed
+                NOTIFICATIONS_BLOCKED_CHANGED, self._on_app_rules_changed
             )
 
     @property
@@ -214,10 +215,10 @@ class QtCenterHost:
                 NOTIFICATIONS_PAUSED_CHANGED, self._on_notifications_changed
             )
             self._event_bus.unsubscribe(
-                NOTIFICATIONS_SOUND_MUTE_CHANGED, self._on_notifications_changed
+                NOTIFICATIONS_SOUND_MUTE_CHANGED, self._on_app_rules_changed
             )
             self._event_bus.unsubscribe(
-                NOTIFICATIONS_BLOCKED_CHANGED, self._on_notifications_changed
+                NOTIFICATIONS_BLOCKED_CHANGED, self._on_app_rules_changed
             )
         if self._notifications_push_source and GLib is not None:
             GLib.source_remove(self._notifications_push_source)
@@ -779,6 +780,9 @@ class QtCenterHost:
 
         if op == "notifications.snapshot":
             return self._notifications_payload()
+
+        if op == "notifications.app_rules":
+            return self._app_rules_payload()
 
         if op == "notifications.mark_read":
             if self._notifications is not None:
@@ -1429,6 +1433,24 @@ class QtCenterHost:
                 ),
             )
         )
+
+    def _app_rules_payload(self) -> dict[str, Any]:
+        if self._notifications is None:
+            return {"muted": [], "blocked": []}
+        return serialize_app_rules(
+            self._notifications.snapshots,
+            self._applications.snapshot,
+            muted=self._notifications.sound_muted_apps,
+            blocked=self._notifications.blocked_apps,
+        )
+
+    def _on_app_rules_changed(self, _payload: object = None) -> None:
+        # Rare, and Settings may be showing them: sent whatever the open view.
+        if self._server.client_count:
+            self._server.broadcast(
+                Message(op="notifications.app_rules", payload=self._app_rules_payload())
+            )
+        self._on_notifications_changed()
 
     def _on_notifications_changed(self, _payload: object = None) -> None:
         if not self._server.client_count:

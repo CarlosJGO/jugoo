@@ -12,6 +12,8 @@ from ...models import (
     NotificationSnapshot,
 )
 
+from .notification_app import UNNAMED_APP
+
 HISTORY_VERSION = 1
 
 
@@ -176,7 +178,7 @@ def _snapshot_from_dict(raw: Any) -> NotificationSnapshot | None:
 
         return NotificationSnapshot(
             id=int(raw["id"]),
-            app_name=str(raw.get("app_name", "") or "Application"),
+            app_name=str(raw.get("app_name", "") or UNNAMED_APP),
             app_icon=str(raw.get("app_icon", "") or ""),
             icon_name=str(raw.get("icon_name", "") or ""),
             image_path=str(raw.get("image_path", "") or ""),

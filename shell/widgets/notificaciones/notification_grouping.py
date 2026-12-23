@@ -10,7 +10,7 @@ from typing import Iterable, Sequence
 
 from ... import config as shell_config
 from ...models import NotificationSnapshot
-from ...servicios.notificaciones.notification_app import notification_app_key
+from ...servicios.notificaciones.notification_app import snapshot_app_key
 
 GROUPING_MODE_SUMMARY = "summary"
 GROUPING_MODE_APP = "app"
@@ -63,13 +63,6 @@ def resolve_grouping_mode(
             else GROUPING_MODE_SUMMARY
         )
     return default
-
-
-def snapshot_app_key(snapshot: NotificationSnapshot) -> str:
-    return notification_app_key(
-        app_name=snapshot.app_name,
-        app_icon=snapshot.app_icon or snapshot.desktop_entry,
-    )
 
 
 def grouping_key(

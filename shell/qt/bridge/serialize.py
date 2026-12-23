@@ -327,6 +327,43 @@ def serialize_notification(snapshot: Any) -> dict[str, Any]:
     }
 
 
+def serialize_app_rules(
+    snapshots: tuple[Any, ...] | list[Any],
+    applications: ApplicationsSnapshot,
+    *,
+    muted: tuple[str, ...],
+    blocked: tuple[str, ...],
+) -> dict[str, Any]:
+    """Muted and blocked apps with a name and an icon to show them by.
+
+    Only the keys are stored: the rest comes from the last notification of the
+    app that is still in the history, and from the installed applications.
+    """
+    from ...models import NotificationSnapshot
+    from ...servicios.notificaciones.notification_app import UNKNOWN_KEY, UNNAMED_APP, snapshot_app_key
+    from ...widgets.notificaciones.notification_activate import resolve_notification_app_id
+
+    last = {snapshot_app_key(item): item for item in snapshots}
+
+    def row(key: str) -> dict[str, str]:
+        sample = last.get(key) or NotificationSnapshot(
+            id=0, app_name=key, summary="", body="", app_icon="", actions=(),
+            urgency=1, timestamp=0, expire_timeout_ms=0, read=True,
+        )
+        application = None
+        if key != UNKNOWN_KEY:
+            application = applications.app_by_id(resolve_notification_app_id(sample, applications) or "")
+        name = "" if sample.app_name in {UNNAMED_APP, key} else sample.app_name
+        if not name:
+            name = "Apps sin nombre" if key == UNKNOWN_KEY else application.name if application else key[:1].upper() + key[1:]
+        return {"key": key, "name": name, "icon": (application.icon if application else "") or FALLBACK_ICON}
+
+    def rows(keys: tuple[str, ...]) -> list[dict[str, str]]:
+        return sorted((row(key) for key in keys), key=lambda item: item["name"].casefold())
+
+    return {"muted": rows(muted), "blocked": rows(blocked)}
+
+
 def serialize_notifications_snapshot(
     snapshots: tuple[Any, ...] | list[Any],
     *,

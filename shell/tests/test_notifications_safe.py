@@ -433,39 +433,42 @@ def test_post_assistant_sets_kind_and_skips_normal_fields() -> None:
     event_bus = EventBus()
     received: list[NotificationSnapshot] = []
     event_bus.subscribe("notification_received", lambda snap: received.append(snap))
-    service = NotificationService(event_bus)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        service = NotificationService(
+            event_bus, history_path=Path(tmpdir) / "notifications.json"
+        )
 
-    assistant = service.post_assistant(
-        body="Hoy toca enfocarte en lo urgente.",
-        meta="2 pendientes",
-        source=ASSISTANT_SOURCE_AI,
-        expire_timeout_ms=12000,
-    )
-    fallback = service.post_assistant(
-        body="Tienes 1 tarea pendiente para hoy.",
-        source="broken-value",
-        expire_timeout_ms=12000,
-    )
-    normal = service.post(app_name="Other", summary="Ping", body="hola")
+        assistant = service.post_assistant(
+            body="Hoy toca enfocarte en lo urgente.",
+            meta="2 pendientes",
+            source=ASSISTANT_SOURCE_AI,
+            expire_timeout_ms=12000,
+        )
+        fallback = service.post_assistant(
+            body="Tienes 1 tarea pendiente para hoy.",
+            source="broken-value",
+            expire_timeout_ms=12000,
+        )
+        normal = service.post(app_name="Other", summary="Ping", body="hola")
 
-    assert assistant is not None
-    assert assistant.kind == NOTIFICATION_KIND_ASSISTANT
-    assert assistant.source == ASSISTANT_SOURCE_AI
-    assert assistant_source_label(assistant.source) == "Llama · IA local"
-    assert assistant.body == "Hoy toca enfocarte en lo urgente."
-    assert assistant.meta == "2 pendientes"
-    assert assistant.summary == "Jugoo"
-    assert fallback is not None
-    assert fallback.source == ASSISTANT_SOURCE_FALLBACK
-    assert assistant_source_label(fallback.source) == "Respaldo de Jugoo"
-    assert normal is not None
-    assert normal.kind == NOTIFICATION_KIND_NORMAL
-    assert [item.kind for item in received] == [
-        NOTIFICATION_KIND_ASSISTANT,
-        NOTIFICATION_KIND_ASSISTANT,
-        NOTIFICATION_KIND_NORMAL,
-    ]
-    service.close()
+        assert assistant is not None
+        assert assistant.kind == NOTIFICATION_KIND_ASSISTANT
+        assert assistant.source == ASSISTANT_SOURCE_AI
+        assert assistant_source_label(assistant.source) == "Llama · IA local"
+        assert assistant.body == "Hoy toca enfocarte en lo urgente."
+        assert assistant.meta == "2 pendientes"
+        assert assistant.summary == "Jugoo"
+        assert fallback is not None
+        assert fallback.source == ASSISTANT_SOURCE_FALLBACK
+        assert assistant_source_label(fallback.source) == "Respaldo de Jugoo"
+        assert normal is not None
+        assert normal.kind == NOTIFICATION_KIND_NORMAL
+        assert [item.kind for item in received] == [
+            NOTIFICATION_KIND_ASSISTANT,
+            NOTIFICATION_KIND_ASSISTANT,
+            NOTIFICATION_KIND_NORMAL,
+        ]
+        service.close()
 
 
 def test_assistant_kind_persists_in_history() -> None:
