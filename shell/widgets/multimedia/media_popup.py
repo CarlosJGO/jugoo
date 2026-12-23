@@ -821,7 +821,7 @@ class MediaPopup(Gtk.Window):
 
 def _source_kind_label(player: MediaPlayerSnapshot) -> str:
     blob = f"{player.bus_name} {player.identity}".casefold()
-    if "rustica" in blob or "strawberry" in blob or "spotify" in blob or "rhythmbox" in blob:
+    if "rustica" in blob or "spotify" in blob or "rhythmbox" in blob:
         return "Música"
     if any(token in blob for token in ("firefox", "chromium", "chrome", "brave", "librewolf")):
         return "Navegador"

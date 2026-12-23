@@ -87,6 +87,9 @@ Hace tres preguntas: instalar las **obligatorias**, instalar las **opcionales**
 programas de los atajos) y ejecutar la **integración con Hyprland**
 (`acomodador.py`). Si se lanza sin terminal, se reabre en una.
 
+El grupo de música compila [Rustica](https://github.com/CarlosJGO/Rustica), el
+reproductor integrado. Tarda varios minutos y solo la primera vez.
+
 El punto de acceso usa NetworkManager en modo compartido: su instancia de
 `dnsmasq` entrega IP y DNS, y `nftables` configura NAT. No actives
 `dnsmasq.service` por separado. Si UFW está activo, el instalador permite

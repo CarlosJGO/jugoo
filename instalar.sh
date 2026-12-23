@@ -106,7 +106,7 @@ if [ "$DISTRO" = arch ]; then
     OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm steam binds)
     OPT_bluetooth=(bluez bluez-utils bluez-obex)
     OPT_hotspot=(dnsmasq nftables iw)
-    OPT_musica=(playerctl)
+    OPT_musica=(playerctl git)
     OPT_nocturno=(hyprsunset)
     OPT_uwsm=(uwsm)
     OPT_steam=(python-pipx git)
@@ -129,7 +129,7 @@ else
     OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm steam binds)
     OPT_bluetooth=(bluez bluez-obexd)
     OPT_hotspot=(dnsmasq-base nftables iw)
-    OPT_musica=(playerctl)
+    OPT_musica=(playerctl git)
     OPT_nocturno=(hyprsunset)
     OPT_uwsm=(uwsm)
     OPT_steam=(pipx git)
@@ -140,7 +140,7 @@ fi
 declare -A GROUP_LABEL=(
     [bluetooth]="Bluetooth (panel, emparejar y enviar archivos)"
     [hotspot]="Punto de acceso Wi-Fi"
-    [musica]="Control multimedia con el teclado"
+    [musica]="Reproductor integrado (Rustica, se compila: tarda varios minutos) y control multimedia"
     [nocturno]="Modo nocturno"
     [uwsm]="Lanzar apps como unidades systemd (uwsm)"
     [steam]="Recomendaciones de Steam «Para ti» (instala steam-game-list con pipx)"
@@ -206,6 +206,25 @@ install_steam_exporter() {
     run pipx install "$STEAM_EXPORTER"
 }
 
+# Reproductor integrado; se compila desde su repositorio porque no hay paquete.
+RUSTICA_REPO=https://github.com/CarlosJGO/Rustica.git
+install_rustica() {
+    local src="${XDG_CACHE_HOME:-$HOME/.cache}/jugoo/rustica"
+    if command -v rustica >/dev/null 2>&1 || [ -x "${XDG_BIN_HOME:-$HOME/.local/bin}/rustica" ]; then
+        info "Rustica ya está instalada."
+        return 0
+    fi
+    if [ -d "$src/.git" ]; then
+        run git -C "$src" pull --ff-only || return 1
+    else
+        run git clone --depth 1 "$RUSTICA_REPO" "$src" || return 1
+    fi
+    local deps=("$src/instalar-dependencias.sh")
+    [ "$ASSUME_YES" = 1 ] && deps+=(--si)
+    run "${deps[@]}" && run "$src/instalar.sh" || return 1
+    run rm -rf "$src/target"
+}
+
 # ── Inicio ──────────────────────────────────────────────────────────────────
 say "${bold}Jugoo · instalador de dependencias${reset}"
 say "  sistema:  ${PRETTY_NAME:-$DISTRO} (${DISTRO})"
@@ -260,6 +279,9 @@ if ASK_ANSWER=$([ "$WITH_OPTIONAL" = 1 ] && echo S) ask "¿Instalar dependencias
         install_pkgs "${SELECTED[@]}" || fail "Algunas opcionales no se instalaron."
         if [[ " ${SELECTED_GROUPS[*]} " = *" steam "* ]]; then
             install_steam_exporter || fail "No se pudo instalar steam-game-list."
+        fi
+        if [[ " ${SELECTED_GROUPS[*]} " = *" musica "* ]]; then
+            install_rustica || fail "No se pudo instalar Rustica."
         fi
     fi
     if [ "${#AUR_OPTIONAL[@]}" -gt 0 ]; then

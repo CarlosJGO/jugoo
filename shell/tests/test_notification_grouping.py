@@ -36,11 +36,11 @@ def _snap(
 
 
 def test_parse_grouping_exceptions() -> None:
-    assert parse_grouping_exceptions("strawberry, Spotify") == frozenset(
-        {"strawberry", "spotify"}
+    assert parse_grouping_exceptions("rustica, Spotify") == frozenset(
+        {"rustica", "spotify"}
     )
-    assert parse_grouping_exceptions("strawberry; whatsapp\nfoo") == frozenset(
-        {"strawberry", "whatsapp", "foo"}
+    assert parse_grouping_exceptions("rustica; whatsapp\nfoo") == frozenset(
+        {"rustica", "whatsapp", "foo"}
     )
     assert parse_grouping_exceptions("") == frozenset()
 
@@ -48,9 +48,9 @@ def test_parse_grouping_exceptions() -> None:
 def test_resolve_mode_exceptions_flip_default() -> None:
     assert (
         resolve_grouping_mode(
-            "strawberry",
+            "rustica",
             default_mode=GROUPING_MODE_SUMMARY,
-            exceptions=frozenset({"strawberry"}),
+            exceptions=frozenset({"rustica"}),
         )
         == GROUPING_MODE_APP
     )
@@ -58,7 +58,7 @@ def test_resolve_mode_exceptions_flip_default() -> None:
         resolve_grouping_mode(
             "whatsapp",
             default_mode=GROUPING_MODE_SUMMARY,
-            exceptions=frozenset({"strawberry"}),
+            exceptions=frozenset({"rustica"}),
         )
         == GROUPING_MODE_SUMMARY
     )
@@ -87,14 +87,14 @@ def test_summary_mode_keeps_whatsapp_contacts_apart() -> None:
     assert by_summary["Luis"] == [3]
 
 
-def test_app_mode_merges_all_strawberry_tracks() -> None:
-    t1 = _snap(1, app="Strawberry", summary="Song A", timestamp=1.0)
-    t2 = _snap(2, app="Strawberry", summary="Song B", timestamp=3.0)
-    t3 = _snap(3, app="Strawberry", summary="Song C", timestamp=2.0)
+def test_app_mode_merges_all_rustica_tracks() -> None:
+    t1 = _snap(1, app="Rustica", summary="Song A", timestamp=1.0)
+    t2 = _snap(2, app="Rustica", summary="Song B", timestamp=3.0)
+    t3 = _snap(3, app="Rustica", summary="Song C", timestamp=2.0)
     groups = group_notification_snapshots(
         (t1, t2, t3),
         default_mode=GROUPING_MODE_SUMMARY,
-        exceptions=frozenset({"strawberry"}),
+        exceptions=frozenset({"rustica"}),
     )
     assert len(groups) == 1
     assert [item.id for item in groups[0]] == [2, 3, 1]
@@ -103,18 +103,18 @@ def test_app_mode_merges_all_strawberry_tracks() -> None:
 def test_interleaved_arrivals_still_merge() -> None:
     """Same key merges even when another app sits between the arrivals."""
     wa1 = _snap(1, app="WhatsApp", summary="Ana", timestamp=1.0)
-    sb = _snap(2, app="Strawberry", summary="Track", timestamp=2.0)
+    sb = _snap(2, app="Rustica", summary="Track", timestamp=2.0)
     wa2 = _snap(3, app="WhatsApp", summary="Ana", timestamp=3.0)
     groups = group_notification_snapshots(
         (wa1, sb, wa2),
         default_mode=GROUPING_MODE_SUMMARY,
-        exceptions=frozenset({"strawberry"}),
+        exceptions=frozenset({"rustica"}),
     )
     assert len(groups) == 2
     whatsapp = next(group for group in groups if group[0].app_name == "WhatsApp")
-    strawberry = next(group for group in groups if group[0].app_name == "Strawberry")
+    rustica = next(group for group in groups if group[0].app_name == "Rustica")
     assert [item.id for item in whatsapp] == [3, 1]
-    assert [item.id for item in strawberry] == [2]
+    assert [item.id for item in rustica] == [2]
 
 
 def test_desktop_entry_does_not_split_same_contact() -> None:
@@ -148,7 +148,7 @@ if __name__ == "__main__":
     test_parse_grouping_exceptions()
     test_resolve_mode_exceptions_flip_default()
     test_summary_mode_keeps_whatsapp_contacts_apart()
-    test_app_mode_merges_all_strawberry_tracks()
+    test_app_mode_merges_all_rustica_tracks()
     test_interleaved_arrivals_still_merge()
     test_desktop_entry_does_not_split_same_contact()
     print("ok")

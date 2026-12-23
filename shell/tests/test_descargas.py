@@ -496,7 +496,7 @@ def test_terminal_busqueda_y_archivo(tmp_path):
 def test_launcher_ignora_la_posicion_de_los_reproductores(monkeypatch):
     from shell.servicios.descargas import externos
 
-    apps = {"application://strawberry.desktop": ("Strawberry", True),
+    apps = {"application://rustica.desktop": ("Rustica", True),
             "application://descargas.desktop": ("Descargas", False)}
     monkeypatch.setattr(externos, "_datos_de_app", apps.__getitem__)
     avisos = []

@@ -2,7 +2,7 @@
 
 * Señal D-Bus estándar ``com.canonical.Unity.LauncherEntry.Update`` (la usan
   varias apps y se puede emitir con ``gdbus``): ``progress`` 0–1 y
-  ``progress-visible``. Los reproductores (Strawberry…) la usan para la posición
+  ``progress-visible``. Algunos reproductores la usan para la posición
   de la canción: no es una descarga y se ignora.
 * Carpeta ``$XDG_RUNTIME_DIR/jugoo/progreso/``: un script deja un ``.json``
   por tarea y lo borra al terminar. Pensada para bash (p. ej. aidycos-update)::

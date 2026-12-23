@@ -60,39 +60,39 @@ def test_muting_one_song_mutes_the_player_for_good(open_service, tmp_path):
     covers = [tmp_path / f"cover{n}.png" for n in range(3)]
     for cover in covers:
         cover.touch()
-    first = notify(service, "Strawberry", "Canción A", icon=str(covers[0]))
+    first = notify(service, "Rustica", "Canción A", icon=str(covers[0]))
     service.toggle_app_sound_muted(panel_key(service, first))
-    second = notify(service, "Strawberry", "Canción B", icon=str(covers[1]))
+    second = notify(service, "Rustica", "Canción B", icon=str(covers[1]))
     other = notify(service, "Firefox", "Descarga")
     assert not service.should_play_sound(second) and service.should_play_sound(other)
     service.close()
 
     again = open_service()
-    assert again.sound_muted_apps == ("strawberry",)
-    assert not again.should_play_sound(notify(again, "Strawberry", "Canción C", icon=str(covers[2])))
+    assert again.sound_muted_apps == ("rustica",)
+    assert not again.should_play_sound(notify(again, "Rustica", "Canción C", icon=str(covers[2])))
 
 
 def test_blocking_from_the_panel_stops_the_app_for_good(open_service):
     service = open_service()
-    service.toggle_app_blocked(panel_key(service, notify(service, "Strawberry", "Canción A")))
-    assert notify(service, "Strawberry", "Canción B") is None
+    service.toggle_app_blocked(panel_key(service, notify(service, "Rustica", "Canción A")))
+    assert notify(service, "Rustica", "Canción B") is None
     assert not service.history_snapshots
     service.close()
     again = open_service()
-    assert notify(again, "Strawberry", "Canción C") is None
-    again.toggle_app_blocked("strawberry")
-    assert notify(again, "Strawberry", "Canción D")
+    assert notify(again, "Rustica", "Canción C") is None
+    again.toggle_app_blocked("rustica")
+    assert notify(again, "Rustica", "Canción D")
 
 
 def test_the_rule_is_on_disk_without_a_clean_exit(open_service, tmp_path):
     service = open_service()
-    service.set_app_sound_muted("strawberry", muted=True)
+    service.set_app_sound_muted("rustica", muted=True)
     service.set_app_blocked("discord", blocked=True)
     deadline = time.monotonic() + 5
     while service._persist_busy and time.monotonic() < deadline:
         time.sleep(0.01)
     saved = json.loads((tmp_path / "notifications.json").read_text(encoding="utf-8"))
-    assert saved["sound_muted_apps"] == ["strawberry"] and saved["blocked_apps"] == ["discord"]
+    assert saved["sound_muted_apps"] == ["rustica"] and saved["blocked_apps"] == ["discord"]
 
 
 @pytest.mark.parametrize("sender", [
@@ -118,21 +118,21 @@ def test_a_picture_is_never_taken_for_the_app(open_service, tmp_path):
 
 def rules_of(service):
     apps = ApplicationsSnapshot(applications=(
-        DesktopApplication(id="org.strawberrymusicplayer.strawberry", name="Strawberry", icon="strawberry"),))
+        DesktopApplication(id="rustica", name="Rustica", icon="rustica"),))
     return serialize_app_rules(service.snapshots, apps, muted=service.sound_muted_apps, blocked=service.blocked_apps)
 
 
 def test_rules_are_shown_with_a_name_and_an_icon(open_service):
     service = open_service()
     notify(service, "Google Chrome", "Hola")
-    service.set_app_sound_muted("strawberry", muted=True)
+    service.set_app_sound_muted("rustica", muted=True)
     service.set_app_sound_muted("google chrome", muted=True)
     service.set_app_blocked("unknown", blocked=True)
     service.set_app_blocked("ya-no-esta", blocked=True)
     rules = rules_of(service)
     assert [(row["key"], row["name"]) for row in rules["muted"]] == [
-        ("google chrome", "Google Chrome"), ("strawberry", "Strawberry")]
-    assert rules["muted"][1]["icon"] == "strawberry" and rules["muted"][0]["icon"]
+        ("google chrome", "Google Chrome"), ("rustica", "Rustica")]
+    assert rules["muted"][1]["icon"] == "rustica" and rules["muted"][0]["icon"]
     assert [row["name"] for row in rules["blocked"]] == ["Apps sin nombre", "Ya-no-esta"]
 
 
@@ -146,10 +146,10 @@ def test_the_host_tells_settings_when_a_rule_changes(monkeypatch, open_service):
     manager = SettingsManager(bus, path=service._history_path.with_name("settings.json"))
     host = QtCenterHost(bus, Mock(snapshot=ApplicationsSnapshot()), manager, notifications=service)
     host._server = Mock(client_count=1)
-    host._handle(Message(op="notifications.toggle_app_mute", payload={"app_key": "strawberry"}))
+    host._handle(Message(op="notifications.toggle_app_mute", payload={"app_key": "rustica"}))
     pushed = [call.args[0] for call in host._server.broadcast.call_args_list]
     rules = [item.payload for item in pushed if item.op == "notifications.app_rules"]
-    assert [row["key"] for row in rules[-1]["muted"]] == ["strawberry"]
+    assert [row["key"] for row in rules[-1]["muted"]] == ["rustica"]
     encode_message(Message(op="notifications.app_rules", payload=rules[-1]))
     assert host._handle(Message(op="notifications.app_rules", payload={})) == rules[-1]
     manager.close()
@@ -166,7 +166,7 @@ def test_settings_lists_the_rules_and_removes_them(open_service):
     from shell.tests.qt_support import gui_application
 
     service = open_service()
-    service.set_app_sound_muted("strawberry", muted=True)
+    service.set_app_sound_muted("rustica", muted=True)
     service.set_app_blocked("discord", blocked=True)
     app = gui_application()
     registered = CenterApi()
@@ -223,9 +223,9 @@ Window { width: 640; height: 560; visible: true; color: "#0a0d18"
         api.settingsJsonChanged.emit()
         window.findChild(QObject, "view").setProperty("categoryId", "notificaciones")
         QTest.qWait(100)
-        assert set(rows()) == {"app-rule-muted-strawberry", "app-rule-blocked-discord"}
+        assert set(rows()) == {"app-rule-muted-rustica", "app-rule-blocked-discord"}
         shot("bloqueos")
-        remove("app-rule-muted-strawberry")
+        remove("app-rule-muted-rustica")
         assert service.sound_muted_apps == () and set(rows()) == {"app-rule-blocked-discord"}
         remove("app-rule-blocked-discord")
         assert service.blocked_apps == () and not rows()

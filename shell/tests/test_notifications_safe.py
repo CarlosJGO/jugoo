@@ -399,13 +399,13 @@ def test_persistence_roundtrip() -> None:
             items=(snapshot,),
             paused=True,
             next_id=8,
-            sound_muted_apps=frozenset({"strawberry"}),
+            sound_muted_apps=frozenset({"rustica"}),
             blocked_apps=frozenset({"discord"}),
         )
         loaded, paused, next_id, muted, blocked = load_history(path)
         assert paused is True
         assert next_id == 8
-        assert muted == frozenset({"strawberry"})
+        assert muted == frozenset({"rustica"})
         assert blocked == frozenset({"discord"})
         assert len(loaded) == 1
         assert loaded[0].summary == "Saved"
@@ -417,7 +417,7 @@ def test_persistence_roundtrip() -> None:
 
         payload = json.loads(path.read_text(encoding="utf-8"))
         assert payload["version"] == 1
-        assert payload["sound_muted_apps"] == ["strawberry"]
+        assert payload["sound_muted_apps"] == ["rustica"]
         assert payload["blocked_apps"] == ["discord"]
 
 
@@ -786,7 +786,7 @@ def test_popup_open_clears_queue_without_touching_history() -> None:
 
 
 def test_notification_app_key_uses_stable_app_name() -> None:
-    assert notification_app_key(app_name="Strawberry", app_icon="") == "strawberry"
+    assert notification_app_key(app_name="Rustica", app_icon="") == "rustica"
     assert notification_app_key(app_name="Firefox", app_icon="") == "firefox"
     assert notification_app_key(app_name="", app_icon="discord.desktop") == "discord"
 
@@ -943,7 +943,7 @@ def test_service_should_play_sound_respects_muted_apps() -> None:
             expire_timeout_ms=-1,
         )
         muted_snapshot = service._store.add(
-            app_name="Strawberry",
+            app_name="Rustica",
             replaces_id=0,
             app_icon="",
             icon_name="",
@@ -954,10 +954,10 @@ def test_service_should_play_sound_respects_muted_apps() -> None:
             urgency=1,
             expire_timeout_ms=-1,
         )
-        service.set_app_sound_muted("strawberry", muted=True)
+        service.set_app_sound_muted("rustica", muted=True)
         assert service.should_play_sound(normal_snapshot) is True
         assert service.should_play_sound(muted_snapshot) is False
-        service.set_app_sound_muted("strawberry", muted=False)
+        service.set_app_sound_muted("rustica", muted=False)
         assert service.should_play_sound(muted_snapshot) is True
         service.close()
 
@@ -967,13 +967,13 @@ def test_sound_muted_apps_persist_after_restart() -> None:
         history_path = Path(tmpdir) / "notifications.json"
         service = NotificationService(EventBus(), history_path=history_path)
         service.start()
-        service.set_app_sound_muted("Strawberry", muted=True)
+        service.set_app_sound_muted("Rustica", muted=True)
         service.close()
 
         reloaded = NotificationService(EventBus(), history_path=history_path)
         reloaded.start()
-        assert reloaded.is_app_sound_muted("strawberry") is True
-        assert reloaded.sound_muted_apps == ("strawberry",)
+        assert reloaded.is_app_sound_muted("rustica") is True
+        assert reloaded.sound_muted_apps == ("rustica",)
         reloaded.close()
 
 
@@ -982,9 +982,9 @@ def test_muted_app_still_records_notification_history() -> None:
         history_path = Path(tmpdir) / "notifications.json"
         service = NotificationService(EventBus(), history_path=history_path)
         service.start()
-        service.set_app_sound_muted("Strawberry", muted=True)
+        service.set_app_sound_muted("Rustica", muted=True)
         snapshot = service._store.add(
-            app_name="Strawberry",
+            app_name="Rustica",
             replaces_id=0,
             app_icon="",
             icon_name="",

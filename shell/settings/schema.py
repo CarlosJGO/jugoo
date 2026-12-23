@@ -1230,7 +1230,7 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             label="Excepciones de agrupación",
             description=(
                 "Apps (separadas por coma) con el modo contrario al por defecto. "
-                "Con agrupación por contacto/título, escribe strawberry para "
+                "Con agrupación por contacto/título, escribe spotify para "
                 "juntar todas las de esa app sin mezclar WhatsApp."
             ),
             value_type="string",
