@@ -78,8 +78,12 @@ def test_configured_workspace_names_include_music_name_rule(tmp_path: Path) -> N
 def test_rustica_rule_routes_music_workspace() -> None:
     rules = Path("packaging/hyprland/jugoo_windowrules.lua").read_text(encoding="utf-8")
     assert 'name = "MUSICA-RUSTICA"' in rules
-    assert 'workspace = "name:Musica"' in rules
-    assert '^rustica$' in rules
+    rule = rules.split('name = "MUSICA-RUSTICA"')[1].split("})")[0]
+    assert '^rustica$' in rule
+    # Opens in the background: never pulls the user out of their workspace.
+    assert 'workspace = "name:Musica silent"' in rule
+    assert 'no_initial_focus = true' in rule
+    assert 'focus_on_activate = false' in rule
 
 
 def test_youtube_music_rule_and_bind_use_shift_a_shortcut() -> None:

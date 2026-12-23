@@ -29,12 +29,16 @@ hl.window_rule({
 })
 
 -- Rustica is the dedicated music player; always keep it on the music workspace.
+-- It opens there in the background: no workspace switch, no focus.
 hl.window_rule({
     name = "MUSICA-RUSTICA",
     match = {
         class = "^rustica$",
     },
-    workspace = "name:Musica",
+    workspace = "name:Musica silent",
+    no_initial_focus = true,
+    focus_on_activate = false,
+    suppress_event = "activate activatefocus",
 })
 
 hl.window_rule({
