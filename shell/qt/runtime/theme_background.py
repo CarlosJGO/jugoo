@@ -14,9 +14,14 @@ from PyQt6.QtQuick import QQuickPaintedItem
 from PyQt6.QtQml import qmlRegisterType
 
 from ...ui.background_paint import (
-    _generate_stars, _generate_matrix, _path_rounded_rect,
-    _paint_flat_background, _paint_space_background, _paint_matrix_background, _rim_rgb,
+    _generate_matrix, _path_rounded_rect,
+    _paint_flat_background, _paint_matrix_background, _rim_rgb,
 )
+from ...ui.space_scene import SpaceScene
+
+_TICK_MS = 48
+# The scenery drifts slowly: half the frames look the same, at half the cost.
+_CALM_TICKS = 2
 
 
 class _SceneClock(QObject):
@@ -26,7 +31,7 @@ class _SceneClock(QObject):
         self.items = weakref.WeakSet()
         self.elapsed = 0
         self.timer = QTimer(self)
-        self.timer.setInterval(48)
+        self.timer.setInterval(_TICK_MS)
         self.timer.timeout.connect(self.tick)
 
     def sync(self):
@@ -34,19 +39,34 @@ class _SceneClock(QObject):
         # child timer during application/interpreter teardown.
         if sip.isdeleted(self.timer):
             return
-        if any(item.needs_tick() for item in self.items):
+        moving = False
+        for item in tuple(self.items):
+            if item.needs_tick():
+                moving = True
+                # Up to date before its first frame, so planets do not jump.
+                item._elapsed = self.elapsed
+            else:
+                item.release_if_hidden()
+        if moving:
             if not self.timer.isActive():
                 self.timer.start()
         else:
             self.timer.stop()
 
     def tick(self):
-        self.elapsed += 48
+        self.elapsed += _TICK_MS
+        calm = self.elapsed // _TICK_MS % _CALM_TICKS
+        moving = False
         for item in tuple(self.items):
-            if item.needs_tick():
-                item._elapsed = self.elapsed
-                item.update()
-        self.sync()
+            if not item.needs_tick():
+                continue
+            moving = True
+            if calm and not item.lively(self.elapsed):
+                continue
+            item._elapsed = self.elapsed
+            item.update()
+        if not moving:
+            self.sync()
 
 
 _clock = None
@@ -73,7 +93,7 @@ class ThemeBackground(QQuickPaintedItem):
         self._rim = False
         self._elapsed = 0
         self._key = None
-        self._stars, self._matrix = (), ()
+        self._space, self._matrix = None, ()
         self._window = None
         self.setAntialiasing(True)
         self.widthChanged.connect(self.update)
@@ -99,6 +119,20 @@ class ThemeBackground(QQuickPaintedItem):
                         and self.isVisible() and window and window.isVisible())
         except RuntimeError:  # QML may delete a surface between animation ticks.
             return False
+
+    def lively(self, elapsed):
+        """Something fast is crossing the scene and needs every frame."""
+        return (self._space is not None and getattr(self._theme.effects, "background", "space") != "matrix"
+                and self._space.lively(elapsed))
+
+    def release_if_hidden(self):
+        """A closed panel keeps no canvas in memory; it is redrawn on opening."""
+        try:
+            window = self.window()
+            if self._space is not None and not (window and window.isVisible()):
+                self._space.release()
+        except RuntimeError:
+            pass
 
     @pyqtProperty(str, notify=themeJsonChanged)
     def themeJson(self):
@@ -170,7 +204,7 @@ class ThemeBackground(QQuickPaintedItem):
         key = (max(1, math.ceil(width)), max(1, math.ceil(scene_height)))
         if key != self._key:
             self._key = key
-            self._stars = _generate_stars(*key)
+            self._space = SpaceScene(*key)
             self._matrix = _generate_matrix(*key)
         dpr = self.window().devicePixelRatio() if self.window() else 1.0
         pw, ph = math.ceil(width * dpr), math.ceil(height * dpr)
@@ -184,7 +218,7 @@ class ThemeBackground(QQuickPaintedItem):
         elif getattr(self._theme.effects, "background", "space") == "matrix":
             _paint_matrix_background(context, width, scene_height, self._theme, self._matrix, self._elapsed)
         else:
-            _paint_space_background(context, width, scene_height, self._theme, self._stars, self._elapsed)
+            self._space.paint(context, self._theme, self._elapsed)
         if self._rim:
             context.set_source_rgba(*_rim_rgb(self._theme), 0.9)
             context.set_line_width(2)

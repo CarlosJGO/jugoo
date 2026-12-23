@@ -7,6 +7,7 @@ Item {
     objectName: "bar-media"
     property var bar
     property var payload: ({})
+    property real factor: 1
     // Full width only while the spectrum has something to draw.
     readonly property bool sounding: !!payload.show_spectrum && !!bar.spectrum && !!bar.spectrum.visible
     property bool expanded: false
@@ -65,7 +66,8 @@ Item {
     BarButton {
         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
         visible: root.payload.mode !== "player"
-        bar: root.bar; target: "play"; glyph: root.payload.playing ? "Ⅱ" : "▶"
+        bar: root.bar; target: "play"; factor: root.factor
+        icon: root.payload.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"
         tooltip: "Reproducir / pausar Strawberry"; width: 28; iconSize: 16
     }
 }

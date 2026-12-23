@@ -15,11 +15,11 @@ from .. import config as shell_config
 from ..eventbus import EventBus
 from .theme import THEME_CHANGED, Theme, active_theme
 from .background_paint import (
-    _Star, _MatrixGlyph, _generate_stars, _generate_matrix,
+    _MatrixGlyph, _generate_matrix,
     _normalize_radii, _path_rounded_rect, _theme_background_name,
-    _paint_flat_background, _paint_space_background, _paint_matrix_background,
-    _space_palette, _rim_rgb,
+    _paint_flat_background, _paint_matrix_background, _rim_rgb,
 )
+from .space_scene import SpaceScene
 
 _TICK_MS = 48
 
@@ -126,7 +126,7 @@ class StarfieldBackground(Gtk.EventBox):
         self._event_bus = event_bus
         self._corner_radii = _normalize_radii(corner_radius)
         self._draw_rim = draw_rim
-        self._stars: tuple[_Star, ...] = ()
+        self._space: SpaceScene | None = None
         self._matrix: tuple[_MatrixGlyph, ...] = ()
         self._layout_key = (0, 0)
         self._elapsed_ms = 0
@@ -151,6 +151,8 @@ class StarfieldBackground(Gtk.EventBox):
 
     def _on_unmap(self, *_args) -> None:
         self._unregister_animation()
+        if self._space is not None:
+            self._space.release()
 
     def _on_destroy(self, *_args) -> None:
         self._unregister_animation()
@@ -169,7 +171,10 @@ class StarfieldBackground(Gtk.EventBox):
             return
         if self._animation_registered:
             return
-        _BackgroundAnimationScheduler.instance().attach(self)
+        scheduler = _BackgroundAnimationScheduler.instance()
+        # Al día antes del primer cuadro: si no, los planetas saltarían de sitio.
+        self._elapsed_ms = scheduler._time_ms
+        scheduler.attach(self)
         self._animation_registered = True
 
     def _unregister_animation(self) -> None:
@@ -194,7 +199,7 @@ class StarfieldBackground(Gtk.EventBox):
         if key == self._layout_key or key[0] < 8 or key[1] < 4:
             return
         self._layout_key = key
-        self._stars = _generate_stars(key[0], key[1])
+        self._space = SpaceScene(key[0], key[1])
         self._matrix = _generate_matrix(key[0], key[1])
         self._ensure_tick()
 
@@ -224,8 +229,10 @@ class StarfieldBackground(Gtk.EventBox):
             background_name = _theme_background_name(theme)
             if background_name == "matrix":
                 _paint_matrix_background(cr, width, height, theme, self._matrix, self._elapsed_ms)
+            elif self._space is not None:
+                self._space.paint(cr, theme, self._elapsed_ms)
             else:
-                _paint_space_background(cr, width, height, theme, self._stars, self._elapsed_ms)
+                _paint_flat_background(cr, width, height, theme)
 
         if self._draw_rim:
             rim_r, rim_g, rim_b = _rim_rgb(theme)

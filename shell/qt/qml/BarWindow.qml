@@ -126,13 +126,14 @@ Window {
         x: 2; height: parent.height; spacing: 8
         onWidthChanged: win.scheduleLayout()
         ScaledWidget {
+            id: mediaBox
             bar: win; factor: win.factor("media"); anchors.verticalCenter: parent.verticalCenter
-            MediaBlock { id: media; height: win.fitted(51, "media"); bar: win; payload: win.state.media || ({}) }
+            MediaBlock { id: media; factor: mediaBox.factor; height: win.fitted(51, "media"); bar: win; payload: win.state.media || ({}) }
         }
         ScaledWidget {
             id: radialBox
             bar: win; factor: win.factor("radial"); anchors.verticalCenter: parent.verticalCenter
-            BarButton { id: radial; factor: radialBox.factor; bar: win; target: "radial"; icon: "view-app-grid-symbolic"; tooltip: "Aplicaciones fijadas · clic derecho para administrar"; chrome: true }
+            BarButton { id: radial; factor: radialBox.factor; bar: win; target: "radial"; icon: "jugoo-launcher-symbolic"; iconSize: 22; tooltip: "Aplicaciones fijadas · clic derecho para administrar"; chrome: true }
         }
         // The cat turns into the download ring while something downloads or
         // updates, and back when everything finishes.
@@ -223,10 +224,10 @@ Window {
         ScaledWidget {
             id: statusBox
             bar: win; factor: win.factor("status"); anchors.verticalCenter: parent.verticalCenter
-            Rectangle {
+            Item {
                 id: statusPanel
-                width: status.width + 4; height: win.fitted(51, "status"); radius: 0
-                color: Theme.surface("surface"); border.width: 0; border.color: Theme.c("border")
+                width: status.width + 4; height: win.fitted(51, "status")
+                Halo { anchors.fill: parent }
                 Row {
                     id: status
                     anchors.centerIn: parent; spacing: 2
@@ -308,43 +309,20 @@ Window {
                         pulse: !!win.state.network && win.state.network.state === "connecting"
                     }
                     BarButton { id: bluetooth; factor: statusBox.factor; radius: 0; width: 26; height: statusPanel.height - 2; iconSize: 17; bar: win; target: "bluetooth"; icon: win.state.bluetooth ? win.state.bluetooth.icon || "" : ""; tooltip: win.state.bluetooth ? win.state.bluetooth.tooltip || "" : ""; ink: Theme.bluetoothInk(win.state.bluetooth ? win.state.bluetooth.state : ""); pulse: !!win.state.bluetooth && win.state.bluetooth.state === "discovering" }
-                    Row {
-                        id: battery
-                        readonly property var info: win.state.battery || ({})
-                        readonly property color ink: Theme.batteryInk(info.state || "")
-                        visible: !!info.visible
-                        height: statusPanel.height - 2; spacing: 1; leftPadding: 2; rightPadding: 4
-                        Accessible.role: Accessible.Button
-                        Accessible.name: info.tooltip || ""
-                        TapHandler {
-                            onTapped: win.send("click", "battery", 1, win.itemRect(battery), {})
-                        }
-                        Image {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 17; height: 17
-                            sourceSize.width: Math.round(width * statusBox.factor); sourceSize.height: Math.round(height * statusBox.factor)
-                            source: battery.info.icon ? "image://themeIcon/" + encodeURIComponent(battery.info.icon) + "?tint=" + encodeURIComponent(battery.ink) : ""
-                            fillMode: Image.PreserveAspectFit
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: (battery.info.percent !== undefined ? battery.info.percent : "") + "%"
-                            color: battery.ink; font.pixelSize: 11; font.weight: Font.DemiBold
-                        }
-                    }
                 }
             }
         }
         ScaledWidget {
+            id: statsBox
             bar: win; factor: win.factor("stats"); anchors.verticalCenter: parent.verticalCenter
-            StatsBlock { id: stats; bar: win; payload: win.live.stats || ({}) }
+            StatsBlock { id: stats; factor: statsBox.factor; bar: win; payload: win.live.stats || ({}) }
         }
         ScaledWidget {
             id: dateBox
             bar: win; factor: win.factor("date"); anchors.verticalCenter: parent.verticalCenter
-            Rectangle {
-                width: dateRow.width + 8; height: 40; radius: Theme.r(11)
-                color: Theme.surface("surface"); border.width: 1; border.color: Theme.c("border")
+            Item {
+                width: dateRow.width + 8; height: 40
+                Halo { anchors.fill: parent }
                 Row {
                     id: dateRow
                     anchors.centerIn: parent; spacing: 5
@@ -393,24 +371,54 @@ Window {
             id: settingsBox
             bar: win; factor: win.factor("settings"); anchors.verticalCenter: parent.verticalCenter
             BarButton {
-                id: settings; bar: win; target: "settings"; tooltip: "Configuraciones"; chrome: true
-                Canvas {
-                    anchors.centerIn: parent; width: 25; height: 25
-                    property color ink: Theme.c("accent")
-                    onInkChanged: requestPaint()
-                    onPaint: {
-                        var c = getContext("2d"); c.reset(); c.strokeStyle = ink; c.lineWidth = 1.5
-                        c.beginPath(); c.ellipse(1, 8, 23, 9); c.stroke()
-                        c.beginPath(); c.arc(12.5, 12.5, 7, 0, Math.PI * 2); c.stroke()
-                        c.fillStyle = Theme.c("background"); c.beginPath(); c.arc(12.5, 12.5, 4, 0, Math.PI*2); c.fill()
-                    }
-                }
+                id: settings; factor: settingsBox.factor; bar: win; target: "settings"; tooltip: "Configuraciones"; chrome: true
+                icon: "jugoo-settings-symbolic"; iconSize: 25; ink: Theme.c("accent")
             }
         }
         ScaledWidget {
             id: powerBox
             bar: win; factor: win.factor("power"); anchors.verticalCenter: parent.verticalCenter
-            BarButton { id: power; factor: powerBox.factor; bar: win; target: "power"; icon: "system-shutdown-symbolic"; tooltip: "Sesión · clic derecho: centro de control"; chrome: true; ink: Theme.c("error") }
+            // One button for the session and the battery: both open the same menu.
+            // Without a battery it is the plain power symbol.
+            BarButton {
+                id: power
+                readonly property var info: win.state.battery || ({})
+                readonly property bool gauged: !!info.visible
+                readonly property color charge: Theme.batteryInk(info.state || "")
+                factor: powerBox.factor; bar: win; target: "power"; chrome: true; ink: Theme.c("error")
+                haloInk: gauged ? Theme.c("primary") : ink
+                icon: gauged ? "" : "system-shutdown-symbolic"
+                width: gauged ? powerRow.width + 8 : 30
+                tooltip: (gauged && info.tooltip ? info.tooltip + " · " : "") + "Sesión · clic derecho: centro de control"
+                Row {
+                    id: powerRow
+                    anchors.centerIn: parent; spacing: 2
+                    visible: power.gauged
+                    Item {
+                        width: 28; height: 28
+                        PowerGauge {
+                            objectName: "bar-power-gauge"
+                            anchors.centerIn: parent
+                            factor: powerBox.factor
+                            level: (power.info.percent || 0) / 100
+                            ink: power.charge; stem: power.ink
+                        }
+                    }
+                    Image {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: power.info.state === "charging"
+                        width: visible ? 11 : 0; height: 11
+                        sourceSize.width: Math.round(11 * powerBox.factor); sourceSize.height: Math.round(11 * powerBox.factor)
+                        source: "image://themeIcon/power-profile-performance-symbolic?tint=" + encodeURIComponent(power.charge)
+                    }
+                    Text {
+                        objectName: "bar-battery-percent"
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: (power.info.percent !== undefined ? power.info.percent : "") + "%"
+                        color: power.charge; font.pixelSize: 11; font.weight: Font.DemiBold
+                    }
+                }
+            }
         }
     }
     Flickable {

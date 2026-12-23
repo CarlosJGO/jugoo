@@ -6,6 +6,7 @@ Rectangle {
     id: root
     property var bar
     property var payload: ({})
+    property real factor: 1
     // detailed: CPU/RAM/fan · icon: fan only, data in its tooltip · hidden.
     readonly property string displayMode: payload.display_mode || "detailed"
     readonly property bool compact: displayMode === "icon"
@@ -18,8 +19,8 @@ Rectangle {
     visible: displayMode !== "hidden"
     width: !visible ? 0 : compact ? 32 : 174
     height: 40; radius: Theme.r(11)
-    color: compact ? "transparent" : Theme.surface("surface")
-    border.width: compact ? 0 : 1; border.color: Theme.c("border")
+    color: "transparent"
+    Halo { anchors.fill: parent; visible: !root.compact }
     onWidthChanged: if (bar) bar.scheduleLayout()
     function thermal(level) {
         return Theme.c(level === "hot" ? "error" : level === "warm" ? "warning" : level === "cold" ? "info" : "success")
@@ -52,16 +53,12 @@ Rectangle {
         objectName: "stats-fan"
         x: root.compact ? (root.width - width) / 2 : 144
         width: 24; height: 24; anchors.verticalCenter: parent.verticalCenter
-        Repeater {
-            model: 6
-            Rectangle {
-                required property int index
-                x: 11; y: 2; width: 4; height: 9; radius: Theme.r(2)
-                color: root.thermal(root.payload.gpu_level)
-                transform: Rotation { origin.x: 1; origin.y: 10; angle: index * 60 }
-            }
+        Image {
+            anchors.fill: parent
+            sourceSize.width: Math.round(width * root.factor); sourceSize.height: Math.round(height * root.factor)
+            source: "image://themeIcon/jugoo-fan-symbolic?tint=" + encodeURIComponent(root.thermal(root.payload.gpu_level))
+            smooth: true
         }
-        Rectangle { anchors.centerIn: parent; width: 7; height: 7; radius: 3.5; color: root.thermal(root.payload.gpu_level) }
         RotationAnimator on rotation { from: 0; to: 360; duration: 2000; loops: Animation.Infinite; running: !!root.payload.fan && bar.state.animations && bar.visible }
         MouseArea {
             id: fanMouse; anchors.fill: parent; hoverEnabled: true

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from urllib.parse import unquote, parse_qs
 
 from PyQt6.QtCore import QSize, Qt, QStandardPaths
@@ -10,9 +11,17 @@ from PyQt6.QtQuick import QQuickImageProvider
 
 from ...icons import FALLBACK_ICON
 
+# Jugoo's own two-tone icons, named like the freedesktop ones they replace.
+# Workspace icons are not here on purpose: they keep the system theme.
+OWN_ICONS = Path(__file__).resolve().parents[2] / "assets" / "icons"
+
+
+def own_icon(name: str) -> QIcon | None:
+    path = OWN_ICONS / f"{name}.svg"
+    return QIcon(str(path)) if path.is_file() else None
+
 
 def configure_icon_theme(name: str = "") -> None:
-    from pathlib import Path
     roots = QStandardPaths.standardLocations(QStandardPaths.StandardLocation.GenericDataLocation)
     paths = [str(Path(root) / "icons") for root in roots]
     QIcon.setThemeSearchPaths(list(dict.fromkeys(paths + QIcon.themeSearchPaths())))
@@ -56,7 +65,8 @@ class ThemeIconProvider(QQuickImageProvider):
         if "/" in name or name.startswith("."):
             # Reject path-like ids; desktop icons are theme names only.
             name = FALLBACK_ICON
-        icon = QIcon.fromTheme(name)
+        # Only tinted requests are Jugoo's interface; the rest are apps and tray items.
+        icon = (own_icon(name) if tint.isValid() else None) or QIcon.fromTheme(name)
         if icon.isNull():
             icon = QIcon.fromTheme(FALLBACK_ICON)
         side = 32

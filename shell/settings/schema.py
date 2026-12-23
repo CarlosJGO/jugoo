@@ -964,7 +964,7 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             key="barra.battery_enabled",
             category=CategoryId.BARRA,
             label="Batería en la barra",
-            description="Icono y porcentaje de la batería del portátil. En equipos sin batería no aparece.",
+            description="Nivel en el aro del botón de sesión y porcentaje al lado. En equipos sin batería no aparece.",
             value_type="bool",
             default=shell_config.BATTERY_INDICATOR_ENABLED,
             config_attr="BATTERY_INDICATOR_ENABLED",

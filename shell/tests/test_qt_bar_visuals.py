@@ -187,7 +187,6 @@ def test_special_workspace_capsule_tracks_members_and_disappears(visual):
     assert capsule.property('visible')
     assert capsule.property('x') > 0
     assert capsule.property('y') > 0
-    assert capsule.property('radius') > 0
     original_width = capsule.property('width')
     push([1, 2, -3])
     assert 0 < capsule.property('width') < original_width

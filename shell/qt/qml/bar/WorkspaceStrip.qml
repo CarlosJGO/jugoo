@@ -55,34 +55,35 @@ Item {
         }
         return workspaceRow.width
     }
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.surface("surface")
+    Halo {
+        width: strip.specialStart(); height: parent.height
     }
-    Rectangle {
+    Halo {
         id: specialCapsule
         objectName: "workspace-special-capsule"
         x: strip.specialStart() + 2
-        y: 4
+        y: 2
         width: Math.max(0, workspaceRow.width - x - 2)
-        height: strip.height - 8
+        height: strip.height - 4
         visible: width > 0
-        radius: Theme.r(10)
-        color: Theme.c("surface_alt")
-        border.width: 1
-        border.color: Theme.c("border")
+        tint: Theme.c("accent")
+        glow: 0.17
     }
-    Rectangle {
+    // The current workspace: a sunrise seen from orbit.
+    Image {
         id: activeLight
+        objectName: "workspace-active-light"
         property var targetCell: strip.focusCell()
         readonly property bool special: !!targetCell && targetCell.ws.id < 1
-        x: targetCell ? targetCell.x + (special ? 5 : 0) : 0
-        y: special ? 7 : 0
-        width: targetCell ? targetCell.width - (special ? 10 : 0) : 0
-        height: strip.height - (special ? 14 : 0)
-        radius: special ? Theme.r(7) : 0
+        readonly property color ink: targetCell && targetCell.ws.accent ? targetCell.ws.accent : Theme.c("primary")
+        // Wider than its cell: it has no edge, so it needs room to fade out.
+        x: targetCell ? targetCell.x - 7 : 0
+        y: (strip.height - height) / 2
+        width: targetCell ? targetCell.width + 14 : 0
+        height: strip.viewHeight
         visible: !!targetCell
-        color: Theme.c("surface_active", Theme.surface("surface_alt"))
+        sourceSize.width: 96; sourceSize.height: 96
+        source: "image://themeIcon/jugoo-horizon-symbolic?tint=" + encodeURIComponent(ink)
         Behavior on x {
             NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
         }

@@ -473,7 +473,6 @@ class QtBarHost:
             elif key == "power":
                 if button == 3: shell.toggle_control_center()
                 else: shell.toggle_session()
-            elif key == "battery": shell.toggle_session()
             elif key == "cat": shell.actualizador.lanzar()
             elif key == "cat_pet": shell.keyboard_cat.caricia()
             elif key == "network": shell.ethernet_widget._on_button_press(widget, event)

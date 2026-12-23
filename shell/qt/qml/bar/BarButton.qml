@@ -12,6 +12,7 @@ Rectangle {
     property string tooltip: ""
     property int badge: 0
     property color ink: Theme.c("primary")
+    property color haloInk: chrome ? ink : Theme.c("primary")
     property bool pulse: false
     property bool attention: false
     property bool chrome: false
@@ -26,8 +27,7 @@ Rectangle {
     signal rightClicked()
     width: 30; height: 40
     radius: Theme.r(10)
-    color: hovered && interactive ? Theme.c("surface_hover", Theme.surface("surface_alt"))
-                               : chrome ? Theme.surface("surface") : "transparent"
+    color: "transparent"
     border.width: attention ? 1 : 0
     border.color: Theme.c("warning")
     Accessible.role: Accessible.Button
@@ -46,6 +46,15 @@ Rectangle {
     onVisibleChanged: if (bar) bar.scheduleLayout()
     Component.onCompleted: if (bar) bar.scheduleLayout()
 
+    Halo {
+        readonly property bool lit: root.hovered && root.interactive
+        anchors.fill: parent
+        shade: root.chrome ? 0.85 : 0
+        glow: lit ? 0.5 : root.chrome ? 0.2 : 0
+        tint: root.haloInk
+        bleed: 6
+        Behavior on glow { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(140) } }
+    }
     SequentialAnimation on opacity {
         running: root.pulse && Theme.animations && root.visible
         loops: Animation.Infinite

@@ -16,11 +16,11 @@ WIDGETS = (
     ("cat", "Gato y descargas", 30),
     ("workspaces", "Workspaces", 40),
     ("tray", "Bandeja del sistema", 40),
-    ("status", "Sonido, red, Bluetooth y batería", 40),
+    ("status", "Sonido, red y Bluetooth", 40),
     ("stats", "CPU, RAM y ventilador", 40),
     ("date", "Tareas y reloj", 40),
     ("settings", "Configuración", 40),
-    ("power", "Sesión", 40),
+    ("power", "Sesión y batería", 40),
 )
 
 

@@ -338,7 +338,7 @@ def test_sound_right_click_opens_volume_slider_and_drag_sends_volume(bar):
         request_cleanup()
 
 
-def test_battery_click_opens_the_power_panel(bar,monkeypatch):
+def test_the_power_button_shows_the_battery_and_opens_the_session_menu(bar,monkeypatch):
     from PyQt6.QtCore import QObject,QUrl,QPoint,Qt
     from PyQt6.QtQml import QQmlApplicationEngine,qmlRegisterSingletonInstance
     from PyQt6.QtTest import QTest
@@ -362,13 +362,20 @@ def test_battery_click_opens_the_power_panel(bar,monkeypatch):
     try:
         api._handle_push(Message(op="bar.state",payload=bar.snapshot()))
         window.setWidth(1920);QTest.qWait(100)
-        x,y,w,h=[p for op,p in requests if op=="bar.event" and p["kind"]=="layout"][-1]["anchors"]["bluetooth"]
+        x,y,w,h=[p for op,p in requests if op=="bar.event" and p["kind"]=="layout"][-1]["anchors"]["power"]
+        gauge=window.findChild(QObject,"bar-power-gauge")
+        assert gauge.isVisible() and gauge.property("level")==pytest.approx(.46)
+        assert window.findChild(QObject,"bar-battery-percent").property("text")=="46%"
         QTest.mouseClick(window,Qt.MouseButton.LeftButton,Qt.KeyboardModifier.NoModifier,
-                         QPoint(x-window.screen().virtualGeometry().x()+w+12,h//2+3));QTest.qWait(30)
+                         QPoint(x-window.screen().virtualGeometry().x()+w//2,y-window.screen().virtualGeometry().y()+h//2));QTest.qWait(30)
         clicks=[p for op,p in requests if op=="bar.event" and p["kind"]=="click"]
-        assert [p["target"] for p in clicks]==["battery"]
+        assert [p["target"] for p in clicks]==["power"]
         assert bar.handle(clicks[0])=={"ok":True}
         bar.shell.toggle_session.assert_called_once()
+        monkeypatch.setattr(bar_host,"read_battery",lambda:None)
+        api._handle_push(Message(op="bar.state",payload=bar.snapshot()));QTest.qWait(50)
+        button=window.findChild(QObject,"bar-button:power")
+        assert not gauge.isVisible() and button.property("icon")=="system-shutdown-symbolic" and button.property("width")==30
     finally:
         window.hide();engine.deleteLater();app.processEvents()
 
