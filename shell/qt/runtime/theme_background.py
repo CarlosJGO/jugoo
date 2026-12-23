@@ -14,10 +14,9 @@ from PyQt6.QtQuick import QQuickPaintedItem
 from PyQt6.QtQml import qmlRegisterType
 
 from ...ui.background_paint import (
-    _generate_matrix, _path_rounded_rect,
-    _paint_flat_background, _paint_matrix_background, _rim_rgb,
+    _path_rounded_rect, _paint_flat_background, _rim_rgb, _theme_background_name,
 )
-from ...ui.space_scene import SpaceScene
+from ...ui import escenas
 
 _TICK_MS = 48
 # The scenery drifts slowly: half the frames look the same, at half the cost.
@@ -93,7 +92,7 @@ class ThemeBackground(QQuickPaintedItem):
         self._rim = False
         self._elapsed = 0
         self._key = None
-        self._space, self._matrix = None, ()
+        self._scene = None
         self._window = None
         self.setAntialiasing(True)
         self.widthChanged.connect(self.update)
@@ -122,15 +121,14 @@ class ThemeBackground(QQuickPaintedItem):
 
     def lively(self, elapsed):
         """Something fast is crossing the scene and needs every frame."""
-        return (self._space is not None and getattr(self._theme.effects, "background", "space") != "matrix"
-                and self._space.lively(elapsed))
+        return self._scene is not None and self._scene.lively(elapsed)
 
     def release_if_hidden(self):
         """A closed panel keeps no canvas in memory; it is redrawn on opening."""
         try:
             window = self.window()
-            if self._space is not None and not (window and window.isVisible()):
-                self._space.release()
+            if self._scene is not None and not (window and window.isVisible()):
+                self._scene.release()
         except RuntimeError:
             pass
 
@@ -201,11 +199,10 @@ class ThemeBackground(QQuickPaintedItem):
         if width < 1 or height < 1 or self._theme is None:
             return
         scene_height = self._scene_height or height
-        key = (max(1, math.ceil(width)), max(1, math.ceil(scene_height)))
+        key = (_theme_background_name(self._theme), max(1, math.ceil(width)), max(1, math.ceil(scene_height)))
         if key != self._key:
             self._key = key
-            self._space = SpaceScene(*key)
-            self._matrix = _generate_matrix(*key)
+            self._scene = escenas.crear(*key)
         dpr = self.window().devicePixelRatio() if self.window() else 1.0
         pw, ph = math.ceil(width * dpr), math.ceil(height * dpr)
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw, ph)
@@ -215,10 +212,8 @@ class ThemeBackground(QQuickPaintedItem):
         context.clip()
         if not self._starfield:
             _paint_flat_background(context, width, scene_height, self._theme)
-        elif getattr(self._theme.effects, "background", "space") == "matrix":
-            _paint_matrix_background(context, width, scene_height, self._theme, self._matrix, self._elapsed)
         else:
-            self._space.paint(context, self._theme, self._elapsed)
+            self._scene.paint(context, self._theme, self._elapsed)
         if self._rim:
             context.set_source_rgba(*_rim_rgb(self._theme), 0.9)
             context.set_line_width(2)

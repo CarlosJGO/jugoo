@@ -15,7 +15,7 @@ Item {
         "general.machine_image_path": imageEditor,
         "general.profile_fields_json": profileFieldsEditor,
         "general.aplicaciones_inicio_json": startupAppsEditor,
-        "tema.active": themeNote,
+        "tema.active": themeEditor,
         "pantalla.desktop_wallpaper_path": desktopWallpaperEditor,
         "pantalla.lock_wallpaper_mode": lockWallpaperEditor,
         "sddm.background_mode": loginWallpaperEditor,
@@ -333,24 +333,11 @@ Item {
         }
     }
     Component {
-        id: themeNote
-        Rectangle {
-            radius: Theme.r(12)
-            color: Theme.surface("surface_alt")
-            border.color: Theme.c("border", "#3a3358")
-            border.width: 1
-            implicitHeight: noteText.implicitHeight + 24
-            Text {
-                id: noteText
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 12
-                wrapMode: Text.WordWrap
-                color: Theme.c("text_muted", "#a9a4d6")
-                font.pixelSize: 12
-                text: "El selector de temas activos aún no está migrado a Qt."
-            }
+        id: themeEditor
+        ThemeEditor {
+            definition: parent ? parent.definition : ({})
+            value: root.valueOf(definition.key) || ""
+            colorMode: root.valueOf("color.mode") || "off"
         }
     }
 }

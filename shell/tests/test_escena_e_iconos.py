@@ -6,7 +6,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import cairo
 import pytest
 
-from shell.ui.space_scene import SpaceScene, _METEOR_PERIOD
+from shell.ui.escenas.space import Escena as SpaceScene, _METEOR_PERIOD
 
 THEME = NS(colors=NS(background='#04060E', primary='#7C8CFF', accent='#D946EF'), animation=NS(enabled=True))
 STILL = NS(colors=THEME.colors, animation=NS(enabled=False))

@@ -15,7 +15,8 @@ from typing import Any
 
 import cairo
 
-RGB = tuple[float, float, float]
+from .base import RGB, EscenaBase, mix as _mix, rgb as _rgb
+
 Theme = Any
 
 # Fracción del color de fondo del tema que queda en el vacío.
@@ -71,14 +72,6 @@ class Body:
         return x, self.y + self.bob * math.sin(t * 0.11 + self.phase)
 
 
-def _rgb(color: str) -> RGB:
-    return tuple(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))  # type: ignore[return-value]
-
-
-def _mix(a: RGB, b: RGB, amount: float) -> RGB:
-    return tuple(x + (y - x) * amount for x, y in zip(a, b))  # type: ignore[return-value]
-
-
 def _scale(color: RGB, factor: float) -> RGB:
     return tuple(min(1.0, part * factor) for part in color)  # type: ignore[return-value]
 
@@ -92,9 +85,9 @@ def _palette(theme: Theme | None) -> tuple[RGB, RGB, RGB]:
             _rgb(getattr(theme.colors, "accent", theme.colors.primary)))
 
 
-class SpaceScene:
+class Escena(EscenaBase):
     def __init__(self, width: int, height: int) -> None:
-        self.width, self.height = width, height
+        super().__init__(width, height)
         self._rng_seed = 0x5A1FE1D ^ (width * 73856093) ^ (height * 19349663)
         rng = random.Random(self._rng_seed)
         area = width * height

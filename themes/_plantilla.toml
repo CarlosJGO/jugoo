@@ -1,0 +1,35 @@
+# Plantilla de tema. Cópiala como themes/<nombre>.toml y ya sale en
+# Configuración > Apariencia > Tema, sin reiniciar. Los archivos que empiezan
+# por "_" no se muestran.
+#
+# Solo hacen falta estos tres colores. Al guardar el tema en uso, Jugoo se
+# actualiza al momento; si algo está mal, la tarjeta del tema dice qué.
+
+[colors]
+background = "#0A0612"  # el fondo de todo
+primary = "#B48CFF"     # iconos, bordes activos, resplandores
+accent = "#FF7AC6"      # lo elegido y los botones
+
+# Todo lo de abajo es opcional: lo que falte se deduce de los tres colores.
+#
+# secondary = "#RRGGBB"
+# surface = "#RRGGBB"          # tarjetas; surface_alt, surface_hover y
+#                              # surface_active son sus variantes
+# text = "#RRGGBB"             # y text_muted, text_disabled
+# border = "#RRGGBB"           # y border_active
+# success = "#RRGGBB"          # y warning, error, info
+#
+# [meta]
+# name = "Mi tema"             # si falta, sale del nombre del archivo
+#
+# [effects]
+# background = "space"         # la escena: un archivo de shell/ui/escenas/
+# blur = 8                     # 0 a 64
+# opacity = 0.94               # 0.2 a 1.0
+#
+# [shape]
+# radius = 12                  # esquinas, 0 a 48
+#
+# [animation]
+# enabled = true
+# duration = 160               # milisegundos

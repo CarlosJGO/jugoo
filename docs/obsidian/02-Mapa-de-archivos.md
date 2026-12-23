@@ -22,7 +22,8 @@
 | [`shell/assets/`](../../shell/assets/) | Necesitas colocar el logo oficial cuando exista. |
 | [`shell/popup_handle.py`](../../shell/popup_handle.py) | Necesitas fade, referencias lazy o cierre por puntero fuera. |
 | [`shell/ui/`](../../shell/ui/) | Necesitas primitivas visuales y tokens compartidos. |
-| [`shell/ui/space_scene.py`](../../shell/ui/space_scene.py) | Necesitas el fondo espacial: estrellas, planetas, asteroides y nebulosas. |
+| [`shell/ui/escenas/`](../../shell/ui/escenas/) | Necesitas el fondo animado de un tema, o añadir otro. |
+| [`shell/ui/theme_model.py`](../../shell/ui/theme_model.py) | Necesitas qué lleva un tema y qué se deduce. |
 | [`shell/assets/icons/`](../../shell/assets/icons/) | Necesitas los iconos propios de la barra y los paneles. |
 | [`shell/widgets/barra/`](../../shell/widgets/barra/) | Necesitas modificar un módulo visible de la barra. |
 | [`shell/widgets/centro_control/`](../../shell/widgets/centro_control/) | Necesitas modificar el centro de control y sus secciones. |

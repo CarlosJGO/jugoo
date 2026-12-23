@@ -58,7 +58,7 @@ QtObject {
             if (parsed.effects) {
                 if (Number.isFinite(parsed.effects.opacity)) root.surfaceOpacity = Math.max(0, Math.min(1, parsed.effects.opacity))
                 if (Number.isFinite(parsed.effects.blur)) root.blur = Math.max(0, parsed.effects.blur)
-                if (parsed.effects.background === "space" || parsed.effects.background === "matrix") root.background = parsed.effects.background
+                if (typeof parsed.effects.background === "string") root.background = parsed.effects.background
             }
             if (parsed.shape && Number.isFinite(parsed.shape.radius)) root.radius = Math.max(0, parsed.shape.radius)
             if (parsed.animation) {

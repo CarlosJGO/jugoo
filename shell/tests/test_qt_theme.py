@@ -126,7 +126,7 @@ def test_qml_theme_switch_updates_background_modules_and_standard_controls(scene
     first=window.grabWindow()
     assert first.save(str(tmp_path/'space.png'))
     background=window.findChild(ThemeBackground,'scene')
-    assert background._space.stars and not background.needs_tick()
+    assert background._scene.stars and not background.needs_tick()
     initial_time=background._elapsed
     QTest.qWait(100)
     assert background._elapsed==initial_time
@@ -199,10 +199,10 @@ def test_panel_scene_does_not_reseed_or_shift_when_its_clip_height_changes(scene
     background.setProperty('sceneHeight', 620)
     window.show(); QTest.qWait(60)
     first = window.grabWindow().copy(0, 0, 420, 80)
-    space, matrix, key = background._space, background._matrix, background._key
+    built, key = background._scene, background._key
     for height in [210, 260, 190, 160]:
         window.setHeight(height); QTest.qWait(30)
-        assert background._space is space and background._matrix is matrix
-        assert background._key == key == (420, 620)
+        assert background._scene is built
+        assert background._key == key == (name, 420, 620)
         assert window.grabWindow().copy(0, 0, 420, 80) == first
     assert not warnings

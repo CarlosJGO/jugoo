@@ -1,11 +1,9 @@
 """Shared Cairo scenery for GTK and Qt; contains no toolkit state or I/O.
 
-The Space scene lives in ``space_scene``.
+The animated scenes live in ``escenas``, one per file.
 """
 from __future__ import annotations
-from dataclasses import dataclass
 import math
-import random
 from typing import Any, Sequence
 import cairo
 
@@ -15,17 +13,6 @@ CornerRadii = float | tuple[float, float, float, float]
 
 def color_to_rgb(color: str) -> tuple[float, float, float]:
     return tuple(int(color[i:i+2], 16) / 255 for i in (1, 3, 5))
-
-
-@dataclass(frozen=True)
-class _MatrixGlyph:
-    x: float
-    y: float
-    char: str
-    size: float
-    alpha: float
-    speed: float
-    phase: float
 
 
 def _normalize_radii(value: CornerRadii) -> tuple[float, float, float, float]:
@@ -87,83 +74,12 @@ def _paint_flat_background(
     height: float,
     theme: Theme | None,
 ) -> None:
-    void_rgb, _mist = _space_palette(theme)
-    cr.set_source_rgb(*void_rgb)
+    cr.set_source_rgb(*(color_to_rgb(theme.colors.background) if theme is not None else (0.02, 0.03, 0.06)))
     cr.rectangle(0, 0, width, height)
     cr.fill()
-
-
-def _paint_matrix_background(
-    cr: cairo.Context,
-    width: float,
-    height: float,
-    theme: Theme | None,
-    glyphs: Sequence[_MatrixGlyph],
-    elapsed_ms: int,
-) -> None:
-    void = color_to_rgb(theme.colors.background) if theme is not None else (0.01, 0.03, 0.03)
-    glow = color_to_rgb(theme.colors.primary) if theme is not None else (0.25, 0.96, 0.42)
-    gradient = cairo.LinearGradient(0, 0, 0, height)
-    gradient.add_color_stop_rgba(0.0, *void, 1.0)
-    gradient.add_color_stop_rgba(1.0, 0.0, 0.05, 0.04, 1.0)
-    cr.set_source(gradient)
-    cr.rectangle(0, 0, width, height)
-    cr.fill()
-
-    t = elapsed_ms / 1000.0
-    cr.select_font_face("monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    for glyph in glyphs:
-        if glyph.x > width + 20 or glyph.y > height + 20:
-            continue
-        flicker = 0.2 + 0.8 * (0.5 + 0.5 * math.sin(t * glyph.speed + glyph.phase))
-        alpha = max(0.12, min(1.0, glyph.alpha * flicker))
-        cr.set_font_size(glyph.size)
-        cr.set_source_rgba(0.2 + 0.8 * glow[0], 0.75 + 0.25 * glow[1], 0.35 + 0.65 * glow[2], alpha)
-        cr.move_to(glyph.x, glyph.y)
-        cr.show_text(glyph.char)
-
-
-def _space_palette(
-    theme: Theme | None,
-) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-    if theme is None:
-        return (0.02, 0.03, 0.06), (0.05, 0.07, 0.12)
-    void = color_to_rgb(theme.colors.background)
-    primary = color_to_rgb(theme.colors.primary)
-    mist = (
-        void[0] * 0.72 + primary[0] * 0.08,
-        void[1] * 0.72 + primary[1] * 0.08,
-        void[2] * 0.78 + primary[2] * 0.12,
-    )
-    return void, mist
 
 
 def _rim_rgb(theme: Theme | None) -> tuple[float, float, float]:
     if theme is None:
         return (0.32, 0.39, 0.55)
     return color_to_rgb(theme.colors.border_active)
-
-
-def _generate_matrix(width: int, height: int) -> tuple[_MatrixGlyph, ...]:
-    rng = random.Random(0xC0D3E0 ^ (width * 65537) ^ (height * 131071))
-    chars = "01ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-    columns = max(8, min(20, int(width / 26)))
-    stack_cap = max(8, min(18, int(height / 16)))
-    glyphs: list[_MatrixGlyph] = []
-    for column in range(columns):
-        x = 8.0 + column * (max(12.0, width / max(columns, 1) * 0.9))
-        stack = rng.randint(7, stack_cap)
-        for row in range(stack):
-            y = float(row * rng.uniform(12.0, 18.0))
-            glyphs.append(
-                _MatrixGlyph(
-                    x=x,
-                    y=y,
-                    char=rng.choice(chars),
-                    size=rng.uniform(9.0, 12.5),
-                    alpha=rng.uniform(0.18, 0.8),
-                    speed=rng.uniform(0.7, 1.8),
-                    phase=rng.uniform(0.0, math.tau),
-                )
-            )
-    return tuple(glyphs)

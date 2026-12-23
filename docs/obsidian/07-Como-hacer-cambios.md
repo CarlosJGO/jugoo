@@ -28,13 +28,20 @@
 ## Cambiar el tema
 
 1. Edita [`themes/space.toml`](../../themes/space.toml).
-2. Conserva todas las claves del contrato; los colores usan `#RRGGBB`.
+2. Los colores usan `#RRGGBB`. Lo que quites del archivo se deduce.
 3. Guarda el archivo. Jugoo aplica el cambio automáticamente si es válido.
 4. Si hace falta, fuerza la operación con `jugoo --reload-theme`.
 
-Para añadir otro tema, crea `themes/nombre.toml` y cambia `ACTIVE_THEME` en
-[`shell/config.py`](../../shell/config.py). El `ThemeManager` descubre todos los
-TOML del directorio y deja disponible `set_theme(name)` para un selector futuro.
+Para añadir otro tema, copia [`themes/_plantilla.toml`](../../themes/_plantilla.toml)
+como `themes/nombre.toml`. Bastan tres colores (`background`, `primary` y
+`accent`); el resto se deduce en
+[`theme_model.py`](../../shell/ui/theme_model.py). Sale solo en Configuración >
+Apariencia > Tema, y si tiene un error su tarjeta dice cuál.
+
+Para añadir otro fondo animado, crea `shell/ui/escenas/nombre.py` con una clase
+`Escena` (hereda de [`base.py`](../../shell/ui/escenas/base.py)) y ponlo en el
+tema: `[effects] background = "nombre"`. Hay que reiniciar Jugoo para cargarlo.
+Lee los colores del tema, así cualquier paleta puede usar cualquier fondo.
 
 La exportación Hyprland es automática. No edites
 `~/.config/hypr/config/jugoo_theme_generated.lua`: se sobrescribe en cada

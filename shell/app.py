@@ -738,10 +738,7 @@ class ShellApplication(Gtk.Window):
         self.qt_center.sddm.run("restore")
 
     def _theme_choices(self) -> tuple[tuple[str, str], ...]:
-        return tuple(
-            (name, name.replace("-", " ").replace("_", " ").title())
-            for name in self.theme_manager.available_themes
-        )
+        return tuple((entry.key, entry.theme.name) for entry in self.theme_manager.catalog() if entry.theme)
 
     def _font_choices(self) -> tuple[tuple[str, str], ...]:
         from .ui.fonts import ui_font_choices

@@ -239,7 +239,7 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             key="tema.active",
             category=CategoryId.APARIENCIA,
             label="Tema activo",
-            description="Identidad visual de Jugoo (TOML en themes/).",
+            description="Colores, fondo, bordes y transparencia de todo Jugoo. Cada archivo de themes/ es un tema.",
             value_type="choice",
             default=shell_config.ACTIVE_THEME,
             config_attr="ACTIVE_THEME",

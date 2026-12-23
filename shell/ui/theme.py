@@ -1,11 +1,12 @@
-"""Validated TOML themes, GTK CSS compilation, and Hyprland export."""
+"""Applies a theme: GTK CSS, Hyprland export and hot reload.
+
+What a theme is, and how its TOML is read, lives in ``theme_model``.
+"""
 
 from __future__ import annotations
 
 import re
 import subprocess
-import tomllib
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -18,66 +19,16 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from ..eventbus import EventBus
+from .theme_model import (  # noqa: F401 - the shell imports all of them from here
+    CatalogEntry, Theme, ThemeAnimation, ThemeColors, ThemeEffects, ThemeShape,
+    discover_themes, load_theme, theme_catalog, validated_colors,
+)
 
 THEME_CHANGED = "theme_changed"
 THEME_RELOAD_DEBOUNCE_MS = 160
 
-_HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _RADIUS_PROPERTY = re.compile(r"(border-radius\s*:\s*)([^;]+)(;)")
 _PIXEL_VALUE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)px")
-
-
-@dataclass(frozen=True)
-class ThemeColors:
-    background: str
-    surface: str
-    surface_alt: str
-    surface_hover: str
-    surface_active: str
-    primary: str
-    secondary: str
-    accent: str
-    text: str
-    text_muted: str
-    text_disabled: str
-    border: str
-    border_active: str
-    success: str
-    warning: str
-    error: str
-    info: str
-
-
-@dataclass(frozen=True)
-class ThemeEffects:
-    blur: int
-    opacity: float
-    background: str = "space"
-
-
-@dataclass(frozen=True)
-class ThemeShape:
-    radius: int
-
-
-@dataclass(frozen=True)
-class ThemeAnimation:
-    enabled: bool
-    duration: int
-
-
-@dataclass(frozen=True)
-class Theme:
-    key: str
-    name: str
-    colors: ThemeColors
-    effects: ThemeEffects
-    shape: ThemeShape
-    animation: ThemeAnimation
-
-    @property
-    def spectrum_palette(self) -> tuple[str, str, str]:
-        return (self.colors.primary, self.colors.secondary, self.colors.accent)
 
 
 _active_theme: Theme | None = None
@@ -108,63 +59,6 @@ def color_to_rgb(color: str) -> tuple[float, float, float]:
     """Convert a validated #RRGGBB color to normalized Cairo channels."""
     red, green, blue = _rgb(color)
     return (red / 255.0, green / 255.0, blue / 255.0)
-
-
-def discover_themes(directory: Path) -> dict[str, Path]:
-    if not directory.is_dir():
-        return {}
-    return {
-        path.stem: path
-        for path in sorted(directory.glob("*.toml"))
-        if path.is_file() and not path.name.startswith(".")
-    }
-
-
-def load_theme(path: Path, *, key: str | None = None) -> Theme:
-    try:
-        payload = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
-        raise ValueError(f"cannot read theme {path}: {error}") from error
-
-    meta = _section(payload, "meta")
-    colors_data = _section(payload, "colors")
-    effects = _section(payload, "effects")
-    shape = _section(payload, "shape")
-    animation = _section(payload, "animation")
-
-    color_values: dict[str, str] = {}
-    for field_name in ThemeColors.__dataclass_fields__:
-        value = colors_data.get(field_name)
-        if not isinstance(value, str) or not _HEX_COLOR.fullmatch(value):
-            raise ValueError(f"colors.{field_name} must be a #RRGGBB color")
-        color_values[field_name] = value.upper()
-
-    blur = _integer(effects, "blur", minimum=0, maximum=64)
-    opacity = _number(effects, "opacity", minimum=0.2, maximum=1.0)
-    background = effects.get("background", "space")
-    if not isinstance(background, str) or not background.strip():
-        raise ValueError("effects.background must be a non-empty string")
-    background_name = background.strip().lower()
-    if background_name not in {"space", "matrix"}:
-        raise ValueError("effects.background must be 'space' or 'matrix'")
-    radius = _integer(shape, "radius", minimum=0, maximum=48)
-    duration = _integer(animation, "duration", minimum=0, maximum=5000)
-    enabled = animation.get("enabled")
-    if not isinstance(enabled, bool):
-        raise ValueError("animation.enabled must be a boolean")
-
-    name = meta.get("name", path.stem)
-    if not isinstance(name, str) or not name.strip():
-        raise ValueError("meta.name must be a non-empty string")
-
-    return Theme(
-        key=key or path.stem,
-        name=name.strip(),
-        colors=ThemeColors(**color_values),
-        effects=ThemeEffects(blur=blur, opacity=opacity, background=background_name),
-        shape=ThemeShape(radius=radius),
-        animation=ThemeAnimation(enabled=enabled, duration=duration),
-    )
 
 
 def compile_gtk_css(
@@ -344,9 +238,8 @@ class ThemeManager:
     def ui_font(self) -> str:
         return self._ui_font
 
-    @property
-    def available_themes(self) -> tuple[str, ...]:
-        return tuple(discover_themes(self._themes_dir))
+    def catalog(self) -> tuple[CatalogEntry, ...]:
+        return theme_catalog(self._themes_dir)
 
     def start(self) -> None:
         if not self.reload_current():
@@ -404,7 +297,7 @@ class ThemeManager:
         if self._theme is None:
             return False
         try:
-            checked = _validated_theme_colors(colors)
+            checked = validated_colors(colors)
         except ValueError:
             return False
         current = self._theme
@@ -507,42 +400,6 @@ class ThemeManager:
             self._reload_hyprland()
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Jugoo theme: Hyprland export skipped: {error}")
-
-
-def _validated_theme_colors(colors: ThemeColors) -> ThemeColors:
-    values: dict[str, str] = {}
-    for name in ThemeColors.__dataclass_fields__:
-        value = getattr(colors, name)
-        if not isinstance(value, str) or not _HEX_COLOR.fullmatch(value):
-            raise ValueError(f"colors.{name} must be a #RRGGBB color")
-        values[name] = value.upper()
-    return ThemeColors(**values)
-
-
-def _section(payload: dict, name: str) -> dict:
-    value = payload.get(name)
-    if not isinstance(value, dict):
-        raise ValueError(f"missing [{name}] section")
-    return value
-
-
-def _integer(section: dict, name: str, *, minimum: int, maximum: int) -> int:
-    value = section.get(name)
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise ValueError(f"{name} must be an integer")
-    if not minimum <= value <= maximum:
-        raise ValueError(f"{name} must be between {minimum} and {maximum}")
-    return value
-
-
-def _number(section: dict, name: str, *, minimum: float, maximum: float) -> float:
-    value = section.get(name)
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
-        raise ValueError(f"{name} must be a number")
-    result = float(value)
-    if not minimum <= result <= maximum:
-        raise ValueError(f"{name} must be between {minimum} and {maximum}")
-    return result
 
 
 def _rgb(color: str) -> tuple[int, int, int]:

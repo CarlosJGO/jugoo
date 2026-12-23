@@ -24,9 +24,9 @@ La apariencia se define en [`themes/space.toml`](../../themes/space.toml).
 controlan opacidad/blur, radios y fades.
 
 [`shell/style.css`](../../shell/style.css) solo contiene selectores y estructura.
-No agregues colores literales allí ni en widgets. Para crear otro tema, copia
-`space.toml`, cambia sus valores y selecciona el nombre con `ACTIVE_THEME` en
-[`shell/config.py`](../../shell/config.py).
+No agregues colores literales allí ni en widgets. El tema se elige en
+Configuración > Apariencia > Tema; para crear otro, mira
+[Cambiar el tema](07-Como-hacer-cambios.md#cambiar-el-tema).
 
 El archivo activo se vigila y recarga al guardarlo. También se puede forzar:
 
