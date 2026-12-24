@@ -19,6 +19,8 @@ from shell.servicios.sistema.system import SystemStats
 @pytest.fixture
 def bar(monkeypatch):
     monkeypatch.setattr("shell.qt.host.bar.GLib.timeout_add", lambda *args: 0)
+    # The bar whole from the first frame; its entrance is in test_entrada_barra.py.
+    monkeypatch.setattr("shell.config.SHELL_ANIMATIONS_ENABLED", False)
     active = ActiveWindow("0x1", "terminal", "Terminal", "Prueba", "utilities-terminal")
     shell = NS(event_bus=EventBus(), active_window_widget=Mock(_active_window=active),
                media_service=Mock(display_mode="window", snapshot=MediaSnapshot.empty(), transport_busy=False),

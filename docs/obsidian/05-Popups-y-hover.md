@@ -41,6 +41,10 @@ Clic derecho en la hora la abre y la cierra (el izquierdo sigue siendo el calend
 - [`shell/servicios/audio/chasquido.py`](../../shell/servicios/audio/chasquido.py): el chasquido y la alarma, por un solo canal de libpulse. No usar `pw-play` por segundo: cada proceso despierta al servicio de audio.
 - [`shell/qt/host/crono.py`](../../shell/qt/host/crono.py): dónde se abre y el aviso al terminar.
 
+## Entrada de la barra
+
+Al aparecer (inicio de sesión o reinicio) la barra cae vacía y sus bloques llegan uno a uno. El orden y el estilo de cada bloque están en la lista `pieces` de [`BarWindow.qml`](../../shell/qt/qml/BarWindow.qml); los estilos (`hit`, `fromRight`, `fade`, `flip`, `drop`, `rise`, `fromLeft`, `stretch`, `roll`, `stamp`), en [`bar/Arrival.qml`](../../shell/qt/qml/bar/Arrival.qml). Un `Loader` la carga solo mientras dura. Con las animaciones apagadas, o detrás de una ventana a pantalla completa, la barra sale entera.
+
 ## Dónde localizar cada popup
 
 | Popup | Widget | Controller o dueño |

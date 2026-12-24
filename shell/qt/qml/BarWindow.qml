@@ -23,7 +23,9 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     // Reserved strip follows the retract target once (not every frame); the
     // fullscreen slide keeps it whole so tiled windows stay put.
-    LayerShell.Window.exclusionZone: state.retract_keep_zone ? height : Math.max(0, height - (state.retract || 0))
+    // The compositor adds the margin to it: the entrance is
+    // discounted, or every window would bounce with the bar.
+    LayerShell.Window.exclusionZone: (state.retract_keep_zone ? height : Math.max(0, height - (state.retract || 0))) + entranceLift
     LayerShell.Window.margins: CenterApi.barMargins(topOffset)
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
@@ -56,10 +58,34 @@ Window {
         retractSlide.duration = ms
         retractSlide.start()
     }
-    readonly property int topOffset: (state.top_margin || 0) - Math.round(retractShown)
+    readonly property int entranceLift: entrance.item ? Math.round(entrance.item.lift) : 0
+    readonly property int topOffset: (state.top_margin || 0) - Math.round(retractShown) - entranceLift
     // The compositor only sees a new margin with the next frame, and moving the
     // surface does not dirty the scene: ask for that frame.
     onTopOffsetChanged: update()
+    // Each time the bar appears (login, restart) it puts itself together; then
+    // the loader is empty and nothing of it remains.
+    Loader {
+        id: entrance
+        objectName: "bar-entrance"
+        anchors.fill: parent
+        active: false
+        sourceComponent: BarEntrance {
+            barHeight: win.state.height || 55
+            pieces: [
+                {item: radialBox, style: "hit"}, {item: mediaBox, style: "fromRight"},
+                {item: workspacesBox, style: "fade"}, {item: dateBox, style: "flip"},
+                {item: catBox, style: "drop"}, {item: statusBox, style: "rise"},
+                {item: trayBox, style: "fromLeft"}, {item: statsBox, style: "stretch"},
+                {item: settingsBox, style: "roll"},
+                // Waits for the gear to stop, to be the last blow.
+                {item: powerBox, style: "stamp", wait: 420}
+            ]
+            onFinished: { entrance.active = false; win.scheduleLayout() }
+        }
+    }
+    // Hidden behind a fullscreen window there is nobody to see it.
+    function enter() { entrance.active = visible && state.animations === true && !(state.retract > 0) }
     property var buttons: [radial, sound, network, bluetooth, tasks, clock, settings, power]
 
     function itemRect(item) {
@@ -89,7 +115,7 @@ Window {
         workspaces.report(anchors)
         stats.report(anchors)
         tray.report(anchors)
-        CenterApi.barEvent(JSON.stringify({kind: "layout", monitor: screen.name,
+        CenterApi.barEvent(JSON.stringify({kind: "layout", monitor: screen.name, entering: entrance.active,
             monitor_rect: [Math.round(screen.virtualX), Math.round(screen.virtualY), Math.round(screen.width), Math.round(screen.height)],
             geometry: [Math.round(screen.virtualX), Math.round(screen.virtualY + topOffset), Math.round(width), Math.round(height)], anchors: anchors}))
     }
@@ -107,7 +133,7 @@ Window {
     onWidthChanged: scheduleLayout()
     onHeightChanged: scheduleLayout()
     onScreenChanged: scheduleLayout()
-    onVisibleChanged: scheduleLayout()
+    onVisibleChanged: { enter(); scheduleLayout() }
     Component.onCompleted: reload()
     Connections {
         target: CenterApi

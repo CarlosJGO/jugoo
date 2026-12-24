@@ -87,6 +87,7 @@ class QtBarHost:
         self.retract_keep_zone = False
         self.retract_ms = 0
         self.ready = False
+        self._greeted = False
         from .tray_menu import QtTrayMenu
         self.menu = QtTrayMenu(self)
         from .app_dock import AppDock
@@ -429,6 +430,10 @@ class QtBarHost:
             first, self.ready = not self.ready, True
             self.shell.hide()
             if first:
+                self._greeted = False
+            # While the bar puts itself together the cat is not there yet.
+            if not self._greeted and not payload.get("entering"):
+                self._greeted = True
                 self.shell.keyboard_cat.saludar()
             return {"ok": True}
         key = str(payload.get("target", ""))
