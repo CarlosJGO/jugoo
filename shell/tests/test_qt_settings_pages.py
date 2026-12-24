@@ -127,7 +127,7 @@ Window { width: 640; height: 700; visible: true; color: "#14142a"
     try:
         api._settings_json = json.dumps(payload)
         api.settingsJsonChanged.emit()
-        window.findChild(QObject, "view").setProperty("categoryId", "barra")
+        window.findChild(QObject, "view").setProperty("categoryId", "gatos")
         QTest.qWait(60)
         items = list(_items(window.contentItem()))
         cards = {i.objectName()[len("keyboard-cat-choice-"):]: i for i in items
@@ -159,6 +159,28 @@ Window { width: 640; height: 700; visible: true; color: "#14142a"
         spot = cards["blanco"].mapToScene(QPointF(cards["blanco"].width() / 2, cards["blanco"].height() / 2)).toPoint()
         QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=spot)
         assert ("settings.set", {"key": "barra.keyboard_cat_style", "value": "blanco"}) in sent
+
+        # Veto: asks first, never picks the cat, and the answer takes its card away.
+        sent.clear()
+        left = [{"value": name, "label": label} for name, label in cat_choices() if name != "blanco"]
+        api._safe_request = lambda op, data: sent.append((op, data)) or {"ok": True, "choices": left}
+        part = lambda name: next(i for i in _items(cards["blanco"]) if i.objectName() == "keyboard-cat-" + name)
+
+        def click(item):
+            QTest.mouseClick(window, Qt.MouseButton.LeftButton,
+                             pos=item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint())
+            QTest.qWait(30)
+        click(part("veto"))
+        assert part("veto-yes").isVisible() and not part("sprite").isVisible()
+        if os.environ.get("JUGOO_PAGES_SHOTS"):
+            window.grabWindow().save(os.environ["JUGOO_PAGES_SHOTS"] + "/gatos-veto.png")
+        click(part("veto-no"))
+        assert part("sprite").isVisible() and not sent
+        click(part("veto"))
+        click(part("veto-yes"))
+        assert sent == [("settings.veto_cat", {"name": "blanco"})]
+        shown = {i.objectName() for i in _items(window.contentItem()) if i.objectName().startswith("keyboard-cat-choice-")}
+        assert shown == {"keyboard-cat-choice-" + cat["value"] for cat in left}
         assert not [w for w in warnings if "not a wayland window" not in w]
     finally:
         window.hide()

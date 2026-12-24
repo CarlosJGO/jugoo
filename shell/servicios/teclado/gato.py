@@ -208,9 +208,12 @@ class GatoTeclado:
     # —— qué gato ——
     def set_style(self, nombre: object) -> None:
         """Nuevo gato de base desde Configuración: se ve al momento. La misma
-        base otra vez (cambió otro ajuste) conserva el que se esté viendo."""
+        base otra vez (cambió otro ajuste) conserva el que se esté viendo, salvo
+        que lo acaben de vetar."""
         nombre = str(nombre or "")
         if nombre == self._base:
+            if self.gato.carpeta.name not in available_cats():
+                self._mostrar(cat_dir(nombre))
             return
         self._base = nombre
         self._faltan = self._rotacion[2]

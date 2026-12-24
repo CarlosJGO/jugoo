@@ -651,6 +651,13 @@ class QtCenterHost:
             changed = self._settings.set(key, value)
             return {"ok": True, "changed": changed, "value": self._settings.get(key)}
 
+        if op == "settings.veto_cat":
+            return {
+                "ok": self._settings.veto_cat(str(payload["name"])),
+                "choices": [{"value": value, "label": label}
+                            for value, label in self._settings.choices_for("barra.keyboard_cat_style")],
+            }
+
         if op == "settings.pick_image":
             return self._pick_image(str(payload["key"]), str(payload.get("title") or ""))
 

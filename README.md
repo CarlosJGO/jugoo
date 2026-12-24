@@ -209,7 +209,11 @@ El bloque de la izquierda (ventana activa y música) solo se alarga mientras sue
 
 Tres clics seguidos en el gato de la barra abren una terminal que actualiza el sistema: usa tu función o alias `act` (fish, bash o zsh) si la tienes; si no, `yay -Syu`, `sudo pacman -Syu` o, en Debian, `sudo apt update && sudo apt upgrade`. El progreso se ve en el círculo de descargas, que ocupa el lugar del gato mientras dura. Si ya hay una actualización abierta, tres clics te llevan a ella.
 
-El gato baila cuando suena música: Rustica, YouTube Music en cualquier espacio, o cualquier sonido en el espacio `Musica`. Se queda quieto con algo en pantalla completa. Se apaga en Configuración → Barra → «El gato baila con la música».
+El gato baila cuando suena música: Rustica, YouTube Music en cualquier espacio, o cualquier sonido en el espacio `Musica`. Se queda quieto con algo en pantalla completa. Se apaga en Configuración → Gatos → «El gato baila con la música».
+
+### Elegir y vetar gatos
+
+En **Configuración → Gatos** se elige el gato de la barra y si cambia solo cada cierto tiempo o cada cierto número de pulsaciones. La ✕ de cada gato lo veta: no vuelve a salir en la lista ni en la barra, tampoco después de actualizar Jugoo. No se puede deshacer desde la interfaz; los vetos son de cada usuario y están en `~/.local/share/waybar-shell/gatos-vetados.txt`, un gato por línea.
 
 ### Añadir un gato y sus animaciones
 

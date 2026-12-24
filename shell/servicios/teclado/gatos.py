@@ -12,6 +12,10 @@ Solo ``idle`` es obligatorio. Un estado sin carpeta, o con la carpeta vacía,
 es un estado que ese gato no tiene. Valen SVG, PNG y WebP. El nombre que se
 muestra sale del de la carpeta, sin el sufijo ``_svg`` que trae el zip
 (``demonio_negro_svg`` -> «Demonio negro»).
+
+Un gato vetado es como si no existiera. Los vetos están en los datos del
+usuario (``gatos-vetados.txt``), fuera del repositorio: actualizar no los toca.
+Desde Jugoo solo se añaden; para quitar uno hay que borrar su línea a mano.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ import re
 import struct
 
 from ...identity import assets_dir
+from ...runtime_paths import vetoed_cats_path
 
 IDLE = "idle"
 TECLEAR = "teclear"
@@ -67,19 +72,51 @@ def cuadros(carpeta: Path, estado: str) -> tuple[Path, ...]:
     return tuple(numerados[numero] for numero in sorted(numerados))
 
 
-def available_cats() -> tuple[str, ...]:
+def _vetados() -> frozenset[str]:
+    """Por su nombre visible: que la carpeta gane o pierda ``_svg`` no levanta el veto."""
     try:
-        return tuple(sorted(p.name for p in cats_root().iterdir() if cuadros(p, IDLE)))
+        lineas = vetoed_cats_path().read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return frozenset()
+    return frozenset(cat_label(linea) for linea in lineas if linea.strip() and not linea.startswith("#"))
+
+
+def vetar(name: str) -> bool:
+    """El gato no vuelve a salir. El último que queda no se puede vetar."""
+    cats = available_cats()
+    if name not in cats or len(cats) < 2:
+        return False
+    ruta = vetoed_cats_path()
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        with ruta.open("a", encoding="utf-8") as archivo:
+            if not archivo.tell():
+                archivo.write("# Gatos vetados, uno por línea. Borra una línea para que ese gato vuelva.\n")
+            # Si se editó a mano, la última línea puede no estar terminada.
+            elif not ruta.read_bytes().endswith(b"\n"):
+                archivo.write("\n")
+            archivo.write(f"{name}\n")
+    except OSError as error:
+        print(f"Jugoo: no se pudo vetar el gato {name}: {error}")
+        return False
+    return True
+
+
+def available_cats() -> tuple[str, ...]:
+    vetados = _vetados()
+    try:
+        return tuple(sorted(p.name for p in cats_root().iterdir()
+                            if cat_label(p.name) not in vetados and cuadros(p, IDLE)))
     except OSError:
         return ()
 
 
 def cat_dir(name: object) -> Path:
-    """Carpeta del gato pedido; si no existe, la del primero que haya."""
+    """Carpeta del gato pedido; si no está disponible, la del primero que haya."""
     cats = available_cats()
     chosen = str(name or "")
     if chosen not in cats:
-        chosen = cats[0] if cats else chosen
+        chosen = cats[0] if cats else ""  # sin gatos: una carpeta sin cuadros
     return cats_root() / chosen
 
 

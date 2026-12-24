@@ -827,6 +827,20 @@ class CenterApi(QObject):
             return ""
         return str(data.get("name") or "")
 
+    @pyqtSlot(str)
+    def vetoCat(self, name: str) -> None:
+        """Hide a bar cat for good: there is no request to bring it back."""
+        data = self._safe_request("settings.veto_cat", {"name": name})
+        if not data or "choices" not in data:
+            return
+        current = json.loads(self._settings_json or "{}")
+        for page in current.get("categories") or ():
+            for item in page.get("settings") or ():
+                if item.get("key") == "barra.keyboard_cat_style":
+                    item["choices"] = data["choices"]
+        self._settings_json = json.dumps(current, ensure_ascii=False)
+        self.settingsJsonChanged.emit()
+
     @pyqtSlot(str, result=str)
     def keyboardCatPreviewUrl(self, name: str) -> str:
         """Idle sprite of a cat, read straight from the assets folder."""

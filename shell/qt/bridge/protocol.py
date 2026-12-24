@@ -32,6 +32,7 @@ KNOWN_OPS = frozenset(
         "settings.catalog",
         "settings.get_all",
         "settings.set",
+        "settings.veto_cat",
         "settings.pick_image",
         "settings.pick_file",
         "settings.pick_sound",
@@ -487,6 +488,11 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("settings.set.key must be a non-empty string")
         if "value" not in payload:
             raise BridgeError("settings.set.value is required")
+        return
+
+    if op == "settings.veto_cat":
+        if not isinstance(payload.get("name"), str) or not payload["name"].strip():
+            raise BridgeError("settings.veto_cat.name must be a non-empty string")
         return
 
     if op == "settings.pick_image":

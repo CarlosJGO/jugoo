@@ -2,9 +2,11 @@ import QtQuick
 import QtQuick.Layouts
 import theme 1.0
 import Jugoo.Center 1.0
+import "../components"
 
 // Chooses the bar cat: one card per folder in assets/cat/keyboard, each
-// showing that cat's idle sprite. Below, whether cats swap by themselves
+// showing that cat's idle sprite. Its ✕ vetoes the cat, after asking: it never
+// comes back, and only editing gatos-vetados.txt by hand undoes it. Below, whether cats swap by themselves
 // (barra.keyboard_cat_rotation*), edited here instead of in rows of their own.
 Rectangle {
     id: root
@@ -13,6 +15,9 @@ Rectangle {
     property var catalog: ({ categories: [], values: {} })
     readonly property string selected: String(value || definition.default || "")
     readonly property var values: catalog.values || {}
+    readonly property var cats: definition.choices || []
+    // The cat whose veto is waiting for an answer.
+    property string vetoing: ""
     readonly property string rotation: String(values["barra.keyboard_cat_rotation"] || "off")
 
     function definitionOf(key) {
@@ -60,11 +65,12 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 8
             Repeater {
-                model: definition.choices || []
+                model: root.cats
                 delegate: Rectangle {
                     id: card
                     required property var modelData
                     readonly property bool current: String(modelData.value) === root.selected
+                    readonly property bool asking: root.vetoing === String(modelData.value)
                     objectName: "keyboard-cat-choice-" + modelData.value
                     width: 116; height: 96
                     radius: Theme.r(10)
@@ -77,6 +83,7 @@ Rectangle {
 
                     Image {
                         objectName: "keyboard-cat-sprite"
+                        visible: !card.asking
                         anchors.top: parent.top
                         anchors.topMargin: 8
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -90,6 +97,7 @@ Rectangle {
                         mipmap: true
                     }
                     Text {
+                        visible: !card.asking
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 7
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -98,9 +106,57 @@ Rectangle {
                         font.pixelSize: 12
                         font.bold: card.current
                     }
+                    ThemedButton {
+                        objectName: "keyboard-cat-veto"
+                        // The last cat stays: to see none, turn the cat off.
+                        visible: root.cats.length > 1 && !card.asking
+                        opacity: hover.hovered || activeFocus ? 1 : 0.35
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.margins: 4
+                        width: 22; height: 22
+                        leftPadding: 6; rightPadding: 6
+                        text: "✕"
+                        Accessible.name: "Vetar a " + (card.modelData.label || card.modelData.value)
+                        onClicked: root.vetoing = String(card.modelData.value)
+                    }
+                    Column {
+                        visible: card.asking
+                        anchors.centerIn: parent
+                        width: parent.width - 12
+                        spacing: 8
+                        Text {
+                            width: parent.width
+                            text: "¿Vetar a " + (card.modelData.label || card.modelData.value) + " para siempre?"
+                            color: Theme.c("text", "#f2f0ff")
+                            font.pixelSize: 11
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                        }
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 6
+                            ThemedButton {
+                                objectName: "keyboard-cat-veto-no"
+                                height: 28
+                                text: "No"
+                                onClicked: root.vetoing = ""
+                            }
+                            ThemedButton {
+                                objectName: "keyboard-cat-veto-yes"
+                                height: 28
+                                text: "Vetar"
+                                primary: true
+                                onClicked: {
+                                    root.vetoing = ""
+                                    CenterApi.vetoCat(String(card.modelData.value))
+                                }
+                            }
+                        }
+                    }
                     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
                     TapHandler {
-                        onTapped: if (!card.current)
+                        onTapped: if (!card.current && !card.asking)
                             CenterApi.setSettingJson(root.definition.key, JSON.stringify(card.modelData.value))
                     }
                 }

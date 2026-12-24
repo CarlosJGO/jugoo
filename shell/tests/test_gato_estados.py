@@ -321,6 +321,52 @@ def test_rotation_by_time_uses_one_timer(control, monkeypatch):
     monkeypatch.undo()
 
 
+# —— vetos ——
+
+@pytest.fixture
+def vetos(tmp_path, monkeypatch):
+    ruta = tmp_path / "datos" / "gatos-vetados.txt"
+    monkeypatch.setattr(gatos, "vetoed_cats_path", lambda: ruta)
+    return ruta
+
+
+def test_a_vetoed_cat_is_gone_even_if_an_update_renames_it(control, vetos, tmp_path):
+    _crear(tmp_path / "negro", idle=1)
+    assert gatos.vetar("negro") and not gatos.vetar("negro") and not gatos.vetar("no existe")
+    assert gatos.available_cats() == ("completo", "simple")
+    assert gatos.cat_dir("negro").name == "completo" and gatos.idle_uri("negro") == ""
+    (tmp_path / "negro").rename(tmp_path / "negro_svg")
+    assert "negro_svg" not in gatos.available_cats()
+    # Undone only by hand: comments, blank lines and a missing final newline are fine.
+    vetos.write_text("# nota\n\nsimple")
+    assert gatos.available_cats() == ("completo", "negro_svg")
+    assert gatos.vetar("negro_svg") and gatos.available_cats() == ("completo",)
+    assert not gatos.vetar("completo")  # the last one stays
+
+
+def test_without_any_cat_left_a_vetoed_one_does_not_come_back(control, vetos):
+    vetos.parent.mkdir()
+    vetos.write_text("completo\nsimple\n")
+    assert gatos.available_cats() == ()
+    assert not gatos.cargar_gato(gatos.cat_dir("completo")).estados
+
+
+def test_veto_replaces_the_chosen_cat_and_the_one_on_screen(control, vetos, tmp_path):
+    from shell.settings.manager import SettingsManager
+
+    _crear(tmp_path / "tercero", idle=1)
+    gato, ajustes = control.gato, SettingsManager(EventBus(), path=tmp_path / "settings.json")
+    ajustes.set("barra.keyboard_cat_style", "completo")
+    ajustes.set_keyboard_cat_sync_hook(lambda: gato.set_style(ajustes.get("barra.keyboard_cat_style")))
+    gato._mostrar(gatos.cat_dir("tercero"))  # the rotation shows another one
+    assert ajustes.veto_cat("tercero")
+    assert ajustes.get("barra.keyboard_cat_style") == "completo" == gato.gato.carpeta.name
+    assert ajustes.veto_cat("completo")
+    assert ajustes.get("barra.keyboard_cat_style") == "simple" == gato.gato.carpeta.name
+    assert dict(ajustes.choices_for("barra.keyboard_cat_style")) == {"simple": "Simple"}
+    assert not ajustes.veto_cat("simple")
+
+
 # —— señales ——
 
 def _ventana(titulo, clase="zen", direccion="0x1"):

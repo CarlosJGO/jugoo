@@ -43,7 +43,7 @@ def test_settings_by_name_section_and_page(catalogo):
     sound = next(row for row in inicio if row["name"] == "Sonido de inicio")
     assert sound["id"] == "multimedia\ngeneral.sonido_inicio_sesion"
     assert inicio.index(sound) < 8
-    assert names("GÁTO")[0] == "Gato del teclado"
+    assert names("GÁTO")[0] == "Gatos" and "Gato del teclado" in names("GÁTO")
     assert names("bateria avisos") == ["Avisos de batería baja"]
     assert [row["id"][-1] for row in buscar_ajustes(catalogo, "")] == ["\n"] * len(catalogo["categories"])
     assert "atajos\n" in [row["id"] for row in buscar_ajustes(catalogo, "atajos")]  # página sin ajustes propios
@@ -223,10 +223,10 @@ Window { width: 1032; height: 560; visible: true; color: "#0b0b1a"
         # Las aplicaciones que llegan solas no pisan lo que se está buscando.
         api._handle_push(Message(op="apps.changed", payload=apps))
         assert json.loads(api.appsJson)[0]["kind"] == "folder"
-        found = rows(":gato", "ajuste")
+        found = rows(":gato del teclado", "ajuste")
         assert found[0] == ("setting", "Gato del teclado")
         QTest.keyClick(window, Qt.Key.Key_Return)
-        assert api.view == "settings" and api.category == "barra"
+        assert api.view == "settings" and api.category == "gatos"
         QTest.qWait(500)
         lit = next(item for item in _items(window.contentItem()) if item.objectName() == "lit-barra.keyboard_cat_enabled")
         assert lit.property("opacity") == 1

@@ -188,6 +188,20 @@ class SettingsManager:
     def set_keyboard_cat_sync_hook(self, callback: Callable[[], None]) -> None:
         self._keyboard_cat_sync = callback
 
+    def veto_cat(self, name: str) -> bool:
+        """Hide a bar cat for good; if it was the chosen one, another takes its place."""
+        from ..servicios.teclado.gatos import available_cats, vetar
+
+        if not vetar(name):
+            return False
+        style = "barra.keyboard_cat_style"
+        cats = available_cats()
+        if self.get(style) not in cats:
+            self.set(style, cats[0])
+        if self._keyboard_cat_sync is not None:  # the rotation may be showing it
+            self._keyboard_cat_sync()
+        return True
+
     def register_hook(self, key: str, hook: ApplyHook) -> None:
         self._hooks[key] = hook
 
