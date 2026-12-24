@@ -377,6 +377,8 @@ class ShellApplication(Gtk.Window):
             open_settings=lambda: self.qt_center.show(view="settings", category="barra"),
         )
         self.event_bus.subscribe("clima_changed", self.qt_center.weather.changed)
+        from .qt.host.crono import QtCronoWindow
+        self.qt_center.crono = QtCronoWindow(self.qt_center, self.notification_service.post)
         from .qt.host.bar import QtBarHost
         self.qt_bar = QtBarHost(self, self.qt_center)
         self.qt_center.bar = self.qt_bar

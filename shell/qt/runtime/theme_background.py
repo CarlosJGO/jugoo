@@ -77,6 +77,7 @@ class ThemeBackground(QQuickPaintedItem):
     radiusChanged = pyqtSignal()
     drawRimChanged = pyqtSignal()
     sceneHeightChanged = pyqtSignal()
+    stillChanged = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -90,6 +91,7 @@ class ThemeBackground(QQuickPaintedItem):
         self._scene_height = 0.0
         self._radius = 0.0
         self._rim = False
+        self._still = False
         self._elapsed = 0
         self._key = None
         self._scene = None
@@ -114,7 +116,7 @@ class ThemeBackground(QQuickPaintedItem):
     def needs_tick(self):
         try:
             window = self.window()
-            return bool(self._starfield and self._theme and self._theme.animation.enabled
+            return bool(not self._still and self._starfield and self._theme and self._theme.animation.enabled
                         and self.isVisible() and window and window.isVisible())
         except RuntimeError:  # QML may delete a surface between animation ticks.
             return False
@@ -193,6 +195,18 @@ class ThemeBackground(QQuickPaintedItem):
             self._rim = value
             self.drawRimChanged.emit()
             self.update()
+
+    @pyqtProperty(bool, notify=stillChanged)
+    def still(self):
+        """The scene is painted once: for windows that stay open for hours."""
+        return self._still
+
+    @still.setter
+    def still(self, value):
+        if value != self._still:
+            self._still = value
+            self.stillChanged.emit()
+            _clock.sync()
 
     def paint(self, painter):
         width, height = self.width(), self.height()

@@ -57,6 +57,8 @@ class CenterApi(QObject):
     weatherAnchorJsonChanged = pyqtSignal()
     # Answer of weatherSearch(), from its thread: {"query", "results", "error"}.
     weatherSearchDone = pyqtSignal(str)
+    # Right click on the clock: open or close the timer/stopwatch window.
+    cronoToggled = pyqtSignal()
     radialJsonChanged = pyqtSignal()
     notificationPopupHeightChanged = pyqtSignal()
     notificationsJsonChanged = pyqtSignal()
@@ -1447,6 +1449,9 @@ class CenterApi(QObject):
             return
         if op == "network.changed":
             self._apply_network(payload)
+            return
+        if op == "crono.toggle":
+            self.cronoToggled.emit()
             return
         if op == "weather.changed":
             self._apply_weather(payload)

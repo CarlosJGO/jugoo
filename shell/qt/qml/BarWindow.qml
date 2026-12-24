@@ -357,7 +357,7 @@ Window {
                         }
                     }
                     BarButton {
-                        id: clock; bar: win; target: "clock"; tooltip: "Calendario y tareas"; width: Math.max(95, clockTime.implicitWidth + 6, clockDate.implicitWidth + 6)
+                        id: clock; bar: win; target: "clock"; tooltip: "Calendario y tareas · clic derecho: cronómetro y temporizador"; width: Math.max(95, clockTime.implicitWidth + 6, clockDate.implicitWidth + 6)
                         Column {
                             anchors.centerIn: parent
                             Text { id: clockTime; anchors.horizontalCenter: parent.horizontalCenter; text: win.state.clock ? win.state.clock.time || "" : ""; color: Theme.c("text"); font.pixelSize: 12; font.weight: Font.DemiBold }

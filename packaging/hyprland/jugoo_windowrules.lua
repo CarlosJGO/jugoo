@@ -221,3 +221,23 @@ hl.window_rule({
     no_shadow = false,
     no_anim = true,
 })
+
+-- Timer and stopwatch: stays open (and on every workspace) until it is closed.
+hl.window_rule({
+    name = "SHELL-QT-CRONO",
+    match = { title = "^Jugoo Qt Crono.*$" },
+    float = true,
+    pin = true,
+    center = false,
+    persistent_size = false,
+    fullscreen = false,
+    suppress_event = "fullscreen maximize",
+    opacity = "1.0 override",
+    no_focus = false,
+    -- It also opens by itself when the time is up: it must not take the keyboard then.
+    no_initial_focus = true,
+    focus_on_activate = true,
+    border_size = 0,
+    no_shadow = true,
+    no_anim = true,
+})

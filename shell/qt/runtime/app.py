@@ -25,6 +25,7 @@ from ...identity import (
     TITLE_QT_POWER,
     TITLE_QT_TASKS,
     TITLE_QT_WEATHER,
+    TITLE_QT_CRONO,
 )
 from .. import qml_dir
 from ..host.process import clear_pid, write_pid
@@ -50,6 +51,9 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     # Singleton reaches nested QML modules (import "apps") reliably; context
     # properties alone often resolve to null inside those compilation units.
     qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CenterApi", api)
+    from .crono import CronoApi
+    crono = CronoApi(on_finished=lambda seconds: api._safe_request("crono.finished", {"seconds": seconds}))
+    qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CronoApi", crono)
     engine = QQmlApplicationEngine()
     from .layer_shell import configure_layer_shell
     radial_available = configure_layer_shell(engine)
@@ -86,6 +90,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         qml_root / "NotesWindow.qml",
         qml_root / "FloatingNotes.qml",
         qml_root / "MonitorConfirmWindow.qml",
+        qml_root / "CronoWindow.qml",
     ):
         if not path.is_file():
             print(f"jugoo --qt-center: missing {path}", file=sys.stderr)
@@ -107,6 +112,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     engine.load(QUrl.fromLocalFile(str(qml_root / "NotesWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "FloatingNotes.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "MonitorConfirmWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "CronoWindow.qml")))
     if radial_available:
         engine.load(QUrl.fromLocalFile(str(qml_root / "RadialLauncherWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "BarWindow.qml")))
@@ -115,7 +121,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (20 if radial_available else 16):
+    if len(roots) < (21 if radial_available else 17):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,
@@ -147,6 +153,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setTitle(TITLE_QT_TASKS)
         elif name == "jugoo-qt-weather":
             obj.setTitle(TITLE_QT_WEATHER)
+        elif name == "jugoo-qt-crono":
+            obj.setTitle(TITLE_QT_CRONO)
         elif name == "jugoo-qt-bluetooth":
             obj.setTitle(TITLE_QT_BLUETOOTH)
         elif name == "jugoo-qt-network":
@@ -179,6 +187,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
 
     api.start()
     app.aboutToQuit.connect(api.shutdown)
+    app.aboutToQuit.connect(crono.close)
     app.aboutToQuit.connect(clear_pid)
     code = app.exec()
     clear_pid()

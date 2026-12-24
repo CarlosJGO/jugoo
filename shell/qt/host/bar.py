@@ -479,7 +479,11 @@ class QtBarHost:
             elif key == "bluetooth": shell.bluetooth_widget._on_button_press(widget, event)
             elif key == "sound": shell.toggle_notifications()
             elif key == "tasks": shell.tasks_widget._on_button_clicked()
-            elif key == "clock": shell.clock_widget._toggle_calendar()
+            elif key == "clock":
+                if button == 3:
+                    rect = payload.get("rect")
+                    self.center.crono.toggle(dict(zip(("x", "y", "width", "height"), rect)) if rect else None)
+                else: shell.clock_widget._toggle_calendar()
             elif key == "weather":
                 rect = payload.get("rect")
                 shell.control_center_controller.toggle_weather_panel(

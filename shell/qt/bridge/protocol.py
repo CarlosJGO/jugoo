@@ -85,6 +85,8 @@ KNOWN_OPS = frozenset(
         "weather.snapshot",
         "weather.action",
         "weather.changed",
+        "crono.toggle",
+        "crono.finished",
         "bar.state",
         "bar.live",
         "bar.snapshot",
@@ -288,6 +290,10 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
     if op == "weather.action":
         if type(payload.get("session")) is not int or payload.get("kind") not in {"settings"}:
             raise BridgeError("invalid weather action")
+        return
+    if op == "crono.finished":
+        if type(payload.get("seconds")) is not int or not 0 <= payload["seconds"] < 360000:
+            raise BridgeError("invalid timer duration")
         return
     if op == "network.action":
         kind = payload.get("kind")

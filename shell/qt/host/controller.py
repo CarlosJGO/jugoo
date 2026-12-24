@@ -112,6 +112,7 @@ class QtCenterHost:
         self._tasks_anchor: dict[str, Any] = {}
         self.tasks = None  # QtTasksPanel, bound by the shell (needs the task services)
         self._weather_anchor: dict[str, Any] = {}
+        self.crono = None  # QtCronoWindow, bound by the shell (needs notifications)
         self.weather = None  # QtWeatherPanel, bound by the shell (needs ServicioClima)
         self._native_dialog_open = False
         self._outside_dismiss_epoch = 0
@@ -522,6 +523,9 @@ class QtCenterHost:
             if self.weather is None:
                 return {"ok": False, "error": "Clima no disponible"}
             return self.weather.handle(payload)
+
+        if op == "crono.finished":
+            return self.crono.handle(payload) if self.crono is not None else {"ok": False}
 
         if op == "power.snapshot":
             return self.power.snapshot()
