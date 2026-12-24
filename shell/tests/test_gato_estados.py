@@ -56,14 +56,14 @@ def _ver(animador, ahora):
 # —— carpetas ——
 
 def test_every_shipped_cat_has_idle_and_typing():
-    assert {"blanco", "morado", "mutante", "goku", "blackhole_svg"} <= set(available_cats())
+    assert {"blanco", "morado", "mutante", "blackhole_svg"} <= set(available_cats())
     for nombre in available_cats():
         gato = cargar_gato(cat_dir(nombre))
         assert {IDLE, TECLEAR} <= set(gato.estados), nombre
         assert gato.estados[IDLE] and gato.estados[TECLEAR], nombre
     assert cargar_gato(cat_dir("morado")).suelo == pytest.approx(207 / 299)
     assert cargar_gato(cat_dir("blanco")).suelo == pytest.approx(203 / 299)
-    assert cargar_gato(cat_dir("morado")).alto == pytest.approx(207 / 360)
+    assert cargar_gato(cat_dir("morado")).alto == pytest.approx(262 / 360)  # sus estados llevan aire por arriba
 
 
 def test_frames_go_in_numeric_order_and_other_files_do_not_count(tmp_path):

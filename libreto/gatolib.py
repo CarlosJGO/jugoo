@@ -1,0 +1,229 @@
+"""Lo común a todos los gatos de la barra. La guía está en libreto/GATOS.md.
+
+    python3 libreto/gatolib.py piezas  <original.svg> <salida.png>   qué número tiene cada pieza
+    python3 libreto/gatolib.py vista   <carpeta del gato> <salida.png> [estado…]   hoja con todos los cuadros
+    python3 libreto/gatolib.py revisar <carpeta del gato>            recortes, cuadros que no se notan…
+
+Cada gato es un script que hereda de ``Gato``, define sus piezas y cambia los
+estados donde quiera personalidad propia. Los que no toque salen de las
+coreografías de aquí.
+"""
+import math, re, sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+W = 360; SUELO = 207; TOP = 55          # TOP: aire de más por arriba; el suelo no cambia
+ESTADOS = ('idle', 'teclear', 'saludar', 'despedir', 'pensar', 'caricia', 'caminar', 'bailar')
+
+# ---- trazos
+def P(d, fill='none', s=None, w=7, x=''): return f'<path d="{d}" fill="{fill}"' + (f' stroke="{s}" stroke-width="{w}"' if s else '') + f'{x}/>'
+def C(x, y, rx, ry, fill, s=None, w=6, x_=''): return f'<ellipse cx="{x:g}" cy="{y:g}" rx="{rx:g}" ry="{ry:g}" fill="{fill}"' + (f' stroke="{s}" stroke-width="{w}"' if s else '') + f'{x_}/>'
+def G(t, *c): return f'<g transform="{t}">' + ''.join(c) + '</g>' if t else ''.join(c)
+def espejo(d, cx=180): return G(f'translate({2*cx} 0) scale(-1 1)', d)
+def capas(ds, colores, relleno=None):
+    """Contorno por capas [(color, ancho)…] de fuera adentro. Varias formas a la vez
+    se funden en una sola silueta, sin costuras entre patas, cuerpo y cola."""
+    ds = [ds] if isinstance(ds, str) else ds
+    return ''.join(P(d, s=c, w=w) for c, w in colores for d in ds) + (''.join(P(d, relleno) for d in ds) if relleno else '')
+def linea(d, color, borde, w=8, b=8): return capas(d, [(borde, w+b), (color, w)])
+def estrella(x, y, r, c, borde=None, w=5, giro=0):
+    q = r*.28
+    return G(f'translate({x:.1f} {y:.1f}) rotate({giro})', P(f'M0 {-r:.1f} L{q:.1f} {-q:.1f} L{r:.1f} 0 L{q:.1f} {q:.1f} L0 {r:.1f} L{-q:.1f} {q:.1f} L{-r:.1f} 0 L{-q:.1f} {-q:.1f} Z', c, borde, w))
+def corazon(x, y, s, c='#FF5FA2', borde='#0E1430', w=6): return G(f'translate({x:.1f} {y:.1f}) scale({s})', P('M0 14 C-26 -4 -14 -24 0 -10 C14 -24 26 -4 0 14 Z', c, borde, w))
+def nota(x, y, c, borde='#0E1430'):
+    d = f'M{x} {y} V{y-34} L{x+20} {y-40} V{y-8}'
+    return linea(d, c, borde, 6, 8) + C(x-6, y, 9, 7, c, borde, 5) + C(x+14, y-7, 9, 7, c, borde, 5) + P(d, s=c, w=6)
+def llamas(l, borde='#0E1430', w=9, colores=('#FF6A2E', '#FFA23A', '#FFE27A')):
+    """Fuego fundido en una sola mancha: [(x, y, medio ancho, alto, hacia dónde se tuerce)…]"""
+    f = lambda x, y, w, h, v: f'M{x-w:.1f} {y:.1f} C{x-w*1.55:.1f} {y-h*.5:.1f} {x+v-w*.45:.1f} {y-h*.62:.1f} {x+v:.1f} {y-h:.1f} C{x+v+w*.6:.1f} {y-h*.7:.1f} {x+w*1.55:.1f} {y-h*.5:.1f} {x+w:.1f} {y:.1f} Z'
+    return capas([f(*q) for q in l], [(borde, w)], colores[0])+''.join(P(f(x, y, w*.68, h*.66, v*.6), colores[1])+P(f(x, y, w*.38, h*.4, v*.4), colores[2]) for x, y, w, h, v in l)
+def mano(x, y, piel='#FFD0A6', manga='#7C8CFF', borde='#0E1430', giro=0):
+    """La mano de quien acaricia: dedos hacia abajo y el brazo se sale por arriba (con ``giro``, por donde sea)."""
+    dedos = [f'M{x+a} {y-14} L{x+a*1.1:.0f} {y+b}' for a, b in ((-21, 6), (-7, 12), (7, 12), (21, 6))]+[f'M{x+24} {y-26} L{x+40} {y-14}']; palma = f'M{x-13} {y-24} H{x+13}'; brazo = f'M{x} {y-34} V{min(-100, y-134)}'
+    return G(f'rotate({giro} {x} {y})' if giro else '', capas(brazo, [(borde, 44), (manga, 32)])+P(palma, s=borde, w=42)+capas(dedos, [(borde, 23)])+P(palma, s=piel, w=30)+capas(dedos, [(piel, 12)]))
+def silueta(d, c='#FFF9E0', engorda=0):
+    """El mismo dibujo de un solo color; ``engorda`` ensancha los trazos (detrás del original hace de aura)."""
+    d = re.sub(r'(fill|stroke)="(?!none)[^"]*"', rf'\1="{c}"', d)
+    return re.sub(r'stroke-width="([\d.]+)"', lambda m: f'stroke-width="{float(m[1])+engorda:g}"', d) if engorda else d
+
+# ---- reutilizar los dibujos originales
+class Original:
+    """Las piezas de un SVG original, por número (``gatolib.py piezas`` los enseña).
+
+    o('0-5 7')   hijos 0 a 5 y 7 del grupo principal
+    o('14.0-6')  hijos 0 a 6 del hijo 14, sin el transform del 14 (ese lo da o.t('14'))
+    """
+    def __init__(self, ruta):
+        ET.register_namespace('', 'http://www.w3.org/2000/svg')
+        raiz = ET.parse(ruta).getroot()
+        defs = raiz.find('{*}defs')
+        self.defs = self._texto(defs) if defs is not None else ''
+        hijos = [e for e in raiz if e is not defs]
+        self.raiz, self.marco = hijos, ''
+        while len(self.raiz) == 1 and self.raiz[0].tag.endswith('}g'):     # el grupo que lo envuelve todo
+            self.marco += ' ' + self.raiz[0].get('transform', '')
+            self.raiz = list(self.raiz[0])
+        self.marco = self.marco.strip()
+    @staticmethod
+    def _texto(e): return re.sub(r'\s*xmlns(:\w+)?="[^"]*"', '', ET.tostring(e, encoding='unicode')).strip()
+    def t(self, que):
+        e = self
+        for n in que.split('.'): e = (e.raiz if e is self else list(e))[int(n)]
+        return e.get('transform', '')
+    def __call__(self, que):
+        r = []
+        for q in que.split():
+            *camino, ultimo = q.split('.')
+            lista = self.raiz
+            for n in camino: lista = list(lista[int(n)])
+            a, _, b = ultimo.partition('-')
+            r += lista[int(a):int(b or a)+1]
+        return ''.join(map(self._texto, r))
+
+# ---- un gato
+class Gato:
+    """Piezas que define cada gato (devuelven SVG). ``lado`` es -1 izquierda, 1 derecha.
+
+    ojos: calma, abierto, grande, feliz, cerrado      bocas: w, feliz, abierta, o
+    """
+    original = None                     # Path de su carpeta en assets, si se quiere usar Original
+    defs = ''
+    marco = 'translate(180 207) scale(.94) translate(-180 -207)'   # el del dibujo original
+    cx = 180                            # centro del cuerpo en las coordenadas de dentro del marco
+    borde, color1, color2 = '#0E1430', '#FFE07A', '#7FF0FF'
+    alza = 86                           # cuánto sube la palma sobre la pata apoyada
+
+    def cola(self, v): return ''                                    # v de -1 a 1: hacia dónde va
+    def cuerpo(self): return ''
+    def cabeza(self, ojo, boca, mira, rubor): raise NotImplementedError
+    def apoyada(self, lado, alza=0): raise NotImplementedError
+    def palma(self, lado, alza, giro): raise NotImplementedError     # pata levantada enseñando la palma
+    def detras(self, **p): return ''                                # entre el cuerpo y la cabeza
+    def delante(self, **p): return ''                               # entre la cabeza y las patas
+
+    # ---- montaje
+    def svg(self, *c, top=TOP):
+        t = f'translate(0 {top}) {self.marco}' if top else self.marco
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{SUELO+top}" viewBox="0 0 {W} {SUELO+top}">{self.defs}'
+                f'<g transform="{t}" stroke-linejoin="round" stroke-linecap="round">' + ''.join(c) + '</g></svg>\n')
+    def figura(self, ojo='calma', boca='w', mira=(0, 0), giro=0, x=0, y=0, izq=0, der=0, cola=0, rubor=False, **p):
+        """El gato entero. ``izq``/``der``: número = pata apoyada, subida eso; (alza, giro) = palma; None = sin pata."""
+        cola = "" if cola is None else self.cola(cola); pata = lambda lado, v: '' if v is None else self.palma(lado, *v) if isinstance(v, tuple) else self.apoyada(lado, v)
+        cab = G(f'translate({x} {y}) rotate({giro} {self.cx} 200)' if x or y or giro else '', self.cabeza(ojo, boca, mira, rubor))
+        return (cola + G(f'translate({x*.6:.1f} {max(0, y)})' if x or y else '', self.cuerpo()) +
+                self.detras(x=x, y=y, giro=giro, **p) + cab + self.delante(x=x, y=y, giro=giro, **p) + pata(-1, izq) + pata(1, der))
+    def cuadro(self, *encima, atras='', top=TOP, **p): return self.svg(atras, self.figura(**p), *encima, top=top)
+
+    # ---- coreografías de serie: lista de cuadros, o {número: cuadro}
+    def idle(self):                     # el 1 es el original, por eso va en el lienzo de 207
+        q = lambda **p: self.cuadro(top=0, **p)
+        return {2: q(ojo='abierto', mira=(-7, 0), cola=.5), 3: q(ojo='abierto', mira=(7, 0), cola=1), 4: q(ojo='cerrado', cola=.3)}
+    def saludar(self):
+        a = self.alza; q = lambda g, **p: self.cuadro(izq=(a, g), giro=(g-5)/6, cola=(g-5)/12, **p)
+        return [q(-7, ojo='grande'), q(17, ojo='feliz', boca='abierta', rubor=True), q(-7, ojo='feliz', boca='abierta', rubor=True), q(17, ojo='feliz', boca='abierta', rubor=True)]
+    def despedir(self):                 # dice adiós y se esconde bajo la barra; se queda en el último
+        a = self.alza; q = lambda baja, g, **p: self.svg(G(f'translate(0 {baja})', self.figura(izq=(a, g), **p)))
+        return [q(0, -7, ojo='abierto'), q(0, 17, ojo='feliz', boca='abierta'), q(0, -7, ojo='feliz', boca='abierta'), q(45, 14, ojo='calma'), q(100, -10, ojo='cerrado'), q(150, 10, ojo='cerrado')]
+    def pensar(self):                   # bucle: tres puntos en ola que sigue con la mirada; nunca «da con ello»
+        def q(i):
+            pts = ''.join(C(self.cx+dx, -34-(14 if j == i % 3 else 0), *((14, 14) if j == i % 3 else (9, 9)), self.color1 if j == i % 3 else self.color2, self.borde, 6) for j, dx in enumerate((-46, 0, 46)))
+            return self.cuadro(pts, ojo='cerrado' if i == 4 else 'abierto', mira=((i % 3-1)*7, -8), giro=(-3, 0, 3)[i % 3], der=8*(i % 2), cola=(-1, 0, 1)[i % 3])
+        return [q(i) for i in range(6)]
+    def caricia(self):
+        c = lambda *h: ''.join(corazon(*q, borde=self.borde) for q in h); q = lambda g, h: self.cuadro(h, ojo='feliz', boca='feliz', rubor=True, giro=g*1.6, x=g*1.5, y=3, cola=g/3)
+        return [q(-3, c((36, 104, 1))), q(3, c((28, 62, 1.25), (322, 24, .9))), q(-3, c((36, 10, 1.4), (316, -12, 1.15))), q(3, c((44, -30, 1.1), (304, -40, 1.2)))]
+    def caminar(self):                  # de frente, a pasitos; de cuerpo entero queda mejor
+        return [self.cuadro(ojo='abierto', x=d*5, y=y, giro=d*2.5, izq=22 if d > 0 else 0, der=22 if d < 0 else 0, cola=d) for d, y in ((-1, 0), (0, 7), (1, 0), (0, 7))]
+    def bailar(self):                   # dos cuadros por golpe: arriba (par) y agachado (impar)
+        r = []
+        for i in range(4):
+            d = (-1, 0, 1, 0)[i]; a = (self.alza+16, d*6)
+            r.append(self.cuadro('' if not d else nota(20 if d > 0 else 318, 4, self.color1 if d > 0 else self.color2, self.borde),
+                ojo='feliz' if d else 'abierto', boca='abierta' if d else 'feliz', rubor=True, x=d*10, y=0 if d else 9, giro=d*7, izq=a if d < 0 else 0, der=a if d > 0 else 0, cola=-d))
+        return r
+
+    def escribir(self, carpeta, solo=()):
+        """No toca los originales: idle/1 y teclear, salvo que el gato los genere."""
+        for e in ESTADOS:
+            if not hasattr(self, e) or solo and e not in solo: continue
+            cuadros = getattr(self, e)(); cuadros = cuadros if isinstance(cuadros, dict) else dict(enumerate(cuadros, 1))
+            d = Path(carpeta)/e; d.mkdir(parents=True, exist_ok=True)
+            for f in d.glob('*.svg'):                               # cuadros que sobran de otra versión
+                if f.stem.isdecimal() and int(f.stem) > max(cuadros): f.unlink()
+            for i, s in cuadros.items(): (d/f'{i}.svg').write_text(s)
+    @classmethod
+    def principal(cls):
+        if len(sys.argv) < 2: sys.exit(f'uso: python3 {sys.argv[0]} <carpeta de salida> [estado…]')
+        cls().escribir(sys.argv[1], sys.argv[2:])
+
+# ---- herramientas (con Qt, que es quien los pinta en la barra)
+def _qt():
+    from PyQt6.QtGui import QGuiApplication
+    _qt.app = QGuiApplication.instance() or QGuiApplication(['gatolib', '-platform', 'offscreen'])
+def _es_png(f): return f.read_bytes()[:4] == b'\x89PNG'     # hay originales que son PNG aunque se llamen .svg
+def _imagen(svg, ancho, fondo=None):
+    from PyQt6.QtCore import QByteArray, QRectF
+    from PyQt6.QtGui import QColor, QImage, QPainter
+    from PyQt6.QtSvg import QSvgRenderer
+    if isinstance(svg, Path) and _es_png(svg):
+        from PyQt6.QtCore import Qt
+        return QImage.fromData(svg.read_bytes()).convertToFormat(QImage.Format.Format_ARGB32_Premultiplied).scaledToWidth(ancho, Qt.TransformationMode.SmoothTransformation)
+    q = QSvgRenderer(str(svg)) if isinstance(svg, Path) else QSvgRenderer(QByteArray(svg.encode()))
+    s = q.defaultSize(); im = QImage(ancho, max(1, round(ancho*s.height()/s.width())), QImage.Format.Format_ARGB32_Premultiplied)
+    im.fill(QColor(fondo) if fondo else QColor(0, 0, 0, 0)); p = QPainter(im); q.render(p, QRectF(0, 0, im.width(), im.height())); p.end()
+    return im
+def _cuadros(carpeta, estados=()):
+    for e in ESTADOS:
+        l = sorted((f for f in (Path(carpeta)/e).glob('*.svg') if f.stem.isdecimal()), key=lambda f: int(f.stem))
+        if l and (not estados or e in estados): yield e, l
+def vista(carpeta, salida, *estados):
+    """Cada estado en grande y, a la derecha, al tamaño de la barra sobre oscuro y claro."""
+    from PyQt6.QtGui import QColor, QImage, QPainter
+    _qt(); G_, M = 230, 51; filas = list(_cuadros(carpeta, estados)); n = max(len(l) for _, l in filas); alto = 178; franja = n*(M+4)+12
+    im = QImage(n*G_+franja, len(filas)*alto, QImage.Format.Format_RGB32); im.fill(QColor('#1b1b26')); p = QPainter(im)
+    for r, (e, l) in enumerate(filas):
+        y = r*alto; p.fillRect(n*G_, y+alto//2, franja, alto//2, QColor('#e8e8ee'))
+        for c, f in enumerate(l):
+            for ancho, x, base in ((G_, c*G_, y+alto-4), (M, n*G_+6+c*(M+4), y+alto//2-8), (M, n*G_+6+c*(M+4), y+alto-8)):
+                d = _imagen(f, ancho); suelo = ancho*SUELO/W if e == 'teclear' else d.height()      # lo que baja del suelo no se ve en la barra
+                p.save(); p.setClipRect(int(x), y, ancho, int(base-y)); p.drawImage(int(x), round(base-suelo), d); p.restore()
+        p.setPen(QColor('#fff')); p.drawText(6, y+14, e); p.setPen(QColor('#444')); p.drawLine(0, y, im.width(), y)
+    p.end(); im.save(str(salida))
+def piezas(svg, salida):
+    from PyQt6.QtGui import QColor, QImage, QPainter
+    _qt(); o = Original(svg); base = Gato(); base.defs, base.marco = o.defs, o.marco; l = []
+    for i, e in enumerate(o.raiz):
+        l.append((str(i), e))
+        if len(e): l += [(f'{i}.{j}', h) for j, h in enumerate(e)]
+    A, H, cols = 180, 130, 8; im = QImage(cols*A, -(-len(l)//cols)*H, QImage.Format.Format_RGB32); im.fill(QColor('#6a7080')); p = QPainter(im)
+    for k, (n, e) in enumerate(l):
+        t = o.raiz[int(n.split('.')[0])].get('transform', '') if '.' in n else ''
+        x, y = k % cols*A, k//cols*H; p.drawImage(x, y+20, _imagen(base.svg(G(t, o._texto(e)), top=0), A)); p.setPen(QColor('#fff')); p.drawText(x+6, y+16, n)
+        print(n, e.tag.split('}')[-1], e.get('transform') or (e.get('d') or '')[:60], e.get('fill') or '', e.get('stroke') or '')
+    p.end(); im.save(str(salida)); print('marco =', repr(o.marco))
+def revisar(carpeta):
+    """Avisos que a ojo se escapan. Devuelve cuántos hay."""
+    import time
+    import numpy as np
+    _qt(); avisos = []; total = 0
+    def tinta(f, w):
+        im = _imagen(f, w); b = im.constBits(); b.setsize(im.sizeInBytes()); return np.frombuffer(b, np.uint8).reshape(im.height(), w, 4).astype(int)
+    for e, l in _cuadros(carpeta):
+        antes = None; t0 = time.perf_counter(); medidas = set()
+        for f in l:
+            if _es_png(f): continue
+            n = f'{e}/{f.stem}'; s = f.read_text(); total += len(s); a = tinta(f, W); alfa = a[..., 3]; medidas.add(a.shape[:2])
+            for lado, v in (('izquierda', alfa[:, 0]), ('derecha', alfa[:, -1]), ('arriba', alfa[0])):
+                if (v > 60).sum() > 3: avisos.append(f'{n}: recortado por {lado}')
+            if m := set(re.findall(r'<(filter|mask|clipPath|style|foreignObject|image)\b', s)): avisos.append(f'{n}: Qt puede no pintar {sorted(m)}')
+            chico = tinta(f, 51)
+            if antes is not None and antes.shape == chico.shape and (d := np.abs(chico-antes).mean()) < 2: avisos.append(f'{n}: a 51 px casi no cambia respecto al anterior ({d:.1f})')
+            antes = chico
+        if len({m for m in medidas} - ({(SUELO, W)} if e == 'idle' else set())) > 1: avisos.append(f'{e}: lienzos distintos {sorted(medidas)}')
+        print(f'{e}: {len(l)} cuadros, {(time.perf_counter()-t0)*1000/len(l):.0f} ms cada uno al revisar')
+    print(f'{total//1024} KB en total'); print('\n'.join(avisos) or 'sin avisos'); return len(avisos)
+
+if __name__ == '__main__':
+    orden = {'piezas': piezas, 'vista': vista, 'revisar': revisar}.get(sys.argv[1] if len(sys.argv) > 1 else '')
+    if not orden or len(sys.argv) < 3: sys.exit(__doc__)
+    orden(Path(sys.argv[2]), *sys.argv[3:])
