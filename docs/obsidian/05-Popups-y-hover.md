@@ -86,11 +86,13 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
 - Hyprland compara el título entero, y Qt le añade « — Jugoo Qt Center»: las reglas terminan en `.*$`.
 - Las ventanas Qt ya no se desintegran al cerrar; ese ajuste queda solo para los popups GTK. Con las animaciones apagadas o la barra escondida, abren y cierran como siempre.
 
-## Cronómetro y temporizador: una ventana que no se cierra sola
+## Cronómetro, temporizador y alarmas: una ventana que no se cierra sola
 
-Clic derecho en la hora la abre y la cierra (el izquierdo sigue siendo el calendario). No es un panel: como las notas flotantes, no pasa por `show`/`hide` del centro Qt, así que un clic fuera no la toca. Se cierra con ✕, Esc u otro clic derecho, y sigue contando cerrada. Su regla de Hyprland (`SHELL-QT-CRONO`) la fija en todos los workspaces.
+Clic derecho en la hora la abre y la cierra (el izquierdo sigue siendo el calendario). No es un panel: como las notas flotantes, no pasa por `show`/`hide` del centro Qt. Se cierra con ✕, Esc u otro clic derecho, y sigue contando cerrada. Su regla de Hyprland (`SHELL-QT-CRONO`) la fija en todos los workspaces.
 
-- [`shell/qt/runtime/crono.py`](../../shell/qt/runtime/crono.py): la cuenta, con `CLOCK_BOOTTIME`.
+- **Clic fuera**: si el temporizador o el cronómetro cuentan, la ventana se va y el tiempo sigue junto al gato ([`bar/CronoChip.qml`](../../shell/qt/qml/bar/CronoChip.qml)); un clic en el chip la vuelve a abrir en el reloj que cuenta. Parado, sonando o mientras se escribe la hora, un clic fuera no la toca. El chip lee el crono por `CenterApi.crono`, que avisa una vez por segundo: en QML no hay ningún temporizador.
+- **Alarmas** (tercera pestaña): la hora con dos ruletas, «Una vez» o «Cada día», y se guardan en `$XDG_DATA_HOME/jugoo/alarmas.json`. Siguen la hora de la pared, no `CLOCK_BOOTTIME`. Sin alarmas encendidas no hay temporizador; con alguna, despierta al cambiar de minuto. Si el equipo dormía, la que pasó hace menos de 30 min suena al despertar y una de una vez más vieja se apaga sin sonar. Al sonar abre la ventana, avisa con una notificación y se puede posponer 5 min.
+- [`shell/qt/runtime/crono.py`](../../shell/qt/runtime/crono.py): la cuenta, con `CLOCK_BOOTTIME`, y las alarmas (`Alarmas`).
 - [`shell/qt/qml/CronoWindow.qml`](../../shell/qt/qml/CronoWindow.qml) y [`crono/TimeWheel.qml`](../../shell/qt/qml/crono/TimeWheel.qml): el aro, las ruletas y el balanceo.
 - [`shell/servicios/audio/chasquido.py`](../../shell/servicios/audio/chasquido.py): el chasquido y la alarma, por un solo canal de libpulse. No usar `pw-play` por segundo: cada proceso despierta al servicio de audio.
 - [`shell/qt/host/crono.py`](../../shell/qt/host/crono.py): dónde se abre y el aviso al terminar.

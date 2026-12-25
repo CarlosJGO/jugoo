@@ -81,7 +81,7 @@ def test_cae_vacia_se_arma_y_queda_como_siempre(barra):
     _publicar(api)
     win.setWidth(1366)
     bloques = _bloques(win)
-    assert cargador.property("active") and len(bloques) == 10
+    assert cargador.property("active") and len(bloques) == 11
     assert win.property("topOffset") <= -50 and all(b.opacity() == 0 for b in bloques)
     carpeta = os.environ.get("JUGOO_CAPTURAS")
     for cuadro in range(60):

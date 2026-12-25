@@ -1,4 +1,4 @@
-"""Timer/stopwatch window: where it opens, and the notice when time is up.
+"""Timer/stopwatch/alarm window: where it opens, and the notice when time is up.
 
 It is a window of its own, like the floating notes: it takes no part in the
 panels' show/hide, so a click outside does not close it. The counting lives in
@@ -32,7 +32,11 @@ class QtCronoWindow:
         self.host._server.broadcast(Message(op="crono.toggle", payload={"x": box["x"], "y": box["y"]}))
 
     def handle(self, payload):
-        self.post(app_name="Jugoo", summary="Se acabó el tiempo",
-                  body=f"Temporizador de {duration_text(payload['seconds'])}",
-                  app_icon="alarm-symbolic")
+        if "alarm" in payload:
+            self.post(app_name="Jugoo", summary="Alarma", body=f"Son las {payload['alarm']}",
+                      app_icon="alarm-symbolic")
+        else:
+            self.post(app_name="Jugoo", summary="Se acabó el tiempo",
+                      body=f"Temporizador de {duration_text(payload['seconds'])}",
+                      app_icon="alarm-symbolic")
         return {"ok": True}

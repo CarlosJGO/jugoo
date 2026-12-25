@@ -294,6 +294,13 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("invalid weather action")
         return
     if op == "crono.finished":
+        if "alarm" in payload:
+            alarm = payload["alarm"]
+            if (not isinstance(alarm, str) or len(alarm) != 5 or alarm[2] != ":"
+                    or not (alarm[:2] + alarm[3:]).isdigit()
+                    or int(alarm[:2]) > 23 or int(alarm[3:]) > 59):
+                raise BridgeError("invalid alarm time")
+            return
         if type(payload.get("seconds")) is not int or not 0 <= payload["seconds"] < 360000:
             raise BridgeError("invalid timer duration")
         return

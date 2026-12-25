@@ -14,7 +14,7 @@ from PyQt6.QtTest import QTest
 from shell.qt.bridge.protocol import BridgeError, Message, decode_line, encode_message
 from shell.qt.host.crono import QtCronoWindow, duration_text
 from shell.qt.runtime.api import CenterApi
-from shell.qt.runtime.crono import Contador, CronoApi
+from shell.qt.runtime.crono import Alarmas, Contador, CronoApi
 from shell.servicios.audio import chasquido
 from shell.tests.qt_support import esperar, gui_application
 from shell.tests.test_qt_bar import bar  # noqa: F401  (fixture)
@@ -43,8 +43,10 @@ def reloj():
 
 
 @pytest.fixture
-def crono(reloj):
-    api = CronoApi(sounds=Mock(), on_finished=Mock(), now=reloj, focus=Mock())
+def crono(reloj, tmp_path):
+    # Las alarmas, en un archivo de la prueba: nunca en ~/.local/share.
+    api = CronoApi(sounds=Mock(), on_finished=Mock(), now=reloj, focus=Mock(),
+                   alarms=Alarmas(path=tmp_path / "alarmas.json"))
     yield api
     api.close()
 

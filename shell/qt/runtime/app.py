@@ -52,8 +52,10 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     # properties alone often resolve to null inside those compilation units.
     qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CenterApi", api)
     from .crono import CronoApi
-    crono = CronoApi(on_finished=lambda seconds: api._safe_request("crono.finished", {"seconds": seconds}))
+    crono = CronoApi(on_finished=lambda seconds: api._safe_request("crono.finished", {"seconds": seconds}),
+                     on_alarm=lambda text: api._safe_request("crono.finished", {"alarm": text}))
     qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CronoApi", crono)
+    api.set_crono(crono)
     from .espacios import Espacios
     espacios = Espacios()
     espacios.changed.connect(api.spaceChanged)

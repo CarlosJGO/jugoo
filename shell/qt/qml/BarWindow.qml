@@ -74,7 +74,7 @@ Window {
         sourceComponent: BarEntrance {
             barHeight: win.state.height || 55
             pieces: [
-                {item: radialBox, style: "hit"}, {item: mediaBox, style: "fromRight"},
+                {item: radialBox, style: "hit"}, {item: cronoBox, style: "fade"}, {item: mediaBox, style: "fromRight"},
                 {item: workspacesBox, style: "fade"}, {item: dateBox, style: "flip"},
                 {item: catBox, style: "drop"}, {item: statusBox, style: "rise"},
                 {item: trayBox, style: "fromLeft"}, {item: statsBox, style: "stretch"},
@@ -164,6 +164,15 @@ Window {
             id: radialBox
             bar: win; factor: win.factor("radial"); anchors.verticalCenter: parent.verticalCenter
             BarButton { id: radial; factor: radialBox.factor; bar: win; target: "radial"; icon: "jugoo-launcher-symbolic"; iconSize: 22; tooltip: "Aplicaciones fijadas · clic derecho para administrar"; chrome: true }
+        }
+        // A timer or stopwatch that counts with its window closed; the cat's
+        // home is right after this row, so at home it sits beside it.
+        ScaledWidget {
+            id: cronoBox
+            // Its width, not its visibility: a child is never visible inside a hidden parent.
+            visible: cronoChip.width > 0
+            bar: win; factor: win.factor("cat"); anchors.verticalCenter: parent.verticalCenter
+            CronoChip { id: cronoChip; factor: cronoBox.factor; height: win.fitted(40, "cat"); bar: win; crono: CenterApi.crono }
         }
     }
     Row {

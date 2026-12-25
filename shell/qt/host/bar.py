@@ -484,6 +484,10 @@ class QtBarHost:
                     rect = payload.get("rect")
                     self.center.crono.toggle(dict(zip(("x", "y", "width", "height"), rect)) if rect else None)
                 else: shell.calendar_controller.toggle_popup()
+            elif key == "crono":
+                # The chip beside the cat: the window comes back out of it.
+                rect = payload.get("rect")
+                self.center.crono.toggle(dict(zip(("x", "y", "width", "height"), rect)) if rect else None)
             elif key == "weather":
                 rect = payload.get("rect")
                 shell.control_center_controller.toggle_weather_panel(

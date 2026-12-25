@@ -59,6 +59,7 @@ class CenterApi(QObject):
     weatherSearchDone = pyqtSignal(str)
     # Right click on the clock: open or close the timer/stopwatch window.
     cronoToggled = pyqtSignal(int, int)
+    cronoChanged = pyqtSignal()
     stageFall = pyqtSignal(str, int, int)
     spaceChanged = pyqtSignal(str, str, bool)  # name, monitor, open (runtime/espacios.py)
     # SpaceWindow.qml: it draws those changes; it is all dark, Hyprland can change now.
@@ -89,6 +90,7 @@ class CenterApi(QObject):
         from .theme_background import register_theme_background
         register_theme_background()
         self._animate_close = False
+        self._crono: QObject | None = None
         self._visible = False
         self._view = "search"
         self._category = "general"
@@ -295,6 +297,16 @@ class CenterApi(QObject):
     @pyqtProperty(str, notify=barSpectrumJsonChanged)
     def barSpectrumJson(self):
         return self._bar_spectrum_json
+
+    # The timer/stopwatch/alarms (runtime/crono.py) for the bar's chip. Through
+    # CenterApi and not its own singleton: a bar without it just shows no chip.
+    @pyqtProperty(QObject, notify=cronoChanged)
+    def crono(self) -> QObject | None:
+        return self._crono
+
+    def set_crono(self, crono: QObject | None) -> None:
+        self._crono = crono
+        self.cronoChanged.emit()
 
     @pyqtProperty(QObject, notify=barJsonChanged)
     def barScreen(self):
