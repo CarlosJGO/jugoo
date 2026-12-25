@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import theme 1.0
+import stage 1.0
 
 Item {
     id: strip
@@ -15,6 +16,19 @@ Item {
     implicitHeight: workspaceRow.implicitHeight
     width: implicitWidth
     height: implicitHeight
+
+    // The one whose panel is opening, for its act (stage/Stage.qml).
+    property int called: 0
+    readonly property Item actor: {
+        for (var i = 0; i < cells.count; i++) {
+            var cell = cells.itemAt(i)
+            if (cell && cell.ws.id === called) return cell
+        }
+        return null
+    }
+    readonly property color ink: actor && actor.ws.accent || Theme.c("primary")
+    readonly property string mood: actor ? JSON.stringify((actor.ws.icons || []).map(function(app) { return app.icon })) : ""
+    Component.onCompleted: Stage.enroll("workspace", strip)
 
     function focusCell() {
         if (hoveredWorkspaceId !== null) {

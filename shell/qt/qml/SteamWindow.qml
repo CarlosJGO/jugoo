@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "components"
 import "network"
 import "steam"
@@ -31,7 +32,8 @@ Window {
     property int tab: 0
     property bool opening: false
     property bool dispatched: false
-    property real progress: 0
+    readonly property real progress: emergence.t
+    readonly property Item sheet: panel
     readonly property real panelWidth: Math.min(width, state.width || 460)
 
     function reload() {
@@ -53,22 +55,16 @@ Window {
                 CenterApi.prepareSteamWindow(win)
                 search.text = ""
                 dispatched = false
+                if (!visible || emergence.leaving) emergence.appear()
                 visible = true
             }
             opening = true
-            animate(1, false)
             if (tab === 0) search.forceActiveFocus()
             else { insightsView.forceActiveFocus(); CenterApi.steamAction("insights", "", false) }
         } else if (visible) {
             opening = false
-            animate(0, !CenterApi.animateClose)
+            if (!CenterApi.animateClose || !emergence.leave()) visible = false
         }
-    }
-    function animate(target, immediate) {
-        slide.stop()
-        var duration = immediate || !Theme.animations ? 0 : Math.round((state.duration || 360) * Math.abs(progress - target))
-        if (duration === 0) { progress = target; if (!opening) visible = false }
-        else { slide.from = progress; slide.to = target; slide.duration = duration; slide.start() }
     }
     function choose(appid) {
         if (!opening || dispatched || !appid) return
@@ -91,7 +87,13 @@ Window {
             grid.positionViewAtIndex(target, GridView.Contain)
         }
     }
-    NumberAnimation { id: slide; target: win; property: "progress"; easing.type: Easing.InOutSine; onFinished: { if (!win.opening) win.visible = false } }
+    Emerge {
+        id: emergence
+        objectName: "emerge"
+        panel: win.sheet
+        target: "steam"
+        onGone: win.visible = false
+    }
     Connections {
         target: CenterApi
         function onSteamJsonChanged() { win.reload() }
@@ -106,7 +108,7 @@ Window {
     MouseArea { anchors.fill: parent; enabled: win.opening; onClicked: CenterApi.requestHide() }
     Rectangle {
         id: panel
-        x: win.width - win.panelWidth * win.progress
+        x: win.width - win.panelWidth
         width: win.panelWidth; height: win.height
         color: Theme.surface("background")
         border.width: 1; border.color: Theme.c("border")

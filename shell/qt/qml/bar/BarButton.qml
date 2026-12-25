@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import theme 1.0
+import stage 1.0
 
 Rectangle {
     id: root
@@ -25,6 +26,12 @@ Rectangle {
     // When true, right click stays in QML (rightClicked) instead of going to the host.
     property bool localRightClick: false
     signal rightClicked()
+    // What leaves the bar when the button's window opens (stage/Stage.qml).
+    readonly property Item defaultActor: icon ? picture : letter
+    property Item actor: defaultActor
+    property string mood: ""        // what the act depends on (the weather)
+    property string disguise: ""    // icon it wears while its window is open
+    property bool away: false       // the icon is out, being the window
     width: 30; height: 40
     radius: Theme.r(10)
     color: "transparent"
@@ -44,7 +51,7 @@ Rectangle {
     onYChanged: if (bar) bar.scheduleLayout()
     onWidthChanged: if (bar) bar.scheduleLayout()
     onVisibleChanged: if (bar) bar.scheduleLayout()
-    Component.onCompleted: if (bar) bar.scheduleLayout()
+    Component.onCompleted: { Stage.enroll(target, root); if (bar) bar.scheduleLayout() }
 
     Halo {
         readonly property bool lit: root.hovered && root.interactive
@@ -63,22 +70,30 @@ Rectangle {
         onRunningChanged: if (!running) root.opacity = 1
     }
     Image {
+        id: picture
+        readonly property string name: root.disguise || root.icon
+        // It grows from its foot, like an antenna.
+        property real rise: 1
+        transform: Scale { origin.x: picture.width / 2; origin.y: picture.height; yScale: picture.rise }
+        NumberAnimation on rise { id: raising; running: false; from: 0.15; to: 1; duration: Theme.duration(190); easing.type: Easing.OutBack; easing.overshoot: 2.5 }
+        Connections { target: root; function onDisguiseChanged() { if (Theme.animations) raising.restart() } }
         anchors.centerIn: parent
         width: root.iconSize; height: root.iconSize
         sourceSize.width: Math.round(width * root.factor); sourceSize.height: Math.round(height * root.factor)
-        source: !root.icon ? "" : root.icon.indexOf(":") >= 0 ? root.icon
-                         : "image://themeIcon/" + encodeURIComponent(root.icon) + "?tint=" + encodeURIComponent(root.ink)
+        source: !name ? "" : name.indexOf(":") >= 0 ? name
+                         : "image://themeIcon/" + encodeURIComponent(name) + "?tint=" + encodeURIComponent(root.ink)
         visible: !!root.icon
         fillMode: Image.PreserveAspectFit
     }
     Text {
+        id: letter
         anchors.centerIn: parent
         text: root.glyph; color: root.ink
         font.pixelSize: root.iconSize
         visible: !root.icon
     }
     Rectangle {
-        visible: root.badge > 0
+        visible: root.badge > 0 && !root.away
         anchors.right: parent.right; anchors.top: parent.top
         width: count.implicitWidth + 7; height: 14; radius: Theme.r(7)
         color: Theme.c("accent")

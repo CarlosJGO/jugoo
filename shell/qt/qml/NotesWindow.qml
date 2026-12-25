@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "components"
 import "network"
 import "notes"
@@ -39,13 +40,13 @@ Window {
     property bool deleteMode: false
     property bool visuals: false
     property bool opening: false
-    property real progress: 0
+    readonly property real progress: emergence.t
+    readonly property Item sheet: panel
     property real expansion: 0
     property point origin: Qt.point(0, 0)
     property string error: ""
     property string saveStatus: ""
     readonly property bool editing: selectedId !== ""
-    readonly property int duration: Theme.animations ? Math.max(300, Math.min(420, Theme.animMs * 2)) : 0
     readonly property int columns: Math.max(1, Math.min(notes.length, Math.floor((width - 112) / 250)))
 
     function followCursor(flick, area) {
@@ -130,18 +131,27 @@ Window {
         var show = CenterApi.visible && CenterApi.view === "notes"
         if (show) {
             reload()
-            if (!opening) { CenterApi.prepareSteamWindow(win); visible = true; deleteMode = false }
-            opening = true; slide.to = 1; slide.restart(); if (editing) editor.forceActiveFocus(); else board.forceActiveFocus()
+            if (!opening) {
+                CenterApi.prepareSteamWindow(win)
+                if (!visible || emergence.leaving) emergence.appear()
+                visible = true; deleteMode = false
+            }
+            opening = true; if (editing) editor.forceActiveFocus(); else board.forceActiveFocus()
         } else if (visible) {
             // Flush the last draft using the retained notes editing session.
             flush()
             opening = false
-            if (CenterApi.animateClose) { slide.to = 0; slide.restart() }
-            else { slide.stop(); progress = 0; visible = false }
+            if (!CenterApi.animateClose || !emergence.leave()) visible = false
         }
     }
     Timer { id: saveTimer; interval: 400; onTriggered: win.flush() }
-    NumberAnimation { id: slide; target: win; property: "progress"; duration: win.duration; easing.type: Easing.InOutSine; onFinished: { if (!win.opening) win.visible = false } }
+    Emerge {
+        id: emergence
+        objectName: "emerge"
+        panel: win.sheet
+        target: "notes"
+        onGone: win.visible = false
+    }
     Behavior on expansion { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.InOutCubic } }
     onEditingChanged: expansion = editing ? 1 : 0
     Connections {
@@ -160,7 +170,7 @@ Window {
         objectName: "notes-panel"
         width: Math.min(win.width - 64, win.editing ? (win.visuals ? 1000 : 680) : Math.max(550, win.columns * 250 + 48))
         height: win.editing ? Math.min(win.height - 80, 760) : Math.min(win.height * 0.58, Math.max(400, board.layout.height + 150))
-        x: (win.width - width) / 2; y: win.height - (height + 18) * win.progress
+        x: (win.width - width) / 2; y: win.height - height - 18
         radius: Theme.r(18); color: Theme.surface("background")
         border.width: 1; border.color: Theme.c("border"); clip: true
         Behavior on width { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.InOutCubic } }

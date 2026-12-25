@@ -11,6 +11,9 @@ Item {
     id: root
     anchors.fill: parent
     focus: true
+    // Its window is still on its way back to the bar.
+    property bool held: false
+    readonly property bool shown: CenterApi.visible || held
 
     // shell/config.py: LEFT 200, RIGHT 220, CENTER search 440 / settings 560
     readonly property int leftRail: 200
@@ -25,7 +28,7 @@ Item {
         radius: Theme.radius + 8
         color: Qt.alpha(Theme.c("background"), 0.35)
         z: 0
-        opacity: CenterApi.visible ? 1 : 0
+        opacity: root.shown ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }
     }
 
@@ -47,8 +50,8 @@ Item {
         border.color: Theme.c("border", "#3a3358")
         clip: true
         z: 1
-        scale: CenterApi.visible ? 1 : 0.97
-        opacity: CenterApi.visible ? 1 : 0
+        scale: root.shown ? 1 : 0.97
+        opacity: root.shown ? 1 : 0
         transformOrigin: Item.Center
 
         Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }

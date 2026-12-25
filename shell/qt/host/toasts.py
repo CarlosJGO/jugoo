@@ -23,14 +23,10 @@ class QtToast:
         self.layer = None
         self.slot = 0
         self.whisper = False
-        self._closing = False
-        self._close_effect = None
         self._presented = False
         self.minimum_timeout_ms = 0
 
     def show_notification(self, snapshot):
-        self._cancel_close()
-        self._closing = False
         self.snapshot = snapshot
         if self.layer and snapshot.id in self.layer._immediate_close_ids:
             self.layer._immediate_close_ids.remove(snapshot.id)
@@ -65,7 +61,7 @@ class QtToast:
         return False
 
     def event(self, kind, *, inside=False, action=""):
-        if not self.snapshot or self._closing:
+        if not self.snapshot:
             return
         if kind == "presented":
             if self.whisper:
@@ -93,50 +89,18 @@ class QtToast:
         self.dismiss("click")
 
     def dismiss(self, reason, *, emit=True):
-        if self._closing and emit:
-            return
         self._cancel_timer()
-        if self.snapshot is None:
-            return
-        if reason == "cancel" or not emit:
-            self._finish_dismiss(reason, emit=emit, immediate=True)
-            return
-        self._closing = True
-        if self.whisper:
-            # Compact cards are native Qt layer surfaces, not xdg toplevels
-            # that the desktop's close-capture helper can resolve by title.
-            self._finish_dismiss(reason, emit=emit, immediate=False)
-            return
-        if self.layer:
-            self.layer.publish()
-            host = getattr(self.layer._shell, "qt_center", None)
-            starter = getattr(host, "animate_toast_close", None)
-            if callable(starter):
-                self._close_effect = starter(
-                    self.snapshot.id,
-                    lambda ready: self._finish_dismiss(reason, emit=emit, immediate=ready),
-                )
-                if self.snapshot is None or self._close_effect is not None:
-                    return
-        self._finish_dismiss(reason, emit=emit, immediate=False)
-
-    def _finish_dismiss(self, reason, *, emit=True, immediate=False):
-        self._cancel_close()
-        self._closing = False
         snapshot, self.snapshot = self.snapshot, None
-        if self.layer and snapshot is not None and immediate:
+        if snapshot is None:
+            return
+        # Otherwise QML flies the card away (qml/stage/Letter.qml).
+        if self.layer and (reason == "cancel" or not emit):
             self.layer.mark_immediate_close(snapshot.id)
-        if emit and snapshot is not None:
+        if emit:
             self._dismiss(snapshot, reason)
-
-    def _cancel_close(self):
-        if self._close_effect is not None:
-            self._close_effect.cancel()
-            self._close_effect = None
 
     def destroy(self):
         self._cancel_timer()
-        self._cancel_close()
         self.layer = None
 
 
@@ -159,7 +123,7 @@ class QtToastLayer:
         from ...window_identity import anchor_button_geometry
         anchor = anchor_button_geometry(self._anchor) if self._anchor else None
         return {
-            "items": [dict(self._card_payload(card), timeout_ms=card.timeout_ms(), closing=card._closing, slot=card.slot, window_title=qt_toast_title(card.slot))
+            "items": [dict(self._card_payload(card), timeout_ms=card.timeout_ms(), slot=card.slot, window_title=qt_toast_title(card.slot))
                       for card in self._cards if card.snapshot],
             "immediate_close_ids": list(self._immediate_close_ids),
             "whisper": self.placement == "whisper",

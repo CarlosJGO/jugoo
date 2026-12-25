@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 from gi.repository import GLib
 
-from ... import config
+from ... import config, popup_spawn
 from ...runtime_paths import xdg_data_dir
 from ...settings.widget_sizes import bar_height, widget_scales
 from ...models import compose_workspace_blocks
@@ -116,6 +116,7 @@ class QtBarHost:
         self._subscriptions.append(("keyboard_cat_frame", self.cat_changed))
         for event, callback in self._subscriptions:
             self.bus.subscribe(event, callback)
+        popup_spawn.on_bar_popup = self.popup_opens
 
     def start(self):
         self._refresh_visible_special_workspaces()
@@ -136,6 +137,7 @@ class QtBarHost:
 
     def close(self):
         self._closed = True
+        popup_spawn.on_bar_popup = None
         self.menu.close()
         for source in (self._timer, self._source):
             if source:
@@ -504,6 +506,15 @@ class QtBarHost:
             delta = payload.get("delta", 0)
             shell.tray_service.scroll(key[5:], delta, payload.get("orientation", 1))
         return {"ok": True}
+
+    def popup_opens(self, anchor, placement):
+        """A GTK popup opens under a bar block: the block's icon falls into it."""
+        rect = getattr(anchor, "_jugoo_qt_geometry", None)
+        key = next((key for key, widget in self._anchors.items()
+                    if rect and widget._jugoo_qt_geometry == rect), None)
+        if key is not None:
+            self.center._server.broadcast(Message(op="stage.fall", payload={
+                "target": key, "x": rect[0] + rect[2] // 2, "y": placement.y}))
 
     def tray_event(self, address, payload):
         shell = self.shell

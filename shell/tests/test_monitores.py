@@ -374,12 +374,14 @@ def test_confirm_window_counts_down_and_resolves():
             QTest.qWait(150)
             window.grabWindow().save(os.environ["JUGOO_GUARDAR_MONITOR"])
         QMetaObject.invokeMethod(window.findChild(QObject, "monitor-keep"), "click")
-        assert requests[-1] == ("monitors.confirm", {"token": "t"}) and not window.isVisible()
+        assert requests[-1] == ("monitors.confirm", {"token": "t"})
+        assert window.findChild(QObject, "cable").property("dropped")  # sigue desenchufado
+        assert _wait_for(lambda: not window.isVisible(), 3000)
 
         seconds[0] = 0.6  # sin tocar nada: revierte
         api.disableMonitor("eDP-1")
         assert _wait_for(lambda: requests[-1][0] == "monitors.revert", 5000)
-        assert not window.isVisible()
+        assert _wait_for(lambda: not window.isVisible(), 3000)
         assert not [w for w in warnings if "not a wayland window" not in w], warnings
     finally:
         window.hide()

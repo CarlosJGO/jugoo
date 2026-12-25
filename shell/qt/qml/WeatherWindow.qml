@@ -11,6 +11,7 @@ AnchoredPanelWindow {
     id: win
     panelView: "weather"
     panelPlacement: placement
+    panelItem: panel
     objectName: "jugoo-qt-weather"
     title: "Jugoo Qt Weather Panel"
     color: "transparent"
@@ -44,12 +45,14 @@ AnchoredPanelWindow {
         feedback = ""
         placement = JSON.parse(CenterApi.weatherAnchorJson || "{}")
         reload()
+        emerge()
         visible = true
         raise()
         requestActivate()
         Qt.callLater(function() { panel.forceActiveFocus() })
     }
     function dismiss() {
+        if (CenterApi.animateClose && CenterApi.view === "weather" && visible && submerge()) return
         if (CenterApi.animateClose && CenterApi.view === "weather") { panel.opacity = 0; fade.restart() }
         else { fade.stop(); visible = false }
     }

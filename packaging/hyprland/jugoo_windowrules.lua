@@ -106,8 +106,8 @@ end
 -- titles end with " — Jugoo Qt Center" and must not inherit center=true.
 local qt_cards = {
     { "SHELL-QT-CENTER", "^Jugoo Qt Center($| —)" },
-    { "SHELL-QT-CLIPBOARD", "^Jugoo Qt Clipboard($| —)" },
-    { "SHELL-QT-EMOJI", "^Jugoo Qt Emoji($| —)" },
+    { "SHELL-QT-CLIPBOARD", "^Jugoo Qt Clipboard.*$" },
+    { "SHELL-QT-EMOJI", "^Jugoo Qt Emoji.*$" },
 }
 
 for _, entry in ipairs(qt_cards) do
@@ -155,6 +155,14 @@ for _, entry in ipairs(qt_notification_cards) do
     })
 end
 
+-- They open by themselves (qml/stage): until then the window is empty, and
+-- blurring it would show its whole rectangle. Jugoo turns the blur on once it is open.
+hl.window_rule({
+    name = "SHELL-QT-EMERGE",
+    match = { title = "^Jugoo Qt (Center($| —)|Clipboard|Emoji|Notifications|Notification Toast|Crono).*$" },
+    no_blur = true,
+})
+
 hl.window_rule({
     name = "SHELL-QT-NOTIFICATION-TOAST",
     match = { title = "^Jugoo Qt Notification Toast.*$" },
@@ -175,10 +183,11 @@ hl.window_rule({
 })
 
 -- Passive volume HUD is a layer, so fullscreen and special workspaces cannot
--- hide it or subject it to normal-window workspace routing.
+-- hide it or subject it to normal-window workspace routing. As the question
+-- about a monitor, it animates itself.
 hl.layer_rule({
     name = "SHELL-QT-VOLUME-OSD",
-    match = { namespace = "^shell-volume-osd$" },
+    match = { namespace = "^shell-(volume-osd|monitor-confirm)$" },
     no_anim = true,
 })
 
@@ -203,6 +212,15 @@ hl.layer_rule({
     match = { namespace = "^shell-qt-panel-(network|bluetooth|power)$" },
     no_anim = true,
     blur = true,
+    -- They unfold inside their surface: no blur where there is still nothing.
+    ignore_alpha = 0.05,
+})
+
+-- The same without blur, and the layer where the bar icons jump.
+hl.layer_rule({
+    name = "SHELL-QT-STAGE",
+    match = { namespace = "^shell-qt-(stage|panel-(tasks|weather))$" },
+    no_anim = true,
 })
 
 
@@ -218,7 +236,10 @@ hl.window_rule({
     no_initial_focus = false,
     focus_on_activate = true,
     border_size = 0,
-    no_shadow = false,
+    -- It swings from its pin (qml/stage/Pinned.qml): Jugoo gives it its shadow
+    -- once it is still.
+    no_blur = true,
+    no_shadow = true,
     no_anim = true,
 })
 

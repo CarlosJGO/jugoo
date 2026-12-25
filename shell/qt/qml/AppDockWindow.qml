@@ -3,6 +3,7 @@ import QtQuick.Controls
 import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "components"
 
 // Barrita de apps abiertas en el borde izquierdo (barra.app_dock_enabled).
@@ -36,12 +37,11 @@ Window {
     property bool opened: false
     property bool armed: false
     property int clicks: 0
-    property real progress: opened ? 1 : 0
+    readonly property real progress: pier.t
+    onOpenedChanged: opened ? pier.arrive() : pier.leave()
     // La barra de arriba conserva sus clics; en pantalla completa no está.
     readonly property int topInset: dock.fullscreen ? 0 : dock.top || 0
     readonly property int region: opened ? width : armed ? armedEdge : edge
-
-    Behavior on progress { NumberAnimation { duration: Theme.duration(200); easing.type: Easing.OutCubic } }
 
     function applyRegion() { CenterApi.setInputRegion(win, topInset, region, height - topInset) }
     onRegionChanged: applyRegion()
@@ -93,7 +93,7 @@ Window {
 
     Item {
         anchors.fill: parent
-        HoverHandler { onHoveredChanged: hovered ? win.entered() : win.left() }
+        HoverHandler { id: pointer; onHoveredChanged: hovered ? win.entered() : win.left() }
         MouseArea { anchors.fill: parent; onPressed: win.pressed() }
 
         // Aviso de zona clicable: sube un poco con cada clic.
@@ -115,10 +115,9 @@ Window {
             objectName: "dock-panel"
             width: win.panelWidth
             height: Math.min(win.height - 2 * (win.topInset + win.gap), Math.max(win.panelWidth, list.contentHeight + 12))
-            x: win.gap - (width + win.gap) * (1 - win.progress)
+            x: win.gap
             anchors.verticalCenter: parent.verticalCenter
             visible: win.progress > 0
-            opacity: win.progress
             radius: Theme.r(16)
             color: Theme.surface("background")
             border.width: 1
@@ -147,8 +146,13 @@ Window {
                     radius: Theme.r(10)
                     color: modelData.focused ? Qt.alpha(Theme.c("accent"), 0.22)
                          : mouse.containsMouse ? Theme.surface("surface_alt") : "transparent"
+                    // It moors rocking, each time less.
+                    readonly property real moored: pier.busy ? pier.own(list.y + y - list.contentY + height / 2) : 1
                     Image {
                         anchors.centerIn: parent
+                        anchors.horizontalCenterOffset: -70 * (1 - Stage.soft(cell.moored))
+                        anchors.verticalCenterOffset: 4 * Math.sin(cell.moored * 15) * (1 - cell.moored)
+                        rotation: 26 * Math.sin(cell.moored * 12) * (1 - cell.moored)
                         width: 28; height: 28
                         sourceSize: Qt.size(56, 56)
                         fillMode: Image.PreserveAspectFit
@@ -181,6 +185,14 @@ Window {
                     Accessible.name: modelData.name
                 }
             }
+        }
+        Pier {
+            id: pier
+            objectName: "pier"
+            t: 0
+            anchors.fill: panel
+            card: panel
+            onBusyChanged: if (busy && !leaving) from = Math.max(0, Math.min(height, pointer.point.position.y - panel.y))
         }
     }
 }

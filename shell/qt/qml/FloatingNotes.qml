@@ -23,7 +23,7 @@ Window {
             } else { card.error = state.error || ""; card.applyNote(item.note) }
         })
         Object.keys(windows).forEach(function(id) {
-            if (!keep[id]) { windows[id].destroy(); delete windows[id] }
+            if (!keep[id]) { windows[id].retire(); delete windows[id] }
         })
     }
     Connections { target: CenterApi; function onNotesJsonChanged() { manager.reload() } }

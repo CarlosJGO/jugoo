@@ -19,9 +19,6 @@ class QtSteamPanel:
         self.on_insights = on_insights
 
     def snapshot(self):
-        from ...ui.theme import active_theme
-        theme = active_theme()
-        duration = 360 if theme is None else (max(300, min(420, theme.animation.duration * 2)) if theme.animation.enabled else 0)
         games = []
         for game in self.catalog.games:
             data = asdict(game)
@@ -35,7 +32,7 @@ class QtSteamPanel:
                 data['installed'] = data['appid'] in installed
         return dict(games=games, summary=summary_text(self.catalog), status=status_message(self.catalog),
                     insights=insights, width=max(300, min(900, config.STEAM_PANEL_WIDTH)),
-                    card_width=config.STEAM_CARD_WIDTH, duration=duration,
+                    card_width=config.STEAM_CARD_WIDTH,
                     session=self.host._show_generation if self.host else -1)
 
     def is_effectively_open(self):

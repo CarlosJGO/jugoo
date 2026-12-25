@@ -14,6 +14,8 @@ AnchoredPanelWindow {
     id: win
     panelView: "tasks"
     panelPlacement: placement
+    panelItem: panel
+    panelPieces: outer
     objectName: "jugoo-qt-tasks"
     title: "Jugoo Qt Tasks Panel"
     color: "transparent"
@@ -105,12 +107,14 @@ AnchoredPanelWindow {
         expanded = ({})
         placement = JSON.parse(CenterApi.tasksAnchorJson || "{}")
         reload()
+        emerge()
         visible = true
         raise()
         requestActivate()
         Qt.callLater(function() { panel.forceActiveFocus() })
     }
     function dismiss() {
+        if (CenterApi.animateClose && CenterApi.view === "tasks" && visible && submerge()) return
         if (CenterApi.animateClose && CenterApi.view === "tasks") { panel.opacity = 0; fade.restart() }
         else { fade.stop(); visible = false }
     }

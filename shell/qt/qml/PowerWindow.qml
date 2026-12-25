@@ -10,6 +10,7 @@ AnchoredPanelWindow {
     id: win
     panelView: "power"
     panelPlacement: placement
+    panelItem: panel
     objectName: "jugoo-qt-power"
     title: "Jugoo Qt Power Menu"
     color: "transparent"
@@ -53,12 +54,14 @@ AnchoredPanelWindow {
         placement = JSON.parse(CenterApi.powerAnchorJson || "{}")
         reload()
         list.currentIndex = -1
+        emerge()
         visible = true
         raise()
         requestActivate()
         Qt.callLater(function() { if (confirming) cancelButton.forceActiveFocus(); else list.forceActiveFocus() })
     }
     function dismiss() {
+        if (CenterApi.animateClose && CenterApi.view === "power" && visible && submerge()) return
         if (CenterApi.animateClose && CenterApi.view === "power") { panel.opacity = 0; fade.restart() }
         else { fade.stop(); visible = false }
     }

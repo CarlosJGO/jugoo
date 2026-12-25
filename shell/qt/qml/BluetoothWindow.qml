@@ -10,6 +10,7 @@ AnchoredPanelWindow {
     id: win
     panelView: "bluetooth"
     panelPlacement: placement
+    panelItem: panel
     objectName: "jugoo-qt-bluetooth"
     title: "Jugoo Qt Bluetooth Panel"
     color: "transparent"
@@ -113,6 +114,7 @@ AnchoredPanelWindow {
         pairingCode.clear()
         placement = JSON.parse(CenterApi.bluetoothAnchorJson || "{}")
         reload()
+        emerge()
         visible = true
         raise()
         requestActivate()
@@ -120,6 +122,7 @@ AnchoredPanelWindow {
     }
     function dismiss() {
         pairingCode.clear()
+        if (CenterApi.animateClose && CenterApi.view === "bluetooth" && visible && submerge()) return
         if (CenterApi.animateClose && CenterApi.view === "bluetooth") { panel.opacity = 0; fade.restart() }
         else { fade.stop(); visible = false }
     }

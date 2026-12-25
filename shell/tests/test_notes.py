@@ -302,6 +302,7 @@ def test_qml_drag_outside_creates_independent_editable_window(tmp_path):
     QTest.keyClick(card,'X');QTest.qWait(400)
     assert any(data.get('kind')=='float_save' and 'X' in data.get('text','') for op,data in calls)
     card.close();QTest.qWait(40)
+    QTest.qWait(700)  # se desclava y cae
     assert not any(w.isVisible() for w in app.topLevelWindows() if w.objectName().startswith('jugoo-qt-quick-note-'))
     assert state['notes']==[note]
     assert not warnings,warnings

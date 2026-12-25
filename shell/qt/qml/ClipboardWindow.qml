@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Jugoo.Center 1.0
 import "components"
 import theme 1.0
+import stage 1.0
 
 // Floating clipboard card — same process as Qt Center; never compositor fullscreen.
 Window {
@@ -31,14 +32,17 @@ Window {
     property int selectedIndex: 0
     property string queryText: ""
 
+    readonly property Item sheet: panel
+
     function present() {
         var scr = win.screen
         if (scr) {
             x = Math.round(scr.virtualX + (scr.width - shellWidth) / 2)
             y = Math.round(scr.virtualY + (scr.height - shellHeight) / 2)
         }
-        if (!visible)
-            visible = true
+        if (!visible || emergence.leaving)
+            emergence.appear()
+        visible = true
         raise()
         requestActivate()
         Qt.callLater(function () {
@@ -50,7 +54,16 @@ Window {
     }
 
     function dismiss() {
+        if (visible && CenterApi.animateClose && emergence.leave()) return
         visible = false
+    }
+    Emerge {
+        id: emergence
+        objectName: "emerge"
+        panel: win.sheet
+        target: "clipboard"
+        blurred: win.title
+        onGone: win.visible = false
     }
 
     function reload() {

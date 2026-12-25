@@ -116,12 +116,13 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     if radial_available:
         engine.load(QUrl.fromLocalFile(str(qml_root / "RadialLauncherWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "BarWindow.qml")))
+        engine.load(QUrl.fromLocalFile(str(qml_root / "StageWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "TrayMenuWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "AppDockWindow.qml")))
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (21 if radial_available else 17):
+    if len(roots) < (22 if radial_available else 17):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,
@@ -161,6 +162,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setTitle(TITLE_QT_NETWORK)
         elif name == "jugoo-qt-tray-menu":
             obj.setTitle("Jugoo Qt Tray Menu")
+        elif name == "jugoo-qt-stage":
+            obj.setTitle("Jugoo Qt Stage")
         elif name == "jugoo-qt-bar":
             obj.setTitle("Jugoo Qt Bar")
         elif name == "jugoo-qt-radial":

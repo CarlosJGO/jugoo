@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "components"
 
 // «¿Mantener el cambio?» tras desactivar un monitor. Sale en un monitor que
@@ -31,21 +32,28 @@ Window {
     property real fraction: 1
 
     function sync() {
-        trial = JSON.parse(CenterApi.monitorTrialJson || "{}")
+        var next = JSON.parse(CenterApi.monitorTrialJson || "{}")
+        // Answered, it still says which one it was while it goes.
+        trial = next.token ? next : Object.assign({}, trial, {token: ""})
         if (trial.token) {
             deadline = Date.now() + trial.seconds * 1000
             remaining = Math.ceil(trial.seconds)
             fraction = 1
+            cable.dropped = false
             showDelay.restart()
         } else {
             showDelay.stop()
-            visible = false
+            if (visible) cable.leave()
         }
     }
-    function resolve(keep) { CenterApi.resolveMonitorTrial(keep) }
+    function resolve(keep) {
+        if (!trial.token) return
+        cable.dropped = keep
+        CenterApi.resolveMonitorTrial(keep)
+    }
 
     // Deja que el monitor desaparezca antes de elegir dónde mostrarse.
-    Timer { id: showDelay; interval: 350; onTriggered: { win.visible = true; revertButton.forceActiveFocus() } }
+    Timer { id: showDelay; interval: 350; onTriggered: { if (!win.visible || cable.leaving) cable.arrive(); win.visible = true; revertButton.forceActiveFocus() } }
     Timer {
         running: !!win.trial.token
         interval: 100
@@ -65,7 +73,16 @@ Window {
     }
     Component.onCompleted: { Theme.applyJson(CenterApi.themeJson); sync() }
 
+    Unplug {
+        id: cable
+        objectName: "cable"
+        z: 1
+        anchors.fill: parent
+        card: panel
+        onGone: win.visible = false
+    }
     Rectangle {
+        id: panel
         anchors.fill: parent
         radius: Theme.r(16)
         color: Theme.c("background", "#12101f")

@@ -4,6 +4,7 @@ import QtQuick.Shapes
 import QtQuick.Window
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "components"
 import "crono"
 
@@ -38,6 +39,7 @@ Window {
     readonly property var wheels: [hours, minutes, secs]
 
     function present(focus) {
+        if (emergence.leaving) emergence.play(false)
         visible = true
         raise()
         if (focus) { keys.forceActiveFocus(); activation.restart() }
@@ -54,7 +56,7 @@ Window {
             else CronoApi.takeFocus()
         }
     }
-    function dismiss() { endTyping(); activation.stop(); visible = false }
+    function dismiss() { endTyping(); activation.stop(); CronoApi.setWindowVisible(false); if (!visible || !emergence.leave()) visible = false }
 
     function pick(index) { endTyping(); part = Math.max(0, Math.min(2, index)) }
     function type(digit) {
@@ -82,13 +84,26 @@ Window {
     Timer { id: typing; interval: 1200; onTriggered: { win.typed = ""; win.clock.release() } }
 
     onVisibleChanged: CronoApi.setWindowVisible(visible)
+    Emerge {
+        id: emergence
+        objectName: "emerge"
+        panel: card
+        target: "crono"
+        blurred: win.title
+        onGone: win.visible = false
+    }
     // Accepted: closing only hides it, and refusing would also cancel the quit of the whole process.
     onClosing: dismiss()
     Component.onCompleted: Theme.applyJson(CenterApi.themeJson)
     Connections {
         target: CenterApi
         function onThemeJsonChanged() { Theme.applyJson(CenterApi.themeJson) }
-        function onCronoToggled() { if (win.visible) win.dismiss(); else win.present(true) }
+        function onCronoToggled(x, y) {
+            if (win.visible && !emergence.leaving) { win.dismiss(); return }
+            var bar = CenterApi.barScreen
+            if (bar) emergence.open(x - bar.geometry.x, y - bar.geometry.y, win.width)
+            win.present(true)
+        }
     }
     Connections {
         target: CronoApi

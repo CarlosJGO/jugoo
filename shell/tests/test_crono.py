@@ -16,7 +16,7 @@ from shell.qt.host.crono import QtCronoWindow, duration_text
 from shell.qt.runtime.api import CenterApi
 from shell.qt.runtime.crono import Contador, CronoApi
 from shell.servicios.audio import chasquido
-from shell.tests.qt_support import gui_application
+from shell.tests.qt_support import esperar, gui_application
 from shell.tests.test_qt_bar import bar  # noqa: F401  (fixture)
 
 ROOT = Path(__file__).resolve().parents[1] / "qt" / "qml"
@@ -194,6 +194,8 @@ def ventana(crono, reloj):
     win = engine.rootObjects()[0]
     api._handle_push(Message(op="crono.toggle", payload={}))
     QTest.qWaitForWindowActive(win)
+    salida = win.findChild(QObject, "emerge")
+    assert esperar(lambda: not salida.property("busy"), 3000)
     yield SimpleNamespace(win=win, api=api, crono=crono, reloj=reloj)
     assert not warnings, warnings
     engine.deleteLater()
@@ -230,6 +232,7 @@ def test_qml_solo_se_cierra_a_proposito(ventana):
     assert not win.isVisible() and not ventana.crono._window_visible
     ventana.api._handle_push(Message(op="crono.toggle", payload={}))
     assert win.isVisible()
+    assert esperar(lambda: not win.findChild(QObject, "emerge").property("busy"))
     QTest.mouseClick(win, Qt.MouseButton.LeftButton, pos=_centro(win, "crono-close"))
     assert not win.isVisible()
 

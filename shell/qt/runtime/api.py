@@ -58,7 +58,8 @@ class CenterApi(QObject):
     # Answer of weatherSearch(), from its thread: {"query", "results", "error"}.
     weatherSearchDone = pyqtSignal(str)
     # Right click on the clock: open or close the timer/stopwatch window.
-    cronoToggled = pyqtSignal()
+    cronoToggled = pyqtSignal(int, int)
+    stageFall = pyqtSignal(str, int, int)
     radialJsonChanged = pyqtSignal()
     notificationPopupHeightChanged = pyqtSignal()
     notificationsJsonChanged = pyqtSignal()
@@ -294,6 +295,24 @@ class CenterApi(QObject):
         from PyQt6.QtCore import QPoint
         fallback = QGuiApplication.screenAt(QPoint(*origin)) if origin else None
         return next((screen for screen in screens if screen.name() == name), fallback or QGuiApplication.primaryScreen())
+
+    @pyqtSlot(str, bool)
+    def glass(self, title: str, on: bool) -> None:
+        """Blur behind an ordinary window; its rule (SHELL-QT-EMERGE) maps it without."""
+        self._window_prop(title, "no_blur", not on)
+
+    @pyqtSlot(str, bool)
+    def shade(self, title: str, on: bool) -> None:
+        """The shadow of a loose note (SHELL-QT-QUICK-NOTE), as ``glass``."""
+        self._window_prop(title, "no_shadow", not on)
+
+    @staticmethod
+    def _window_prop(title: str, prop: str, value: bool) -> None:
+        from PyQt6.QtGui import QGuiApplication
+        if QGuiApplication.platformName() != "wayland":
+            return
+        from .crono import hyprctl
+        hyprctl("dispatch", f'hl.dsp.window.set_prop({{ window = "title:^{title}.*$", prop = "{prop}", value = "{int(value)}" }})')
 
     @pyqtSlot(int, int, result=QMargins)
     def trayMenuMargins(self, left, top):
@@ -1464,8 +1483,11 @@ class CenterApi(QObject):
         if op == "network.changed":
             self._apply_network(payload)
             return
+        if op == "stage.fall":
+            self.stageFall.emit(str(payload.get("target", "")), int(payload.get("x", 0)), int(payload.get("y", 0)))
+            return
         if op == "crono.toggle":
-            self.cronoToggled.emit()
+            self.cronoToggled.emit(int(payload.get("x", 0)), int(payload.get("y", 0)))
             return
         if op == "weather.changed":
             self._apply_weather(payload)
@@ -1697,17 +1719,21 @@ class CenterApi(QObject):
                     window.requestActivate()
                     window.raise_()
             elif is_center:
-                window.setVisible(show_center)
+                # QML hides them once they have gone back where they came from.
+                if show_center or not self._animate_close:
+                    window.setVisible(show_center)
                 if show_center:
                     window.requestActivate()
                     window.raise_()
             elif is_clipboard:
-                window.setVisible(show_clipboard)
+                if show_clipboard or not self._animate_close:
+                    window.setVisible(show_clipboard)
                 if show_clipboard:
                     window.requestActivate()
                     window.raise_()
             elif is_emoji:
-                window.setVisible(show_emoji)
+                if show_emoji or not self._animate_close:
+                    window.setVisible(show_emoji)
                 if show_emoji:
                     window.requestActivate()
                     window.raise_()

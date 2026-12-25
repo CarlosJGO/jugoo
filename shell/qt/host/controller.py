@@ -75,10 +75,6 @@ class QtCenterHost:
         enabled: bool = False,
         theme_colors: Callable[[], dict[str, str]] | None = None,
     ) -> None:
-        from .close_effects import QtCloseEffects
-
-        self._close_effects = QtCloseEffects(self._dispatch_main)
-        self._toast_close_effects: dict[int, QtCloseEffects] = {}
         self._event_bus = event_bus
         self._applications = applications
         self._settings = settings_manager
@@ -199,10 +195,6 @@ class QtCenterHost:
         if getattr(self, "_theme_push_source", 0) and GLib is not None:
             GLib.source_remove(self._theme_push_source)
             self._theme_push_source = 0
-        self._close_effects.cancel()
-        for closer in self._toast_close_effects.values():
-            closer.cancel()
-        self._toast_close_effects.clear()
         self._event_bus.unsubscribe("theme_changed", self._on_theme_changed)
         self._event_bus.unsubscribe(APPLICATIONS_CHANGED, self._on_apps_changed)
         self._event_bus.unsubscribe(SETTINGS_CHANGED, self._on_settings_changed)
@@ -231,6 +223,11 @@ class QtCenterHost:
         self._server.stop()
         stop_qt_center()
 
+    def showing(self, view: str) -> bool:
+        # Only treat as open when we have a live bridge client. A stale _visible
+        # (Esc hid UI but hide IPC failed) would otherwise call hide forever.
+        return bool(self._visible and self._server.client_count > 0 and self._current_view == view)
+
     def toggle(
         self,
         *,
@@ -238,9 +235,7 @@ class QtCenterHost:
         category: str | None = None,
         anchor: dict[str, Any] | None = None,
     ) -> None:
-        # Only treat as open when we have a live bridge client. A stale _visible
-        # (Esc hid UI but hide IPC failed) would otherwise call hide forever.
-        if self._visible and self._server.client_count > 0 and self._current_view == view:
+        if self.showing(view):
             self.hide()
             return
         self._visible = False
@@ -257,7 +252,6 @@ class QtCenterHost:
             return
         if getattr(self, "radial", None) is not None:
             self.radial.close(immediate=True)
-        self._close_effects.cancel()
         if view == "clipboard" and self._on_clipboard_prepare is not None:
             self._on_clipboard_prepare()
         if view == "emoji" and self._on_emoji_prepare is not None:
@@ -300,15 +294,8 @@ class QtCenterHost:
         self._deliver_show(payload, generation, attempt=0)
 
     def hide(self, *, animate: bool = True) -> None:
-        if self._close_effects.pending:
-            if animate:
-                return
-            self._close_effects.cancel()
-        was_visible = self._visible and bool(self._server.client_count)
-        titles = self._visible_card_titles() if was_visible else ()
         self._pending_show = None
         self._show_generation += 1
-        generation = self._show_generation
         self._visible = False
         self._open_group_ids = ()
         self._notifications_anchor = None
@@ -321,27 +308,15 @@ class QtCenterHost:
         theme = active_theme()
         motion_enabled = theme is None or theme.animation.enabled
 
-        def finish(effect_ready: bool) -> None:
-            if generation == self._show_generation and self._server.client_count:
-                self._server.broadcast(Message(op="hide", payload={
-                    "immediate": effect_ready or not animate or not motion_enabled,
-                }))
-
-        close_options = {}
-        if self._current_view in _ANCHORED_PANELS:
-            panel = getattr(self, self._current_view, None)
-            if panel is not None and panel.geometry and titles:
-                close_options["card_rects"] = {titles[0]: tuple(panel.geometry[key] for key in ("x", "y", "width", "height"))}
-        if animate and motion_enabled and titles and self._close_effects.start(titles, finish, **close_options):
-            return
-        finish(False)
+        # QML plays the way out of each window (qml/stage).
+        self._server.broadcast(Message(op="hide", payload={"immediate": not animate or not motion_enabled}))
 
     def _visible_card_titles(self) -> tuple[str, ...]:
         from ...identity import (TITLE_QT_CENTER, TITLE_QT_CLIPBOARD, TITLE_QT_EMOJI,
                                  TITLE_QT_NOTIFICATIONS, TITLE_QT_NOTIFICATION_DECK)
 
         if self._current_view in {"steam", "notes"}:
-            return ()  # Native edge slide owns its closing animation.
+            return ()  # Fullscreen layers: they see clicks outside by themselves.
         if self._current_view == "notifications":
             return (TITLE_QT_NOTIFICATIONS, TITLE_QT_NOTIFICATION_DECK) if self._open_group_ids else (TITLE_QT_NOTIFICATIONS,)
         if self._current_view == "power":
@@ -369,6 +344,11 @@ class QtCenterHost:
         """Compatibility alias for the shared Qt outside-click handler."""
         self.dismiss_outside()
 
+    def _bar_button(self, view: str) -> tuple | None:
+        """Where the bar button of a window without anchor is, in global px."""
+        anchors = getattr(getattr(self, "bar", None), "_anchors", {})
+        return getattr(anchors.get(view), "_jugoo_qt_geometry", None)
+
     def dismiss_outside(self) -> None:
         """Probe compositor geometry off-thread for every visible Qt picker."""
         if self._current_view in {"steam", "notes"}:
@@ -388,6 +368,10 @@ class QtCenterHost:
         def probe() -> None:
             point = hyprland_cursor_position()
             if point is None:
+                return
+            # The button that opened it closes it: closing here too would open it again.
+            button = self._bar_button(view)
+            if button and button[0] <= point[0] < button[0] + button[2] and button[1] <= point[1] < button[1] + button[3]:
                 return
             if view == "notifications":
                 if notification_point_inside(point, anchor, deck_open):
@@ -437,6 +421,8 @@ class QtCenterHost:
             # Spawn rules must land before the Qt toplevel maps.
             if view == "notifications":
                 self._place_notifications_popup(payload.get("anchor"))
+                if self._notifications_anchor:
+                    payload["anchor"] = dict(self._notifications_anchor)
             if view in _ANCHORED_PANELS:
                 panel = getattr(self, view)
                 payload["anchor"] = panel.place(payload.get("anchor"))
@@ -912,35 +898,6 @@ class QtCenterHost:
         theme = active_theme()
         return theme.animation.enabled if theme is not None else config.SHELL_ANIMATIONS_ENABLED
 
-    def animate_toast_close(self, note_id: int, on_ready: Callable[[bool], None]):
-        from .close_effects import QtCloseEffects
-        from ...ui.theme import active_theme
-
-        theme = active_theme()
-        if theme and not theme.animation.enabled:
-            on_ready(True)
-            return None
-        if not self._server.client_count:
-            return None
-        for stale_id, stale in tuple(self._toast_close_effects.items()):
-            if not stale.pending:
-                self._toast_close_effects.pop(stale_id, None)
-        previous = self._toast_close_effects.pop(note_id, None)
-        if previous:
-            previous.cancel()
-        closer = QtCloseEffects(self._dispatch_main)
-        self._toast_close_effects[note_id] = closer
-
-        def finish(success: bool) -> None:
-            if self._toast_close_effects.get(note_id) is closer:
-                self._toast_close_effects.pop(note_id, None)
-                on_ready(success)
-
-        if closer.start((self._toast_manager.toast_title(note_id),), finish):
-            return closer
-        self._toast_close_effects.pop(note_id, None)
-        return None
-
     def publish_volume_osd(self, payload: dict[str, Any]) -> None:
         """The passive layer anchors itself; no xdg spawn, move or resize calls."""
         if not self._enabled:
@@ -1090,7 +1047,7 @@ class QtCenterHost:
             y=top,
             width=width,
             height=height,
-            no_anim=not self._native_entry_enabled(),
+            no_anim=True,  # it comes out of its bar icon (qml/stage)
         )
         schedule_hyprland_popup_box(
             TITLE_QT_NOTIFICATIONS,

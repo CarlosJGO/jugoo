@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "components"
 
 Window {
@@ -30,26 +31,36 @@ Window {
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
     property var state: ({visible: false, percent: 0, muted: false, device: ""})
-    property bool showing: false
+    readonly property bool showing: visible && !meter.leaving
     // The same window tells volume and screen brightness, whichever changed last.
     readonly property bool brightness: state.kind === "brightness"
     readonly property bool motion: state.animations !== false
     readonly property color levelColor: state.muted ? Theme.c("text_muted")
                                         : state.percent > 100 ? Theme.c("warning") : Theme.c("accent")
 
+    signal pulse()
+
     function reload() {
+        var before = state
         state = JSON.parse(CenterApi.volumeOsdJson || "{}")
+        if (state.visible && (state.percent !== before.percent || state.muted !== before.muted)) pulse()
         if (state.visible) {
-            hideTimer.stop()
+            if (!showing) meter.arrive()
             visible = true
-            showing = true
-        } else {
-            showing = false
-            if (motion) hideTimer.restart()
-            else visible = false
-        }
+        } else if (showing) meter.leave()
     }
-    Timer { id: hideTimer; interval: 170; onTriggered: win.visible = false }
+    Meter {
+        id: meter
+        objectName: "meter"
+        z: 1
+        anchors.fill: parent
+        card: card
+        still: !win.motion
+        sun: win.brightness
+        level: win.state.muted ? 0 : (win.state.percent || 0) / 100
+        ink: win.levelColor
+        onGone: win.visible = false
+    }
     Connections {
         target: CenterApi
         function onVolumeOsdJsonChanged() { win.reload() }
@@ -71,11 +82,6 @@ Window {
         }
 
         border.color: Theme.c("border")
-        opacity: win.showing ? 1 : 0
-        scale: win.showing ? 1 : 0.96
-        Behavior on opacity { NumberAnimation { duration: win.motion ? Theme.duration(160) : 0; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: win.motion ? Theme.duration(180) : 0; easing.type: Easing.OutCubic } }
-
         RowLayout {
             anchors.fill: parent
             anchors.margins: 18
@@ -85,6 +91,23 @@ Window {
                 Layout.preferredHeight: 44
                 radius: Theme.r(15)
                 color: Theme.surface("surface_alt")
+                // Each change is a beat of the cone; muted, it shakes its head.
+                Connections {
+                    target: win
+                    function onPulse() { if (win.motion && Theme.animations && !win.brightness) (win.state.muted ? shake : beat).restart() }
+                }
+                SequentialAnimation {
+                    id: beat
+                    NumberAnimation { target: speaker; property: "scale"; to: 1.28; duration: Theme.duration(45); easing.type: Easing.OutQuad }
+                    NumberAnimation { target: speaker; property: "scale"; to: 1; duration: Theme.duration(150); easing.type: Easing.OutBack }
+                }
+                SequentialAnimation {
+                    id: shake
+                    loops: 2
+                    NumberAnimation { target: speaker; property: "rotation"; to: 16; duration: Theme.duration(45) }
+                    NumberAnimation { target: speaker; property: "rotation"; to: -16; duration: Theme.duration(80) }
+                    NumberAnimation { target: speaker; property: "rotation"; to: 0; duration: Theme.duration(45) }
+                }
                 // Vector speaker: crisp and monochrome at any output scale.
                 Canvas {
                     id: speaker
@@ -127,6 +150,8 @@ Window {
                     anchors.centerIn: parent
                     width: 26; height: 26
                     visible: win.brightness
+                    rotation: 1.8 * percent     // turned like a knob
+                    Behavior on rotation { NumberAnimation { duration: win.motion ? Theme.duration(160) : 0; easing.type: Easing.OutCubic } }
                     property color ink: win.levelColor
                     property int percent: win.state.percent || 0
                     onInkChanged: requestPaint()

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "components"
 
 Window {
@@ -12,7 +13,21 @@ Window {
     color: "transparent"
     transientParent: null
     flags: Qt.FramelessWindowHint
-    visible: !!state.visible && CenterApi.connected
+    visible: false
+    readonly property bool wanted: !!state.visible && CenterApi.connected
+    onWantedChanged: {
+        if (!wanted) { if (!visible || !emergence.leave()) visible = false; return }
+        if (!visible || emergence.leaving) emergence.appear(anchor[0] + anchor[2] / 2 - (screen ? screen.virtualX : 0) - left)
+        visible = true
+    }
+    Emerge {
+        id: emergence
+        objectName: "emerge"
+        panel: win.sheet
+        target: "tray"
+        onGone: win.visible = false
+    }
+    readonly property Item sheet: panel
     width: 270
     height: Math.min((screen ? screen.height : 1080) - top - 8, Math.max(50, body.height + 16))
     LayerShell.Window.scope: "shell-tray-menu"
@@ -20,7 +35,7 @@ Window {
     LayerShell.Window.screen: CenterApi.barScreen
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
     LayerShell.Window.exclusionZone: -1
-    LayerShell.Window.keyboardInteractivity: visible ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
+    LayerShell.Window.keyboardInteractivity: wanted ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.margins: CenterApi.trayMenuMargins(left, top)
     property var state: ({visible: false, items: [], anchor: [0,0,1,1]})
     property var path: []
@@ -43,18 +58,21 @@ Window {
     function reload() {
         var next = JSON.parse(CenterApi.barMenuJson || "{}")
         if (next.generation !== state.generation || next.address !== state.address) path = []
+        // Closed, it keeps its rows while it rolls up.
+        if (!next.visible) { state = Object.assign({}, state, {visible: false}); return }
         state = next
         reloadItems()
-        if (visible) { requestActivate(); Qt.callLater(function() { content.forceActiveFocus(); win.report() }) }
+        if (wanted) { requestActivate(); Qt.callLater(function() { content.forceActiveFocus(); win.report() }) }
     }
     function report() {
-        if (visible && screen) event("menu_geometry", {rect: [Math.round(screen.virtualX + left), Math.round(screen.virtualY + top), width, height]})
+        if (wanted && screen) event("menu_geometry", {rect: [Math.round(screen.virtualX + left), Math.round(screen.virtualY + top), width, height]})
     }
     onHeightChanged: Qt.callLater(report)
     onVisibleChanged: if (visible) Qt.callLater(report)
     Connections { target: CenterApi; function onBarMenuJsonChanged() { win.reload() } }
     Component.onCompleted: reload()
     Rectangle {
+        id: panel
         anchors.fill: parent
         radius: Theme.r(12); color: "transparent"
         border.width: 1

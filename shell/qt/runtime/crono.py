@@ -24,13 +24,18 @@ def _boottime_ms() -> int:
     return time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1_000_000
 
 
-def _hyprland_focus() -> None:
-    # Hyprland matches the whole title, which ends with the application's name.
+def hyprctl(*arguments: str) -> None:
+    """Without waiting for it."""
     process = QProcess()
     process.setProgram("hyprctl")
-    process.setArguments(["dispatch", f'hl.dsp.focus({{ window = "title:^{TITLE_QT_CRONO}.*$" }})'])
+    process.setArguments(list(arguments))
     process.setStandardOutputFile(QProcess.nullDevice())
     process.startDetached()
+
+
+def _hyprland_focus() -> None:
+    # Hyprland matches the whole title, which ends with the application's name.
+    hyprctl("dispatch", f'hl.dsp.focus({{ window = "title:^{TITLE_QT_CRONO}.*$" }})')
 
 
 class Contador(QObject):

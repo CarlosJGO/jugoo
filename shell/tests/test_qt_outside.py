@@ -42,6 +42,19 @@ def test_inside_stays_open_and_outside_uses_the_existing_close_path(probe, view)
     host.hide.assert_called_once_with()
 
 
+def test_the_gear_that_opened_settings_is_not_outside(probe):
+    """Its click closes them; closing here too made that click open them again."""
+    host, point, _rect, pending = probe
+    host._current_view = "settings"
+    host.bar = SimpleNamespace(_anchors={"settings": SimpleNamespace(_jugoo_qt_geometry=(1268, 6, 29, 40))})
+    point.return_value = (1280, 20)
+    host.dismiss_outside()
+    assert not pending
+    host._current_view = "search"  # for any other window it is
+    host.dismiss_outside()
+    assert len(pending) == 1
+
+
 def test_unknown_geometry_and_unknown_pointer_do_not_close(probe):
     host, point, rect, pending = probe
     rect.return_value = None

@@ -29,7 +29,7 @@ class QtCronoWindow:
                                               preferred_width=WIDTH, preferred_height=HEIGHT)
         publish_absolute_spawn(title=qt_compositor_title(TITLE_QT_CRONO), x=box["x"], y=box["y"],
                                width=WIDTH, height=HEIGHT, no_anim=True)
-        self.host._server.broadcast(Message(op="crono.toggle", payload={}))
+        self.host._server.broadcast(Message(op="crono.toggle", payload={"x": box["x"], "y": box["y"]}))
 
     def handle(self, payload):
         self.post(app_name="Jugoo", summary="Se acabó el tiempo",

@@ -26,11 +26,51 @@ Hyprland no debe animar estas layers (`layers` → `slide` las hace “caer” d
 
 ## Salida desde la barra
 
-Los popups anclados a un bloque de la barra son ventanas normales. Jugoo publica su sitio (centrado en el bloque si cabe, y por debajo de la barra) y Hyprland las coloca y anima la entrada y la salida (`jugoo_popup_place.lua`, `popin`). Las puertas centradas no entran aquí. Las notificaciones agrupadas salen en una carta aparte, detrás del popup, que nunca se mueve ni cambia de tamaño. Detalle en [10-Ventana-de-grupo-tipo-mazo](10-Ventana-de-grupo-tipo-mazo.md).
+Los popups anclados a un bloque de la barra son ventanas normales. Jugoo publica su sitio (centrado en el bloque si cabe, y por debajo de la barra) y Hyprland las coloca y, si son GTK, anima la entrada y la salida (`jugoo_popup_place.lua`, `popin`). Las puertas centradas no entran aquí. Las notificaciones agrupadas salen en una carta aparte, detrás del popup, que nunca se mueve ni cambia de tamaño. Detalle en [10-Ventana-de-grupo-tipo-mazo](10-Ventana-de-grupo-tipo-mazo.md).
 
 - **Hover**: el popup y la carta forman una sola región, comprobada con la posición del cursor que da Hyprland. Los huecos entre tarjetas no la cortan; salir de ella devuelve la carta tras un margen corto.
 - **Foco**: la carta recibe el puntero (rueda incluida) pero no el foco de teclado (`no_follow_mouse`), así que el borde del popup no cambia al cruzar.
 - **Movimiento**: lo hace Hyprland con `windowsMove`; Jugoo envía una sola orden por salida o vuelta.
+
+## Las ventanas salen de su icono
+
+Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace lo mismo al revés hasta volver a ser su icono.
+
+| Ventana | Acto (`qml/stage/acts/`) |
+|---|---|
+| Notificaciones | `Fall`: el altavoz cae y del golpe sale la ventana |
+| Red | `Waves`: el icono se vuelve antena (y lo sigue siendo mientras está abierta) y sus ondas descubren la ventana |
+| Bluetooth | `Pair`: se parte en dos que se emparejan con un haz, y el haz despliega la ventana |
+| Tareas | `Build`: la nota se despliega vacía y sus piezas llegan una a una |
+| Clima | `Sky`: el cielo de ahora: sol, estrellas, lluvia, nieve, rayos o niebla |
+| Energía | `Crt`: una chispa la enciende como una tele vieja |
+| Configuración | `Rack`: el engranaje rueda por el borde y saca la ventana como una cremallera |
+| Cronómetro | `Hand`: una aguja da la vuelta y la va dejando ver |
+| Calendario, memoria, centro de control (GTK) | `Leaves`, `Bits`, `Tiles`: solo lo que hace su icono; la ventana la abre Hyprland |
+| Multimedia (GTK) | `Staff`: un pentagrama con sus notas sale del reproductor |
+| Búsqueda | `Lens`: una lupa busca por la pantalla y su cristal se abre hasta ser la ventana |
+| Portapapeles | `Paste`: el puntero arrastra una selección y Ctrl+V la pega ahí; al cerrar, Ctrl+X |
+| Emojis | `Pop`: una carita se infla y estalla en emojis; al cerrar se los traga |
+| Steam | `Blocks`: el panel se construye con bloques que caen |
+| Notas | `Scribble`: un lápiz garabatea el tablero; al cerrar, su goma lo borra |
+| Menú de bandeja | `Blind`: una persiana con su cordón |
+| Avisos | `stage/Letter.qml`: un sobre se abre y saca la carta; al irse se dobla en avión de papel. A pantalla completa, tres puntos que se abren en el texto |
+| Volumen y brillo | `stage/Meter.qml`: las barras de un ecualizador suben y son la tarjeta, encendidas hasta el nivel que hay; el brillo, un sol que la descubre con sus rayos. Cada cambio es un latido del altavoz |
+| Barrita de apps | `stage/Pier.qml`: es un muelle: sus tablas salen del borde, antes las de junto al ratón, y cada app atraca balanceándose |
+| Notas flotantes | `stage/Pinned.qml`: se clavan con su alfiler y se balancean; al cerrar se desclavan y caen, o acaban en una bola de papel si estaban vacías |
+| Quitar un monitor | `stage/Unplug.qml`: un enchufe se suelta y la pregunta sale entre los dos cabos; si se vuelve a activar, se enchufa con su chispa; si no, los cables caen |
+| Audio de un workspace (GTK) | `Deck`: sus ventanas salen en abanico, con sus iconos, y caen en el panel |
+| Radial | el cohete, en `RadialLauncherWindow.qml` |
+
+- [`Stage.qml`](../../shell/qt/qml/stage/Stage.qml): la tabla `acts` (duraciones; `out`: el icono falta de la barra mientras la ventana está abierta; `disguise`: icono que se pone) y un único reloj, `clock`, que va hacia delante o hacia atrás. Se puede dar la vuelta a mitad.
+- **Sin icono** (`alone`: búsqueda, portapapeles, emojis, Steam, notas, bandeja): todo pasa dentro de la ventana, con `Emerge.appear()`. El acto lee el tamaño del panel en vivo, porque la primera vez la ventana aún no lo tiene. Búsqueda y Configuración comparten ventana: `Emerge.become()` cambia de acto.
+- **Lo que llega solo** (avisos, volumen, notas, muelle, monitor): cada uno es un [`Solo.qml`](../../shell/qt/qml/stage/Solo.qml), con su propio reloj, porque pueden coincidir varios y con otra ventana abriéndose. `arrive()` y `leave()` se pueden cruzar a mitad; `mask` funciona como en un acto; `gone` avisa de que ya se puede ocultar la ventana.
+- **Clic fuera**: el botón de la barra que abrió la ventana no cuenta como fuera (`QtCenterHost._bar_button`); si contara, el mismo clic la cerraría y la volvería a abrir.
+- **Un acto nuevo**: un archivo basado en `Act.qml`, dibujado en px de la pantalla en función de `cue` (parte del icono) y `t` (parte de la ventana). Se pinta dos veces, en [`StageWindow.qml`](../../shell/qt/qml/StageWindow.qml) (franja de la barra) y en la ventana ([`Emerge.qml`](../../shell/qt/qml/stage/Emerge.qml)). `mask` dice qué se ve del panel; `growX/growY`, su tamaño (nunca más de 1). Dentro de `mask`, ocultar con `opacity`: `visible` no se nota en una capa oculta.
+- **Sin esperas**: el icono sale en cuanto su capa está en pantalla; solo si llega antes que la ventana la espera. El teclado es de la ventana desde el principio. Si algo falla, la ventana se abre igual.
+- **Hyprland**: capas y ventanas llevan `no_anim`. Una ventana normal vacía se difumina entera, por eso nacen con `no_blur` (`SHELL-QT-EMERGE`) y `CenterApi.glass` lo cambia al terminar y al cerrar. Las notas flotantes, igual con la sombra (`CenterApi.shade`).
+- Hyprland compara el título entero, y Qt le añade « — Jugoo Qt Center»: las reglas terminan en `.*$`.
+- Las ventanas Qt ya no se desintegran al cerrar; ese ajuste queda solo para los popups GTK. Con las animaciones apagadas o la barra escondida, abren y cierran como siempre.
 
 ## Cronómetro y temporizador: una ventana que no se cierra sola
 

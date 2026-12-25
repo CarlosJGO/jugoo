@@ -516,6 +516,9 @@ class ShellApplication(Gtk.Window):
         self.power_widget.toggle_menu()
 
     def toggle_launcher(self) -> None:
+        if self.qt_center.showing("search"):
+            self.qt_center.hide()
+            return
         self.ai_prompt_controller.close()
         self.pickers_controller.close_pickers()
         self.steam_controller.close_panel()
@@ -710,6 +713,10 @@ class ShellApplication(Gtk.Window):
         self.media_controller.toggle_popup()
 
     def toggle_settings(self) -> None:
+        # Before closing the rest, which would hide it and make this open it again.
+        if self.qt_center.showing("settings"):
+            self.qt_center.hide()
+            return
         self.ai_prompt_controller.close()
         self.pickers_controller.close_pickers()
         self.steam_controller.close_panel()

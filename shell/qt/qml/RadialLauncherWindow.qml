@@ -4,6 +4,7 @@ import QtQuick.Shapes
 import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "components"
 
 Window {
@@ -67,17 +68,24 @@ Window {
             beam.aim(true)
             dispatched = false
             CenterApi.prepareRadialWindow(win)
+            boardRocket()
             visible = true
             interaction.forceActiveFocus()
         } else {
             state = next
         }
         opening = !!next.visible
+        if (opening && pad && !next.immediate) { boarding = true; lateBoarding.restart(); update(); ignite(false); return }
+        boarding = false
         animateTo(opening ? 1 : 0, !!next.immediate)
+        if (!opening) flyRocket(0, animation.duration)
     }
     function animateTo(target, immediate) {
         animation.stop()
-        var duration = immediate ? 0 : Math.round((state.duration || 0) * Math.abs(target - progress))
+        animation.easing.type = opening && pad ? Easing.OutCubic : Easing.InOutSine
+        var duration = immediate ? 0 : Math.round((state.duration || 0) * Math.abs(target - progress)
+            // The time the rocket took to leave, so that the menu is not later for it.
+            * (opening && pad ? 0.75 : 1))
         if (duration <= 0 || progress === target) {
             progress = target
             finish()
@@ -92,6 +100,7 @@ Window {
         if (!opening) {
             rememberSelection()
             visible = false
+            landRocket()
         }
         if (session >= 0)
             CenterApi.radialEvent("finished", "", opening)
@@ -129,6 +138,70 @@ Window {
         if (icon.indexOf("/") === 0) return "file://" + icon
         return "image://themeIcon/" + icon
     }
+    // ---- The rocket: the bar's own icon flies to where the menu opens and
+    // goes back when it closes. The disc opens while it is still on its way and
+    // answers from the first moment: nobody waits for the rocket.
+    property var pad: null              // its place in the bar; null: no flight
+    property string rocketPicture: ""
+    property bool framed: false
+    property real flown: 0              // 0 in the bar, 1 at the center of the menu
+    property real tail: 0               // the end of its trail, always behind
+    function boardRocket() {
+        if (Stage.out.radial) return    // opened again while it was coming back
+        rocketFlight.stop()
+        flown = tail = 0
+        rocketPicture = ""
+        framed = false
+        pad = CenterApi.radialScreen === CenterApi.barScreen
+            ? Stage.borrow("radial", function(url) { win.rocketPicture = url; win.ignite(false) }) : null
+    }
+    // On the first frame with the rocket ready, or without it if it is late.
+    property bool boarding: false
+    function ignite(late) {
+        if (!boarding || !late && (!framed || !rocketPicture)) return
+        boarding = false
+        if (rocketPicture) { Stage.leave("radial"); flyRocket(1, Math.round((state.duration || 0) * 0.75)) }
+        headStart.restart()
+    }
+    onFrameSwapped: if (!framed && visible) { framed = true; ignite(false) }
+    Timer { id: lateBoarding; interval: 90; onTriggered: win.ignite(true) }
+    Timer {
+        id: headStart
+        interval: Math.round((win.state.duration || 0) * 0.1)
+        onTriggered: if (win.opening) win.animateTo(1, false)
+    }
+    function flyRocket(target, ms) {
+        rocketFlight.stop()
+        headStart.stop()
+        if (!pad || !rocketPicture || ms <= 0) return
+        rocketFlight.goal = target
+        rocketFlight.ms = ms
+        rocketFlight.start()
+    }
+    function landRocket() {
+        boarding = false
+        headStart.stop(); rocketFlight.stop()
+        Stage.giveBack("radial")
+        pad = null
+        rocketPicture = ""
+    }
+    // It leaves along the bar and then dives to the center.
+    function route(t) {
+        var a = pad || {x: 0, y: 0}, c = {x: geometry.center_x, y: geometry.center_y}
+        var bend = {x: a.x + (c.x - a.x) * 0.7, y: a.y + (c.y - a.y) * 0.12}
+        var u = 1 - t
+        return {x: u * u * a.x + 2 * u * t * bend.x + t * t * c.x, y: u * u * a.y + 2 * u * t * bend.y + t * t * c.y,
+                dx: u * (bend.x - a.x) + t * (c.x - bend.x), dy: u * (bend.y - a.y) + t * (c.y - bend.y)}
+    }
+    ParallelAnimation {
+        id: rocketFlight
+        property real goal: 1
+        property int ms: 0
+        NumberAnimation { target: win; property: "flown"; to: rocketFlight.goal; duration: rocketFlight.ms; easing.type: rocketFlight.goal ? Easing.InOutSine : Easing.OutCubic }
+        NumberAnimation { target: win; property: "tail"; to: rocketFlight.goal; duration: rocketFlight.ms * (rocketFlight.goal ? 2 : 1); easing.type: Easing.InOutSine }
+    }
+    onVisibleChanged: if (!visible) landRocket()
+    Component.onDestruction: Stage.giveBack("radial")
     NumberAnimation {
         id: animation
         target: win; property: "progress"
@@ -347,6 +420,41 @@ Window {
         text: "Sin aplicaciones fijadas"
         color: Theme.c("text_muted"); font.pixelSize: 12
         wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
+    }
+    Repeater {
+        objectName: "radial-trail"
+        model: win.pad ? 24 : 0
+        Image {
+            required property int index
+            readonly property real share: (index + 1) / 24      // 1 next to the rocket
+            readonly property var place: win.route(win.tail + (win.flown - win.tail) * share)
+            visible: Math.abs(win.flown - win.tail) > 0.01
+            width: 10 + 26 * share; height: width
+            x: place.x - width / 2; y: place.y - height / 2
+            sourceSize.width: 96; sourceSize.height: 96
+            source: win.light("glow", Theme.c(index % 4 ? "accent" : "warning"))
+            opacity: 0.7 * share
+        }
+    }
+    Image {
+        id: rocket
+        objectName: "radial-rocket"
+        readonly property var place: win.route(win.flown)
+        // The icon is drawn with its nose at 42 degrees; on the pad it stays so.
+        readonly property real course: {
+            var turn = Math.atan2(place.dx, -place.dy) * 180 / Math.PI - 42 + (rocketFlight.goal ? 0 : 180)
+            turn = turn - 360 * Math.round(turn / 360)
+            return turn * Math.min(1, win.flown / 0.16)
+        }
+        visible: !!win.pad && !!win.rocketPicture && opacity > 0
+        width: win.pad ? win.pad.width : 0; height: win.pad ? win.pad.height : 0
+        x: place.x - width / 2; y: place.y - height / 2
+        rotation: course
+        // Nearer in the middle of its way; at the end it goes into the planet.
+        scale: 1 + 0.9 * Math.sin(Math.PI * Math.min(1, win.flown)) - 0.4 * win.flown
+        opacity: win.flown > 0.88 ? (1 - win.flown) / 0.12 : 1
+        source: win.rocketPicture
+        smooth: true
     }
     MouseArea {
         id: interaction

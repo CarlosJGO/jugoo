@@ -32,6 +32,10 @@ from .window_identity import (
 
 SPAWN_STATE_NAME = "popup-spawn.json"
 
+# Set by the Qt bar: called with (anchor, placement) when a GTK popup is about
+# to open from the bar, so that its icon jumps there.
+on_bar_popup = None
+
 
 @dataclass(frozen=True)
 class SpawnMonitor:
@@ -398,4 +402,7 @@ def publish_popup_spawn(
     write_spawn_payload(placement)
     if notify:
         notify_hyprland_spawn_reload()
+    # An open popup publishes again when its content changes.
+    if origin is not None and on_bar_popup is not None and not window.get_visible():
+        on_bar_popup(anchor, placement)
     return placement.y

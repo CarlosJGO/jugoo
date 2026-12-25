@@ -10,6 +10,7 @@ AnchoredPanelWindow {
     id: win
     panelView: "network"
     panelPlacement: placement
+    panelItem: panel
     objectName: "jugoo-qt-network"
     title: "Jugoo Qt Network Panel"
     color: "transparent"
@@ -118,6 +119,7 @@ AnchoredPanelWindow {
         hotspotPassword.echoMode = TextInput.Password
         placement = JSON.parse(CenterApi.networkAnchorJson || "{}")
         reload()
+        emerge()
         visible = true
         raise()
         requestActivate()
@@ -126,6 +128,7 @@ AnchoredPanelWindow {
     function dismiss() {
         clearWifi()
         hotspotPassword.clear()
+        if (CenterApi.animateClose && CenterApi.view === "network" && visible && submerge()) return
         if (CenterApi.animateClose && CenterApi.view === "network") {
             panel.opacity = 0
             fade.restart()

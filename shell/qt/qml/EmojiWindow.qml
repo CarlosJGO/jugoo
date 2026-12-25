@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Jugoo.Center 1.0
 import "components"
 import theme 1.0
+import stage 1.0
 
 // Floating emoji card — same process as Qt Center; no QML window radius (Hyprland).
 Window {
@@ -31,14 +32,17 @@ Window {
     property int selectedIndex: 0
     property string queryText: ""
 
+    readonly property Item sheet: panel
+
     function present() {
         var scr = win.screen
         if (scr) {
             x = Math.round(scr.virtualX + (scr.width - shellWidth) / 2)
             y = Math.round(scr.virtualY + (scr.height - shellHeight) / 2)
         }
-        if (!visible)
-            visible = true
+        if (!visible || emergence.leaving)
+            emergence.appear()
+        visible = true
         raise()
         requestActivate()
         Qt.callLater(function () {
@@ -50,7 +54,16 @@ Window {
     }
 
     function dismiss() {
+        if (visible && CenterApi.animateClose && emergence.leave()) return
         visible = false
+    }
+    Emerge {
+        id: emergence
+        objectName: "emerge"
+        panel: win.sheet
+        target: "emoji"
+        blurred: win.title
+        onGone: win.visible = false
     }
 
     function reload() {
@@ -86,7 +99,7 @@ Window {
         if (visibleModel.length === 0 || scroller.height <= 0)
             return
         var row = Math.floor(selectedIndex / columns)
-        var cellTop = grid.y + row * grid.cellHeight
+        var cellTop = field.y + row * grid.cellHeight
         var cellBottom = cellTop + grid.cellHeight
         var margin = 6
         var viewTop = scroller.contentY
@@ -315,76 +328,87 @@ Window {
                             visible: win.showRecent() || win.visibleModel.length === 0
                         }
 
-                        GridView {
-                            id: grid
+                        // As tall as all of them, but only those in sight exist: the
+                        // grid travels with the scroll. Making the two thousand at
+                        // once took more than a second the first time.
+                        Item {
+                            id: field
                             width: parent.width
-                            height: Math.max(
-                                cellHeight,
-                                Math.ceil(Math.max(win.visibleModel.length, 1) / win.columns) * cellHeight
-                            )
-                            cellWidth: Math.floor(width / win.columns)
-                            cellHeight: win.cellSize + 4
-                            interactive: false
-                            model: win.visibleModel
-                            currentIndex: win.selectedIndex
-                            clip: true
-                            focus: true
+                            height: Math.ceil(Math.max(win.visibleModel.length, 1) / win.columns) * grid.cellHeight
 
-                            delegate: Item {
-                                width: grid.cellWidth
-                                height: grid.cellHeight
-                                required property var modelData
-                                required property int index
-                                readonly property bool selected: index === win.selectedIndex
+                            GridView {
+                                id: grid
+                                objectName: "emojiGrid"
+                                width: parent.width
+                                height: Math.min(field.height, scroller.height + cellHeight)
+                                y: Math.max(0, Math.min(field.height - height, scroller.contentY - field.y))
+                                onYChanged: contentY = y
+                                onContentYChanged: if (contentY !== y) contentY = y
+                                highlightFollowsCurrentItem: false
+                                cellWidth: Math.floor(width / win.columns)
+                                cellHeight: win.cellSize + 4
+                                interactive: false
+                                model: win.visibleModel
+                                currentIndex: win.selectedIndex
+                                clip: true
+                                focus: true
 
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: win.cellSize
-                                    height: win.cellSize
-                                    radius: Theme.r(8)
-                                    color: selected
-                                           ? Theme.c("accent", "#8b5cf6")
-                                           : (cellMa.containsMouse
-                                              ? Theme.surface("surface_alt")
-                                              : "transparent")
-                                    opacity: selected ? 0.35 : 1.0
-                                }
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData.glyph || ""
-                                    font.pixelSize: 22
-                                }
-                                MouseArea {
-                                    id: cellMa
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    onClicked: win.selectedIndex = index
-                                    onDoubleClicked: {
-                                        win.selectedIndex = index
-                                        win.activateSelected()
+                                delegate: Item {
+                                    width: grid.cellWidth
+                                    height: grid.cellHeight
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool selected: index === win.selectedIndex
+
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: win.cellSize
+                                        height: win.cellSize
+                                        radius: Theme.r(8)
+                                        color: selected
+                                               ? Theme.c("accent", "#8b5cf6")
+                                               : (cellMa.containsMouse
+                                                  ? Theme.surface("surface_alt")
+                                                  : "transparent")
+                                        opacity: selected ? 0.35 : 1.0
+                                    }
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.glyph || ""
+                                        font.pixelSize: 22
+                                    }
+                                    MouseArea {
+                                        id: cellMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onClicked: win.selectedIndex = index
+                                        onDoubleClicked: {
+                                            win.selectedIndex = index
+                                            win.activateSelected()
+                                        }
                                     }
                                 }
-                            }
 
-                            Keys.onPressed: function (event) {
-                                if (event.key === Qt.Key_Up) {
-                                    win.moveGrid(0, -1)
-                                    event.accepted = true
-                                } else if (event.key === Qt.Key_Down) {
-                                    win.moveGrid(0, 1)
-                                    event.accepted = true
-                                } else if (event.key === Qt.Key_Left) {
-                                    win.moveGrid(-1, 0)
-                                    event.accepted = true
-                                } else if (event.key === Qt.Key_Right) {
-                                    win.moveGrid(1, 0)
-                                    event.accepted = true
-                                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                    win.activateSelected()
-                                    event.accepted = true
-                                } else if (event.key === Qt.Key_Escape) {
-                                    CenterApi.requestHide()
-                                    event.accepted = true
+                                Keys.onPressed: function (event) {
+                                    if (event.key === Qt.Key_Up) {
+                                        win.moveGrid(0, -1)
+                                        event.accepted = true
+                                    } else if (event.key === Qt.Key_Down) {
+                                        win.moveGrid(0, 1)
+                                        event.accepted = true
+                                    } else if (event.key === Qt.Key_Left) {
+                                        win.moveGrid(-1, 0)
+                                        event.accepted = true
+                                    } else if (event.key === Qt.Key_Right) {
+                                        win.moveGrid(1, 0)
+                                        event.accepted = true
+                                    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                        win.activateSelected()
+                                        event.accepted = true
+                                    } else if (event.key === Qt.Key_Escape) {
+                                        CenterApi.requestHide()
+                                        event.accepted = true
+                                    }
                                 }
                             }
                         }

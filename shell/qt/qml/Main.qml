@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import Jugoo.Center 1.0
+import stage 1.0
 
 // Floating card — never compositor fullscreen. Use ONLY `visible` (not
 // `visibility`): mixing both breaks reopen after dismiss on Wayland.
@@ -28,12 +29,19 @@ Window {
 
     function present() {
         var scr = win.screen
-        if (scr) {
-            x = Math.round(scr.virtualX + (scr.width - shellWidth) / 2)
-            y = Math.round(scr.virtualY + (scr.height - shellHeight) / 2)
-        }
-        if (!visible)
+        // Kept apart: in Wayland a window does not know where it is, and x and y read 0.
+        var left = scr ? Math.round((scr.width - shellWidth) / 2) : 0
+        var top = scr ? Math.round((scr.height - shellHeight) / 2) : 0
+        if (scr) { x = scr.virtualX + left; y = scr.virtualY + top }
+        if (!visible || emergence.leaving) {
+            emergence.become(CenterApi.view === "settings" && scr && scr.name === CenterApi.barScreen.name ? "settings" : "search")
+            if (emergence.target === "settings")
+                // Hyprland centers it in the room the bar leaves.
+                emergence.open(left, top + (Stage.bar ? Stage.bar.height / 2 : 0), contentWidth, shadowPad)
+            else
+                emergence.appear()
             visible = true
+        }
         raise()
         requestActivate()
         Qt.callLater(function () {
@@ -44,13 +52,23 @@ Window {
     }
 
     function dismiss() {
+        if (visible && CenterApi.animateClose && emergence.leave()) return
         visible = false
     }
 
+    Emerge {
+        id: emergence
+        objectName: "emerge"
+        panel: shell
+        target: "search"
+        blurred: win.title
+        onGone: win.visible = false
+    }
     CenterShell {
         id: shell
         anchors.fill: parent
         anchors.margins: win.shadowPad
+        held: emergence.leaving
         focus: true
     }
 

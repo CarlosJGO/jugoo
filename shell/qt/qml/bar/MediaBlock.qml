@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import theme 1.0
+import stage 1.0
 
 Item {
     id: root
@@ -8,6 +9,10 @@ Item {
     property var bar
     property var payload: ({})
     property real factor: 1
+    // Where its popup's music comes from (stage/Stage.qml).
+    readonly property Item actor: cover.visible ? cover : root
+    readonly property color ink: Theme.c("primary")
+    Component.onCompleted: Stage.enroll("media", root)
     // Full width only while the spectrum has something to draw.
     readonly property bool sounding: !!payload.show_spectrum && !!bar.spectrum && !!bar.spectrum.visible
     property bool expanded: false

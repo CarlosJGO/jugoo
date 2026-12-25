@@ -1,0 +1,10 @@
+singleton Stage 1.0 Stage.qml
+Emerge 1.0 Emerge.qml
+Letter 1.0 Letter.qml
+Act 1.0 Act.qml
+Actor 1.0 Actor.qml
+Solo 1.0 Solo.qml
+Meter 1.0 Meter.qml
+Pier 1.0 Pier.qml
+Unplug 1.0 Unplug.qml
+Pinned 1.0 Pinned.qml

@@ -1,0 +1,479 @@
+"""Cada ventana sale de su icono de la barra a su manera, y al cerrar vuelve a serlo."""
+import os
+from dataclasses import asdict
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import pytest
+from PyQt6.QtCore import Q_ARG, Q_RETURN_ARG, QPointF, QObject, QUrl
+from PyQt6.QtQml import QQmlApplicationEngine, QQmlProperty, qmlRegisterSingletonInstance
+from PyQt6.QtTest import QTest
+
+from shell.qt.bridge.protocol import Message, decode_line, encode_message
+from shell.qt.runtime.api import CenterApi
+from shell.tests.qt_support import esperar, gui_application
+from shell.tests.test_entrada_barra import ESTADO, QML
+from shell.tests.test_qt_bar import bar  # noqa: F401  (fixture)
+from shell.widgets.aplicaciones.radial_layout import radial_layout
+
+VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow",
+            "NetworkWindow", "BluetoothWindow", "RadialLauncherWindow", "Main",
+            "ClipboardWindow", "EmojiWindow", "SteamWindow", "NotesWindow", "TrayMenuWindow", "NotificationToastWindow",
+            "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes")
+
+
+@pytest.fixture
+def jugoo():
+    from shell.qt.runtime.icons_provider import ThemeIconProvider, configure_icon_theme
+    from shell.qt.runtime.layer_shell import configure_layer_shell
+    app = gui_application()
+    configure_icon_theme()
+    api = CenterApi()
+    api._connected = True
+    api._safe_request = Mock(return_value={"ok": True})
+    api._client = Mock(connected=True, request=Mock(return_value={"ok": True}))  # nunca el Jugoo de verdad
+    qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CenterApi", api)
+    engine = QQmlApplicationEngine()
+    assert configure_layer_shell(engine)
+    engine.addImportPath(str(QML))
+    engine.addImageProvider("themeIcon", ThemeIconProvider())
+    avisos = []
+    engine.warnings.connect(lambda items: avisos.extend(item.toString() for item in items))
+    for nombre in VENTANAS:
+        engine.load(QUrl.fromLocalFile(str(QML / f"{nombre}.qml")))
+    assert len(engine.rootObjects()) == len(VENTANAS), avisos
+    yield SimpleNamespace(api=api, **{n: w for n, w in zip(VENTANAS, engine.rootObjects())})
+    assert not avisos, avisos
+    engine.deleteLater()
+    api.deleteLater()
+    app.processEvents()
+
+
+def _barra(jugoo, **cambios):
+    """La barra ya entera, sin su propia entrada."""
+    estado = dict(ESTADO, weather={"visible": True, "temp": "21°", "icon": "weather-clear-symbolic"}, **cambios)
+    jugoo.api._handle_push(Message(op="bar.state", payload=dict(estado, animations=False)))
+    jugoo.BarWindow.setWidth(800)
+    jugoo.api._handle_push(Message(op="bar.state", payload=estado))
+    QTest.qWait(120)
+
+
+def _icono(jugoo, nombre):
+    pendientes = [jugoo.BarWindow.contentItem()]
+    while (item := pendientes.pop()).objectName() != "bar-button:" + nombre:
+        pendientes += item.childItems()
+    return item.property("actor")
+
+
+def _abrir(jugoo, vista, x=420):
+    jugoo.api._handle_push(Message(op="show", payload={"view": vista, "anchor": {
+        "x": 700, "y": 5, "width": 26, "height": 40, "popup_x": x, "popup_y": 62, "popup_width": 320, "popup_height": 540}}))
+
+
+def _capturar(ventana, nombre):
+    if carpeta := os.environ.get("JUGOO_CAPTURAS"):
+        ventana.grabWindow().save(f"{carpeta}/{nombre}.png")
+
+
+def _cerrar(jugoo, **extra):
+    jugoo.api._handle_push(Message(op="hide", payload=extra))
+
+
+PANELES = [("notifications", "NotificationsWindow", "sound"), ("network", "NetworkWindow", "network"),
+           ("bluetooth", "BluetoothWindow", "bluetooth"), ("tasks", "TasksWindow", "tasks"),
+           ("weather", "WeatherWindow", "weather"), ("power", "PowerWindow", "power"), ("settings", "Main", "settings")]
+FUERA = {"sound", "bluetooth", "tasks", "weather", "settings"}  # su icono es la ventana mientras está abierta
+
+
+def _limpio(salida):
+    """Al panel no le queda nada prestado."""
+    panel = salida.property("panel")
+    return (not salida.property("busy") and QQmlProperty(panel, "transform").read().count() == 0
+            and not QQmlProperty(panel, "layer.enabled").read())
+
+
+@pytest.mark.parametrize("vista,ventana,icono", PANELES)
+def test_la_ventana_sale_de_su_icono_y_al_cerrar_vuelve_a_serlo(jugoo, vista, ventana, icono):
+    _barra(jugoo)
+    actor, win, escena = _icono(jugoo, icono), getattr(jugoo, ventana), jugoo.StageWindow
+    salida = win.findChild(QObject, "emerge")
+    _abrir(jugoo, vista)
+    # La ventana ya existe (el teclado es suyo), todavía sin nada que ver.
+    assert win.isVisible() and salida.property("busy") and salida.property("t") == 0
+    assert esperar(lambda: salida.property("t") > 0, 1500) and escena.isVisible()
+    assert actor.scale() == (0 if icono in FUERA else 1)
+    for cuadro in range(14):
+        _capturar(escena, f"{vista}-escena-{cuadro:02}")
+        _capturar(win, f"{vista}-ventana-{cuadro:02}")
+        QTest.qWait(14)
+    assert esperar(lambda: not escena.isVisible() and _limpio(salida), 3000)
+    assert win.isVisible() and actor.scale() == (0 if icono in FUERA else 1)
+    _cerrar(jugoo)
+    assert win.isVisible() and salida.property("leaving")
+    for cuadro in range(10):
+        _capturar(escena, f"{vista}-vuelta-escena-{cuadro:02}")
+        _capturar(win, f"{vista}-vuelta-ventana-{cuadro:02}")
+        QTest.qWait(14)
+    assert esperar(lambda: not win.isVisible(), 3000)
+    assert actor.scale() == 1 and _limpio(salida) and not escena.isVisible()
+
+
+SIN_ICONO = [("search", "Main"), ("clipboard", "ClipboardWindow"), ("emoji", "EmojiWindow"), ("steam", "SteamWindow"), ("notes", "NotesWindow")]
+
+
+@pytest.mark.parametrize("vista,ventana", SIN_ICONO)
+def test_las_que_no_tienen_icono_tambien_van_y_vuelven(jugoo, vista, ventana):
+    _barra(jugoo)
+    win = getattr(jugoo, ventana)
+    salida = win.findChild(QObject, "emerge")
+    _abrir(jugoo, vista)
+    assert win.isVisible() and salida.property("busy") and salida.property("target") == vista
+    assert not jugoo.StageWindow.isVisible()
+    # La primera vez la ventana aún no tiene tamaño: el acto lo lee del panel, no lo copia.
+    acto, panel = salida.property("act"), salida.property("panel")
+    assert esperar(lambda: acto.property("pw") == panel.width() > 100, 1000)
+    if vista == "steam":
+        assert acto.property("columns") * acto.property("rows") < 150
+    for cuadro in range(14):
+        _capturar(win, f"{vista}-{cuadro:02}")
+        QTest.qWait(20)
+    assert esperar(lambda: _limpio(salida), 3000) and win.isVisible()
+    _cerrar(jugoo)
+    assert win.isVisible() and salida.property("leaving")
+    assert esperar(lambda: not win.isVisible(), 3000) and _limpio(salida)
+    _abrir(jugoo, vista)
+    QTest.qWait(80)
+    _cerrar(jugoo, immediate=True)  # al elegir algo para pegar no hay despedida
+    assert not win.isVisible() and _limpio(salida)
+
+
+def test_los_emojis_solo_crean_los_que_se_ven_y_siguen_al_desplazarse(jugoo):
+    _barra(jugoo)
+    win = jugoo.EmojiWindow
+    _abrir(jugoo, "emoji")
+    todos = [{"glyph": chr(0x1F300 + n), "name": str(n)} for n in range(1900)]
+    QTest.qWait(700)  # al abrirse carga los suyos: ninguno
+    win.setProperty("visibleModel", todos)
+    QTest.qWait(100)
+    rejilla = win.findChild(QObject, "emojiGrid")
+    campo, columnas, alto = rejilla.parentItem(), win.property("columns"), rejilla.property("cellHeight")
+
+    def casillas():
+        return {i.property("index"): i for i in rejilla.property("contentItem").childItems() if i.property("index") is not None and i.isVisible()}
+    assert 0 < len(casillas()) < 400
+    assert campo.height() == -(-1900 // columnas) * alto
+    for indice in (0, 700, 1899, 350):
+        win.setProperty("selectedIndex", indice)
+        win.metaObject().invokeMethod(win, "ensureSelectedVisible")
+        QTest.qWait(40)
+        casilla = casillas()[indice]
+        assert casilla.mapToItem(campo, QPointF(0, 0)).y() == indice // columnas * alto
+        arriba = casilla.mapToItem(win.contentItem(), QPointF(0, 0)).y()
+        assert 0 < arriba < win.height() - alto + 1
+    win.setProperty("visibleModel", todos[:3])  # al filtrar
+    win.setProperty("selectedIndex", 0)
+    QTest.qWait(40)
+    assert set(casillas()) == {0, 1, 2} and casillas()[0].mapToItem(campo, QPointF(0, 0)).y() == 0
+
+
+def test_las_reglas_de_hyprland_casan_con_el_titulo_entero():
+    """Qt añade « — Jugoo Qt Center» y Hyprland compara el título completo."""
+    import re
+    reglas = (Path(__file__).parents[2] / "packaging/hyprland/jugoo_windowrules.lua").read_text()
+    for nombre, titulo in (("CLIPBOARD", "Clipboard"), ("EMOJI", "Emoji"), ("NOTIFICATIONS", "Notifications")):
+        patron = re.search(rf'"SHELL-QT-{nombre}", "([^"]+)"', reglas)[1]
+        assert re.fullmatch(patron, f"Jugoo Qt {titulo} — Jugoo Qt Center")
+    nacen_sin_desenfoque = re.search(r'"SHELL-QT-EMERGE",\n\s*match = \{ title = "([^"]+)"', reglas)[1]
+    for titulo in ("Center", "Clipboard — Jugoo Qt Center", "Emoji — Jugoo Qt Center", "Notification Toast Slot 0 — Jugoo Qt Center"):
+        assert re.fullmatch(nacen_sin_desenfoque, f"Jugoo Qt {titulo}")
+
+
+def test_la_busqueda_y_configuracion_comparten_ventana_pero_no_acto(jugoo):
+    _barra(jugoo)
+    salida, engranaje = jugoo.Main.findChild(QObject, "emerge"), _icono(jugoo, "settings")
+    _abrir(jugoo, "settings")
+    assert salida.property("target") == "settings" and esperar(lambda: _limpio(salida), 3000)
+    lugar = salida.property("place").toVariant()
+    pantalla = jugoo.BarWindow.screen().size()
+    # El engranaje rueda por el borde de la ventana, no por la barra.
+    assert lugar["window"]["x"] == round((pantalla.width() - 1060) / 2)
+    assert lugar["window"]["y"] >= round((pantalla.height() - 588) / 2)
+    _cerrar(jugoo)
+    QTest.qWait(40)
+    _abrir(jugoo, "search")  # a mitad de la vuelta
+    assert salida.property("target") == "search" and engranaje.scale() == 1
+    assert esperar(lambda: _limpio(salida), 3000) and jugoo.Main.isVisible()
+
+
+def test_el_menu_de_bandeja_baja_como_una_persiana_y_sube_con_sus_filas(jugoo):
+    _barra(jugoo)
+    win = jugoo.TrayMenuWindow
+    salida = win.findChild(QObject, "emerge")
+    fila = {"id": 1, "label": "Salir", "separator": False, "enabled": True, "toggle": "", "checked": False, "icon": "", "submenu": False, "children": []}
+    menu = {"visible": True, "address": "a", "anchor": [300, 5, 24, 40], "bar_bottom": 52, "generation": 1, "items": [fila, dict(fila, id=2)]}
+    jugoo.api._handle_push(Message(op="bar.menu", payload=menu))
+    assert win.isVisible() and salida.property("target") == "tray"
+    assert esperar(lambda: _limpio(salida), 3000)
+    jugoo.api._handle_push(Message(op="bar.menu", payload={"visible": False}))
+    assert win.isVisible() and salida.property("leaving") and win.property("items").toVariant()
+    assert esperar(lambda: not win.isVisible(), 3000)
+
+
+@pytest.mark.parametrize("susurro", [False, True])
+def test_un_aviso_llega_como_carta_y_se_va(jugoo, susurro):
+    from shell.tests.qt_support import gui_application
+    avisos = lambda: [w for w in gui_application().topLevelWindows() if w.objectName().startswith("jugoo-qt-notification-toast-") and w.isVisible()]
+    datos = {"card_height": 36 if susurro else 96, "width": 340, "whisper": susurro}
+    jugoo.api._handle_push(Message(op="notifications.toasts", payload=dict(datos, items=[{"id": 1, "slot": 0, "summary": "Hola", "body": "Qué tal", "app_name": "Correo"}])))
+    [carta] = avisos()
+    escena = carta.findChild(QObject, "letter")
+    assert escena.property("busy")
+    for cuadro in range(12):
+        _capturar(carta, f"aviso-{int(susurro)}-{cuadro:02}")
+        QTest.qWait(24)
+    assert esperar(lambda: not escena.property("busy"), 3000)
+    assert escena.property("card").opacity() == 1 and QQmlProperty(escena.property("card"), "transform").read().count() == 0
+    jugoo.api._handle_push(Message(op="notifications.toasts", payload=dict(datos, items=[])))
+    assert avisos() and escena.property("leaving")
+    for cuadro in range(12):
+        _capturar(carta, f"aviso-{int(susurro)}-vuelta-{cuadro:02}")
+        QTest.qWait(24)
+    assert esperar(lambda: not avisos(), 3000)
+
+
+@pytest.mark.parametrize("cielo", ["clear-night", "showers", "snow", "storm", "fog"])
+def test_el_clima_sale_como_este_el_cielo(jugoo, cielo):
+    _barra(jugoo)
+    jugoo.api._handle_push(Message(op="bar.state", payload=dict(
+        ESTADO, weather={"visible": True, "temp": "9°", "icon": f"weather-{cielo}-symbolic"})))
+    QTest.qWait(60)
+    salida = jugoo.WeatherWindow.findChild(QObject, "emerge")
+    _abrir(jugoo, "weather")
+    assert esperar(lambda: salida.property("t") > 0, 1500)
+    for cuadro in range(12):
+        _capturar(jugoo.WeatherWindow, f"cielo-{cielo}-{cuadro:02}")
+        QTest.qWait(14)
+    assert esperar(lambda: _limpio(salida), 3000)
+
+
+def test_la_red_se_vuelve_antena_mientras_esta_abierta(jugoo):
+    _barra(jugoo)
+    boton = _icono(jugoo, "network").parentItem()
+    _abrir(jugoo, "network")
+    assert esperar(lambda: boton.property("disguise") == "jugoo-antenna-symbolic", 1500)
+    QTest.qWait(900)
+    assert boton.property("disguise") and (Path(QML).parents[1] / "assets/icons/jugoo-antenna-symbolic.svg").is_file()
+    _cerrar(jugoo)
+    assert esperar(lambda: not jugoo.NetworkWindow.isVisible(), 3000) and boton.property("disguise") == ""
+
+
+def test_cerrar_a_medias_da_la_vuelta_y_reabrir_tambien(jugoo):
+    _barra(jugoo)
+    salida, actor = jugoo.TasksWindow.findChild(QObject, "emerge"), _icono(jugoo, "tasks")
+    _abrir(jugoo, "tasks")
+    assert esperar(lambda: salida.property("t") > 0.3, 1500)
+    _cerrar(jugoo)
+    assert salida.property("leaving") and jugoo.TasksWindow.isVisible()
+    QTest.qWait(40)
+    _abrir(jugoo, "tasks")
+    assert not salida.property("leaving")
+    assert esperar(lambda: _limpio(salida), 3000) and jugoo.TasksWindow.isVisible()
+    _cerrar(jugoo)
+    assert esperar(lambda: not jugoo.TasksWindow.isVisible(), 3000) and actor.scale() == 1
+
+
+def test_pasar_de_una_a_otra_no_pierde_ningun_icono(jugoo):
+    _barra(jugoo)
+    for vista, _ventana, _icono_ in PANELES[:6]:
+        _abrir(jugoo, vista)
+        QTest.qWait(130)
+    assert not any(getattr(jugoo, v).isVisible() for _, v, _i in PANELES[:5])
+    _cerrar(jugoo, immediate=True)
+    assert esperar(lambda: not jugoo.StageWindow.isVisible(), 3000)
+    assert all(_icono(jugoo, i).scale() == 1 for _, _v, i in PANELES)
+
+
+def test_la_ventana_se_abre_aunque_el_icono_no_llegue(jugoo):
+    _barra(jugoo)
+    jugoo.StageWindow.setProperty("seen", True)
+    _abrir(jugoo, "power")
+    jugoo.StageWindow.setProperty("seen", True)  # como si nunca llegara a pintarse
+    salida = jugoo.PowerWindow.findChild(QObject, "emerge")
+    assert esperar(lambda: _limpio(salida), 3000) and salida.property("t") == 1
+    assert esperar(lambda: not jugoo.StageWindow.isVisible(), 3000)  # y la capa no se queda puesta
+
+
+@pytest.mark.parametrize("cambios", [{"retract": 52}, {"theme": {"animation": {"enabled": False, "duration": 160}}}])
+def test_sin_barra_o_sin_animaciones_nada_espera(jugoo, cambios):
+    _barra(jugoo, **cambios)
+    _abrir(jugoo, "power")
+    salida = jugoo.PowerWindow.findChild(QObject, "emerge")
+    assert not salida.property("busy") and salida.property("t") == 1 and not jugoo.StageWindow.isVisible()
+    _cerrar(jugoo)
+    assert not salida.property("leaving") and esperar(lambda: not jugoo.PowerWindow.isVisible(), 2000)
+    if "theme" in cambios:
+        jugoo.api._handle_push(Message(op="theme.changed", payload={"animation": {"enabled": True, "duration": 160}}))
+
+
+def _capturar_varias(ventana, nombre, cuadros=12):
+    for cuadro in range(cuadros):
+        _capturar(ventana, f"{nombre}-{cuadro:02}")
+        QTest.qWait(18)
+
+
+def _prestado(solo):
+    tarjeta = solo.property("card")
+    return (solo.property("busy") or QQmlProperty(tarjeta, "layer.enabled").read()
+            or QQmlProperty(tarjeta, "transform").read().count() or tarjeta.opacity() != 1)
+
+
+@pytest.mark.parametrize("clase", ["volume", "brightness"])
+def test_el_volumen_sube_como_un_ecualizador_y_el_brillo_como_un_sol(jugoo, clase):
+    win = jugoo.VolumeOsdWindow
+    medidor = win.findChild(QObject, "meter")
+
+    def nivel(visible, percent, **extra):
+        jugoo.api._handle_push(Message(op="volume.osd", payload=dict(visible=visible, percent=percent, kind=clase, muted=False, device="Altavoces", animations=True, **extra)))
+    nivel(True, 60)
+    assert win.isVisible() and medidor.property("busy") and medidor.property("sun") == (clase == "brightness")
+    _capturar_varias(win, f"osd-{clase}")
+    assert esperar(lambda: not _prestado(medidor), 2000)
+    nivel(True, 65)
+    assert not medidor.property("busy")  # otro toque de volumen no lo repite
+    nivel(False, 65)
+    assert win.isVisible() and medidor.property("leaving")
+    QTest.qWait(60)
+    a_medias = medidor.property("t")
+    nivel(True, 70)  # se vuelve a tocar mientras se iba: sigue desde ahí
+    assert medidor.property("t") >= a_medias - 0.2 and not medidor.property("leaving")
+    assert esperar(lambda: not _prestado(medidor), 2000)
+    nivel(False, 70)
+    _capturar_varias(win, f"osd-{clase}-vuelta")
+    assert esperar(lambda: not win.isVisible(), 2000)
+
+
+def test_el_muelle_de_apps_pone_antes_las_tablas_de_junto_al_raton(jugoo):
+    win = jugoo.AppDockWindow
+    apps = [{"key": k, "name": k, "icon": k, "count": 1, "focused": False, "tooltip": k} for k in ("folder", "firefox", "kitty", "steam", "obs")]
+    jugoo.api._apply_dock({"dock": {"enabled": True, "top": 55, "fullscreen": False, "apps": apps}})
+    muelle, panel = win.findChild(QObject, "pier"), win.findChild(QObject, "dock-panel")
+    assert win.isVisible() and not panel.isVisible()
+    win.setProperty("opened", True)
+    assert esperar(panel.isVisible, 1000) and muelle.property("planks") == len(apps)
+    muelle.setProperty("from", 0)
+    tramo = lambda y: muelle.metaObject().invokeMethod(muelle, "own", Q_RETURN_ARG("QVariant"), Q_ARG("QVariant", y))
+    if muelle.property("busy"):
+        assert tramo(0) > tramo(panel.height())
+    _capturar_varias(win, "muelle", 10)
+    assert esperar(lambda: not _prestado(muelle), 2000) and win.property("progress") == 1
+    win.setProperty("opened", False)
+    _capturar_varias(win, "muelle-vuelta", 8)
+    assert esperar(lambda: not panel.isVisible(), 2000)
+
+
+@pytest.mark.parametrize("mantener", [False, True])
+def test_quitar_un_monitor_es_desenchufarlo(jugoo, mantener):
+    win = jugoo.MonitorConfirmWindow
+    cable = win.findChild(QObject, "cable")
+    jugoo.api._safe_request = Mock(return_value={"ok": True, "token": "t", "name": "HDMI-A-1", "seconds": 15})
+    jugoo.api.disableMonitor("HDMI-A-1")
+    assert esperar(win.isVisible, 2000) and cable.property("busy")
+    _capturar_varias(win, "enchufe", 26)
+    assert esperar(lambda: not _prestado(cable), 2000)
+    win.metaObject().invokeMethod(win, "resolve", Q_ARG("QVariant", mantener))
+    assert cable.property("leaving") and cable.property("falls") == mantener
+    _capturar_varias(win, f"enchufe-{'fuera' if mantener else 'vuelve'}", 20)
+    assert esperar(lambda: not win.isVisible(), 2000)
+
+
+@pytest.mark.parametrize("texto", ["", "Comprar pan"])
+def test_una_nota_suelta_se_clava_y_vacia_acaba_en_una_bola(jugoo, texto):
+    from shell.servicios.notas.service import STYLE
+    from shell.tests.qt_support import gui_application
+    notas = lambda: [w for w in gui_application().topLevelWindows() if w.objectName().startswith("jugoo-qt-quick-note-") and w.isVisible()]
+    nota = {"id": "ab12", "title": "", "text": texto, "ephemeral": not texto, "group": "", "color": "",
+            "style": dict(STYLE, paper="#fff3b0")}
+    empujar = lambda sueltas: jugoo.api._handle_push(Message(op="notes.changed", payload={"notes": [nota], "session": 1, "detached": sueltas}))
+    empujar([{"note": nota, "token": "x", "x": 20, "y": 80}])
+    [win] = notas()
+    clavo = win.findChild(QObject, "nail")
+    assert clavo.property("busy") and win.findChild(QObject, "floating-note-editor").property("focus")
+    _capturar_varias(win, "nota", 22)
+    assert esperar(lambda: not _prestado(clavo), 2000)
+    empujar([])
+    assert notas() and clavo.property("leaving") and clavo.property("balled") == (not texto)
+    _capturar_varias(win, "nota-cae" if texto else "nota-bola", 5)
+    assert esperar(lambda: not notas(), 2000)
+
+
+@pytest.mark.parametrize("bloque", ["clock", "memory", "power", "media", "workspace:3"])
+def test_un_popup_gtk_solo_mueve_su_icono(jugoo, bloque):
+    _barra(jugoo)
+    jugoo.api._handle_push(Message(op="stage.fall", payload={"target": bloque, "x": 500, "y": 62}))
+    assert jugoo.StageWindow.isVisible()
+    for cuadro in range(10):
+        QTest.qWait(25)
+        _capturar(jugoo.StageWindow, f"gtk-{bloque.split(':')[0]}-{cuadro:02}")
+    assert esperar(lambda: not jugoo.StageWindow.isVisible(), 3000)
+    assert bloque.startswith(("media", "workspace")) or _icono(jugoo, bloque).scale() == 1
+
+
+def _radial(jugoo, sesion, visible, **extra):
+    ancho, alto = jugoo.BarWindow.screen().size().width(), jugoo.BarWindow.screen().size().height()
+    jugoo.api._handle_push(Message(op="radial.state", payload=dict(
+        session=sesion, visible=visible, duration=190, monitor=dict(x=0, y=0, width=ancho, height=alto),
+        layout=asdict(radial_layout(8, ancho, alto)),
+        apps=[dict(id=f"app-{n}", name=f"App {n}", icon="utilities-terminal") for n in range(8)], **extra)))
+
+
+def _avisos_radial(jugoo):
+    return [c.args[1]["visible"] for c in jugoo.api._safe_request.call_args_list
+            if c.args[0] == "radial.event" and c.args[1]["kind"] == "finished"]
+
+
+def test_el_cohete_despega_llega_al_menu_y_vuelve(jugoo):
+    _barra(jugoo)
+    win, cohete = jugoo.RadialLauncherWindow, _icono(jugoo, "radial")
+    _radial(jugoo, 1, True)
+    assert win.isVisible() and win.property("opening")  # responde desde el principio
+    assert esperar(lambda: cohete.scale() == 0, 1000)
+    for cuadro in range(26):
+        _capturar(win, f"radial-{cuadro:02}")
+        QTest.qWait(12)
+    assert esperar(lambda: _avisos_radial(jugoo) == [True], 1000)
+    assert win.property("flown") == 1 and win.property("progress") == 1 and cohete.scale() == 0
+    _radial(jugoo, 1, False)
+    for cuadro in range(12):
+        _capturar(win, f"radial-vuelta-{cuadro:02}")
+        QTest.qWait(12)
+    assert esperar(lambda: not win.isVisible(), 1000)
+    assert _avisos_radial(jugoo) == [True, False] and cohete.scale() == 1
+
+
+def test_el_cohete_aguanta_abrir_y_cerrar_deprisa(jugoo):
+    _barra(jugoo)
+    win, cohete = jugoo.RadialLauncherWindow, _icono(jugoo, "radial")
+    _radial(jugoo, 1, True)
+    QTest.qWait(80)
+    _radial(jugoo, 1, False)
+    QTest.qWait(30)
+    _radial(jugoo, 2, True)  # reabierto mientras volvía
+    assert esperar(lambda: win.property("progress") == 1 and win.property("flown") == 1, 2000)
+    _radial(jugoo, 2, False, immediate=True)
+    assert not win.isVisible() and cohete.scale() == 1
+
+
+def test_un_popup_gtk_avisa_al_icono_de_su_bloque(bar):  # noqa: F811
+    from shell import popup_spawn
+    bar.center._server.broadcast.reset_mock()
+    ancla = SimpleNamespace(_jugoo_qt_geometry=(900, 5, 95, 40))
+    bar._anchors = {"clock": ancla}
+    popup_spawn.on_bar_popup(ancla, SimpleNamespace(y=60))
+    aviso = bar.center._server.broadcast.call_args.args[0]
+    assert aviso.op == "stage.fall" and aviso.payload == {"target": "clock", "x": 947, "y": 60}
+    decode_line(encode_message(aviso))
+    bar.center._server.broadcast.reset_mock()
+    popup_spawn.on_bar_popup(SimpleNamespace(), SimpleNamespace(y=60))
+    bar.center._server.broadcast.assert_not_called()

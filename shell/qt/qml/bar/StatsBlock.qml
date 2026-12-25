@@ -42,7 +42,9 @@ Rectangle {
         bar: root.bar; target: "memory"; x: 80; width: 59; height: 40
         visible: !root.compact
         tooltip: "Memoria y procesos"
+        actor: memoryText
         Column {
+            id: memoryText
             anchors.centerIn: parent
             Text { text: "RAM " + (root.payload.memory === null || root.payload.memory === undefined ? "--" : Math.round(root.payload.memory)) + "%"; color: Theme.c("text"); font.pixelSize: 10 }
             Text { text: root.payload.used ? (root.payload.used / 1073741824).toFixed(1) + " GB" : "--"; color: Theme.c("text_muted"); font.pixelSize: 9 }

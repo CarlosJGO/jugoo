@@ -84,7 +84,6 @@ def test_group_push_is_idempotent_and_zone_hover_is_aggregated(qt_app):
 def test_hide_request_resumes_service_and_clears_group():
     host = QtCenterHost.__new__(QtCenterHost)
     host._show_generation = 1
-    host._close_effects = SimpleNamespace(pending=False, start=lambda *_: False)
     host._current_view = "notifications"
     host._visible = True
     host._open_group_ids = (1, 2)
@@ -196,16 +195,16 @@ def test_fullscreen_reading_interval_survives_switch_to_short_normal_toast():
         manager.destroy()
 
 
-def test_whisper_close_uses_qml_fade_instead_of_xdg_capture():
+def test_an_expired_toast_leaves_with_its_own_animation():
     closed = Mock()
-    host = SimpleNamespace(publish_toasts=Mock(), animate_toast_close=Mock())
+    host = SimpleNamespace(publish_toasts=Mock())
     manager = NotificationToastManager(SimpleNamespace(qt_center=host), Mock(), None,
         on_invoke_action=Mock(), on_mark_read=Mock())
     manager.set_fullscreen(True)
     manager.enqueue(note(1))
     manager._toasts[1]._dismiss = closed
     manager._toasts[1].dismiss("timeout")
-    host.animate_toast_close.assert_not_called()
+    assert manager.payload()["immediate_close_ids"] == []
     closed.assert_called_once_with(note(1), "timeout")
     manager.destroy()
 
@@ -278,6 +277,7 @@ def test_qml_windows_load_and_deck_can_reverse_close(qt_app):
     live_toasts = lambda: [w for w in qt_app.topLevelWindows() if w.objectName().startswith("jugoo-qt-notification-toast-") and w.isVisible()]
     assert len(live_toasts()) == 1, (warnings, [(w.objectName(), w.isVisible(), w.title()) for w in qt_app.topLevelWindows()])
     original_toast = live_toasts()[0]
+    QTest.qWait(700)  # the card comes out of its envelope
     requests.clear()
     QTest.mouseClick(original_toast, Qt.MouseButton.LeftButton, pos=QPoint(100, 45))
     assert ("notifications.toast_event", dict(id=1, kind="activate", inside=False, action="")) in requests
@@ -400,46 +400,3 @@ def test_outside_click_probe_cannot_close_a_reopened_popup(monkeypatch):
     assert done.wait(1)
     pending.pop()()
     host.hide.assert_called_once()
-
-
-def test_expiring_toast_keeps_slot_and_pixels_until_close_effect_ready():
-    from unittest.mock import Mock
-    callbacks = []
-    closer = SimpleNamespace(cancel=Mock())
-    host = SimpleNamespace(publish_toasts=Mock(),
-        animate_toast_close=lambda note_id, ready: callbacks.append(ready) or closer)
-    service = Mock()
-    service.resolve_display_timeout_ms.return_value = 5000
-    manager = NotificationToastManager(SimpleNamespace(qt_center=host), service, None,
-        on_invoke_action=lambda *_: None, on_mark_read=lambda *_: None, max_visible=1)
-    manager.enqueue(note(1))
-    manager.enqueue(note(2))
-    manager._toasts[1].dismiss("timeout")
-    assert manager.visible_notification_ids == (1,)
-    assert manager.pending_notification_ids == (2,)
-    assert manager.payload()["items"][0]["closing"]
-    assert len(callbacks) == 1
-    manager._toasts[1].dismiss("timeout")
-    assert len(callbacks) == 1
-    callbacks[0](True)
-    assert manager.visible_notification_ids == (2,)
-    assert 1 in manager.payload()["immediate_close_ids"]
-    service.expire.assert_called_with(1)
-    manager.destroy()
-
-
-def test_replacing_toast_cancels_capture_and_restarts_its_timeout():
-    closer = SimpleNamespace(cancel=Mock())
-    host = SimpleNamespace(publish_toasts=Mock(), animate_toast_close=lambda *_: closer)
-    service = Mock()
-    service.resolve_display_timeout_ms.return_value = 5000
-    manager = NotificationToastManager(SimpleNamespace(qt_center=host), service, None,
-        on_invoke_action=lambda *_: None, on_mark_read=lambda *_: None)
-    manager.enqueue(note(1))
-    toast = manager._toasts[1]
-    toast.dismiss("timeout")
-    manager.enqueue(note(1))
-    closer.cancel.assert_called_once()
-    assert not toast._closing and toast._timer
-    assert manager.visible_notification_ids == (1,)
-    manager.destroy()

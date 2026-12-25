@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "components"
 
 // History height follows its contents; the host keeps its top edge below
@@ -26,6 +27,7 @@ Window {
     onShellHeightChanged: { if (visible) CenterApi.notificationsResize(shellHeight) }
     readonly property int iconSize: 28
 
+    readonly property Item sheet: panel
     property var groupsModel: []
     property var mutedApps: ({})
     property var blockedApps: ({})
@@ -39,8 +41,13 @@ Window {
         CenterApi.notificationsResize(shellHeight)
         hideAfterFade.stop()
         panel.opacity = 1
-        if (!visible)
+        if (!visible || emergence.leaving) {
+            var place = JSON.parse(CenterApi.notificationsAnchorJson || "{}")
+            var bar = CenterApi.barScreen
+            if (place.popup_x !== undefined)
+                emergence.open(place.popup_x - bar.geometry.x, place.popup_y - bar.geometry.y, shellWidth)
             visible = true
+        }
         raise()
         requestActivate()
         Qt.callLater(function () {
@@ -54,6 +61,8 @@ Window {
         closeDeck(true)
         if (!visible)
             return
+        if (CenterApi.animateClose && emergence.leave())
+            return
         if (CenterApi.animateClose) {
             panel.opacity = 0
             if (!hideAfterFade.running)
@@ -64,6 +73,14 @@ Window {
         }
     }
 
+    Emerge {
+        id: emergence
+        objectName: "emerge"
+        panel: win.sheet
+        target: "sound"
+        blurred: win.title
+        onGone: win.visible = false
+    }
     Timer {
         id: hideAfterFade
         interval: Theme.animMs

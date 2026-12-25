@@ -4,6 +4,7 @@ import QtQuick.Controls
 import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "bar"
 import "components"
 
@@ -84,6 +85,8 @@ Window {
             onFinished: { entrance.active = false; win.scheduleLayout() }
         }
     }
+    // Whole and in its place: its icons can go out to open windows.
+    readonly property bool onDuty: !entrance.active && retractTarget === 0 && retractShown < 1
     // Hidden behind a fullscreen window there is nobody to see it.
     function enter() { entrance.active = visible && state.animations === true && !(state.retract > 0) }
     property var buttons: [radial, sound, network, bluetooth, tasks, clock, settings, power]
@@ -134,7 +137,8 @@ Window {
     onHeightChanged: scheduleLayout()
     onScreenChanged: scheduleLayout()
     onVisibleChanged: { enter(); scheduleLayout() }
-    Component.onCompleted: reload()
+    Component.onCompleted: { Stage.bar = win; reload() }
+    Component.onDestruction: if (Stage.bar === win) Stage.bar = null
     Connections {
         target: CenterApi
         function onBarJsonChanged() { win.reload() }
@@ -358,7 +362,7 @@ Window {
                         ink: win.state.tasks && win.state.tasks.status === "alive" ? Theme.c("success") : Theme.c("info")
                     }
                     BarButton {
-                        id: weather; bar: win; target: "weather"
+                        id: weather; bar: win; target: "weather"; actor: weatherIcon; mood: info.icon || ""
                         readonly property var info: win.state.weather || ({})
                         visible: !!info.visible
                         width: visible ? weatherRow.implicitWidth + 10 : 0
@@ -369,6 +373,7 @@ Window {
                             // An old reading (no network for hours) stays, but dimmed.
                             opacity: weather.info.stale ? 0.55 : 1
                             Image {
+                                id: weatherIcon
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 18; height: 18
                                 sourceSize.width: Math.round(width * dateBox.factor); sourceSize.height: Math.round(height * dateBox.factor)
@@ -383,8 +388,9 @@ Window {
                         }
                     }
                     BarButton {
-                        id: clock; bar: win; target: "clock"; tooltip: "Calendario y tareas · clic derecho: cronómetro y temporizador"; width: Math.max(95, clockTime.implicitWidth + 6, clockDate.implicitWidth + 6)
+                        id: clock; bar: win; target: "clock"; actor: clockText; tooltip: "Calendario y tareas · clic derecho: cronómetro y temporizador"; width: Math.max(95, clockTime.implicitWidth + 6, clockDate.implicitWidth + 6)
                         Column {
+                            id: clockText
                             anchors.centerIn: parent
                             Text { id: clockTime; anchors.horizontalCenter: parent.horizontalCenter; text: win.state.clock ? win.state.clock.time || "" : ""; color: Theme.c("text"); font.pixelSize: 12; font.weight: Font.DemiBold }
                             Text { id: clockDate; anchors.horizontalCenter: parent.horizontalCenter; text: win.state.clock ? win.state.clock.date || "" : ""; color: Theme.c("text_muted"); font.pixelSize: 10 }
@@ -415,6 +421,7 @@ Window {
                 haloInk: gauged ? Theme.c("primary") : ink
                 icon: gauged ? "" : "system-shutdown-symbolic"
                 width: gauged ? powerRow.width + 8 : 30
+                actor: gauged ? powerRow : defaultActor
                 tooltip: (gauged && info.tooltip ? info.tooltip + " · " : "") + "Sesión · clic derecho: centro de control"
                 Row {
                     id: powerRow

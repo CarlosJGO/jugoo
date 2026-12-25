@@ -94,6 +94,7 @@ KNOWN_OPS = frozenset(
         "bar.spectrum",
         "bar.menu",
         "bar.event",
+        "stage.fall",
         "radial.state",
         "radial.event",
         "notifications.toast_event",

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Jugoo.Center 1.0
 import theme 1.0
+import stage 1.0
 import "components"
 
 Window {
@@ -31,19 +32,29 @@ Window {
             destroy()
         } else {
             retiring = true
-            cardContent.opacity = 0
-            retireTimer.restart()
+            if (!whisper && letter.moves) { glass.stop(); CenterApi.glass(title, false) }
+            letter.leave()
         }
     }
-    Timer {
-        id: retireTimer
-        interval: cardWindow.motionEnabled ? Theme.animMs : 0
-        onTriggered: { cardWindow.visible = false; cardWindow.destroy() }
+    Component.onCompleted: letter.arrive()
+    // Its rule maps it without blur: there is only an envelope in the middle.
+    onVisibleChanged: if (visible && !whisper && !letter.busy) glass.restart()
+    Timer { id: glass; interval: 60; onTriggered: CenterApi.glass(cardWindow.title, true) }
+    Letter {
+        id: letter
+        objectName: "letter"
+        z: 1
+        anchors.fill: parent
+        card: cardContent
+        still: !cardWindow.motionEnabled
+        whisper: cardWindow.whisper
+        urgent: cardWindow.note.urgency === 2
+        onArrived: if (!cardWindow.whisper) glass.restart()
+        onGone: { cardWindow.visible = false; cardWindow.destroy() }
     }
     Rectangle {
         id: cardContent
-        enabled: !cardWindow.retiring && !cardWindow.note.closing
-        Behavior on opacity { NumberAnimation { duration: cardWindow.motionEnabled ? Theme.animMs : 0 } }
+        enabled: !cardWindow.retiring
         width: cardWindow.width
         height: cardWindow.cardHeight
         radius: Theme.r(cardWindow.whisper ? 16 : 10)
