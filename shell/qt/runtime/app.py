@@ -54,6 +54,10 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     from .crono import CronoApi
     crono = CronoApi(on_finished=lambda seconds: api._safe_request("crono.finished", {"seconds": seconds}))
     qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CronoApi", crono)
+    from .especial import Especial
+    especial = Especial()
+    especial.changed.connect(api.specialChanged)
+    api.clawReady.connect(especial.claw)
     engine = QQmlApplicationEngine()
     from .layer_shell import configure_layer_shell
     radial_available = configure_layer_shell(engine)
@@ -117,12 +121,13 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         engine.load(QUrl.fromLocalFile(str(qml_root / "RadialLauncherWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "BarWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "StageWindow.qml")))
+        engine.load(QUrl.fromLocalFile(str(qml_root / "ClawWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "TrayMenuWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "AppDockWindow.qml")))
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (22 if radial_available else 17):
+    if len(roots) < (23 if radial_available else 17):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,
@@ -164,6 +169,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setTitle("Jugoo Qt Tray Menu")
         elif name == "jugoo-qt-stage":
             obj.setTitle("Jugoo Qt Stage")
+        elif name == "jugoo-qt-claw":
+            obj.setTitle("Jugoo Qt Claw")
         elif name == "jugoo-qt-bar":
             obj.setTitle("Jugoo Qt Bar")
         elif name == "jugoo-qt-radial":
@@ -188,6 +195,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setObjectName("jugoo-qt-center")
             obj.setTitle(TITLE_QT_CENTER)
 
+    especial.start()
+    app.aboutToQuit.connect(especial.close)
     api.start()
     app.aboutToQuit.connect(api.shutdown)
     app.aboutToQuit.connect(crono.close)

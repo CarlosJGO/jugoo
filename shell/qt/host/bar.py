@@ -29,6 +29,7 @@ from ...servicios.multimedia.media import is_rustica_player
 from ...servicios.multimedia.musica import suena_musica
 from ...servicios.red.network import ethernet_icon_name, ethernet_visual_state, build_ethernet_tooltip, wifi_icon_name, wifi_visual_state, build_wifi_tooltip
 from ...servicios.bluetooth.bluetooth import bluetooth_icon_name, bluetooth_visual_state, build_bluetooth_tooltip
+from ...servicios.teclado.gatos import zarpa
 from ...servicios.sistema.battery import battery_icon_name, battery_visual_state, build_battery_tooltip, read_battery
 from ..bridge.protocol import Message
 
@@ -215,7 +216,8 @@ class QtBarHost:
     def _cat_payload(self):
         cat = self.shell.keyboard_cat
         return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat.tecleando, "dance": self._cat_dances(),
-                "floor": cat.gato.suelo, "tall": cat.gato.alto, "source": cat.cuadro.as_uri() if cat.cuadro else ""}
+                "floor": cat.gato.suelo, "tall": cat.gato.alto, "source": cat.cuadro.as_uri() if cat.cuadro else "",
+                "paw": zarpa(cat.gato.carpeta)}
 
     def _cat_dances(self):
         """Only with music, and never behind a fullscreen window."""

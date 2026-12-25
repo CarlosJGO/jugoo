@@ -13,6 +13,7 @@
    `python3 libreto/<gato>.py <copia> && python3 libreto/gatolib.py revisar <copia> && python3 libreto/gatolib.py vista <copia> /tmp/hoja.png [estado…]`
    Con las piezas hechas ya salen todos los estados que faltan. Decidir entonces en cuáles merece la pena algo propio.
 5. **Generar en `shell/assets/cat/keyboard/<gato>`**, comprobar que git no marca los originales como cambiados y pasar `test_gato_estados.py`. Jugoo lee los cuadros al elegir el gato: reiniciarlo o cambiar de gato y volver.
+6. **Su zarpa** (`zarpazo/1.svg`, la que abre el workspace scratch): `python3 libreto/zarpazo.py shell/assets/cat/keyboard <gato>`. Sale de su `palma` con el brazo largo y las uñas; si se nota la muñeca, añadirlo a `MANGAS`. Sin ella sale la del explorador.
 
 ```python
 from pathlib import Path

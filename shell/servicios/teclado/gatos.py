@@ -21,6 +21,7 @@ Desde Jugoo solo se añaden; para quitar uno hay que borrar su línea a mano.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 import re
 import struct
@@ -70,6 +71,13 @@ def cuadros(carpeta: Path, estado: str) -> tuple[Path, ...]:
     except OSError:
         return ()
     return tuple(numerados[numero] for numero in sorted(numerados))
+
+
+@lru_cache(maxsize=None)
+def zarpa(carpeta: Path) -> str:
+    """La pata con la que abre el workspace scratch (``libreto/zarpazo.py``), o la de otro."""
+    propia = cuadros(carpeta, "zarpazo") or cuadros(cats_root() / "explorador", "zarpazo")
+    return propia[0].as_uri() if propia else ""
 
 
 def _vetados() -> frozenset[str]:

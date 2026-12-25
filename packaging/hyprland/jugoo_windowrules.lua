@@ -219,10 +219,29 @@ hl.layer_rule({
 -- The same without blur, and the layer where the bar icons jump.
 hl.layer_rule({
     name = "SHELL-QT-STAGE",
-    match = { namespace = "^shell-qt-(stage|panel-(tasks|weather))$" },
+    match = { namespace = "^shell-qt-(stage|claw|panel-(tasks|weather))$" },
     no_anim = true,
 })
 
+
+-- The cat of the bar rips the screen open to it (qml/stage/Claw.qml): it fades
+-- behind the rips instead of coming down.
+pcall(hl.workspace_rule, { workspace = "special:scratch", animation = "fade" })
+
+-- The claws need a moment to open them: until then nothing of it may be seen.
+-- Only while Jugoo is there to draw them (it sets JUGOO_CLAW, qt/runtime/especial.py).
+-- The other special workspaces keep the animation of config/animations.lua.
+if SPECIAL_WORKSPACE_IN then
+    hl.curve("jugooClaw", { type = "bezier", points = { { 0.9, 0 }, { 0.95, 0.35 } } })
+    -- An older Hyprland without this event only loses the delay.
+    pcall(hl.on, "workspace.special_active", function(workspace)
+        if workspace and workspace.name == "special:scratch" and JUGOO_CLAW then
+            hl.animation({ leaf = "specialWorkspaceIn", enabled = true, speed = 2.6, bezier = "jugooClaw", style = "fade" })
+        else
+            hl.animation(SPECIAL_WORKSPACE_IN)
+        end
+    end)
+end
 
 -- Detached notes are ordinary editable, movable windows, independent of overlays.
 hl.window_rule({

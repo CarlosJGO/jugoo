@@ -60,6 +60,8 @@ class CenterApi(QObject):
     # Right click on the clock: open or close the timer/stopwatch window.
     cronoToggled = pyqtSignal(int, int)
     stageFall = pyqtSignal(str, int, int)
+    specialChanged = pyqtSignal(str, str, bool)  # name, monitor, open (runtime/especial.py)
+    clawReady = pyqtSignal(bool)  # ClawWindow.qml draws the change of the scratch workspace
     radialJsonChanged = pyqtSignal()
     notificationPopupHeightChanged = pyqtSignal()
     notificationsJsonChanged = pyqtSignal()
@@ -295,6 +297,11 @@ class CenterApi(QObject):
         from PyQt6.QtCore import QPoint
         fallback = QGuiApplication.screenAt(QPoint(*origin)) if origin else None
         return next((screen for screen in screens if screen.name() == name), fallback or QGuiApplication.primaryScreen())
+
+    @pyqtSlot(str, result=QObject)
+    def screenNamed(self, name: str):
+        from PyQt6.QtGui import QGuiApplication
+        return next((screen for screen in QGuiApplication.screens() if screen.name() == name), None) or self.barScreen
 
     @pyqtSlot(str, bool)
     def glass(self, title: str, on: bool) -> None:

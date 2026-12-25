@@ -21,7 +21,7 @@ from shell.widgets.aplicaciones.radial_layout import radial_layout
 VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow",
             "NetworkWindow", "BluetoothWindow", "RadialLauncherWindow", "Main",
             "ClipboardWindow", "EmojiWindow", "SteamWindow", "NotesWindow", "TrayMenuWindow", "NotificationToastWindow",
-            "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes")
+            "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes", "ClawWindow")
 
 
 @pytest.fixture
@@ -477,3 +477,36 @@ def test_un_popup_gtk_avisa_al_icono_de_su_bloque(bar):  # noqa: F811
     bar.center._server.broadcast.reset_mock()
     popup_spawn.on_bar_popup(SimpleNamespace(), SimpleNamespace(y=60))
     bar.center._server.broadcast.assert_not_called()
+
+
+def test_scratch_se_abre_de_un_zarpazo_y_se_cose_al_cerrar(jugoo):
+    zarpa = QML.parents[1] / "assets/cat/keyboard/demonio_negro/zarpazo/1.svg"
+    _barra(jugoo, cat={"enabled": True, "source": "", "paw": zarpa.as_uri()})
+    capa, garra = jugoo.ClawWindow, jugoo.ClawWindow.findChild(QObject, "claw")
+    assert garra.property("paw").toLocalFile() == str(zarpa)
+    cambia = jugoo.api.specialChanged.emit
+    cambia("minimizados", "", True)
+    assert not capa.isVisible()  # ese no es suyo
+    for abre in (True, False):
+        cambia("scratch", "", abre)
+        assert capa.isVisible() and esperar(lambda: garra.property("busy"), 1000)
+        assert garra.property("leaving") is not abre
+        QTest.qWait(120)
+        _capturar(capa, f"zarpazo-{'abre' if abre else 'cierra'}")
+        assert esperar(lambda: not capa.isVisible(), 3000) and not garra.property("busy")
+    # Dos veces seguidas: se da la vuelta donde iba, sin empezar otra vez.
+    cambia("scratch", "", True)
+    assert esperar(lambda: garra.property("t") > 0.3 and garra.property("busy"), 1000)
+    cambia("scratch", "", False)
+    assert garra.property("leaving") and 0.3 < garra.property("t") < 1
+    assert esperar(lambda: not capa.isVisible(), 3000)
+
+
+def test_sin_animaciones_scratch_no_espera_a_nadie(jugoo):
+    avisos = []
+    jugoo.api.clawReady.connect(avisos.append)
+    _barra(jugoo)
+    jugoo.ClawWindow.findChild(QObject, "claw").setProperty("still", True)
+    assert avisos == [False]
+    jugoo.api.specialChanged.emit("scratch", "", True)
+    assert not jugoo.ClawWindow.isVisible()
