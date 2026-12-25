@@ -1,6 +1,9 @@
 """El oído directo a Hyprland: qué workspace con animación propia se abre o se cierra."""
+import re
+
 import pytest
 
+from shell.identity import project_root
 from shell.qt.runtime import espacios
 from shell.servicios.teclado.gatos import available_cats, cats_root, cuadros, zarpa
 from shell.tests.qt_support import gui_application
@@ -31,6 +34,20 @@ def test_gaming_es_un_workspace_normal_de_su_monitor(oido):
     # Mirar otro monitor no saca de gaming.
     oido.feed(b"workspace>>gaming\nfocusedmon>>HDMI-A-1,4\nworkspace>>5\nfocusedmon>>eDP-1,gaming\nworkspace>>1\n")
     assert oido.vistos == [("gaming", "eDP-1", True), ("gaming", "eDP-1", False)] * 2
+
+
+def test_de_gaming_a_musica_solo_hace_lo_suyo_la_que_llega(oido):
+    oido.feed(b"workspace>>gaming\nworkspace>>Musica\nworkspace>>1\n")
+    assert oido.vistos == [("gaming", "", True), ("Musica", "", True), ("Musica", "", False)]
+
+
+def test_hyprland_retrasa_los_mismos_que_se_dibujan():
+    reglas = (project_root() / "packaging/hyprland/jugoo_windowrules.lua").read_text()
+    propios = re.search(r"local own = \{(.*?)\}", reglas)[1]
+    assert sorted(re.findall(r"(\w+) = true", propios)) == sorted(espacios.OWN)
+    ventana = (project_root() / "shell/qt/qml/SpaceWindow.qml").read_text()
+    actos = re.search(r"acts: \(\{(.*?)\}\)", ventana)[1]
+    assert set(re.findall(r"(\w+):", actos)) == {*espacios.OWN, "scratch"}
 
 
 def test_lo_que_no_cambia_nada_no_avisa(oido):

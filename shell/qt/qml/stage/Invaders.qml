@@ -5,33 +5,13 @@ import stage 1.0
 // The gaming workspace: a herd of invaders (with cat ears) runs over the screen
 // and drags the dark behind it; there the game appears, block by block. To leave,
 // a ship shoots the formation, and what blows up lets the desktop be seen.
-// Hyprland changes underneath when it is all dark: `dark()` tells it.
-Solo {
+Curtain {
     id: root
-    signal dark()
-    property bool out: false            // it is the way out what is being played
-    property bool told: false
     ms: 360; msOut: 400
-    readonly property real full: 0.64   // the herd has gone by
-    readonly property real shut: 0.2    // on the way out, the blocks have closed
+    full: 0.64      // the herd has gone by
+    shut: 0.2       // the blocks have closed
     readonly property color night: "#050508"
     readonly property var inks: [String(Theme.c("accent")), String(Theme.c("info")), String(Theme.c("success"))]
-
-    function change(open) {
-        if (open) {
-            if (busy && out) busy = false
-            out = false
-        } else if (!(busy && !out && t < full)) {   // before that, the herd turns back
-            busy = false
-            out = true
-        }
-        if (!busy) told = false
-        open ? arrive() : leave()
-    }
-    readonly property bool shaded: busy && (out ? u >= shut : t >= full)
-    onShadedChanged: if (shaded && !told) { told = true; dark() }
-    onArrived: if (!told) dark()
-    onGone: if (!told) dark()
 
     // ---- The invaders: three kinds, two steps.
     readonly property var kinds: [

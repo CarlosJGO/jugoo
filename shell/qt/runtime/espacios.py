@@ -12,7 +12,8 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtNetwork import QLocalSocket
 
-GAMING = "gaming"
+# The normal ones that open in their own way; jugoo_windowrules.lua has them too.
+OWN = ("gaming", "Musica")
 _AGAIN_MS = 3000
 
 
@@ -24,7 +25,7 @@ def hyprland_dir() -> Path | None:
 
 class Espacios(QObject):
     """``changed(name, monitor, open)``: a special workspace (without its
-    ``special:``) or gaming; closing tells which one was open."""
+    ``special:``) or one of ``OWN``; closing tells which one was open."""
 
     changed = pyqtSignal(str, str, bool)
 
@@ -111,5 +112,10 @@ class Espacios(QObject):
     def _set_normal(self, name: str) -> None:
         before = self._normal.get(self._monitor, "")
         self._normal[self._monitor] = name
-        if name != before and GAMING in (name, before):
-            self.changed.emit(GAMING, self._monitor, name == GAMING)
+        if name == before:
+            return
+        # From one to another there is only what the new one does.
+        if name in OWN:
+            self.changed.emit(name, self._monitor, True)
+        elif before in OWN:
+            self.changed.emit(before, self._monitor, False)

@@ -244,13 +244,15 @@ if SPECIAL_WORKSPACE_IN then
     end)
 end
 
--- Gaming: a herd of invaders covers the screen; the change waits underneath
--- until Jugoo says it is all dark. If it never does, it ends by itself.
+-- Gaming and music: what Jugoo draws (a herd of invaders, a guitar string) covers
+-- the screen, and the change waits underneath until it says that it is all
+-- covered. If it never does, it ends by itself.
 if WORKSPACES then
     hl.curve("jugooWait", { type = "bezier", points = { { 0.97, 0 }, { 0.99, 0.02 } } })
-    local gaming, waiting = false, false
-    local clock, entered = 0, 0  -- which change this is, and the one that is still coming in
-    local covered = 300  -- ms the herd takes: leaving before, it just turns back
+    local own = { gaming = true, Musica = true }
+    local shown, waiting = nil, false   -- which of them is open
+    local clock, entered = 0, 0         -- which change this is, and the one that is still coming in
+    local covered = 300  -- ms they take to cover it: leaving before, they just turn back
     local function pace(speed, bezier)
         hl.animation({ leaf = "workspaces", enabled = true, speed = speed, bezier = bezier, style = WORKSPACES.style })
     end
@@ -259,18 +261,17 @@ if WORKSPACES then
         pace(0.1, WORKSPACES.bezier)
         hl.timer(function() if not waiting then hl.animation(WORKSPACES) end end, { timeout = 60, type = "oneshot" })
     end
-
     function JUGOO_SPACE_NOW()
         if waiting then at_once() end
     end
     pcall(hl.on, "workspace.active", function(workspace)
-        local now = workspace ~= nil and workspace.name == "gaming"
-        if now == gaming or not JUGOO_SPACES then
-            gaming, waiting = now, false
+        local now = workspace ~= nil and own[workspace.name] and workspace.name or nil
+        if now == shown or not JUGOO_SPACES then
+            shown, waiting = now, false
             hl.animation(WORKSPACES)
             return
         end
-        gaming = now
+        shown = now
         clock = clock + 1
         if now then
             entered = clock

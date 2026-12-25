@@ -26,7 +26,7 @@ Window {
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
 
-    readonly property var acts: ({scratch: claw, gaming: invaders})
+    readonly property var acts: ({scratch: claw, gaming: invaders, Musica: chord})
     property Item act: null         // the one being played
     property bool opening: false
     property bool seen: false       // it is on the screen: before, it would lose its start
@@ -64,6 +64,14 @@ Window {
     Invaders {
         id: invaders
         objectName: "invaders"
+        anchors.fill: parent
+        onDark: CenterApi.spaceDark()
+        onArrived: win.visible = false
+        onGone: win.visible = false
+    }
+    Chord {
+        id: chord
+        objectName: "chord"
         anchors.fill: parent
         onDark: CenterApi.spaceDark()
         onArrived: win.visible = false

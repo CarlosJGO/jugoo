@@ -506,37 +506,39 @@ def test_sin_animaciones_scratch_no_espera_a_nadie(jugoo):
     avisos = []
     jugoo.api.spacesReady.connect(avisos.append)
     _barra(jugoo)
-    for acto, espacio in (("claw", "scratch"), ("invaders", "gaming")):
+    for acto, espacio in (("claw", "scratch"), ("invaders", "gaming"), ("chord", "Musica")):
         jugoo.SpaceWindow.findChild(QObject, acto).setProperty("still", True)
         jugoo.api.spaceChanged.emit(espacio, "", True)
         assert not jugoo.SpaceWindow.isVisible()
     assert avisos == [False]
 
 
-def test_una_manada_de_invasores_trae_gaming_y_la_nave_los_revienta(jugoo):
+@pytest.mark.parametrize("espacio, acto", [("gaming", "invaders"), ("Musica", "chord")])
+def test_gaming_y_musica_lo_tapan_todo_mientras_hyprland_cambia(jugoo, espacio, acto):
     _barra(jugoo)
-    capa, manada = jugoo.SpaceWindow, jugoo.SpaceWindow.findChild(QObject, "invaders")
+    capa, manada = jugoo.SpaceWindow, jugoo.SpaceWindow.findChild(QObject, acto)
     oscuro = []  # cuándo puede cambiar Hyprland: todo tapado, una sola vez
     jugoo.api.spaceDark.connect(lambda: oscuro.append((manada.property("out"), manada.property("t"))))
     cambia = jugoo.api.spaceChanged.emit
     for entra in (True, False):
-        cambia("gaming", "", entra)
+        cambia(espacio, "", entra)
         assert capa.isVisible() and esperar(lambda: manada.property("busy"), 1000)
         assert manada.property("out") is not entra
         for cuadro in range(4):
             QTest.qWait(60)
-            _capturar(capa, f"gaming-{'entra' if entra else 'sale'}-{cuadro}")
+            _capturar(capa, f"{espacio}-{'entra' if entra else 'sale'}-{cuadro}")
         assert esperar(lambda: not capa.isVisible(), 3000)
         assert len(oscuro) == 1 and oscuro[0][0] is not entra
-        assert oscuro.pop()[1] >= 0.64 if entra else 0 < oscuro.pop()[1] <= 0.8
-    # Sin juegos, Hyprland vuelve enseguida: la manada se asoma y da la vuelta.
-    cambia("gaming", "", True)
+        cuando = oscuro.pop()[1]
+        assert cuando >= manada.property("full") if entra else manada.property("shut") <= 1 - cuando < 0.6
+    # Si vuelve antes de estar tapado (gaming sin juegos), da la vuelta.
+    cambia(espacio, "", True)
     assert esperar(lambda: manada.property("t") > 0.05 and manada.property("busy"), 1000)
-    cambia("gaming", "", False)
+    cambia(espacio, "", False)
     assert manada.property("leaving") and not manada.property("out")
     assert esperar(lambda: not capa.isVisible(), 3000)
     # De un espacio con animación a otro: manda el último.
-    cambia("gaming", "", True)
+    cambia(espacio, "", True)
     QTest.qWait(60)
     cambia("scratch", "", True)
     garra = capa.findChild(QObject, "claw")
