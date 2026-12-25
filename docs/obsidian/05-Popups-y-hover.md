@@ -64,7 +64,7 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
 | Workspace gaming | `stage/Invaders.qml`: una manada de invasores con orejas de gato cruza la pantalla y arrastra la oscuridad; el juego aparece por bloques. Al salir, una nave los revienta |
 | Workspace Música | `stage/Chord.qml`: una púa arrastra una cuerda de guitarra por la pantalla y la suelta; su vibración, al calmarse, deja ver la música. Al salir, la cuerda se rompe |
 | Minimizados | `CapsuleWindow.qml` y `stage/Capsule.qml`: cada ventana viaja en una cápsula de máquina de bolas, con su icono dentro, entre su sitio y la barra; también al minimizar o restaurar una sola |
-| Radial | el cohete, en `RadialLauncherWindow.qml` |
+| Radial | el cohete llega al eje de un revólver; las apps son sus balas, en `RadialLauncherWindow.qml` |
 
 - [`Stage.qml`](../../shell/qt/qml/stage/Stage.qml): la tabla `acts` (duraciones; `out`: el icono falta de la barra mientras la ventana está abierta; `disguise`: icono que se pone) y un único reloj, `clock`, que va hacia delante o hacia atrás. Se puede dar la vuelta a mitad.
 - **Sin icono** (`alone`: búsqueda, portapapeles, emojis, Steam, notas, bandeja): todo pasa dentro de la ventana, con `Emerge.appear()`. El acto lee el tamaño del panel en vivo, porque la primera vez la ventana aún no lo tiene. Búsqueda y Configuración comparten ventana: `Emerge.become()` cambia de acto.
@@ -76,6 +76,11 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
   - Minimizados no usa `acts`: `jugoo_windowrules.lua` manda el evento `custom>>jugoo-capsules,…` con cada ventana y sus sitios, y esconde las que llegan con la etiqueta `jugoo-capsule` hasta que su cápsula se abre (o 700 ms como mucho).
   - Sin juegos, `gaming.lua` vuelve a los 60 ms: antes de tenerlo todo tapado, la manada da la vuelta.
   - La pata de cada gato está en `assets/cat/keyboard/<gato>/zarpazo/1.svg` (`libreto/zarpazo.py`).
+- **Radial de apps (revólver)**: la app elegida está siempre a la derecha, frente al cañón. `turn` es lo que el tambor ha girado dentro del arma, `aim` adonde apunta el cañón y `entry` lo que queda del giro de entrada; `spin`, la suma, es lo que se ve y lo que descuenta `hitTest`.
+  - Al abrir da una vuelta entera con la curva de `spin.wav` (`entrance`): si se cambia ese sonido, hay que ajustar su duración y su curva. El menú responde mientras tanto.
+  - Flechas y rueda giran una recámara; `change.wav` suena cuando cada una encaja (`countChambers()`). Apuntar con el ratón solo enseña el nombre: si girara, la app se escaparía del puntero.
+  - Al elegir (`choose()`), el arma gira hacia el cursor (`swing`, 70 ms como mucho con la duración normal del tema), se queda apuntando 34 ms y dispara. El culatazo (`kick`) espera a que la bala haya salido: antes, el cañón parecía no haber llegado. Si se pulsa otra app, ella casi no se mueve: es el cañón el que va. Con el cursor en el eje, dispara a la derecha. El disparo dura lo mismo que el cierre.
+  - Sonidos: `assets/revolver/*.wav` (`spin` y `change` son del usuario; `shot` sale de `libreto/revolver.py`); los mezcla [`servicios/audio/revolver.py`](../../shell/servicios/audio/revolver.py) en un solo canal.
 - **Clic fuera**: el botón de la barra que abrió la ventana no cuenta como fuera (`QtCenterHost._bar_button`); si contara, el mismo clic la cerraría y la volvería a abrir.
 - **Un acto nuevo**: un archivo basado en `Act.qml`, dibujado en px de la pantalla en función de `cue` (parte del icono) y `t` (parte de la ventana). Se pinta dos veces, en [`StageWindow.qml`](../../shell/qt/qml/StageWindow.qml) (franja de la barra) y en la ventana ([`Emerge.qml`](../../shell/qt/qml/stage/Emerge.qml)). `mask` dice qué se ve del panel; `growX/growY`, su tamaño (nunca más de 1). Dentro de `mask`, ocultar con `opacity`: `visible` no se nota en una capa oculta.
 - **Sin esperas**: el icono sale en cuanto su capa está en pantalla; solo si llega antes que la ventana la espera. El teclado es de la ventana desde el principio. Si algo falla, la ventana se abre igual.

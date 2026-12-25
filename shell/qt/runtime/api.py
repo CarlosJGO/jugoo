@@ -124,6 +124,7 @@ class CenterApi(QObject):
         self._weather_json = "{}"
         self._weather_anchor_json = "{}"
         self._radial_json = '{"visible":false}'
+        self._revolver = None  # its sounds, made the first time it opens
         self._notification_popup_height = 540
         self._notifications_json = "{}"
         self._app_rules_json = "{}"
@@ -158,6 +159,8 @@ class CenterApi(QObject):
         except Exception:  # noqa: BLE001
             pass
         self._client.close()
+        if self._revolver is not None:
+            self._revolver.close()
 
     @pyqtProperty(bool, notify=visibleChanged)
     def animateClose(self) -> bool:
@@ -651,6 +654,13 @@ class CenterApi(QObject):
         state = json.loads(self._radial_json)
         self._safe_request("radial.event", {"session": state.get("session", 0),
                            "kind": kind, "id": app_id, "visible": visible})
+
+    @pyqtSlot(str)
+    def radialSound(self, name):
+        if self._revolver is None:
+            from ...servicios.audio.revolver import Revolver
+            self._revolver = Revolver()
+        self._revolver.play(name)
 
     @pyqtSlot(QObject)
     def prepareRadialWindow(self, window):

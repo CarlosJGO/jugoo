@@ -63,7 +63,7 @@ class _Buffer(ctypes.Structure):
 class _Stream:
     """Playback through libpulse-simple (pipewire-pulse or PulseAudio)."""
 
-    def __init__(self) -> None:
+    def __init__(self, name: str = "Cronómetro", latency_ms: int = 100) -> None:
         lib = ctypes.CDLL("libpulse-simple.so.0")
         lib.pa_simple_new.restype = ctypes.c_void_p
         lib.pa_simple_new.argtypes = [
@@ -76,9 +76,9 @@ class _Stream:
         self._error = ctypes.c_int(0)
         # prebuf: after a silence, playback starts again as soon as 5 ms are
         # written. With 0 the server drops whatever arrives after the silence.
-        buffer = _Buffer(_NO_VALUE, RATE // 10 * 2, RATE // 200 * 2, _NO_VALUE, _NO_VALUE)
+        buffer = _Buffer(_NO_VALUE, RATE * latency_ms // 1000 * 2, RATE // 200 * 2, _NO_VALUE, _NO_VALUE)
         self._handle = lib.pa_simple_new(
-            None, b"Jugoo", 1, None, "Cronómetro".encode(),
+            None, b"Jugoo", 1, None, name.encode(),
             ctypes.byref(_Spec(3, RATE, 1)), None, ctypes.byref(buffer), ctypes.byref(self._error))
         if not self._handle:
             raise OSError(f"libpulse: error {self._error.value}")

@@ -148,7 +148,8 @@ def radial_layout(
             if ring_index == 0
             else (ring_inner_radius + ring_outer_radius) / 2
         )
-        half_angle_sine = math.sin(math.pi / ring_app_count)
+        # An app alone in its ring has no neighbour to leave room for.
+        half_angle_sine = math.sin(math.pi / max(2, ring_app_count))
         icon_size = min(
             preferred_icon_size,
             max(

@@ -9,7 +9,17 @@ import os
 import shutil
 import tempfile
 
+import pytest
+
 _HOME = tempfile.mkdtemp(prefix="jugoo-tests-")
 atexit.register(shutil.rmtree, _HOME, ignore_errors=True)
 os.environ["XDG_DATA_HOME"] = os.path.join(_HOME, "data")
 os.environ["XDG_CACHE_HOME"] = os.path.join(_HOME, "cache")
+
+
+@pytest.fixture(autouse=True)
+def sin_altavoz(monkeypatch):
+    """Nor do they make a noise: no test opens the real sound card."""
+    def closed(*_args, **_kwargs):
+        raise OSError("tests")
+    monkeypatch.setattr("shell.servicios.audio.chasquido._Stream.__init__", closed)

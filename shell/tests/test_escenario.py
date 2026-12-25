@@ -1,5 +1,6 @@
 """Cada ventana sale de su icono de la barra a su manera, y al cerrar vuelve a serlo."""
 import json
+import math
 import os
 from dataclasses import asdict
 from pathlib import Path
@@ -8,7 +9,7 @@ from unittest.mock import Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
-from PyQt6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, QPointF, QObject, QUrl
+from PyQt6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, QPoint, QPointF, QObject, Qt, QUrl
 from PyQt6.QtQml import QQmlApplicationEngine, QQmlProperty, qmlRegisterSingletonInstance
 from PyQt6.QtTest import QTest
 
@@ -464,6 +465,93 @@ def test_el_cohete_aguanta_abrir_y_cerrar_deprisa(jugoo):
     assert esperar(lambda: win.property("progress") == 1 and win.property("flown") == 1, 2000)
     _radial(jugoo, 2, False, immediate=True)
     assert not win.isVisible() and cohete.scale() == 1
+
+
+def _disparos(jugoo):
+    return [c.args[1]["id"] for c in jugoo.api._safe_request.call_args_list
+            if c.args[0] == "radial.event" and c.args[1]["kind"] == "activate"]
+
+
+def _abrir_radial(jugoo, sesion=1, frenar=True):
+    """Abierto del todo, con los sonidos apuntados en vez de oídos."""
+    jugoo.api._revolver = Mock()
+    _radial(jugoo, sesion, True)
+    win = jugoo.RadialLauncherWindow
+    sonidos = jugoo.api._revolver.play
+    assert esperar(lambda: win.property("progress") == 1, 2000)
+    assert win.property("entry") < 0 or not frenar  # ya responde, y el tambor aún gira con su sonido
+    assert not frenar or esperar(lambda: win.property("entry") == 0, 1000)
+    assert [c.args[0] for c in sonidos.call_args_list] == ["arm", "spin"]
+    sonidos.reset_mock()
+    return win, lambda: [c.args[0] for c in sonidos.call_args_list]
+
+
+def test_el_tambor_gira_hasta_poner_la_app_a_la_derecha(jugoo):
+    _barra(jugoo)
+    win, sonidos = _abrir_radial(jugoo)
+    ocho = 2 * math.pi / 8
+    antes = win.property("spin")
+    QTest.keyClick(win, Qt.Key.Key_Down)
+    assert win.property("selected") == 1
+    assert esperar(lambda: win.property("turn") == win.property("aimed"), 1000)
+    assert win.property("spin") == pytest.approx(antes - ocho)
+    assert sonidos() == ["change"]  # uno por app, cuando encaja
+    # Tecla mantenida: sigue girando hacia el mismo lado, también al pasar por la última.
+    for _ in range(9):
+        QTest.keyClick(win, Qt.Key.Key_Down)
+        QTest.qWait(15)
+    assert esperar(lambda: win.property("turn") == win.property("aimed"), 1000)
+    assert win.property("selected") == 2 and win.property("spin") == pytest.approx(antes - 10 * ocho)
+    assert _disparos(jugoo) == [] and win.property("aim") == 0
+
+
+def test_apuntar_no_gira_y_pulsar_otra_lleva_el_canon_hasta_ella(jugoo):
+    _barra(jugoo)
+    win, sonidos = _abrir_radial(jugoo)
+    centro = win.property("geometry").toVariant()
+    x, y = centro["center_x"], centro["center_y"]
+    abajo = QPoint(round(x), round(y + 55))  # la tercera, a dos recámaras de la elegida
+    QTest.mouseMove(win, abajo)
+    assert win.property("pointed") == 2 and win.property("selected") == 0 and sonidos() == []
+    quieto = win.property("spin")
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, pos=abajo)
+    assert win.property("selected") == 2 and _disparos(jugoo) == []  # primero gira el cañón
+    QTest.keyClick(win, Qt.Key.Key_Down)  # con el gatillo apretado ya no se cambia
+    assert win.property("selected") == 2
+    assert esperar(lambda: _disparos(jugoo) == ["app-2"], 1000)
+    assert sonidos()[-2:] == ["change", "shot"] and win.property("fired")
+    assert win.property("aim") == pytest.approx(math.pi / 2, abs=0.02)
+    assert win.property("spin") == pytest.approx(quieto, abs=0.02)  # la app no se movió
+    _radial(jugoo, 1, False)
+    for cuadro in range(12):
+        _capturar(win, f"disparo-{cuadro:02}")
+        QTest.qWait(12)
+    assert esperar(lambda: not win.isVisible(), 1000)
+    assert sonidos().count("shot") == 1 and _icono(jugoo, "radial").scale() == 1
+    win, sonidos = _abrir_radial(jugoo, 2)  # recargado, y donde se quedó
+    assert not win.property("fired") and win.property("selected") == 2
+
+
+@pytest.mark.parametrize("frenar", [True, False])
+def test_enter_dispara_la_elegida_hacia_el_cursor(jugoo, frenar):
+    _barra(jugoo)
+    win, sonidos = _abrir_radial(jugoo, frenar=frenar)  # también antes de que el tambor pare
+    centro = win.property("geometry").toVariant()
+    QTest.mouseMove(win, QPoint(round(centro["center_x"] - 200), round(centro["center_y"] - 200)))
+    QTest.keyClick(win, Qt.Key.Key_Return)
+    assert esperar(lambda: _disparos(jugoo) == ["app-0"], 1000)
+    assert sonidos()[-1] == "shot" and win.property("aim") == pytest.approx(-3 * math.pi / 4, abs=0.02)
+    assert math.cos(win.property("spin") - math.pi / 2 - win.property("aim")) == pytest.approx(1)
+
+
+def test_escape_mientras_gira_no_dispara(jugoo):
+    _barra(jugoo)
+    win, sonidos = _abrir_radial(jugoo)
+    centro = win.property("geometry").toVariant()
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, pos=QPoint(round(centro["center_x"] - 55), round(centro["center_y"])))
+    QTest.keyClick(win, Qt.Key.Key_Escape)
+    QTest.qWait(500)
+    assert _disparos(jugoo) == [] and "shot" not in sonidos()
 
 
 def test_un_popup_gtk_avisa_al_icono_de_su_bloque(bar):  # noqa: F811

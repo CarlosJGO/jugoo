@@ -180,24 +180,27 @@ def test_qml_wedges_keyboard_clicks_empty_close_and_reverse():
         outer = max(p["outer_radius"] for p in payload["layout"]["positions"])
         assert disc.property("width") == disc.property("height") == pytest.approx(2 * outer)
         assert disc.property("radius") == pytest.approx(outer)
-        beam = window.findChild(QObject, "radial-beam")
         middles = [(p["start_angle"] + p["end_angle"]) / 2 for p in payload["layout"]["positions"]]
-        assert beam.property("middle") == pytest.approx(middles[0])
+
+        def on_the_right(index):
+            return math.cos(window.property("spin") + middles[index]) == pytest.approx(1)
+
+        assert on_the_right(0)
         QTest.keyClick(window, Qt.Key.Key_Left)
-        assert window.property("selected") == 13
-        QTest.qWait(260)  # From the first to the last: the short way, not all round.
-        assert abs(beam.property("middle") - middles[0]) <= math.pi
-        assert math.cos(beam.property("middle") - middles[13]) == pytest.approx(1)
+        assert window.property("selected") == 13 and on_the_right(13)
         QTest.keyClick(window, Qt.Key.Key_Right)
-        assert window.property("selected") == 0
+        assert window.property("selected") == 0 and on_the_right(0)
         # Whole outer-ring wedge, away from the icon box.
         position = payload["layout"]["positions"][9]
-        angle = (position["start_angle"] + position["end_angle"]) / 2
+        angle = (position["start_angle"] + position["end_angle"]) / 2 + window.property("spin")
         radius = position["inner_radius"] + .85 * (position["outer_radius"] - position["inner_radius"])
         point = QPoint(round(400 + radius * math.cos(angle)), round(300 + radius * math.sin(angle)))
         QTest.mouseClick(window, Qt.MouseButton.RightButton, pos=point)
         QTest.mouseClick(window, Qt.MouseButton.RightButton, pos=point)
         assert [e["id"] for e in events("new_instance")] == ["app-9"]
+        # The barrel points to where it was clicked, and the app is in front of it.
+        assert window.property("aim") == pytest.approx(math.atan2(point.y() - 300, point.x() - 400))
+        assert math.cos(window.property("spin") + middles[9] - window.property("aim")) == pytest.approx(1)
         payload = present(8, 2)
         QTest.keyClick(window, Qt.Key.Key_Return)
         QTest.keyClick(window, Qt.Key.Key_Return)

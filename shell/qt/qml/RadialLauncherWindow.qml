@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Shapes
 import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
@@ -7,6 +8,10 @@ import theme 1.0
 import stage 1.0
 import "components"
 
+// A revolver seen from behind: the apps are its rounds. The chosen one is always
+// in front of the barrel, on the right; to choose another the cylinder turns,
+// chamber by chamber, until that one gets there. Launching it is pulling the
+// trigger: the gun turns to the pointer and shoots the app that way.
 Window {
     id: win
     objectName: "jugoo-qt-radial"
@@ -38,17 +43,154 @@ Window {
     readonly property real animatedX: geometry.origin_x + (geometry.center_x - geometry.origin_x) * progress
     readonly property real animatedY: geometry.origin_y + (geometry.center_y - geometry.origin_y) * progress
     readonly property real sectorScale: 0.48 + 0.52 * progress
-    // The apps come in turning along their orbits (radians left to travel).
-    readonly property real swirl: -0.7 * (1 - progress)
     readonly property real discRadius: apps.length ? Math.max.apply(null, (geometry.positions || []).map(function(p) { return p.outer_radius })) : 96
-    // One orbit per ring of apps.
-    readonly property var orbits: {
-        var seen = []
-        for (var p of geometry.positions || []) {
-            var middle = Math.round(Math.hypot(p.center_x - geometry.center_x, p.center_y - geometry.center_y))
-            if (!seen.some(function(r) { return Math.abs(r - middle) < 3 })) seen.push(middle)
+
+    // ---- The cylinder. `turn`: how far it is turned in the gun; `aimed`: where
+    // it will stop, with the chosen app in front of the barrel. `aim`: where the
+    // barrel points, 0 to the right. `entry`: what is left of its first spin.
+    property real turn: 0
+    property real aimed: 0
+    property real aim: 0
+    property real entry: 0
+    readonly property real spin: turn + entry + aim
+    property int pointed: -1            // under the pointer: only its name, it does not turn
+    readonly property real sector: angleOf(selected).sweep
+    function angleOf(index) {
+        var p = (geometry.positions || [])[index]
+        return p ? {middle: (p.start_angle + p.end_angle) / 2, sweep: p.end_angle - p.start_angle} : {middle: 0, sweep: 2 * Math.PI}
+    }
+    function select(index, way) {
+        if (dispatched || !apps.length) return
+        pointed = -1
+        if (index === selected) return
+        selected = index
+        turnTo(way)
+    }
+    function step(way) { select((selected + way + apps.length) % apps.length, way) }
+    // way: 1 to the next, -1 to the previous one, 0 the short way round.
+    function turnTo(way) {
+        var left = wrap(-angleOf(selected).middle - aimed)
+        if (way > 0 && left > 0.01) left -= 2 * Math.PI
+        if (way < 0 && left < -0.01) left += 2 * Math.PI
+        aimed += left
+        revolve.stop()
+        engage()
+        if (locked) { turn = aimed; click(); return }  // the other ring, already in line
+        var chambers = Math.abs(aimed - turn) / sector
+        var ms = state.duration > 0 ? Theme.duration(Math.min(260, 75 + 45 * chambers)) : 0
+        if (ms <= 0) { turn = aimed; return }
+        revolve.from = turn; revolve.to = aimed
+        revolve.duration = ms
+        // The same small bounce against the bolt however far it comes from.
+        revolve.easing.bezierCurve = [0.3, 0.35, 0.5, 1 + 0.32 / Math.max(1, chambers), 1, 1]
+        revolve.start()
+    }
+    NumberAnimation { id: revolve; target: win; property: "turn"; easing.type: Easing.BezierSpline }
+    // It sounds when a chamber falls into line with the barrel, not before.
+    property int chambersLeft: 0
+    property int way: 1
+    property bool locked: true
+    function countChambers() { return Math.ceil((aimed - turn) * way / sector - 0.02) }
+    function engage() {
+        way = turn < aimed ? 1 : -1
+        chambersLeft = countChambers()
+        locked = chambersLeft <= 0
+    }
+    onTurnChanged: {
+        if (locked || !opening) return
+        var left = countChambers()
+        if (left >= chambersLeft) return
+        chambersLeft = left
+        locked = left <= 0
+        click()
+    }
+    function click() {
+        CenterApi.radialSound("change")
+        if (state.duration > 0) pawl.restart()
+    }
+    property real lifted: 0             // the pawl, pushed out by a tooth
+    NumberAnimation { id: pawl; target: win; property: "lifted"; from: 1; to: 0; duration: 70; easing.type: Easing.InQuad }
+
+    // It comes in with a whole turn, which is the sound of spin.wav: its teeth go
+    // by every 13 ms up to 185 ms, then farther and farther apart up to the last
+    // one, at 387 ms. The menu answers all the while.
+    readonly property int teeth: 23
+    NumberAnimation {
+        id: entrance
+        target: win; property: "entry"; from: -2 * Math.PI; to: 0
+        duration: 387
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: [0.159, 0.204, 0.319, 0.409, 0.478, 0.613, 0.652, 0.836, 0.826, 1, 1, 1]
+    }
+    NumberAnimation { id: unwind; target: win; property: "entry"; easing.type: Easing.InQuad }
+
+    // ---- The shot: it lasts what the menu takes to close, not a moment more.
+    property string trigger: ""         // pulled, waiting for the gun to point
+    property bool fired: false
+    property real shot: 0
+    readonly property real flash: fired ? Math.max(0, 1 - shot / 0.5) : 0
+    // It kicks once the bullet is out: until then the barrel stays on its line.
+    readonly property real kick: !fired || shot < 0.17 ? 0 : shot < 0.3 ? (shot - 0.17) / 0.13 : Math.pow((1 - shot) / 0.7, 2)
+    NumberAnimation { id: shooting; target: win; property: "shot"; from: 0; to: 1 }
+    function wrap(angle) { return Math.atan2(Math.sin(angle), Math.cos(angle)) }
+    // Where the pointer is. On the axle, or not known yet: straight on.
+    function bearing() {
+        var dx = interaction.mouseX - geometry.center_x, dy = interaction.mouseY - geometry.center_y
+        return interaction.containsMouse && Math.hypot(dx, dy) > 24 ? Math.atan2(dy, dx) : 0
+    }
+    // The whole gun swings round to the pointer. An app that was clicked is there
+    // already: it hardly moves, and it is the barrel that comes to it.
+    function choose(newInstance, index) {
+        if (dispatched || !opening || !apps.length) return
+        dispatched = true
+        trigger = newInstance ? "new_instance" : "activate"
+        pointed = -1
+        revolve.stop(); entrance.stop()
+        locked = true
+        turn += wrap(entry)
+        entry = 0
+        var by = wrap(bearing() - aim)
+        if (index !== undefined && index !== selected) {
+            selected = index
+            var there = turn - by
+            aimed = there + wrap(-angleOf(index).middle - there)
         }
-        return seen
+        rememberSelection()
+        engage()
+        var far = Math.max(Math.abs(by), Math.abs(aimed - turn))
+        swing.ms = state.duration > 0 && far > 0.03 ? Theme.duration(Math.min(70, 30 + 14 * far)) : 0
+        if (swing.ms <= 0) {
+            aim += by; turn = aimed
+            shoot()
+            return
+        }
+        swing.bearing = aim + by
+        swing.start()
+    }
+    // It gets there, is seen pointing for a couple of frames, and only then fires.
+    SequentialAnimation {
+        id: swing
+        property int ms: 0
+        property real bearing: 0
+        ParallelAnimation {
+            NumberAnimation { target: win; property: "aim"; to: swing.bearing; duration: swing.ms; easing.type: Easing.OutCubic }
+            NumberAnimation { target: win; property: "turn"; to: win.aimed; duration: swing.ms; easing.type: Easing.OutCubic }
+        }
+        PauseAnimation { duration: 34 }
+        onFinished: if (win.trigger) win.shoot()
+    }
+    function shoot() {
+        var kind = trigger
+        trigger = ""
+        if (state.duration > 0) {
+            shot = 0
+            fired = true
+            shooting.duration = state.duration
+        }
+        CenterApi.radialSound("shot")
+        // This waits for the answer: the bullet leaves after it, not to skip its first frames.
+        CenterApi.radialEvent(kind, apps[selected].id, false)
+        if (fired) shooting.restart()
     }
 
     function rememberSelection() {
@@ -65,8 +207,17 @@ Window {
             geometry = next.layout
             var found = apps.findIndex(function(app) { return app.id === selectedId })
             selected = found >= 0 ? found : Math.min(selected, Math.max(0, apps.length - 1))
+            revolve.stop(); shooting.stop(); swing.stop(); entrance.stop(); unwind.stop()
+            locked = true       // getting into place makes no sound
+            turn = aimed = -angleOf(selected).middle
+            aim = entry = 0
+            dispatched = fired = false
+            trigger = ""
+            pointed = -1
+            shot = 0
             beam.aim(true)
-            dispatched = false
+            engage()
+            CenterApi.radialSound("arm")
             CenterApi.prepareRadialWindow(win)
             boardRocket()
             visible = true
@@ -75,6 +226,7 @@ Window {
             state = next
         }
         opening = !!next.visible
+        if (!opening) { trigger = ""; swing.stop() }
         if (opening && pad && !next.immediate) { boarding = true; lateBoarding.restart(); update(); ignite(false); return }
         boarding = false
         animateTo(opening ? 1 : 0, !!next.immediate)
@@ -82,8 +234,10 @@ Window {
     }
     function animateTo(target, immediate) {
         animation.stop()
-        animation.easing.type = opening && pad ? Easing.OutCubic : Easing.InOutSine
-        var duration = immediate ? 0 : Math.round((state.duration || 0) * Math.abs(target - progress)
+        entrance.stop(); unwind.stop()
+        if (target) CenterApi.radialSound("spin")
+        animation.easing.type = opening && pad ? Easing.OutCubic : fired ? Easing.InCubic : Easing.InOutSine
+        var duration = immediate ? 0 : Math.round((state.duration || 0) * (fired ? 1 : Math.abs(target - progress))
             // The time the rocket took to leave, so that the menu is not later for it.
             * (opening && pad ? 0.75 : 1))
         if (duration <= 0 || progress === target) {
@@ -94,6 +248,10 @@ Window {
             animation.to = target
             animation.duration = duration
             animation.start()
+            if (target) { entrance.start(); return }
+            unwind.to = entry - 1.05
+            unwind.duration = duration
+            unwind.start()
         }
     }
     function finish() {
@@ -106,13 +264,15 @@ Window {
             CenterApi.radialEvent("finished", "", opening)
     }
     function closeRadial() {
+        trigger = ""
+        swing.stop()
         if (visible && opening) CenterApi.radialEvent("close", "", false)
     }
     function hitTest(x, y) {
         var dx = x - animatedX, dy = y - animatedY
         var radius = Math.sqrt(dx * dx + dy * dy)
         if (radius <= 36 * progress) return -1
-        var angle = Math.atan2(dy, dx) - swirl
+        var angle = Math.atan2(dy, dx) - spin
         var positions = geometry.positions || []
         for (var i = 0; i < positions.length; ++i) {
             var p = positions[i]
@@ -122,12 +282,6 @@ Window {
                 return i
         }
         return -1
-    }
-    function choose(newInstance) {
-        if (dispatched || !opening || !apps.length) return
-        dispatched = true
-        rememberSelection()
-        CenterApi.radialEvent(newInstance ? "new_instance" : "activate", apps[selected].id, false)
     }
     function light(name, ink) {
         return "image://themeIcon/jugoo-" + name + "-symbolic?tint=" + encodeURIComponent(ink)
@@ -222,194 +376,404 @@ Window {
         opacity: 0.22 * win.progress
     }
     onSelectedChanged: beam.aim(false)
-    // The disc: a round window into space, with its atmosphere outside.
+    Image {     // the flash lights the screen
+        x: muzzle.at.x - width / 2; y: muzzle.at.y - height / 2
+        width: 900; height: 900
+        visible: win.flash > 0
+        sourceSize.width: 256; sourceSize.height: 256
+        source: win.light("glow", Theme.c("warning"))
+        opacity: 0.4 * win.flash
+    }
+    // The app itself is the bullet: it goes out of the barrel, from under the gun.
     Item {
-        x: win.animatedX; y: win.animatedY
-        scale: win.sectorScale
-        opacity: win.progress
-        Image {
-            readonly property real r: win.discRadius / 0.8
-            x: -r; y: -r; width: 2 * r; height: 2 * r
-            sourceSize.width: 256; sourceSize.height: 256
-            source: win.light("atmosphere", Theme.c("primary"))
-            opacity: 0.6
-        }
-        ThemeSurface {
-            objectName: "radial-disc"
-            x: -win.discRadius; y: -win.discRadius
-            width: 2 * win.discRadius; height: width
-            radius: width / 2
-        }
+        objectName: "radial-bullet"
+        readonly property var from: (win.geometry.positions || [])[win.selected]
+        readonly property real size: from ? 1.25 * from.size : 0
+        readonly property real dx: Math.cos(win.aim)
+        readonly property real dy: Math.sin(win.aim)
+        // Until it is out of the screen, and never slower than half of it.
+        readonly property real range: Math.max(win.width / 2, Math.min(
+            Math.abs(((dx > 0 ? win.width : 0) - win.geometry.center_x) / (dx || 1e-6)),
+            Math.abs(((dy > 0 ? win.height : 0) - win.geometry.center_y) / (dy || 1e-6))))
+        readonly property real flight: (range - win.discRadius + 2 * size) * win.shot
+        visible: win.fired && win.shot < 1
+        x: win.geometry.center_x + (win.discRadius + flight) * dx
+        y: win.geometry.center_y + (win.discRadius + flight) * dy
+        rotation: win.aim * 180 / Math.PI
         Rectangle {
-            x: -win.discRadius; y: -win.discRadius
-            width: 2 * win.discRadius; height: width; radius: width / 2
-            color: "transparent"
-            border.width: 1.5; border.color: Qt.alpha(Theme.c("primary"), 0.55)
-        }
-        Repeater {
-            model: win.orbits
-            delegate: Rectangle {
-                required property var modelData
-                x: -modelData; y: -modelData
-                width: 2 * modelData; height: width; radius: modelData
-                color: "transparent"
-                border.width: 1; border.color: Qt.alpha(Theme.c("primary"), 0.28)
+            width: Math.min(300, parent.flight); height: parent.size * 0.45; radius: height / 2
+            x: -width; y: -height / 2
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Qt.alpha(Theme.c("warning"), 0) }
+                GradientStop { position: 1; color: Qt.alpha(Theme.c("warning"), 0.85) }
             }
         }
-        // Light over the whole wedge of the chosen app. It sweeps to the next one.
-        Shape {
-            id: beam
-            objectName: "radial-beam"
-            property real middle: 0
-            property real sweep: 0
-            property real inner: 0
-            property real outer: 1
-            property bool still: true
-            function aim(jump) {
-                var p = (win.geometry.positions || [])[win.selected]
-                if (!p) return
-                still = jump
-                var next = (p.start_angle + p.end_angle) / 2
-                // The short way round, also across the top.
-                middle += Math.atan2(Math.sin(next - middle), Math.cos(next - middle))
-                sweep = p.end_angle - p.start_angle
-                inner = p.inner_radius
-                outer = p.outer_radius
-                still = false
-            }
-            readonly property bool glides: !still && Theme.animations
-            Behavior on middle { enabled: beam.glides; NumberAnimation { duration: Theme.duration(170); easing.type: Easing.OutCubic } }
-            Behavior on sweep { enabled: beam.glides; NumberAnimation { duration: Theme.duration(170); easing.type: Easing.OutCubic } }
-            Behavior on inner { enabled: beam.glides; NumberAnimation { duration: Theme.duration(170); easing.type: Easing.OutCubic } }
-            Behavior on outer { enabled: beam.glides; NumberAnimation { duration: Theme.duration(170); easing.type: Easing.OutCubic } }
-            readonly property real r: win.discRadius
-            readonly property real from: middle + win.swirl - sweep / 2
-            readonly property real to: from + sweep
-            readonly property color ink: Theme.c("accent")
-            visible: win.apps.length > 0
-            preferredRendererType: Shape.CurveRenderer
-            x: -r; y: -r; width: 2 * r; height: 2 * r
-            ShapePath {
-                strokeWidth: -1
-                fillGradient: RadialGradient {
-                    centerX: beam.r; centerY: beam.r; focalX: beam.r; focalY: beam.r
-                    centerRadius: Math.max(1, beam.outer); focalRadius: 0
-                    GradientStop { position: 0; color: Qt.alpha(beam.ink, 0.05) }
-                    GradientStop { position: Math.min(0.9, beam.inner / Math.max(1, beam.outer)); color: Qt.alpha(beam.ink, 0.08) }
-                    GradientStop { position: 1; color: Qt.alpha(beam.ink, 0.5) }
-                }
-                PathAngleArc {
-                    centerX: beam.r; centerY: beam.r
-                    radiusX: beam.outer; radiusY: beam.outer
-                    startAngle: beam.from * 180 / Math.PI
-                    sweepAngle: beam.sweep * 180 / Math.PI
-                }
-                PathLine {
-                    x: beam.r + beam.inner * Math.cos(beam.to)
-                    y: beam.r + beam.inner * Math.sin(beam.to)
-                }
-                PathAngleArc {
-                    moveToStart: false
-                    centerX: beam.r; centerY: beam.r
-                    radiusX: beam.inner; radiusY: beam.inner
-                    startAngle: beam.to * 180 / Math.PI
-                    sweepAngle: -beam.sweep * 180 / Math.PI
-                }
-                PathLine {
-                    x: beam.r + beam.outer * Math.cos(beam.from)
-                    y: beam.r + beam.outer * Math.sin(beam.from)
-                }
-            }
-            // The horizon: the bright edge the light comes from.
-            ShapePath {
-                strokeWidth: 2.5; strokeColor: beam.ink; fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
-                PathAngleArc {
-                    centerX: beam.r; centerY: beam.r
-                    radiusX: beam.outer - 1; radiusY: beam.outer - 1
-                    startAngle: beam.from * 180 / Math.PI
-                    sweepAngle: beam.sweep * 180 / Math.PI
-                }
-            }
+        Image {
+            x: -width / 2; y: -height / 2
+            width: parent.size * 1.1; height: width
+            rotation: -parent.rotation
+            fillMode: Image.PreserveAspectFit
+            // The bore is narrower than the app.
+            scale: 0.5 + 0.5 * Math.max(0, Math.min(1, (parent.flight - frame.reach) / 60))
+            source: win.iconSource(win.apps[win.selected] ? win.apps[win.selected].icon : "")
+            sourceSize: Qt.size(64, 64)
         }
     }
-    Repeater {
-        model: win.geometry.positions || []
-        delegate: Item {
-            id: planet
-            required property var modelData
-            required property int index
-            readonly property bool chosen: index === win.selected
-            readonly property real dx: modelData.center_x - win.geometry.center_x
-            readonly property real dy: modelData.center_y - win.geometry.center_y
-            width: modelData.size * win.sectorScale
-            height: width
-            x: win.animatedX + (dx * Math.cos(win.swirl) - dy * Math.sin(win.swirl)) * win.progress - width / 2
-            y: win.animatedY + (dx * Math.sin(win.swirl) + dy * Math.cos(win.swirl)) * win.progress - height / 2
+    // The whole gun, which kicks when it is fired.
+    Item {
+        anchors.fill: parent
+        transform: [
+            Rotation { origin.x: win.animatedX; origin.y: win.animatedY; angle: (Math.cos(win.aim) < 0 ? 9 : -9) * win.kick },
+            Translate { x: -20 * win.kick * Math.cos(win.aim); y: -20 * win.kick * Math.sin(win.aim) }
+        ]
+        Item {
+            x: win.animatedX; y: win.animatedY
+            scale: win.sectorScale
             opacity: win.progress
-            // Hides the orbit and the stars behind the icon.
             Image {
-                anchors.centerIn: parent
-                width: parent.width * 1.9; height: width
-                sourceSize.width: 96; sourceSize.height: 96
-                source: win.light("glow", Theme.c("background"))
-                opacity: 0.9
+                readonly property real r: win.discRadius / 0.8
+                x: -r; y: -r; width: 2 * r; height: 2 * r
+                sourceSize.width: 256; sourceSize.height: 256
+                source: win.light("atmosphere", Theme.c("primary"))
+                opacity: 0.6
             }
+            // The frame holds the barrel, and the pawl on top. It only turns to shoot,
+            // and to the left it turns over: the sight is always up.
+            Item {
+                transform: [
+                    Scale { yScale: Math.cos(win.aim) < 0 ? -1 : 1 },
+                    Rotation { angle: win.aim * 180 / Math.PI }
+                ]
+                Shape {
+                    id: frame
+                    objectName: "radial-barrel"
+                    readonly property real r: win.discRadius
+                    readonly property real reach: Math.round(38 + 0.12 * r)
+                    readonly property real bow: 0.62    // half of the arc that holds the cylinder
+                    function at(radius, angle) { return (radius * Math.cos(angle)).toFixed(2) + " " + (radius * Math.sin(angle)).toFixed(2) }
+                    readonly property string outline: {
+                        var o = r + 11, i = r + 3, a = Math.asin(14 / o)
+                        return "M" + at(i, -bow) + "L" + at(o, -bow) + "A" + o + " " + o + " 0 0 1 " + at(o, -a)
+                             + "L" + (r + reach - 9) + " -11 v-6 l3 -3 h3 v8 h3 V12 H" + (r + reach - 9) + "L" + at(o, a)
+                             + "A" + o + " " + o + " 0 0 1 " + at(o, bow) + "L" + at(i, bow) + "A" + i + " " + i + " 0 0 0 " + at(i, -bow) + "Z"
+                    }
+                    visible: win.apps.length > 0
+                    preferredRendererType: Shape.CurveRenderer
+                    // It comes out from behind the cylinder.
+                    x: -reach * (1 - win.progress)
+                    ShapePath {
+                        strokeWidth: 1.5; strokeColor: Qt.alpha(Theme.c("primary"), 0.7)
+                        joinStyle: ShapePath.RoundJoin
+                        fillGradient: LinearGradient {
+                            x1: 0; y1: -20; x2: 0; y2: 16
+                            GradientStop { position: 0; color: Theme.c("surface_active") }
+                            GradientStop { position: 0.4; color: Qt.tint(Theme.c("surface_active"), Qt.alpha(Theme.c("primary"), 0.45)) }
+                            GradientStop { position: 1; color: Theme.c("background") }
+                        }
+                        PathSvg { path: frame.outline }
+                    }
+                    ShapePath {     // the rib along the barrel
+                        strokeWidth: 1; strokeColor: Qt.alpha(Theme.c("text"), 0.28); fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathSvg { path: "M" + (frame.r + 17) + " -6 H" + (frame.r + frame.reach - 12) }
+                    }
+                }
+                Item {
+                    visible: frame.visible
+                    rotation: -frame.bow * 180 / Math.PI - 5
+                    Rectangle {
+                        // While it spins in, it chatters with the teeth.
+                        x: frame.r - 1 + 5 * (entrance.running ? 1 - (-win.entry / (2 * Math.PI) * win.teeth) % 1 : win.lifted); y: -4
+                        width: 14; height: 8; radius: 3
+                        color: Theme.c(win.locked ? "accent" : "surface_active")
+                        border.width: 1.5; border.color: Qt.alpha(Theme.c("primary"), 0.8)
+                    }
+                }
+            }
+            // The steel, with the flutes cut out: they are really holes.
+            Item {
+                x: -win.discRadius; y: -win.discRadius
+                width: 2 * win.discRadius; height: width
+                layer.enabled: win.visible
+                layer.effect: MultiEffect { autoPaddingEnabled: false; maskEnabled: true; maskSource: stencil }
+                ThemeSurface {
+                    objectName: "radial-disc"
+                    width: parent.width; height: width
+                    radius: width / 2
+                }
+                Shape {     // the light is still while the metal turns under it
+                    anchors.fill: parent
+                    ShapePath {
+                        strokeWidth: -1
+                        fillGradient: ConicalGradient {
+                            centerX: win.discRadius; centerY: win.discRadius; angle: 20
+                            GradientStop { position: 0; color: Qt.alpha(Theme.c("primary"), 0) }
+                            GradientStop { position: 0.14; color: Qt.alpha(Theme.c("primary"), 0.26) }
+                            GradientStop { position: 0.3; color: Qt.alpha(Theme.c("primary"), 0) }
+                            GradientStop { position: 0.5; color: Qt.alpha(Theme.c("primary"), 0) }
+                            GradientStop { position: 0.64; color: Qt.alpha(Theme.c("primary"), 0.18) }
+                            GradientStop { position: 0.8; color: Qt.alpha(Theme.c("primary"), 0) }
+                            GradientStop { position: 1; color: Qt.alpha(Theme.c("primary"), 0) }
+                        }
+                        PathAngleArc { centerX: win.discRadius; centerY: win.discRadius; radiusX: win.discRadius; radiusY: radiusX; startAngle: 0; sweepAngle: 360 }
+                    }
+                }
+            }
+            Item {
+                id: stencil
+                width: 2 * win.discRadius; height: width
+                visible: false
+                layer.enabled: win.visible
+                Shape {
+                    x: win.discRadius; y: win.discRadius
+                    transformOrigin: Item.TopLeft   // a Shape is as big as its path
+                    rotation: win.spin * 180 / Math.PI
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath { strokeWidth: -1; fillColor: "white"; PathSvg { path: drum.outline } }
+                }
+            }
+            // What turns: the rim, the chambers and the star of the ratchet.
+            Item {
+                id: drum
+                objectName: "radial-drum"
+                rotation: win.spin * 180 / Math.PI
+                // A flute between every two chambers of the outer ring (and never less than five).
+                readonly property string outline: {
+                    var positions = win.geometry.positions || [], r = win.discRadius
+                    var last = positions.length ? positions[positions.length - 1] : null
+                    var count = last ? Math.round(2 * Math.PI / (last.end_angle - last.start_angle)) : 6
+                    count *= Math.ceil(5 / count)
+                    var pitch = 2 * Math.PI / count, f = Math.min(0.13 * r, 0.2 * r * pitch), half = f / r
+                    var start = (last ? last.start_angle : 0), d = "M" + frame.at(r, start + half)
+                    for (var i = 1; i <= count; ++i) {
+                        var a = start + i * pitch
+                        d += "A" + r + " " + r + " 0 0 1 " + frame.at(r, a - half) + "A" + f + " " + f + " 0 0 0 " + frame.at(r, a + half)
+                    }
+                    return d + "Z"
+                }
+                readonly property string star: {
+                    var positions = win.geometry.positions || []
+                    if (!positions.length) return ""
+                    var pitch = positions[0].end_angle - positions[0].start_angle
+                    var count = Math.round(2 * Math.PI / pitch), more = Math.ceil(5 / count), d = ""
+                    count *= more; pitch /= more
+                    for (var i = 0; i < count; ++i) {
+                        var a = positions[0].start_angle + i * pitch
+                        d += (i ? "A38 38 0 0 1 " : "M") + frame.at(38, a - 0.26 * pitch) + "L" + frame.at(45, a) + "L" + frame.at(38, a + 0.05 * pitch)
+                    }
+                    return d + "A38 38 0 0 1 " + frame.at(38, positions[0].start_angle - 0.26 * pitch) + "Z"
+                }
+                Shape {
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeWidth: 1.5; strokeColor: Qt.alpha(Theme.c("primary"), 0.65); fillColor: "transparent"
+                        joinStyle: ShapePath.RoundJoin
+                        PathSvg { path: drum.outline }
+                    }
+                    ShapePath {
+                        strokeWidth: 1; strokeColor: Qt.alpha(Theme.c("primary"), 0.6); fillColor: Theme.c("surface_active")
+                        joinStyle: ShapePath.RoundJoin
+                        PathSvg { path: drum.star }
+                    }
+                }
+                Repeater {
+                    model: win.geometry.positions || []
+                    delegate: Rectangle {
+                        required property var modelData
+                        // As wide as its neighbours and its ring let it.
+                        width: Math.min(modelData.size + 11, modelData.size + 4 + 0.12 * (modelData.outer_radius - modelData.inner_radius))
+                        height: width; radius: width / 2
+                        x: modelData.center_x - win.geometry.center_x - width / 2
+                        y: modelData.center_y - win.geometry.center_y - width / 2
+                        color: Qt.alpha(Theme.c("background"), 0.8)
+                        border.width: 1.5; border.color: Qt.alpha(Theme.c("primary"), 0.55)
+                    }
+                }
+            }
+            // Light over the wedge in line with the barrel: the apps come to it.
+            Shape {
+                id: beam
+                objectName: "radial-beam"
+                property real sweep: 0
+                property real inner: 0
+                property real outer: 1
+                property bool still: true
+                function aim(jump) {
+                    var p = (win.geometry.positions || [])[win.selected]
+                    if (!p) return
+                    still = jump
+                    sweep = p.end_angle - p.start_angle
+                    inner = p.inner_radius
+                    outer = p.outer_radius
+                    still = false
+                }
+                readonly property bool glides: !still && Theme.animations
+                Behavior on sweep { enabled: beam.glides; NumberAnimation { duration: Theme.duration(170); easing.type: Easing.OutCubic } }
+                Behavior on inner { enabled: beam.glides; NumberAnimation { duration: Theme.duration(170); easing.type: Easing.OutCubic } }
+                Behavior on outer { enabled: beam.glides; NumberAnimation { duration: Theme.duration(170); easing.type: Easing.OutCubic } }
+                readonly property real r: win.discRadius
+                readonly property real from: -sweep / 2
+                readonly property real to: from + sweep
+                readonly property color ink: Theme.c("accent")
+                visible: win.apps.length > 0
+                preferredRendererType: Shape.CurveRenderer
+                x: -r; y: -r; width: 2 * r; height: 2 * r
+                rotation: win.aim * 180 / Math.PI
+                ShapePath {
+                    strokeWidth: -1
+                    fillGradient: RadialGradient {
+                        centerX: beam.r; centerY: beam.r; focalX: beam.r; focalY: beam.r
+                        centerRadius: Math.max(1, beam.outer); focalRadius: 0
+                        GradientStop { position: 0; color: Qt.alpha(beam.ink, 0.05) }
+                        GradientStop { position: Math.min(0.9, beam.inner / Math.max(1, beam.outer)); color: Qt.alpha(beam.ink, 0.08) }
+                        GradientStop { position: 1; color: Qt.alpha(beam.ink, 0.5) }
+                    }
+                    PathAngleArc {
+                        centerX: beam.r; centerY: beam.r
+                        radiusX: beam.outer; radiusY: beam.outer
+                        startAngle: beam.from * 180 / Math.PI
+                        sweepAngle: beam.sweep * 180 / Math.PI
+                    }
+                    PathLine {
+                        x: beam.r + beam.inner * Math.cos(beam.to)
+                        y: beam.r + beam.inner * Math.sin(beam.to)
+                    }
+                    PathAngleArc {
+                        moveToStart: false
+                        centerX: beam.r; centerY: beam.r
+                        radiusX: beam.inner; radiusY: beam.inner
+                        startAngle: beam.to * 180 / Math.PI
+                        sweepAngle: -beam.sweep * 180 / Math.PI
+                    }
+                    PathLine {
+                        x: beam.r + beam.outer * Math.cos(beam.from)
+                        y: beam.r + beam.outer * Math.sin(beam.from)
+                    }
+                }
+                // The horizon: the bright edge the light comes from.
+                ShapePath {
+                    strokeWidth: 2.5; strokeColor: beam.ink; fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    PathAngleArc {
+                        centerX: beam.r; centerY: beam.r
+                        radiusX: beam.outer - 1; radiusY: beam.outer - 1
+                        startAngle: beam.from * 180 / Math.PI
+                        sweepAngle: beam.sweep * 180 / Math.PI
+                    }
+                }
+            }
+            // At the mouth of the barrel.
+            Item {
+                rotation: win.aim * 180 / Math.PI
+                Item {
+                    id: muzzle
+                    readonly property var at: ({x: win.animatedX + (frame.r + frame.reach) * win.sectorScale * Math.cos(win.aim),
+                                                y: win.animatedY + (frame.r + frame.reach) * win.sectorScale * Math.sin(win.aim)})
+                    x: frame.r + frame.reach
+                    visible: win.fired
+                    Repeater {
+                        model: 5
+                        Image {
+                            required property int index
+                            width: 22 + (34 + 16 * (index % 3)) * win.shot; height: width
+                            x: (10 + 17 * index) * win.shot - width / 2
+                            y: (index % 2 ? -1 : 1) * 7 * index * win.shot - 24 * win.shot * win.shot - height / 2
+                            sourceSize.width: 96; sourceSize.height: 96
+                            source: win.light("glow", Theme.c("text_muted"))
+                            opacity: 0.5 * Math.min(1, 5 * win.shot) * (1 - win.shot)
+                        }
+                    }
+                    Shape {
+                        transformOrigin: Item.TopLeft
+                        scale: 0.55 + 0.6 * Math.min(1, win.shot / 0.2)
+                        opacity: Math.min(1, 1.6 * win.flash)
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeWidth: -1; fillColor: Theme.c("warning")
+                            PathSvg { path: "M-4 -9 L6 -44 L16 -17 L50 -40 L40 -12 L112 0 L40 12 L50 40 L16 17 L6 44 L-4 9Z" }
+                        }
+                        ShapePath {
+                            strokeWidth: -1; fillColor: "white"
+                            PathSvg { path: "M-3 -6 L8 -20 L15 -8 L30 -16 L27 -5 L68 0 L27 5 L30 16 L15 8 L8 20 L-3 6Z" }
+                        }
+                    }
+                }
+            }
+        }
+        // The rounds: they come out of the axle into their chambers, and stay upright.
+        Repeater {
+            model: win.geometry.positions || []
+            delegate: Item {
+                id: round
+                required property var modelData
+                required property int index
+                readonly property bool chosen: index === win.selected
+                readonly property real dx: modelData.center_x - win.geometry.center_x
+                readonly property real dy: modelData.center_y - win.geometry.center_y
+                width: modelData.size * win.sectorScale
+                height: width
+                x: win.animatedX + (dx * Math.cos(win.spin) - dy * Math.sin(win.spin)) * win.progress - width / 2
+                y: win.animatedY + (dx * Math.sin(win.spin) + dy * Math.cos(win.spin)) * win.progress - height / 2
+                opacity: win.progress
+                visible: !(chosen && win.fired)     // it is the bullet
+                Image {
+                    anchors.centerIn: parent
+                    width: parent.width * 2; height: width
+                    sourceSize.width: 96; sourceSize.height: 96
+                    source: win.light("glow", Theme.c("accent"))
+                    opacity: round.chosen ? 0.55 : round.index === win.pointed ? 0.3 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(150) } }
+                }
+                Image {
+                    anchors.fill: parent
+                    scale: round.chosen ? 1.16 : 1
+                    Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(150); easing.type: Easing.OutBack } }
+                    source: win.iconSource(win.apps[round.index] ? win.apps[round.index].icon : "")
+                    fillMode: Image.PreserveAspectFit
+                    sourceSize: Qt.size(Math.ceil(round.modelData.size * 1.16 * win.screen.devicePixelRatio),
+                                        Math.ceil(round.modelData.size * 1.16 * win.screen.devicePixelRatio))
+                }
+            }
+        }
+        // The axle is still the planet the rocket goes into, with the name of the chosen app.
+        Item {
+            x: win.animatedX - 36; y: win.animatedY - 36
+            width: 72; height: 72
+            visible: win.apps.length > 0
+            scale: win.progress
+            opacity: win.progress
             Image {
                 anchors.centerIn: parent
-                width: parent.width * 2; height: width
-                sourceSize.width: 96; sourceSize.height: 96
+                width: 116; height: 116
+                sourceSize.width: 128; sourceSize.height: 128
                 source: win.light("glow", Theme.c("accent"))
-                opacity: planet.chosen ? 0.55 : 0
-                visible: opacity > 0
-                Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(150) } }
+                opacity: 0.5
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: 36
+                color: Theme.c("background")
+                border.width: 1; border.color: Qt.alpha(Theme.c("accent"), 0.45)
             }
             Image {
                 anchors.fill: parent
-                scale: planet.chosen ? 1.16 : 1
-                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(150); easing.type: Easing.OutBack } }
-                source: win.iconSource(win.apps[planet.index] ? win.apps[planet.index].icon : "")
-                fillMode: Image.PreserveAspectFit
-                sourceSize: Qt.size(Math.ceil(planet.modelData.size * 1.16 * win.screen.devicePixelRatio),
-                                    Math.ceil(planet.modelData.size * 1.16 * win.screen.devicePixelRatio))
+                sourceSize.width: 144; sourceSize.height: 144
+                source: win.light("planet", Theme.c("accent"))
             }
-        }
-    }
-    // The planet they all go round, with the name of the chosen app.
-    Item {
-        x: win.animatedX - 36; y: win.animatedY - 36
-        width: 72; height: 72
-        visible: win.apps.length > 0
-        scale: win.progress
-        opacity: win.progress
-        Image {
-            anchors.centerIn: parent
-            width: 116; height: 116
-            sourceSize.width: 128; sourceSize.height: 128
-            source: win.light("glow", Theme.c("accent"))
-            opacity: 0.5
-        }
-        Rectangle {
-            anchors.fill: parent
-            radius: 36
-            color: Theme.c("background")
-            border.width: 1; border.color: Qt.alpha(Theme.c("accent"), 0.45)
-        }
-        Image {
-            anchors.fill: parent
-            sourceSize.width: 144; sourceSize.height: 144
-            source: win.light("planet", Theme.c("accent"))
-        }
-        Text {
-            anchors.centerIn: parent
-            width: 60
-            text: win.apps[win.selected] ? win.apps[win.selected].name : ""
-            color: Theme.c("text")
-            font.pixelSize: 10; font.weight: Font.DemiBold
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
-            horizontalAlignment: Text.AlignHCenter
+            Text {
+                anchors.centerIn: parent
+                width: 60
+                readonly property var app: win.apps[win.pointed >= 0 ? win.pointed : win.selected]
+                text: app ? app.name : ""
+                color: Theme.c(win.pointed >= 0 ? "text_muted" : "text")
+                font.pixelSize: 10; font.weight: Font.DemiBold
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+            }
         }
     }
     Text {
@@ -464,25 +828,32 @@ Window {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         enabled: win.opening
         onPositionChanged: function(mouse) {
-            var index = win.hitTest(mouse.x, mouse.y)
-            if (index >= 0) win.selected = index
+            // Pointing does not turn it: the app would run away from the pointer.
+            var index = win.dispatched ? -1 : win.hitTest(mouse.x, mouse.y)
+            win.pointed = index === win.selected ? -1 : index
+        }
+        // One notch of the wheel, one chamber.
+        property real rolled: 0
+        onWheel: function(wheel) {
+            rolled += wheel.angleDelta.y
+            while (Math.abs(rolled) >= 120) {
+                var way = rolled > 0 ? -1 : 1
+                rolled += 120 * way
+                win.step(way)
+            }
         }
         onClicked: function(mouse) {
             var index = win.hitTest(mouse.x, mouse.y)
             if (index < 0) {
                 if (mouse.button === Qt.LeftButton) win.closeRadial()
             } else {
-                win.selected = index
-                win.choose(mouse.button === Qt.RightButton)
+                win.choose(mouse.button === Qt.RightButton, index)
             }
         }
         Keys.onPressed: function(event) {
             if (event.key === Qt.Key_Escape) win.closeRadial()
             else if ([Qt.Key_Right, Qt.Key_Down, Qt.Key_Left, Qt.Key_Up].indexOf(event.key) >= 0) {
-                if (win.apps.length) {
-                    var step = event.key === Qt.Key_Right || event.key === Qt.Key_Down ? 1 : -1
-                    win.selected = (win.selected + step + win.apps.length) % win.apps.length
-                }
+                win.step(event.key === Qt.Key_Right || event.key === Qt.Key_Down ? 1 : -1)
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) win.choose(false)
             else return
             event.accepted = true
