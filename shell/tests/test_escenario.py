@@ -21,7 +21,7 @@ from shell.widgets.aplicaciones.radial_layout import radial_layout
 VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow",
             "NetworkWindow", "BluetoothWindow", "RadialLauncherWindow", "Main",
             "ClipboardWindow", "EmojiWindow", "SteamWindow", "NotesWindow", "TrayMenuWindow", "NotificationToastWindow",
-            "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes", "ClawWindow")
+            "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes", "SpaceWindow")
 
 
 @pytest.fixture
@@ -482,9 +482,9 @@ def test_un_popup_gtk_avisa_al_icono_de_su_bloque(bar):  # noqa: F811
 def test_scratch_se_abre_de_un_zarpazo_y_se_cose_al_cerrar(jugoo):
     zarpa = QML.parents[1] / "assets/cat/keyboard/demonio_negro/zarpazo/1.svg"
     _barra(jugoo, cat={"enabled": True, "source": "", "paw": zarpa.as_uri()})
-    capa, garra = jugoo.ClawWindow, jugoo.ClawWindow.findChild(QObject, "claw")
+    capa, garra = jugoo.SpaceWindow, jugoo.SpaceWindow.findChild(QObject, "claw")
     assert garra.property("paw").toLocalFile() == str(zarpa)
-    cambia = jugoo.api.specialChanged.emit
+    cambia = jugoo.api.spaceChanged.emit
     cambia("minimizados", "", True)
     assert not capa.isVisible()  # ese no es suyo
     for abre in (True, False):
@@ -504,9 +504,55 @@ def test_scratch_se_abre_de_un_zarpazo_y_se_cose_al_cerrar(jugoo):
 
 def test_sin_animaciones_scratch_no_espera_a_nadie(jugoo):
     avisos = []
-    jugoo.api.clawReady.connect(avisos.append)
+    jugoo.api.spacesReady.connect(avisos.append)
     _barra(jugoo)
-    jugoo.ClawWindow.findChild(QObject, "claw").setProperty("still", True)
+    for acto, espacio in (("claw", "scratch"), ("invaders", "gaming")):
+        jugoo.SpaceWindow.findChild(QObject, acto).setProperty("still", True)
+        jugoo.api.spaceChanged.emit(espacio, "", True)
+        assert not jugoo.SpaceWindow.isVisible()
     assert avisos == [False]
-    jugoo.api.specialChanged.emit("scratch", "", True)
-    assert not jugoo.ClawWindow.isVisible()
+
+
+def test_una_manada_de_invasores_trae_gaming_y_la_nave_los_revienta(jugoo):
+    _barra(jugoo)
+    capa, manada = jugoo.SpaceWindow, jugoo.SpaceWindow.findChild(QObject, "invaders")
+    oscuro = []  # cuándo puede cambiar Hyprland: todo tapado, una sola vez
+    jugoo.api.spaceDark.connect(lambda: oscuro.append((manada.property("out"), manada.property("t"))))
+    cambia = jugoo.api.spaceChanged.emit
+    for entra in (True, False):
+        cambia("gaming", "", entra)
+        assert capa.isVisible() and esperar(lambda: manada.property("busy"), 1000)
+        assert manada.property("out") is not entra
+        for cuadro in range(4):
+            QTest.qWait(60)
+            _capturar(capa, f"gaming-{'entra' if entra else 'sale'}-{cuadro}")
+        assert esperar(lambda: not capa.isVisible(), 3000)
+        assert len(oscuro) == 1 and oscuro[0][0] is not entra
+        assert oscuro.pop()[1] >= 0.64 if entra else 0 < oscuro.pop()[1] <= 0.8
+    # Sin juegos, Hyprland vuelve enseguida: la manada se asoma y da la vuelta.
+    cambia("gaming", "", True)
+    assert esperar(lambda: manada.property("t") > 0.05 and manada.property("busy"), 1000)
+    cambia("gaming", "", False)
+    assert manada.property("leaving") and not manada.property("out")
+    assert esperar(lambda: not capa.isVisible(), 3000)
+    # De un espacio con animación a otro: manda el último.
+    cambia("gaming", "", True)
+    QTest.qWait(60)
+    cambia("scratch", "", True)
+    garra = capa.findChild(QObject, "claw")
+    assert esperar(lambda: garra.property("busy"), 1000) and not manada.property("busy")
+    assert esperar(lambda: not capa.isVisible(), 3000)
+
+
+def test_qml_no_se_queda_con_la_pantalla(jugoo):
+    """Lo que devuelve un slot es de QML, y su limpieza de memoria borraría la pantalla de Qt."""
+    from PyQt6.QtGui import QGuiApplication
+    from PyQt6.QtQml import QQmlEngine, qmlEngine
+    _barra(jugoo)
+    jugoo.api.spaceChanged.emit("scratch", "", True)
+    assert esperar(lambda: not jugoo.SpaceWindow.isVisible(), 3000)
+    assert (QQmlEngine.objectOwnership(QGuiApplication.primaryScreen())
+            == QQmlEngine.ObjectOwnership.CppOwnership)
+    qmlEngine(jugoo.SpaceWindow).collectGarbage()
+    QTest.qWait(50)
+    assert QGuiApplication.screens() and jugoo.SpaceWindow.screen().size().width() > 0

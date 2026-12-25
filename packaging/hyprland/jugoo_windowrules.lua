@@ -219,27 +219,70 @@ hl.layer_rule({
 -- The same without blur, and the layer where the bar icons jump.
 hl.layer_rule({
     name = "SHELL-QT-STAGE",
-    match = { namespace = "^shell-qt-(stage|claw|panel-(tasks|weather))$" },
+    match = { namespace = "^shell-qt-(stage|space|panel-(tasks|weather))$" },
     no_anim = true,
 })
 
 
--- The cat of the bar rips the screen open to it (qml/stage/Claw.qml): it fades
--- behind the rips instead of coming down.
-pcall(hl.workspace_rule, { workspace = "special:scratch", animation = "fade" })
+-- Workspaces that open in their own way (qml/SpaceWindow.qml). Jugoo draws over
+-- them, and sets JUGOO_SPACES while it is there to do it (qt/runtime/espacios.py).
+-- The other workspaces keep the animations of config/animations.lua, which leaves
+-- them in SPECIAL_WORKSPACE_IN and WORKSPACES. An older Hyprland without these
+-- events only loses the delays.
 
--- The claws need a moment to open them: until then nothing of it may be seen.
--- Only while Jugoo is there to draw them (it sets JUGOO_CLAW, qt/runtime/especial.py).
--- The other special workspaces keep the animation of config/animations.lua.
+-- Scratch: the cat of the bar rips the screen open to it. It fades behind the
+-- rips instead of coming down, and not before they are open.
+pcall(hl.workspace_rule, { workspace = "special:scratch", animation = "fade" })
 if SPECIAL_WORKSPACE_IN then
     hl.curve("jugooClaw", { type = "bezier", points = { { 0.9, 0 }, { 0.95, 0.35 } } })
-    -- An older Hyprland without this event only loses the delay.
     pcall(hl.on, "workspace.special_active", function(workspace)
-        if workspace and workspace.name == "special:scratch" and JUGOO_CLAW then
+        if workspace and workspace.name == "special:scratch" and JUGOO_SPACES then
             hl.animation({ leaf = "specialWorkspaceIn", enabled = true, speed = 2.6, bezier = "jugooClaw", style = "fade" })
         else
             hl.animation(SPECIAL_WORKSPACE_IN)
         end
+    end)
+end
+
+-- Gaming: a herd of invaders covers the screen; the change waits underneath
+-- until Jugoo says it is all dark. If it never does, it ends by itself.
+if WORKSPACES then
+    hl.curve("jugooWait", { type = "bezier", points = { { 0.97, 0 }, { 0.99, 0.02 } } })
+    local gaming, waiting = false, false
+    local clock, entered = 0, 0  -- which change this is, and the one that is still coming in
+    local covered = 300  -- ms the herd takes: leaving before, it just turns back
+    local function pace(speed, bezier)
+        hl.animation({ leaf = "workspaces", enabled = true, speed = speed, bezier = bezier, style = WORKSPACES.style })
+    end
+    local function at_once()
+        waiting = false
+        pace(0.1, WORKSPACES.bezier)
+        hl.timer(function() if not waiting then hl.animation(WORKSPACES) end end, { timeout = 60, type = "oneshot" })
+    end
+
+    function JUGOO_SPACE_NOW()
+        if waiting then at_once() end
+    end
+    pcall(hl.on, "workspace.active", function(workspace)
+        local now = workspace ~= nil and workspace.name == "gaming"
+        if now == gaming or not JUGOO_SPACES then
+            gaming, waiting = now, false
+            hl.animation(WORKSPACES)
+            return
+        end
+        gaming = now
+        clock = clock + 1
+        if now then
+            entered = clock
+            local mine = clock
+            hl.timer(function() if entered == mine then entered = 0 end end, { timeout = covered, type = "oneshot" })
+        elseif entered ~= 0 then
+            entered = 0
+            at_once()
+            return
+        end
+        waiting = true
+        pace(7, "jugooWait")
     end)
 end
 

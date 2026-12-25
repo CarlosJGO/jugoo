@@ -60,8 +60,10 @@ class CenterApi(QObject):
     # Right click on the clock: open or close the timer/stopwatch window.
     cronoToggled = pyqtSignal(int, int)
     stageFall = pyqtSignal(str, int, int)
-    specialChanged = pyqtSignal(str, str, bool)  # name, monitor, open (runtime/especial.py)
-    clawReady = pyqtSignal(bool)  # ClawWindow.qml draws the change of the scratch workspace
+    spaceChanged = pyqtSignal(str, str, bool)  # name, monitor, open (runtime/espacios.py)
+    # SpaceWindow.qml: it draws those changes; it is all dark, Hyprland can change now.
+    spacesReady = pyqtSignal(bool)
+    spaceDark = pyqtSignal()
     radialJsonChanged = pyqtSignal()
     notificationPopupHeightChanged = pyqtSignal()
     notificationsJsonChanged = pyqtSignal()

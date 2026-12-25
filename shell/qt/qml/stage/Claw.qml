@@ -12,6 +12,7 @@ Solo {
     id: root
     property alias paw: arm.source
     ms: 300; msOut: 400
+    function change(open) { open ? arrive() : leave() }
 
     readonly property color dark: "#07070b"
     readonly property color edge: Theme.c("accent")

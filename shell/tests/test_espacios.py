@@ -1,7 +1,7 @@
-"""El oído directo a Hyprland: qué workspace especial se abre o se cierra."""
+"""El oído directo a Hyprland: qué workspace con animación propia se abre o se cierra."""
 import pytest
 
-from shell.qt.runtime import especial
+from shell.qt.runtime import espacios
 from shell.servicios.teclado.gatos import available_cats, cats_root, cuadros, zarpa
 from shell.tests.qt_support import gui_application
 
@@ -10,8 +10,8 @@ from shell.tests.qt_support import gui_application
 def oido(monkeypatch):
     gui_application()
     ordenes = []
-    monkeypatch.setattr(especial, "hyprctl", lambda *a: ordenes.append(a))
-    oido = especial.Especial()
+    monkeypatch.setattr(espacios.Espacios, "_send", lambda _self, orden: ordenes.append(orden))
+    oido = espacios.Espacios()
     oido.vistos, oido.ordenes = [], ordenes
     oido.changed.connect(lambda *a: oido.vistos.append(a))
     yield oido
@@ -26,13 +26,21 @@ def test_abrir_cerrar_y_pasar_de_uno_a_otro(oido):
                            ("scratch", "HDMI-A-1", True), ("minimizados", "HDMI-A-1", True)]
 
 
+def test_gaming_es_un_workspace_normal_de_su_monitor(oido):
+    oido.feed(b"focusedmon>>eDP-1,1\nworkspace>>gaming\nworkspacev2>>gaming,gaming\nworkspace>>2\nworkspace>>3\n")
+    # Mirar otro monitor no saca de gaming.
+    oido.feed(b"workspace>>gaming\nfocusedmon>>HDMI-A-1,4\nworkspace>>5\nfocusedmon>>eDP-1,gaming\nworkspace>>1\n")
+    assert oido.vistos == [("gaming", "eDP-1", True), ("gaming", "eDP-1", False)] * 2
+
+
 def test_lo_que_no_cambia_nada_no_avisa(oido):
     oido.feed(b"activespecial>>,eDP-1\nactivewindow>>kitty,activespecial>>x\n")
     assert oido.vistos == []
 
 
 def test_sin_conectar_no_toca_hyprland(oido):
-    oido.claw(True)
+    oido.drawn(True)
+    oido.change_now()
     oido.feed(b"configreloaded>>\n")
     assert oido.ordenes == []
 

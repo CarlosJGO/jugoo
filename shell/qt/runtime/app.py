@@ -54,10 +54,11 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     from .crono import CronoApi
     crono = CronoApi(on_finished=lambda seconds: api._safe_request("crono.finished", {"seconds": seconds}))
     qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CronoApi", crono)
-    from .especial import Especial
-    especial = Especial()
-    especial.changed.connect(api.specialChanged)
-    api.clawReady.connect(especial.claw)
+    from .espacios import Espacios
+    espacios = Espacios()
+    espacios.changed.connect(api.spaceChanged)
+    api.spacesReady.connect(espacios.drawn)
+    api.spaceDark.connect(espacios.change_now)
     engine = QQmlApplicationEngine()
     from .layer_shell import configure_layer_shell
     radial_available = configure_layer_shell(engine)
@@ -121,7 +122,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         engine.load(QUrl.fromLocalFile(str(qml_root / "RadialLauncherWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "BarWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "StageWindow.qml")))
-        engine.load(QUrl.fromLocalFile(str(qml_root / "ClawWindow.qml")))
+        engine.load(QUrl.fromLocalFile(str(qml_root / "SpaceWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "TrayMenuWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "AppDockWindow.qml")))
     else:
@@ -169,8 +170,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setTitle("Jugoo Qt Tray Menu")
         elif name == "jugoo-qt-stage":
             obj.setTitle("Jugoo Qt Stage")
-        elif name == "jugoo-qt-claw":
-            obj.setTitle("Jugoo Qt Claw")
+        elif name == "jugoo-qt-space":
+            obj.setTitle("Jugoo Qt Space")
         elif name == "jugoo-qt-bar":
             obj.setTitle("Jugoo Qt Bar")
         elif name == "jugoo-qt-radial":
@@ -195,8 +196,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setObjectName("jugoo-qt-center")
             obj.setTitle(TITLE_QT_CENTER)
 
-    especial.start()
-    app.aboutToQuit.connect(especial.close)
+    espacios.start()
+    app.aboutToQuit.connect(espacios.close)
     api.start()
     app.aboutToQuit.connect(api.shutdown)
     app.aboutToQuit.connect(crono.close)
