@@ -301,7 +301,11 @@ class CenterApi(QObject):
     @pyqtSlot(str, result=QObject)
     def screenNamed(self, name: str):
         from PyQt6.QtGui import QGuiApplication
-        return next((screen for screen in QGuiApplication.screens() if screen.name() == name), None) or self.barScreen
+        from PyQt6.QtQml import QQmlEngine
+        screen = next((screen for screen in QGuiApplication.screens() if screen.name() == name), None) or self.barScreen
+        # What a slot returns belongs to QML, whose garbage collector would delete the screen.
+        QQmlEngine.setObjectOwnership(screen, QQmlEngine.ObjectOwnership.CppOwnership)
+        return screen
 
     @pyqtSlot(str, bool)
     def glass(self, title: str, on: bool) -> None:
