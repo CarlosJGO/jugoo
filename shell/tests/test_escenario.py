@@ -1,4 +1,5 @@
 """Cada ventana sale de su icono de la barra a su manera, y al cerrar vuelve a serlo."""
+import json
 import os
 from dataclasses import asdict
 from pathlib import Path
@@ -7,7 +8,7 @@ from unittest.mock import Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
-from PyQt6.QtCore import Q_ARG, Q_RETURN_ARG, QPointF, QObject, QUrl
+from PyQt6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, QPointF, QObject, QUrl
 from PyQt6.QtQml import QQmlApplicationEngine, QQmlProperty, qmlRegisterSingletonInstance
 from PyQt6.QtTest import QTest
 
@@ -21,7 +22,7 @@ from shell.widgets.aplicaciones.radial_layout import radial_layout
 VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow",
             "NetworkWindow", "BluetoothWindow", "RadialLauncherWindow", "Main",
             "ClipboardWindow", "EmojiWindow", "SteamWindow", "NotesWindow", "TrayMenuWindow", "NotificationToastWindow",
-            "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes", "SpaceWindow")
+            "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes", "SpaceWindow", "CapsuleWindow")
 
 
 @pytest.fixture
@@ -558,3 +559,51 @@ def test_qml_no_se_queda_con_la_pantalla(jugoo):
     qmlEngine(jugoo.SpaceWindow).collectGarbage()
     QTest.qWait(50)
     assert QGuiApplication.screens() and jugoo.SpaceWindow.screen().size().width() > 0
+
+
+def _capsulas(jugoo, *movimientos):
+    pantalla = jugoo.BarWindow.screen()
+    esquina = pantalla.geometry()
+    sitio = lambda r: r and [r[0] + esquina.x(), r[1] + esquina.y(), *r[2:]]
+    jugoo.api.capsulesMoved.emit(pantalla.name(), json.dumps(
+        [{"address": a, "from": sitio(de), "to": sitio(a_donde)} for a, de, a_donde in movimientos]))
+
+
+def _bola(jugoo, direccion):
+    return next((i for i in jugoo.CapsuleWindow.contentItem().childItems()
+                 if i.objectName() == "capsule:" + direccion), None)
+
+
+def test_las_minimizadas_viajan_en_capsulas(jugoo):
+    _barra(jugoo)
+    capa, abiertas = jugoo.CapsuleWindow, []
+    jugoo.api.capsuleOpened.connect(abiertas.append)
+    # Se va a la barra: nadie tiene que enseñar nada.
+    _capsulas(jugoo, ("0xa1", [0, 40, 400, 300], None))
+    assert capa.isVisible() and _bola(jugoo, "0xa1").property("held") == 1
+    assert esperar(lambda: not capa.isVisible(), 2500) and not abiertas
+    # Se abre el espacio: cada una avisa al abrirse, y la capa se va cuando acaban todas.
+    _capsulas(jugoo, ("0xa1", None, [0, 40, 400, 300]), ("0xa2", None, [400, 40, 400, 300]))
+    assert esperar(lambda: len(abiertas) == 2, 2500) and sorted(abiertas) == ["0xa1", "0xa2"]
+    assert esperar(lambda: not capa.isVisible(), 2500) and capa.property("count") == 0
+
+
+def test_varias_capsulas_que_acaban_a_la_vez_no_dejan_la_capa(jugoo):
+    _barra(jugoo)
+    _capsulas(jugoo, ("0xa1", [0, 40, 400, 300], None), ("0xa2", [400, 40, 400, 300], None))
+    assert esperar(lambda: _bola(jugoo, "0xa2").property("busy"), 1000)
+    for direccion in ("0xa1", "0xa2"):
+        QMetaObject.invokeMethod(_bola(jugoo, direccion), "end")
+    QTest.qWait(30)
+    assert not jugoo.CapsuleWindow.isVisible()
+
+
+def test_una_capsula_se_da_la_vuelta_en_el_aire(jugoo):
+    _barra(jugoo)
+    _capsulas(jugoo, ("0xa1", [0, 400, 400, 300], None))
+    assert esperar(lambda: 0.2 < _bola(jugoo, "0xa1").property("f") < 0.9, 1500)
+    antes = _bola(jugoo, "0xa1").property("cy")
+    _capsulas(jugoo, ("0xa1", None, [0, 400, 400, 300]))
+    assert jugoo.CapsuleWindow.property("count") == 1
+    assert abs(_bola(jugoo, "0xa1").property("cy") - antes) < 60
+    assert esperar(lambda: not jugoo.CapsuleWindow.isVisible(), 2500)

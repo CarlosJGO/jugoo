@@ -59,6 +59,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     espacios.changed.connect(api.spaceChanged)
     api.spacesReady.connect(espacios.drawn)
     api.spaceDark.connect(espacios.change_now)
+    espacios.capsules.connect(api.capsulesMoved)
+    api.capsuleOpened.connect(espacios.show_window)
     engine = QQmlApplicationEngine()
     from .layer_shell import configure_layer_shell
     radial_available = configure_layer_shell(engine)
@@ -123,12 +125,13 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         engine.load(QUrl.fromLocalFile(str(qml_root / "BarWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "StageWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "SpaceWindow.qml")))
+        engine.load(QUrl.fromLocalFile(str(qml_root / "CapsuleWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "TrayMenuWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "AppDockWindow.qml")))
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (23 if radial_available else 17):
+    if len(roots) < (24 if radial_available else 17):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,
@@ -172,6 +175,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setTitle("Jugoo Qt Stage")
         elif name == "jugoo-qt-space":
             obj.setTitle("Jugoo Qt Space")
+        elif name == "jugoo-qt-capsules":
+            obj.setTitle("Jugoo Qt Capsules")
         elif name == "jugoo-qt-bar":
             obj.setTitle("Jugoo Qt Bar")
         elif name == "jugoo-qt-radial":

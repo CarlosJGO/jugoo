@@ -6,7 +6,9 @@ What is drawn over the change (SpaceWindow.qml) has to start with it.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
@@ -15,6 +17,8 @@ from PyQt6.QtNetwork import QLocalSocket
 # The normal ones that open in their own way; jugoo_windowrules.lua has them too.
 OWN = ("gaming", "Musica")
 _AGAIN_MS = 3000
+_CAPSULES = b"jugoo-capsules,"
+_ADDRESS = re.compile(r"0x[0-9a-f]+")
 
 
 def hyprland_dir() -> Path | None:
@@ -28,6 +32,9 @@ class Espacios(QObject):
     ``special:``) or one of ``OWN``; closing tells which one was open."""
 
     changed = pyqtSignal(str, str, bool)
+    # monitor, [{address, from, to}]: windows that are minimized or come back. The
+    # places are [x, y, width, height]; none of them is the bar.
+    capsules = pyqtSignal(str, str)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -62,6 +69,11 @@ class Espacios(QObject):
     def change_now(self) -> None:
         self._eval("if JUGOO_SPACE_NOW then JUGOO_SPACE_NOW() end")
 
+    def show_window(self, address: str) -> None:
+        """Its capsule is opening: Hyprland hid it until now."""
+        if _ADDRESS.fullmatch(address):
+            self._eval(f'if JUGOO_CAPSULE_OPEN then JUGOO_CAPSULE_OPEN("{address}") end')
+
     def _tell(self) -> None:
         self._eval(f"JUGOO_SPACES = {str(self._drawn).lower()}")
 
@@ -88,6 +100,9 @@ class Espacios(QObject):
         *lines, self._rest = (self._rest + data).split(b"\n")
         for line in lines:
             event, _, payload = line.partition(b">>")
+            if event == b"custom" and payload.startswith(_CAPSULES):
+                self._set_capsules(payload[len(_CAPSULES):].decode("utf-8", errors="replace"))
+                continue
             if event not in (b"activespecial", b"workspace", b"focusedmon", b"configreloaded"):
                 continue
             text = payload.decode("utf-8", errors="replace")
@@ -101,6 +116,21 @@ class Espacios(QObject):
                 self._normal[self._monitor] = name  # it was already there
             else:
                 self._tell()  # its variables are gone
+
+    def _set_capsules(self, text: str) -> None:
+        """``monitor,address from to;…``: a place is ``x:y:width:height`` or ``-``."""
+        monitor, _, rest = text.partition(",")
+        moves = []
+        for entry in rest.split(";"):
+            try:
+                address, *places = entry.split(" ")
+                start, end = ([round(float(n)) for n in place.split(":")] if place != "-" else None for place in places)
+            except ValueError:
+                continue
+            if _ADDRESS.fullmatch(address) and all(place is None or len(place) == 4 for place in (start, end)):
+                moves.append({"address": address, "from": start, "to": end})
+        if moves:
+            self.capsules.emit(monitor, json.dumps(moves))
 
     def _set_special(self, monitor: str, name: str) -> None:
         before = self._special.get(monitor, "")

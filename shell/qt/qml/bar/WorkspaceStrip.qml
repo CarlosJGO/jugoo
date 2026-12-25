@@ -30,6 +30,30 @@ Item {
     readonly property string mood: actor ? JSON.stringify((actor.ws.icons || []).map(function(app) { return app.icon })) : ""
     Component.onCompleted: Stage.enroll("workspace", strip)
 
+    // For the capsules of the minimized windows (CapsuleWindow.qml).
+    function named(name) {
+        for (var i = 0; i < cells.count; i++) {
+            var cell = cells.itemAt(i)
+            if (cell && cell.ws.name === name) return cell
+        }
+        return null
+    }
+    function berth(name) {      // in px of the bar's screen
+        var cell = named(name)
+        var p = cell ? cell.mapToItem(bar.contentItem, cell.width / 2, cell.height / 2)
+                     : strip.mapToItem(bar.contentItem, strip.width, strip.height / 2)
+        return {x: p.x, y: p.y + bar.topOffset}
+    }
+    function inkOf(name) { var cell = named(name); return cell && cell.ws.accent || "" }
+    function iconOf(address) {
+        for (var i = 0; i < workspaces.length; i++) {
+            var all = (workspaces[i].icons || []).concat(workspaces[i].more || [])
+            for (var k = 0; k < all.length; k++) if (all[k].address === address) return iconSource(all[k].icon)
+        }
+        return ""
+    }
+    function iconSource(icon) { return icon.indexOf("/") === 0 ? "file://" + icon : "image://themeIcon/" + encodeURIComponent(icon) }
+    function caught(name) { var cell = named(name); if (cell) cell.knock.restart() }
     function focusCell() {
         if (hoveredWorkspaceId !== null) {
             for (var i = 0; i < cells.count; i++) {
@@ -122,6 +146,12 @@ Item {
                 border.width: 0
                 border.color: ws.active ? (ws.accent || Theme.c("accent")) : Theme.c("border")
                 opacity: strip.dragSource === ws.id ? 0.6 : 1
+                property alias knock: knock     // something fell into it
+                SequentialAnimation {
+                    id: knock
+                    NumberAnimation { target: icons; property: "scale"; to: 1.35; duration: 60; easing.type: Easing.OutQuad }
+                    NumberAnimation { target: icons; property: "scale"; to: 1; duration: 200; easing.type: Easing.OutBack }
+                }
                 onWidthChanged: bar.scheduleLayout()
                 onXChanged: bar.scheduleLayout()
                 onWsChanged: bar.scheduleLayout()
@@ -188,7 +218,7 @@ Item {
                             y: icons.count === 1 || icons.horizontalTriple ? (icons.height - height) / 2
                                                                            : (index % 2) * icons.height / 2 + (icons.height / 2 - height) / 2
                             sourceSize.width: Math.round(width * strip.factor); sourceSize.height: Math.round(height * strip.factor)
-                            source: app.icon.indexOf("/") === 0 ? "file://" + app.icon : "image://themeIcon/" + encodeURIComponent(app.icon)
+                            source: strip.iconSource(app.icon)
                         }
                     }
                 }

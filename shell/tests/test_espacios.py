@@ -1,4 +1,5 @@
 """El oído directo a Hyprland: qué workspace con animación propia se abre o se cierra."""
+import json
 import re
 
 import pytest
@@ -48,6 +49,22 @@ def test_hyprland_retrasa_los_mismos_que_se_dibujan():
     ventana = (project_root() / "shell/qt/qml/SpaceWindow.qml").read_text()
     actos = re.search(r"acts: \(\{(.*?)\}\)", ventana)[1]
     assert set(re.findall(r"(\w+):", actos)) == {*espacios.OWN, "scratch"}
+
+
+def test_las_ventanas_minimizadas_dicen_de_donde_y_a_donde(oido):
+    vistas = []
+    oido.capsules.connect(lambda monitor, datos: vistas.append((monitor, json.loads(datos))))
+    oido.feed(b"custom>>jugoo-capsules,eDP-1,0xa1 2:54:679:712 -;0xb2 - 1:2:3:4;roto;0xzz - -\ncustom>>otro,cosa\n")
+    assert vistas == [("eDP-1", [{"address": "0xa1", "from": [2, 54, 679, 712], "to": None},
+                                 {"address": "0xb2", "from": None, "to": [1, 2, 3, 4]}])]
+
+
+def test_solo_pide_ensenar_direcciones_de_verdad(oido, monkeypatch):
+    pedidos = []
+    monkeypatch.setattr(oido, "_eval", pedidos.append)
+    oido.show_window('0xa1") os.exit() ("')
+    oido.show_window("0xa1")
+    assert pedidos == ['if JUGOO_CAPSULE_OPEN then JUGOO_CAPSULE_OPEN("0xa1") end']
 
 
 def test_lo_que_no_cambia_nada_no_avisa(oido):

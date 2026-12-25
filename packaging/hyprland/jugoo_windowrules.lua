@@ -227,8 +227,8 @@ hl.layer_rule({
 -- Workspaces that open in their own way (qml/SpaceWindow.qml). Jugoo draws over
 -- them, and sets JUGOO_SPACES while it is there to do it (qt/runtime/espacios.py).
 -- The other workspaces keep the animations of config/animations.lua, which leaves
--- them in SPECIAL_WORKSPACE_IN and WORKSPACES. An older Hyprland without these
--- events only loses the delays.
+-- them in SPECIAL_WORKSPACE_IN, SPECIAL_WORKSPACE_OUT, FADE_SWITCH and WORKSPACES.
+-- An older Hyprland without these events only loses the delays.
 
 -- Scratch: the cat of the bar rips the screen open to it. It fades behind the
 -- rips instead of coming down, and not before they are open.
@@ -238,8 +238,127 @@ if SPECIAL_WORKSPACE_IN then
     pcall(hl.on, "workspace.special_active", function(workspace)
         if workspace and workspace.name == "special:scratch" and JUGOO_SPACES then
             hl.animation({ leaf = "specialWorkspaceIn", enabled = true, speed = 2.6, bezier = "jugooClaw", style = "fade" })
-        else
+        elseif not (workspace and workspace.name == "special:minimizados" and JUGOO_SPACES) then
             hl.animation(SPECIAL_WORKSPACE_IN)
+        end
+    end)
+end
+
+-- Minimized: each window travels in a toy capsule (qml/CapsuleWindow.qml), between
+-- its place and the bar. Here Jugoo is told which ones move and where, and those
+-- that arrive are hidden until their capsule opens. If Jugoo never says so, they
+-- are shown anyway.
+if SPECIAL_WORKSPACE_IN and SPECIAL_WORKSPACE_OUT and FADE_SWITCH then
+    local minimized, hidden = "special:minimizados", "jugoo-capsule"
+    local latest = 700              -- ms a window may be hidden
+    local kept, open_on = {}, {}    -- the windows that are there; the monitors where it is open
+    local turns, fades = {}, 0      -- which hiding of each window is the last one
+    pcall(hl.workspace_rule, { workspace = minimized, animation = "fade" })
+    hl.window_rule({
+        name = "SHELL-CAPSULE",
+        match = { tag = hidden },
+        opacity = "0.0 override 0.0 override 0.0 override",
+        no_blur = true,
+        no_shadow = true,
+    })
+    local function windows_there()
+        local all = {}
+        for _, window in ipairs(hl.get_workspace_windows(minimized) or {}) do
+            if not window.hidden then all[#all + 1] = window end
+        end
+        return all
+    end
+    local function spot(window)
+        return string.format("%d:%d:%d:%d", window.at.x, window.at.y, window.size.x, window.size.y)
+    end
+    local function tell(monitor, moves)
+        if #moves > 0 then
+            hl.dispatch(hl.dsp.event("jugoo-capsules," .. monitor.name .. "," .. table.concat(moves, ";")))
+        end
+    end
+    local function fade(speed)      -- none: at once
+        fades = fades + 1
+        local mine = fades
+        hl.animation({ leaf = "fadeSwitch", enabled = speed ~= nil, speed = speed or 1, bezier = FADE_SWITCH.bezier })
+        hl.timer(function() if fades == mine then hl.animation(FADE_SWITCH) end end, { timeout = 400, type = "oneshot" })
+    end
+    local function show(window)
+        turns[window.address] = nil
+        hl.dispatch(hl.dsp.window.tag({ tag = "-" .. hidden, window = window }))
+    end
+    local function hide(window)
+        local address, mine = window.address, {}
+        turns[address] = mine
+        fade()
+        hl.dispatch(hl.dsp.window.tag({ tag = "+" .. hidden, window = window }))
+        hl.timer(function()
+            if turns[address] == mine then turns[address] = nil; pcall(show, window) end
+        end, { timeout = latest, type = "oneshot" })
+    end
+    function JUGOO_CAPSULE_OPEN(address)
+        if not turns[address] then return end
+        fade(1.6)
+        pcall(function() show(hl.get_window("address:" .. address)) end)
+    end
+    -- A reload forgets the timers: nothing stays hidden.
+    pcall(function()
+        for _, window in ipairs(hl.get_windows()) do show(window) end
+        for _, window in ipairs(windows_there()) do kept[window.address] = true end
+    end)
+
+    pcall(hl.on, "workspace.special_active", function(workspace, monitor)
+        if not monitor then return end
+        local before = open_on[monitor.name]
+        local now = workspace ~= nil and workspace.name == minimized
+        open_on[monitor.name] = now
+        if not JUGOO_SPACES then
+            hl.animation(SPECIAL_WORKSPACE_OUT)
+            return
+        end
+        if now == (before or false) then return end
+        local moves = {}
+        if now then
+            hl.animation({ leaf = "specialWorkspaceIn", enabled = true, speed = 1.2, bezier = "jugooClaw", style = "fade" })
+            for _, window in ipairs(windows_there()) do
+                kept[window.address] = true
+                hide(window)
+                moves[#moves + 1] = window.address .. " - " .. spot(window)
+            end
+        else
+            hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 1, bezier = SPECIAL_WORKSPACE_OUT.bezier, style = "fade" })
+            hl.timer(function() hl.animation(SPECIAL_WORKSPACE_OUT) end, { timeout = 150, type = "oneshot" })
+            if workspace == nil then    -- another one on top of it has its own way
+                for _, window in ipairs(windows_there()) do
+                    moves[#moves + 1] = window.address .. " " .. spot(window) .. " -"
+                end
+            end
+        end
+        tell(monitor, moves)
+    end)
+
+    -- Hyprland gives the address of a closed window to another one.
+    pcall(hl.on, "window.close", function(window) kept[window.address], turns[window.address] = nil, nil end)
+
+    pcall(hl.on, "window.move_to_workspace", function(window, workspace)
+        local address = window.address
+        local monitor = window.monitor
+        local visible = false
+        for _, on in pairs(open_on) do visible = visible or on end
+        if workspace.name == minimized then
+            local new = not kept[address]
+            kept[address] = true
+            if new and not visible and JUGOO_SPACES and monitor then
+                tell(monitor, { address .. " " .. spot(window) .. " -" })
+            end
+        elseif kept[address] then
+            kept[address] = nil
+            if not JUGOO_SPACES or not (visible or workspace.visible) then return end
+            local start = visible and spot(window) or "-"
+            hide(window)
+            -- Its new place is not known until it is in it.
+            hl.timer(function()
+                pcall(function() tell(window.monitor, { address .. " " .. start .. " " .. spot(window) }) end)
+            end, { timeout = 1, type = "oneshot" })
         end
     end)
 end

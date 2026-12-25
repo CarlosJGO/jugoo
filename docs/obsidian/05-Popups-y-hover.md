@@ -63,6 +63,7 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
 | Workspace scratch | `stage/Claw.qml`: la pata del gato de la barra araña la pantalla y las rajas se abren hasta ser el espacio; al cerrar se cosen |
 | Workspace gaming | `stage/Invaders.qml`: una manada de invasores con orejas de gato cruza la pantalla y arrastra la oscuridad; el juego aparece por bloques. Al salir, una nave los revienta |
 | Workspace Música | `stage/Chord.qml`: una púa arrastra una cuerda de guitarra por la pantalla y la suelta; su vibración, al calmarse, deja ver la música. Al salir, la cuerda se rompe |
+| Minimizados | `CapsuleWindow.qml` y `stage/Capsule.qml`: cada ventana viaja en una cápsula de máquina de bolas, con su icono dentro, entre su sitio y la barra; también al minimizar o restaurar una sola |
 | Radial | el cohete, en `RadialLauncherWindow.qml` |
 
 - [`Stage.qml`](../../shell/qt/qml/stage/Stage.qml): la tabla `acts` (duraciones; `out`: el icono falta de la barra mientras la ventana está abierta; `disguise`: icono que se pone) y un único reloj, `clock`, que va hacia delante o hacia atrás. Se puede dar la vuelta a mitad.
@@ -72,6 +73,7 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
   - Hyprland cambia en el acto y Jugoo solo dibuja encima. `jugoo_windowrules.lua` cambia la animación que ya está en marcha, y solo si Jugoo puso `JUGOO_SPACES`. En scratch retrasa el fundido hasta que las rajas están abiertas. En gaming y Música ([`Curtain.qml`](../../shell/qt/qml/stage/Curtain.qml)) el cambio espera debajo hasta que el acto lo tapa todo (`dark()` → `JUGOO_SPACE_NOW()`); si la señal no llega, termina solo en 0,7 s.
   - Necesita las tablas globales `SPECIAL_WORKSPACE_IN` y `WORKSPACES` de `~/.config/hypr/config/animations.lua`, para devolver su animación a los demás.
   - Uno nuevo de este tipo va en tres sitios: `acts`, `OWN` (`espacios.py`) y `own` (`jugoo_windowrules.lua`); un test comprueba que coinciden.
+  - Minimizados no usa `acts`: `jugoo_windowrules.lua` manda el evento `custom>>jugoo-capsules,…` con cada ventana y sus sitios, y esconde las que llegan con la etiqueta `jugoo-capsule` hasta que su cápsula se abre (o 700 ms como mucho).
   - Sin juegos, `gaming.lua` vuelve a los 60 ms: antes de tenerlo todo tapado, la manada da la vuelta.
   - La pata de cada gato está en `assets/cat/keyboard/<gato>/zarpazo/1.svg` (`libreto/zarpazo.py`).
 - **Clic fuera**: el botón de la barra que abrió la ventana no cuenta como fuera (`QtCenterHost._bar_button`); si contara, el mismo clic la cerraría y la volvería a abrir.

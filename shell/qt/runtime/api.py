@@ -64,6 +64,9 @@ class CenterApi(QObject):
     # SpaceWindow.qml: it draws those changes; it is all dark, Hyprland can change now.
     spacesReady = pyqtSignal(bool)
     spaceDark = pyqtSignal()
+    # CapsuleWindow.qml: the windows that are minimized or come back, and one that has arrived.
+    capsulesMoved = pyqtSignal(str, str)  # monitor, JSON (Espacios.capsules)
+    capsuleOpened = pyqtSignal(str)  # address
     radialJsonChanged = pyqtSignal()
     notificationPopupHeightChanged = pyqtSignal()
     notificationsJsonChanged = pyqtSignal()

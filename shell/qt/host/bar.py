@@ -289,6 +289,8 @@ class QtBarHost:
                          "icons": [{"icon": w.icon or "application-x-executable", "address": w.address,
                                     "focused": w.address == ws.focused_window_address}
                                    for w in ws.windows[:config.WORKSPACE_VISIBLE_ICON_LIMIT]],
+                         "more": [{"icon": w.icon or "application-x-executable", "address": w.address}
+                                  for w in ws.windows[config.WORKSPACE_VISIBLE_ICON_LIMIT:]],
                          "extra": max(0, len(ws.windows) - config.WORKSPACE_VISIBLE_ICON_LIMIT),
                          "empty_icon": empty_icon})
         network = shell.network_service.snapshot
