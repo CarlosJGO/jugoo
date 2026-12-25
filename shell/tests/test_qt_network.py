@@ -116,6 +116,26 @@ def test_qml_panel_actions_drafts_and_lifecycle(tmp_path):
     win.submitWifi()
     assert requests[-1] == ("network.action", dict(kind="connect", session=7, path="/ap/1", password="test-only"))
     assert field.property("text") == ""
+    def selected_path():
+        ap = win.property("selectedAp")
+        return (ap if isinstance(ap, dict) else ap.toVariant())["path"]
+    # Un fallo reabre el formulario de esa red para corregir la contraseña.
+    failed = dict(data, wifi_connection_target="Casa <&>", wifi_connection_error="Contraseña incorrecta")
+    api._apply_network(failed)
+    assert selected_path() == "/ap/1"
+    # Una búsqueda que cambia o quita el punto de acceso no borra lo escrito.
+    field.setProperty("text", "a medias")
+    other = dict(data["wifi_access_points"][0], path="/ap/9")
+    api._apply_network(dict(failed, wifi_access_points=[other]))
+    assert selected_path() == "/ap/9"
+    api._apply_network(dict(failed, wifi_access_points=[]))
+    assert field.property("text") == "a medias"
+    # Mientras conecta no se puede enviar otra vez.
+    api._apply_network(dict(data, wifi_connection_target="Casa <&>"))
+    win.submitWifi()
+    assert len([op for op, _ in requests if op == "network.action"]) == 1
+    win.clearWifi()
+    api._apply_network(data)
     win.setProperty("tab", 2)
     ssid = win.findChild(QObject, "network-hotspot-ssid")
     ssid.setProperty("text", "Borrador")

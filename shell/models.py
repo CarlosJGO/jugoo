@@ -304,6 +304,7 @@ class WifiAccessPointSnapshot:
     secured: bool
     frequency_mhz: int
     active: bool = False
+    security_flags: int = 0
 
 
 @dataclass(frozen=True)

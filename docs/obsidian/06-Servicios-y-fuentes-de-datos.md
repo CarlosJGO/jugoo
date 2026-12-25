@@ -15,6 +15,21 @@
 | Bandeja | [`shell/servicios/bandeja/tray.py`](../../shell/servicios/bandeja/tray.py) | D-Bus StatusNotifierItem |
 | Clima | [`shell/servicios/clima/servicio.py`](../../shell/servicios/clima/servicio.py) | MET Norway (pronóstico), Nominatim (nombres de lugar), GeoClue 2 (ciudad automática) |
 
+## Conexión Wi-Fi
+
+- `connect_wifi` reutiliza el perfil guardado de esa red (`Update` +
+  `ActivateConnection`) o crea uno (`AddAndActivateConnection`).
+- Los ajustes se pasan como diccionarios de `GLib.Variant`. `GetSettings` se lee
+  con `_settings_from_reply`, nunca con `unpack()`: pierde los tipos y `Update`
+  los exige.
+- El resultado sale de las señales `StateChanged` de la conexión activa y del
+  dispositivo. El estado «failed» dura menos de medio segundo, así que leerlo en
+  un refresco no es fiable. Los motivos están en `_WIFI_FAILURE_REASONS`.
+- Si falla, se borra el perfil creado por ese intento (no los que ya existían) y
+  el panel vuelve a pedir la contraseña.
+- `test_wifi_connect.py` lo prueba con un NetworkManager falso en un bus D-Bus
+  privado, sin tocar la conexión del equipo.
+
 ## Clima
 
 - La ciudad elegida en Configuración › Barra › Clima manda. Sin ciudad y con

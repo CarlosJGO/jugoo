@@ -39,7 +39,8 @@ AnchoredPanelWindow {
     property string feedback: ""
     property bool hotspotDirty: false
     readonly property bool hotspotAvailable: !!hotspot.available && !!hotspot.supports_ap
-    readonly property bool connecting: !!state.wifi_connection_target && wifi.state === "connecting"
+    readonly property bool connecting: !!state.wifi_connection_target && !state.wifi_connection_error
+    property var attemptedAp: null
 
     function statusLabel(value) {
         return ({connected: "Conectado", disconnected: "Desconectado", connecting: "Conectando…",
@@ -47,14 +48,27 @@ AnchoredPanelWindow {
             failed: "Error de conexión", unknown: "Sin información"})[value] || "No disponible"
     }
     function reload() {
+        var previousError = state.wifi_connection_error || ""
         state = JSON.parse(CenterApi.networkJson || "{}")
         if (!hotspotDirty) {
             ssid.text = hotspot.ssid || ""
             band.currentIndex = hotspot.band === "2.4" ? 1 : hotspot.band === "5" ? 2 : 0
         }
         if (selectedAp) {
-            var found = (state.wifi_access_points || []).find(function(ap) { return ap.path === selectedAp.path })
-            if (!found || found.active || !state.scan_allowed) clearWifi()
+            // Una búsqueda puede quitar o cambiar el punto de acceso mientras se
+            // escribe: se sigue la red por su nombre y no se pierde lo escrito.
+            var aps = state.wifi_access_points || []
+            var found = aps.find(function(ap) { return ap.path === selectedAp.path })
+                || aps.find(function(ap) { return ap.ssid === selectedAp.ssid && ap.secured })
+            if ((found && found.active) || !state.scan_allowed) clearWifi()
+            else if (found) selectedAp = found
+        }
+        var error = state.wifi_connection_error || ""
+        if (error && error !== previousError && attemptedAp && !selectedAp
+                && attemptedAp.ssid === state.wifi_connection_target && state.scan_allowed) {
+            var retry = attemptedAp
+            attemptedAp = null
+            askPassword(retry)
         }
     }
     function action(kind, data) {
@@ -62,19 +76,28 @@ AnchoredPanelWindow {
         return !feedback
     }
     function clearWifi() { selectedAp = null; wifiPassword.clear(); wifiPassword.echoMode = TextInput.Password }
+    function askPassword(ap) {
+        selectedAp = ap
+        wifiPassword.clear()
+        wifiPassword.forceActiveFocus()
+    }
     function connect(ap) {
         feedback = ""
+        attemptedAp = null
         if (ap.secured) {
-            selectedAp = ap
-            wifiPassword.clear()
-            wifiPassword.forceActiveFocus()
+            askPassword(ap)
         } else {
             clearWifi()
             action("connect", {path: ap.path, password: ""})
         }
     }
     function submitWifi() {
-        if (selectedAp && action("connect", {path: selectedAp.path, password: wifiPassword.text})) clearWifi()
+        if (!selectedAp || connecting) return
+        var ap = selectedAp
+        if (action("connect", {path: ap.path, password: wifiPassword.text})) {
+            attemptedAp = ap
+            clearWifi()
+        }
     }
     function hotspotAction(kind, enabled) {
         if (action(kind, {enabled: enabled, ssid: ssid.text, password: hotspotPassword.text,
@@ -89,6 +112,7 @@ AnchoredPanelWindow {
         panel.opacity = 1
         hotspotDirty = false
         feedback = ""
+        attemptedAp = null
         clearWifi()
         hotspotPassword.clear()
         hotspotPassword.echoMode = TextInput.Password
@@ -265,7 +289,7 @@ AnchoredPanelWindow {
                             NetworkButton { text: wifiPassword.echoMode === TextInput.Password ? "Mostrar" : "Ocultar"; onClicked: wifiPassword.echoMode = wifiPassword.echoMode === TextInput.Password ? TextInput.Normal : TextInput.Password }
                             Item { Layout.fillWidth: true }
                             NetworkButton { text: "Cancelar"; onClicked: win.clearWifi() }
-                            NetworkButton { objectName: "network-connect"; text: "Conectar"; primary: true; onClicked: win.submitWifi() }
+                            NetworkButton { objectName: "network-connect"; text: "Conectar"; primary: true; enabled: !win.connecting; onClicked: win.submitWifi() }
                         }
                     }
                     Label { visible: win.tab === 1 && !!win.state.scan_allowed; text: "REDES DISPONIBLES"; font.pixelSize: 10; font.letterSpacing: 1.3; color: Theme.c("text_muted") }

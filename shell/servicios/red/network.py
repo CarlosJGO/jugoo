@@ -56,7 +56,12 @@ from .network_hotspot import (
 NETWORK_CHANGED = "network_changed"
 NETWORK_ETHERNET_CLICKED = "network_ethernet_clicked"
 NETWORK_DBUS_TIMEOUT_MS = 3_000
-NETWORK_WIFI_CONNECT_TIMEOUT_MS = 15_000
+# NetworkManager da 25 s solo a la asociación; con menos se culpaba a la
+# contraseña de una red lenta que acababa conectando.
+NETWORK_WIFI_CONNECT_TIMEOUT_MS = 45_000
+# Margen para que llegue el motivo del dispositivo tras caer la conexión.
+NETWORK_WIFI_FAILURE_SETTLE_MS = 250
+WIFI_PSK_MIN_LENGTH = 8
 
 NM_BUS_NAME = "org.freedesktop.NetworkManager"
 NM_OBJECT_PATH = "/org/freedesktop/NetworkManager"
@@ -85,6 +90,31 @@ NM_DEVICE_STATE_SECONDARIES = 90
 NM_DEVICE_STATE_ACTIVATED = 100
 NM_DEVICE_STATE_DEACTIVATING = 110
 NM_DEVICE_STATE_FAILED = 120
+
+NM_ACTIVE_CONNECTION_STATE_ACTIVATED = 2
+NM_ACTIVE_CONNECTION_STATE_DEACTIVATED = 4
+
+NM_AP_SEC_KEY_MGMT_PSK = 0x100
+NM_AP_SEC_KEY_MGMT_802_1X = 0x200
+NM_AP_SEC_KEY_MGMT_SAE = 0x400
+
+# NMDeviceStateReason -> texto para el usuario.
+_WIFI_FAILURE_WRONG_PASSWORD = "Contraseña incorrecta"
+_WIFI_FAILURE_REJECTED = "La red rechazó la conexión. Comprueba la contraseña"
+_WIFI_FAILURE_NO_ADDRESS = "La red no asignó una dirección IP"
+_WIFI_FAILURE_REASONS = {
+    5: _WIFI_FAILURE_NO_ADDRESS,
+    6: _WIFI_FAILURE_NO_ADDRESS,
+    7: _WIFI_FAILURE_WRONG_PASSWORD,
+    8: _WIFI_FAILURE_REJECTED,
+    9: _WIFI_FAILURE_REJECTED,
+    10: _WIFI_FAILURE_REJECTED,
+    11: "La red no respondió. Comprueba la contraseña o acércate al router",
+    15: _WIFI_FAILURE_NO_ADDRESS,
+    16: _WIFI_FAILURE_NO_ADDRESS,
+    17: _WIFI_FAILURE_NO_ADDRESS,
+    53: "La red ya no está al alcance",
+}
 
 NM_CONNECTIVITY_UNKNOWN = 0
 NM_CONNECTIVITY_NONE = 1
@@ -475,6 +505,7 @@ def read_access_point_snapshot(
     rsn_flags = int(_cached_property(proxy, "RsnFlags", 0) or 0)
     return WifiAccessPointSnapshot(
         path=access_point_path,
+        security_flags=wpa_flags | rsn_flags,
         ssid=ssid,
         strength=int(_cached_property(proxy, "Strength", 0) or 0),
         secured=bool(wpa_flags or rsn_flags),
@@ -523,53 +554,68 @@ def read_wifi_access_points(
     return tuple(points)
 
 
-def _wifi_connection_settings_variant(ssid: str, password: str) -> GLib.Variant:
-    sections: list[tuple[str, dict[str, GLib.Variant]]] = [
-        (
-            "connection",
-            {
-                "type": GLib.Variant("s", "802-11-wireless"),
-                "id": GLib.Variant("s", ssid),
-                "autoconnect": GLib.Variant("b", True),
-            },
-        ),
-        (
-            "802-11-wireless",
-            {
-                "ssid": GLib.Variant("ay", ssid.encode("utf-8")),
-                "mode": GLib.Variant("s", "infrastructure"),
-            },
-        ),
-        ("ipv4", {"method": GLib.Variant("s", "auto")}),
-        ("ipv6", {"method": GLib.Variant("s", "auto")}),
-    ]
-    if password:
-        sections.append(
-            (
-                "802-11-wireless-security",
-                {
-                    "key-mgmt": GLib.Variant("s", "wpa-psk"),
-                    "psk": GLib.Variant("s", password),
-                },
-            ),
-        )
+def _wifi_key_mgmt(security_flags: int) -> str:
+    """WPA3 puro necesita SAE; en redes mixtas basta con WPA-PSK."""
+    if security_flags & NM_AP_SEC_KEY_MGMT_SAE and not security_flags & NM_AP_SEC_KEY_MGMT_PSK:
+        return "sae"
+    return "wpa-psk"
 
-    return GLib.Variant("a{sa{sv}}", sections)
+
+def _wifi_connection_settings(
+    ssid: str,
+    password: str,
+    *,
+    key_mgmt: str = "wpa-psk",
+) -> dict[str, dict[str, GLib.Variant]]:
+    settings = {
+        "connection": {
+            "type": GLib.Variant("s", "802-11-wireless"),
+            "id": GLib.Variant("s", ssid),
+            "autoconnect": GLib.Variant("b", True),
+        },
+        "802-11-wireless": {
+            "ssid": GLib.Variant("ay", ssid.encode("utf-8")),
+            "mode": GLib.Variant("s", "infrastructure"),
+        },
+        "ipv4": {"method": GLib.Variant("s", "auto")},
+        "ipv6": {"method": GLib.Variant("s", "auto")},
+    }
+    if password:
+        settings["802-11-wireless-security"] = {
+            "key-mgmt": GLib.Variant("s", key_mgmt),
+            "psk": GLib.Variant("s", password),
+        }
+    return settings
+
+
+def _settings_from_reply(reply: GLib.Variant) -> dict[str, dict[str, GLib.Variant]]:
+    """Leer GetSettings conservando el tipo D-Bus de cada valor.
+
+    ``unpack()`` lo pierde y NetworkManager exige recibir los mismos tipos en Update.
+    """
+    settings: dict[str, dict[str, GLib.Variant]] = {}
+    sections = reply.get_child_value(0)
+    for i in range(sections.n_children()):
+        section = sections.get_child_value(i)
+        values = section.get_child_value(1)
+        entries = (values.get_child_value(j) for j in range(values.n_children()))
+        settings[section.get_child_value(0).get_string()] = {
+            entry.get_child_value(0).get_string(): entry.get_child_value(1).get_variant()
+            for entry in entries
+        }
+    return settings
 
 
 def _wifi_settings_with_password(
-    settings: dict[str, Any],
+    settings: dict[str, dict[str, GLib.Variant]],
     password: str,
-) -> GLib.Variant:
-    updated_settings = dict(settings)
-    security = settings.get("802-11-wireless-security", {})
-    if isinstance(security, GLib.Variant):
-        security = security.unpack()
-    security = dict(security) if isinstance(security, dict) else {}
-    security["key-mgmt"] = GLib.Variant("s", "wpa-psk")
+    *,
+    key_mgmt: str = "wpa-psk",
+) -> dict[str, dict[str, GLib.Variant]]:
+    security = dict(settings.get("802-11-wireless-security", {}))
+    security["key-mgmt"] = GLib.Variant("s", key_mgmt)
     security["psk"] = GLib.Variant("s", password)
-    updated_settings["802-11-wireless-security"] = security
-    return GLib.Variant("a{sa{sv}}", updated_settings)
+    return {**settings, "802-11-wireless-security": security}
 
 
 def _primary_ipv4_from_ip4_config(
@@ -829,6 +875,12 @@ class NetworkService:
         self._wifi_connection_target = ""
         self._wifi_connection_error = ""
         self._wifi_connection_timeout_source_id = 0
+        # Intento en curso: ruta de la conexión activa y perfil creado para él.
+        self._wifi_attempt_path = ""
+        self._wifi_attempt_created_profile = ""
+        self._wifi_attempt_reason = 0
+        self._wifi_attempt_subscriptions: list[int] = []
+        self._wifi_failure_source_id = 0
         self._hotspot_pending_enable = False
         self._hotspot_last_error_status = ""
         self._hotspot_last_error_message = ""
@@ -859,7 +911,7 @@ class NetworkService:
         self._cancel_refresh()
         self._cancel_connectivity_followup()
         self._cancel_wifi_scan_followup()
-        self._cancel_wifi_connection_timeout()
+        self._end_wifi_attempt()
         self._cancel_hotspot_activate_retry()
         if self._fallback_source_id:
             GLib.source_remove(self._fallback_source_id)
@@ -980,116 +1032,95 @@ class NetworkService:
         return False
 
     def _connect_wifi_idle(self, access_point_path: str, password: str) -> bool:
+        self._end_wifi_attempt()
+        self._wifi_connection_error = ""
         access_point = None
         if self._bus is not None:
             access_point = read_access_point_snapshot(self._bus, access_point_path)
-        if access_point is not None:
-            self._wifi_connection_target = access_point.ssid
-            self._wifi_connection_error = ""
-            self._cancel_wifi_connection_timeout()
+        if access_point is None:
+            self._wifi_connection_target = ""
+            self._wifi_connection_error = "La red ya no está disponible. Busca de nuevo."
             self._schedule_refresh()
-        if self._connect_wifi_access_point(access_point_path, password):
-            self._wifi_connection_timeout_source_id = GLib.timeout_add(
-                NETWORK_WIFI_CONNECT_TIMEOUT_MS,
-                self._wifi_connection_timeout,
-            )
-            self._schedule_connectivity_followup(trigger="wifi-connect")
-        else:
-            if access_point is not None:
-                self._wifi_connection_error = (
-                    f"No se pudo conectar a {access_point.ssid}. Comprueba la contraseña."
-                )
-            self._schedule_refresh()
+            return False
+        self._wifi_connection_target = access_point.ssid
+        try:
+            error = self._connect_wifi_access_point(access_point, password)
+        except Exception as exc:  # Sin esto el panel se queda mudo.
+            # Solo el tipo: el mensaje podría contener la contraseña.
+            _logger.error("Unexpected Wi-Fi connection error: %s", type(exc).__name__)
+            error = "Error interno de Jugoo"
+        if error:
+            self._fail_wifi_attempt(error)
+            return False
+        self._wifi_connection_timeout_source_id = GLib.timeout_add(
+            NETWORK_WIFI_CONNECT_TIMEOUT_MS,
+            self._wifi_connection_timeout,
+        )
+        self._schedule_connectivity_followup(trigger="wifi-connect")
         return False
 
     def _disconnect_wifi_idle(self) -> bool:
         device_path = self._wifi_device_path()
         if device_path is None:
             return False
+        self._end_wifi_attempt()
         self._disconnect_device(device_path)
-        self._cancel_wifi_connection_timeout()
         self._wifi_connection_target = ""
         self._wifi_connection_error = ""
         self._schedule_refresh()
         return False
 
-    def _connect_wifi_access_point(self, access_point_path: str, password: str) -> bool:
-        if self._bus is None or self._nm_proxy is None:
-            return False
+    def _connect_wifi_access_point(self, ap: WifiAccessPointSnapshot, password: str) -> str:
+        """Pedir la conexión a NetworkManager; devuelve el error, o "" si la aceptó."""
         device_path = self._wifi_device_path()
-        if device_path is None:
-            return False
-
-        ap = read_access_point_snapshot(self._bus, access_point_path)
-        if ap is None:
-            return False
+        if self._bus is None or self._nm_proxy is None or device_path is None:
+            return "El adaptador Wi-Fi no está listo"
+        if ap.secured and ap.security_flags & NM_AP_SEC_KEY_MGMT_802_1X and not (
+            ap.security_flags & (NM_AP_SEC_KEY_MGMT_PSK | NM_AP_SEC_KEY_MGMT_SAE)
+        ):
+            return "Es una red de empresa (usuario y contraseña) y Jugoo no la admite"
+        key_mgmt = _wifi_key_mgmt(ap.security_flags)
+        if password and key_mgmt == "wpa-psk" and len(password) < WIFI_PSK_MIN_LENGTH:
+            return "La contraseña debe tener al menos 8 caracteres"
 
         try:
-            device_proxy = Gio.DBusProxy.new_sync(
-                self._bus,
-                Gio.DBusProxyFlags.NONE,
-                None,
-                NM_BUS_NAME,
-                device_path,
-                NM_DEVICE_INTERFACE,
-                None,
-            )
-            available = _cached_property(device_proxy, "AvailableConnections", ())
-            for connection_path in available:
-                settings_proxy = Gio.DBusProxy.new_sync(
-                    self._bus,
-                    Gio.DBusProxyFlags.NONE,
-                    None,
-                    NM_BUS_NAME,
-                    str(connection_path),
-                    "org.freedesktop.NetworkManager.Settings.Connection",
-                    None,
-                )
-                settings = settings_proxy.call_sync(
-                    "GetSettings",
-                    None,
-                    Gio.DBusCallFlags.NONE,
-                    NETWORK_DBUS_TIMEOUT_MS,
-                    None,
-                ).unpack()[0]
-                wireless = settings.get("802-11-wireless", {})
-                ssid_value = wireless.get("ssid")
-                if isinstance(ssid_value, GLib.Variant):
-                    ssid_value = ssid_value.unpack()
-                ssid = _decode_ssid(ssid_value)
-                if ssid == ap.ssid:
-                    if password:
-                        settings_proxy.call_sync(
-                            "Update",
-                            GLib.Variant.new_tuple(
-                                _wifi_settings_with_password(settings, password),
-                            ),
-                            Gio.DBusCallFlags.NONE,
-                            NETWORK_DBUS_TIMEOUT_MS,
-                            None,
-                        )
-                    self._nm_proxy.call_sync(
-                        "ActivateConnection",
+            connection_path, settings = self._find_wifi_profile(device_path, ap.ssid)
+            if not connection_path and ap.secured and not password:
+                return "Escribe la contraseña de la red"
+            # Antes de activar: un rechazo inmediato no puede perderse.
+            self._watch_wifi_attempt(device_path)
+            if connection_path:
+                if password:
+                    self._bus.call_sync(
+                        NM_BUS_NAME,
+                        connection_path,
+                        NM_SETTINGS_CONNECTION_INTERFACE,
+                        "Update",
                         GLib.Variant(
-                            "(ooo)",
-                            (str(connection_path), device_path, access_point_path),
+                            "(a{sa{sv}})",
+                            (_wifi_settings_with_password(settings, password, key_mgmt=key_mgmt),),
                         ),
+                        None,
                         Gio.DBusCallFlags.NONE,
                         NETWORK_DBUS_TIMEOUT_MS,
                         None,
                     )
-                    return True
+                result = self._nm_proxy.call_sync(
+                    "ActivateConnection",
+                    GLib.Variant("(ooo)", (connection_path, device_path, ap.path)),
+                    Gio.DBusCallFlags.NONE,
+                    NETWORK_DBUS_TIMEOUT_MS,
+                    None,
+                )
+                self._wifi_attempt_path = str(result.unpack()[0])
+                return ""
 
-            if ap.secured and not password:
-                _logger.info("Wi-Fi network %s requires a password", ap.ssid)
-                return False
-
-            self._nm_proxy.call_sync(
+            result = self._nm_proxy.call_sync(
                 "AddAndActivateConnection",
                 GLib.Variant(
                     "(a{sa{sv}}oo)",
                     (
-                        _wifi_connection_settings_variant(ap.ssid, password),
+                        _wifi_connection_settings(ap.ssid, password, key_mgmt=key_mgmt),
                         device_path,
                         "/",
                     ),
@@ -1098,14 +1129,138 @@ class NetworkService:
                 NETWORK_DBUS_TIMEOUT_MS,
                 None,
             )
-            return True
+            created, active = result.unpack()
+            self._wifi_attempt_created_profile = str(created)
+            self._wifi_attempt_path = str(active)
+            return ""
         except GLib.Error as exc:
-            _logger.warning(
-                "Failed to connect to Wi-Fi access point %s: %s",
-                access_point_path,
-                exc.message,
+            _logger.warning("Failed to connect to Wi-Fi %s: %s", ap.path, exc.message)
+            if "802-11-wireless-security.psk" in exc.message:
+                return "La contraseña no es válida"
+            return "NetworkManager rechazó la conexión"
+
+    def _find_wifi_profile(
+        self,
+        device_path: str,
+        ssid: str,
+    ) -> tuple[str, dict[str, dict[str, GLib.Variant]]]:
+        device_proxy = Gio.DBusProxy.new_sync(
+            self._bus,
+            Gio.DBusProxyFlags.NONE,
+            None,
+            NM_BUS_NAME,
+            device_path,
+            NM_DEVICE_INTERFACE,
+            None,
+        )
+        for path in _cached_property(device_proxy, "AvailableConnections", ()):
+            settings = _settings_from_reply(
+                self._bus.call_sync(
+                    NM_BUS_NAME,
+                    str(path),
+                    NM_SETTINGS_CONNECTION_INTERFACE,
+                    "GetSettings",
+                    None,
+                    None,
+                    Gio.DBusCallFlags.NONE,
+                    NETWORK_DBUS_TIMEOUT_MS,
+                    None,
+                ),
             )
-            return False
+            wireless = settings.get("802-11-wireless", {})
+            mode = wireless.get("mode")
+            if mode is not None and mode.unpack() == "ap":
+                continue
+            if "ssid" in wireless and _decode_ssid(wireless["ssid"].unpack()) == ssid:
+                return str(path), settings
+        return "", {}
+
+    def _watch_wifi_attempt(self, device_path: str) -> None:
+        self._wifi_attempt_reason = 0
+        for interface, path, callback in (
+            (NM_ACTIVE_CONNECTION_INTERFACE, None, self._on_wifi_attempt_state),
+            (NM_DEVICE_INTERFACE, device_path, self._on_wifi_device_state),
+        ):
+            self._wifi_attempt_subscriptions.append(
+                self._bus.signal_subscribe(
+                    NM_BUS_NAME,
+                    interface,
+                    "StateChanged",
+                    path,
+                    None,
+                    Gio.DBusSignalFlags.NONE,
+                    callback,
+                ),
+            )
+
+    def _on_wifi_device_state(self, _bus, _sender, _path, _iface, _signal, parameters) -> None:
+        new_state, _old_state, reason = parameters.unpack()
+        if new_state == NM_DEVICE_STATE_FAILED and self._wifi_attempt_path:
+            self._wifi_attempt_reason = reason
+
+    def _on_wifi_attempt_state(self, _bus, _sender, path, _iface, _signal, parameters) -> None:
+        if not self._wifi_attempt_path or path != self._wifi_attempt_path:
+            return
+        state = parameters.unpack()[0]
+        if state == NM_ACTIVE_CONNECTION_STATE_ACTIVATED:
+            self._end_wifi_attempt()
+            self._wifi_connection_target = ""
+            self._wifi_connection_error = ""
+            self._schedule_refresh()
+        elif state == NM_ACTIVE_CONNECTION_STATE_DEACTIVATED and not self._wifi_failure_source_id:
+            self._wifi_failure_source_id = GLib.timeout_add(
+                NETWORK_WIFI_FAILURE_SETTLE_MS,
+                self._wifi_attempt_failed,
+            )
+
+    def _wifi_attempt_failed(self) -> bool:
+        self._wifi_failure_source_id = 0
+        reason = self._wifi_attempt_reason
+        created = self._wifi_attempt_created_profile
+        _logger.warning("Wi-Fi activation failed (device reason %s)", reason)
+        self._fail_wifi_attempt(
+            _WIFI_FAILURE_REASONS.get(reason, "La conexión se interrumpió"),
+        )
+        if created:
+            # Si no, quedaría guardada una red con la contraseña equivocada.
+            self._delete_connection(created)
+        return False
+
+    def _fail_wifi_attempt(self, message: str) -> None:
+        self._end_wifi_attempt()
+        self._wifi_connection_error = (
+            f"No se pudo conectar a {self._wifi_connection_target}: {message}."
+        )
+        self._schedule_refresh()
+
+    def _end_wifi_attempt(self) -> None:
+        self._cancel_wifi_connection_timeout()
+        if self._wifi_failure_source_id:
+            GLib.source_remove(self._wifi_failure_source_id)
+            self._wifi_failure_source_id = 0
+        if self._bus is not None:
+            for subscription in self._wifi_attempt_subscriptions:
+                self._bus.signal_unsubscribe(subscription)
+        self._wifi_attempt_subscriptions.clear()
+        self._wifi_attempt_path = ""
+        self._wifi_attempt_created_profile = ""
+        self._wifi_attempt_reason = 0
+
+    def _delete_connection(self, connection_path: str) -> None:
+        try:
+            self._bus.call_sync(
+                NM_BUS_NAME,
+                connection_path,
+                NM_SETTINGS_CONNECTION_INTERFACE,
+                "Delete",
+                None,
+                None,
+                Gio.DBusCallFlags.NONE,
+                NETWORK_DBUS_TIMEOUT_MS,
+                None,
+            )
+        except GLib.Error as exc:
+            _logger.warning("Could not delete failed Wi-Fi profile: %s", exc.message)
 
     def _set_hotspot_enabled_idle(
         self,
@@ -1139,15 +1294,8 @@ class NetworkService:
 
     def _wifi_connection_timeout(self) -> bool:
         self._wifi_connection_timeout_source_id = 0
-        wifi = self._snapshot.wifi
-        if wifi is not None and wifi.connected:
-            return False
-        if self._wifi_connection_target:
-            self._wifi_connection_error = (
-                f"No se pudo conectar a {self._wifi_connection_target} en 15 segundos. "
-                "Comprueba la contraseña y vuelve a intentarlo."
-            )
-            self._schedule_refresh()
+        # El intento sigue en NetworkManager; si al final conecta, el refresco borra el error.
+        self._fail_wifi_attempt("La red tarda demasiado en responder")
         return False
 
     def _apply_hotspot_config_idle(self, ssid: str, password: str, band: str) -> bool:
@@ -2031,6 +2179,18 @@ class NetworkService:
             ethernet_iface,
             wireless_hardware_enabled=wireless_hardware_enabled,
         )
+        # Volver sola a la red anterior no borra el error de la que se pidió.
+        if (
+            not self._wifi_attempt_path
+            and wifi_iface is not None
+            and wifi_iface.connected
+            and any(
+                ap.active and ap.ssid == self._wifi_connection_target
+                for ap in wifi_access_points
+            )
+        ):
+            self._wifi_connection_target = ""
+            self._wifi_connection_error = ""
         next_snapshot = compose_network_snapshot(
             tuple(interfaces),
             connectivity=connectivity,
@@ -2041,35 +2201,6 @@ class NetworkService:
             wifi_connection_error=self._wifi_connection_error,
             hotspot=hotspot,
         )
-        if wifi_iface is not None and wifi_iface.connected:
-            if self._wifi_connection_target:
-                self._cancel_wifi_connection_timeout()
-                self._wifi_connection_target = ""
-                self._wifi_connection_error = ""
-                next_snapshot = compose_network_snapshot(
-                    tuple(interfaces),
-                    connectivity=connectivity,
-                    wireless_enabled=wireless_enabled,
-                    wireless_hardware_enabled=wireless_hardware_enabled,
-                    wifi_access_points=wifi_access_points,
-                    wifi_connection_target="",
-                    wifi_connection_error="",
-                    hotspot=hotspot,
-                )
-        elif wifi_iface is not None and wifi_iface.state == "failed" and self._wifi_connection_target:
-            self._wifi_connection_error = (
-                f"No se pudo conectar a {self._wifi_connection_target}. Comprueba la contraseña."
-            )
-            next_snapshot = compose_network_snapshot(
-                tuple(interfaces),
-                connectivity=connectivity,
-                wireless_enabled=wireless_enabled,
-                wireless_hardware_enabled=wireless_hardware_enabled,
-                wifi_access_points=wifi_access_points,
-                wifi_connection_target=self._wifi_connection_target,
-                wifi_connection_error=self._wifi_connection_error,
-                hotspot=hotspot,
-            )
         if next_snapshot == self._snapshot:
             return
         self._snapshot = next_snapshot

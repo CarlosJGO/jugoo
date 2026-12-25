@@ -17,7 +17,7 @@ from shell.models import NetworkConnectivitySnapshot, NetworkInterfaceSnapshot, 
 from shell.servicios.red.network import (
     NetworkService,
     _decode_ssid,
-    _wifi_connection_settings_variant,
+    _wifi_connection_settings,
     _wifi_settings_with_password,
     compose_network_snapshot,
     read_wireless_radio_state,
@@ -175,9 +175,8 @@ def test_set_wireless_enabled_uses_dbus_properties_set() -> None:
     assert calls[0][3] == Gio.DBusCallFlags.NONE
 
 
-def test_wifi_connection_settings_variant_includes_security() -> None:
-    variant = _wifi_connection_settings_variant("Cafe", "secret")
-    settings = variant.unpack()
+def test_wifi_connection_settings_includes_security() -> None:
+    settings = _wifi_connection_settings("Cafe", "secret")
     assert "802-11-wireless-security" in settings
     security = settings["802-11-wireless-security"]
     psk = security["psk"]
@@ -203,7 +202,7 @@ def test_wifi_settings_with_password_preserves_profile_and_updates_security() ->
     }
 
     updated = _wifi_settings_with_password(settings, "new-secret")
-    unpacked = updated.unpack()
+    unpacked = GLib.Variant("a{sa{sv}}", updated).unpack()
 
     assert unpacked["connection"]["uuid"] == "profile-uuid"
     assert _decode_ssid(unpacked["802-11-wireless"]["ssid"]) == "Cafe"
@@ -550,7 +549,7 @@ if __name__ == "__main__":
     test_request_wifi_scan_skips_unavailable_interface()
     test_read_wireless_radio_state_from_nm_proxy()
     test_set_wireless_enabled_uses_dbus_properties_set()
-    test_wifi_connection_settings_variant_includes_security()
+    test_wifi_connection_settings_includes_security()
     test_wifi_settings_with_password_preserves_profile_and_updates_security()
     test_network_section_refresh_updates_ethernet_labels()
     test_network_section_shows_password_row_for_secured_wifi()
