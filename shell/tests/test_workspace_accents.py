@@ -9,18 +9,15 @@ from shell.eventbus import EventBus
 from shell.models import WorkspaceRecord, compose_workspaces
 from shell.servicios.escritorio.hyprland import HyprlandService
 from shell.ui.workspace_accents import (
-    DEFAULT_ACCENT_COLORS,
-    accent_class_for_workspace,
     accent_key_for_workspace,
-    build_accent_css,
     configured_workspace_names,
     discover_accent_keys,
     is_hypr_special_name,
     parse_accent_colors,
     resolve_accent_color,
     serialize_accent_colors,
+    workspace_presentation,
 )
-from shell.widgets.barra.workspace import workspace_presentation
 
 
 def test_hypr_special_name_detection() -> None:
@@ -37,8 +34,6 @@ def test_accent_keys_are_per_workspace() -> None:
     assert accent_key_for_workspace("special:minimizados") == "minimizados"
     assert accent_key_for_workspace("gaming") == "gaming"
     assert accent_key_for_workspace("1") is None
-    assert accent_class_for_workspace("special:minimizados") == "ws-accent-minimizados"
-    assert accent_class_for_workspace("gaming") == "ws-accent-gaming"
 
 
 def test_named_workspace_labels_use_semantic_icons() -> None:
@@ -141,22 +136,6 @@ def test_resolve_colors_differ_per_key() -> None:
     assert resolve_accent_color("gaming", overrides) != resolve_accent_color(
         "special", overrides
     )
-    css = build_accent_css(overrides)
-    assert "ws-accent-special" in css
-    assert "ws-accent-minimizados" in css
-    assert "ws-accent-gaming" in css
-    assert "#5CE6A8" in css
-
-
-def test_accent_css_includes_live_special_workspace_names() -> None:
-    css = build_accent_css(
-        DEFAULT_ACCENT_COLORS,
-        workspace_names=("special:scratch",),
-    )
-
-    assert "button.workspace-button.named-workspace.ws-accent-scratch" in css
-    assert resolve_accent_color("scratch", DEFAULT_ACCENT_COLORS) in css
-    assert "border: 1px solid" not in css
 
 
 def test_parse_and_serialize_roundtrip() -> None:

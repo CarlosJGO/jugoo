@@ -321,8 +321,7 @@ class SettingsManager:
     def _apply_workspace_accents(
         self, _manager: SettingsManager, _definition: SettingDef, value: Any
     ) -> None:
-        from ..ui.workspace_accents import set_current_accent_colors
-        from ..widgets.barra.workspace import WORKSPACE_ACCENTS_CHANGED
+        from ..ui.workspace_accents import WORKSPACE_ACCENTS_CHANGED, set_current_accent_colors
 
         set_current_accent_colors(str(value or ""))
         self._event_bus.emit(WORKSPACE_ACCENTS_CHANGED, None)

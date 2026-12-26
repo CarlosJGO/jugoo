@@ -1,5 +1,9 @@
-"""Present the existing libdbusmenu client in Qt without a GTK popup grab."""
-from gi.repository import GLib
+"""Tray menus: a libdbusmenu client per icon, drawn by Qt."""
+import gi
+
+gi.require_version("Dbusmenu", "0.4")
+
+from gi.repository import Dbusmenu, GLib
 from ..bridge.protocol import Message
 
 
@@ -7,6 +11,7 @@ class QtTrayMenu:
     def __init__(self, bar):
         self.bar = bar
         self.client = None
+        self._clients = {}
         self.address = ""
         self.anchor = None
         self.bounds = None
@@ -25,13 +30,21 @@ class QtTrayMenu:
         self._last = None
         self.bar.center._server.broadcast(Message(op="bar.menu", payload={"visible": False}))
 
-    def open(self, item, view, anchor):
+    def sync(self, items):
+        """One client per icon with a menu, created early: its layout arrives by D-Bus."""
+        wanted = {item.address: (item.menu_bus, item.menu_path)
+                  for item in items if item.menu_bus and item.menu_path}
+        self._clients = {address: (key, self._clients[address][1]) if self._clients.get(address, (None,))[0] == key
+                         else (key, Dbusmenu.Client.new(*key)) for address, key in wanted.items()}
+
+    def open(self, item, anchor):
         self.close()
-        if view.menu is None:
+        self.sync(self.bar.shell.tray_service.snapshots)
+        if item.address not in self._clients:
             self.bar.shell.tray_service.context_menu(item.address, anchor[0], anchor[1] + anchor[3])
             return
         self.address = item.address
-        self.client = view.menu.get_client()
+        self.client = self._clients[item.address][1]
         self.anchor = anchor
         root = self.client.get_root()
         if root:

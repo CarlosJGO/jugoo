@@ -17,7 +17,6 @@ Rectangle {
     property bool pulse: false
     property bool attention: false
     property bool chrome: false
-    property bool hoverEvents: false
     property bool hovered: mouse.containsMouse
     property bool interactive: true
     property int iconSize: 20
@@ -109,8 +108,6 @@ Rectangle {
             if (event.button === Qt.RightButton && root.localRightClick) root.rightClicked()
             else root.fire("click", event.button === Qt.RightButton ? 3 : event.button === Qt.MiddleButton ? 2 : 1)
         }
-        onEntered: if (root.hoverEvents) root.fire("enter", 1)
-        onExited: if (root.hoverEvents) root.fire("leave", 1)
         onWheel: wheel => {
             if (root.target.indexOf("tray:") === 0) {
                 var vertical = wheel.angleDelta.y !== 0

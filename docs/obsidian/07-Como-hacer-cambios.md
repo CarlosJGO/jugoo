@@ -13,7 +13,7 @@
 
 1. Edita `GpuStats` en [`system.py`](../../shell/servicios/sistema/system.py).
 2. Lee el nuevo sensor en `_read_gpu()`.
-3. Añade una línea en `_gpu_tooltip()` de [`stats.py`](../../shell/widgets/barra/stats.py).
+3. Añade una línea en `gpu_tooltip()` de [`controllers/stats.py`](../../shell/controllers/stats.py).
 4. Comprueba el caso sensor ausente: todos los campos deben tolerar `None`.
 5. Ejecuta las pruebas del servicio y una comprobación de sintaxis.
 

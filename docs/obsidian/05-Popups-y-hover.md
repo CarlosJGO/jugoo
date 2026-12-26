@@ -18,9 +18,7 @@
 
 ## Puertas (pickers centrados)
 
-Search (menú/launcher), Clipboard y Emoji comparten [`PickerOverlay`](../../shell/widgets/pickers/overlay.py). La tarjeta hace un POP corto con escala y opacidad, con un pequeño rebote al abrir. El layout permanece fijo durante la animación; no se redimensiona ni se desplaza el contenido por frame.
-
-La lógica vive en [`shell/ui/door.py`](../../shell/ui/door.py) (`BubblePop`).
+Search (menú/launcher), Clipboard y Emoji son ventanas Qt: `Main.qml`, `ClipboardWindow.qml` y `EmojiWindow.qml`, en [`shell/qt/qml/`](../../shell/qt/qml/).
 
 Hyprland no debe animar estas layers (`layers` → `slide` las hace “caer” desde arriba). En `~/.config/hypr/config/windowrules.lua` hay `layer_rule` `jugoo-puertas-no-anim`.
 
@@ -113,10 +111,12 @@ El popup multimedia es un reproductor vertical (portada, transporte, loop, volum
 - **Reproductor**: siempre Rustica (sin fallback a otras fuentes). Si no corre, la barra/popup muestran estado vacío y play lo lanza.
 - **Ventana**: fuentes no musicales (nunca Rustica) + tarjeta con play/pausa; el cava sigue esa fuente.
 - El bloque de la barra siempre abre el popup (también sin fuentes MPRIS).
-| Audio por workspace | [`shell/widgets/espacios_trabajo/workspace_audio_popup.py`](../../shell/widgets/espacios_trabajo/workspace_audio_popup.py) | `workspace_interaction.py` |
 | Panel de workspace | [`shell/widgets/espacios_trabajo/workspace_panel.py`](../../shell/widgets/espacios_trabajo/workspace_panel.py) | `workspace_interaction.py` |
-| Notificaciones | [`shell/widgets/notificaciones/notification_popup.py`](../../shell/widgets/notificaciones/notification_popup.py) | `notifications.py` |
-| OSD de volumen | [`shell/widgets/audio/volume_osd.py`](../../shell/widgets/audio/volume_osd.py) | `volume_osd.py` |
-| Menú de energía | [`shell/widgets/barra/power.py`](../../shell/widgets/barra/power.py) | `PowerWidget` |
+| Notificaciones | [`NotificationsWindow.qml`](../../shell/qt/qml/NotificationsWindow.qml) (Qt) | `notifications.py` |
+| OSD de volumen | [`VolumeOsdWindow.qml`](../../shell/qt/qml/VolumeOsdWindow.qml) (Qt) | `volume_osd.py` |
+| Calendario | [`shell/widgets/barra/calendar_popup.py`](../../shell/widgets/barra/calendar_popup.py) | `calendar.py` |
+| Memoria | [`shell/widgets/barra/memory_popup.py`](../../shell/widgets/barra/memory_popup.py) | `stats.py` |
+| Apps ancladas | [`shell/widgets/barra/pinned_popup.py`](../../shell/widgets/barra/pinned_popup.py) | `pinned_apps.py` |
+| Menú de energía | `shell/qt/qml/` (Qt) | `control_center.py` (abrir) y `power.py` (acciones) |
 
 Cuando el comportamiento de cierre sea extraño, sigue primero el controller y después `PopupOutsideDismiss`; no empieces por CSS.

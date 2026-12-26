@@ -1,6 +1,7 @@
 """Bar cutover: service snapshots, routing, virtual anchors and actual QML input."""
 import json
 import os
+from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
@@ -14,6 +15,7 @@ from shell.qt.bridge.protocol import BridgeError, Message, encode_message
 from shell.qt.host.bar import QtBarHost
 from shell.servicios.teclado.gatos import cargar_gato,cat_dir
 from shell.servicios.sistema.system import SystemStats
+from shell.window_identity import BarAnchor
 
 
 @pytest.fixture
@@ -22,26 +24,22 @@ def bar(monkeypatch):
     # The bar whole from the first frame; its entrance is in test_entrada_barra.py.
     monkeypatch.setattr("shell.config.SHELL_ANIMATIONS_ENABLED", False)
     active = ActiveWindow("0x1", "terminal", "Terminal", "Prueba", "utilities-terminal")
-    shell = NS(event_bus=EventBus(), active_window_widget=Mock(_active_window=active),
+    shell = NS(event_bus=EventBus(), bar_anchors=defaultdict(BarAnchor),
                media_service=Mock(display_mode="window", snapshot=MediaSnapshot.empty(), transport_busy=False),
                hyprland=Mock(monitor_has_fullscreen=Mock(return_value=False), snapshot=HyprlandSnapshot((Workspace(1,"1",True,(),(),None), Workspace(-3,"special:scratch",False,(),(),None)),active)),
                audio_service=Mock(snapshot=AudioSnapshot(())),audio_visualizer=Mock(),
                network_service=Mock(snapshot=NetworkSnapshot.empty()),
                bluetooth_service=Mock(snapshot=BluetoothSnapshot.empty()),
-               stats_widget=Mock(_last_stats=SystemStats()),
+               stats_controller=Mock(last=SystemStats()),
                keyboard_cat=Mock(tecleando=False,gato=cargar_gato(cat_dir("morado")),cuadro=cat_dir("morado")/"idle/1.svg"),
                tray_service=Mock(snapshots=()),
                notification_service=Mock(unread_count=0,paused=False),
-               notifications_widget=Mock(),settings_manager=Mock(),
+               settings_manager=Mock(),
                tasks_service=Mock(snapshot=NS(pending_today_count=2)),
-               tasks_widget=Mock(watcher_status="active"),
-               clock_widget=Mock(), power_widget=Mock(), pinned_apps_widget=Mock(), settings_widget=Mock(),
-               ethernet_widget=Mock(),bluetooth_widget=Mock(),workspace_widget=Mock(),tray_widget=Mock(),
-               hide=Mock(),show_all=Mock(),color_service=Mock(),
+               tasks_controller=Mock(watcher_status="active"),
+               calendar_controller=Mock(), pinned_apps_controller=Mock(), media_controller=Mock(),
+               control_center_controller=Mock(), toggle_workspace_panel=Mock(), color_service=Mock(),
                toggle_settings=Mock(),toggle_radial_launcher_from_bar=Mock(),toggle_session=Mock(),toggle_control_center=Mock(),toggle_notifications=Mock())
-    shell.notifications_widget._icon.get_icon_name.return_value=("audio-volume-high-symbolic", 1)
-    shell.stats_widget._gpu_tooltip.return_value="GPU"
-    shell.stats_widget._temperature_bar_width.return_value=0
     shell.settings_manager.get.return_value=""
     center=NS(_theme_payload=lambda: {},_server=Mock(client_count=1),_dispatch_main=lambda f:f(),start_if_needed=Mock())
     instance=QtBarHost(shell,center)
@@ -80,13 +78,13 @@ def test_invisible_changes_send_nothing_and_stats_travel_alone(bar,monkeypatch):
     monkeypatch.setattr(QtBarHost,"_battery_payload",staticmethod(lambda: dict(battery)))
     # A clock without minutes, so that the test cannot straddle one.
     monkeypatch.setattr("shell.qt.host.bar.config.CLOCK_TIME_FORMAT","hora")
-    widget=bar.shell.stats_widget
-    widget._last_stats=_stats(cpu=10.1);bar.publish()
+    stats=bar.shell.stats_controller
+    stats.last=_stats(cpu=10.1);bar.publish()
     assert [op for op,_ in _sent(bar)]==["bar.state"]
-    widget._last_stats=_stats(cpu=10.4,temperature=48.2,available=6*1024**3-1024);battery["tooltip"]="2 h 9 min"
+    stats.last=_stats(cpu=10.4,temperature=48.2,available=6*1024**3-1024);battery["tooltip"]="2 h 9 min"
     bar.publish()
     assert _sent(bar)==[]
-    widget._last_stats=_stats(cpu=10.5)
+    stats.last=_stats(cpu=10.5)
     bar.publish()
     (op,payload),=_sent(bar)
     assert op=="bar.live" and list(payload)==["stats"] and payload["stats"]["cpu"]==11
@@ -124,44 +122,54 @@ def test_key_press_moves_the_cat_without_a_snapshot(bar):
     assert not [p for _op,p in _sent(bar) if "cat" in p and _op=="bar.live"]
 
 
-def test_native_geometry_hides_fallback_and_drives_legacy_popup_anchors(bar):
-    widget=bar.shell.power_widget._button
+def test_native_geometry_drives_the_popup_anchors(bar):
+    anchor=bar.shell.bar_anchors["power"]
     payload=dict(kind="layout", monitor="DP-1",geometry=[-1920,0,1920,55],anchors={"power":[-40,8,30,40]})
     bar.handle(payload)
     from shell.window_identity import anchor_button_geometry, shell_window_bottom
-    geometry=anchor_button_geometry(widget)
+    geometry=anchor_button_geometry(anchor)
     assert (geometry.left,geometry.bottom)==(-40,48)
-    assert shell_window_bottom(widget)==48
+    assert shell_window_bottom(anchor)==48
     assert bar.ready
-    bar.shell.hide.assert_called_once()
     bar.shell.color_service.set_bar_inset.assert_called_once_with(55)
     bar.center._server.client_count=0
     bar.publish=Mock()
     bar.tick()
-    bar.shell.show_all.assert_called_once()
-    assert widget._jugoo_qt_geometry is None
+    assert anchor_button_geometry(anchor) is None and shell_window_bottom(anchor) is None
     assert not bar.ready
 
 
-def test_clicks_reuse_radial_manager_and_power_confirmation_presenters(bar):
-    for target,button in [("radial",1),("radial",3),("power",1),("power",3),("settings",1),("clock",1),("tasks",1)]:
+def test_each_block_and_button_opens_its_own_thing(bar):
+    for target,button in [("radial",1),("radial",3),("power",1),("power",3),("settings",1),("clock",1),("tasks",1),
+                          ("memory",1),("memory",3),("sound",1),("network",1),("network",3),("bluetooth",1),
+                          ("bluetooth",3),("media",1),("media",3),("workspace:1",3),("workspace:99",3)]:
         bar.handle(dict(kind="click",target=target,button=button))
     bar.shell.toggle_radial_launcher_from_bar.assert_called_once()
-    bar.shell.pinned_apps_widget._show_pinned_manager.assert_called_once()
+    bar.shell.pinned_apps_controller.toggle_popup.assert_called_once()
     bar.shell.toggle_session.assert_called_once()
     bar.shell.toggle_control_center.assert_called_once()
     bar.shell.toggle_settings.assert_called_once()
-    bar.shell.clock_widget._toggle_calendar.assert_called_once()
-    bar.shell.tasks_widget._on_button_clicked.assert_called_once()
+    bar.shell.calendar_controller.toggle_popup.assert_called_once()
+    bar.shell.stats_controller.toggle_popup.assert_called_once()
+    bar.shell.toggle_notifications.assert_called_once()
+    panels=bar.shell.control_center_controller
+    panels.toggle_tasks_panel.assert_called_once()
+    panels.toggle_network_panel.assert_called_once()
+    panels.toggle_bluetooth_panel.assert_called_once()
+    bar.shell.network_service.toggle_ethernet.assert_called_once()
+    bar.shell.bluetooth_service.toggle_powered.assert_called_once()
+    assert [c.args for c in bar.shell.media_controller.open_popup_for_mode.call_args_list]==[("window",),("player",)]
+    bar.shell.toggle_workspace_panel.assert_called_once_with(1)
 
 
-def test_workspace_hover_and_validated_reordering(bar):
+def test_workspace_click_and_validated_reordering(bar):
     events=[]
     bar.bus.subscribe("workspace_reorder_requested",events.append)
-    bar.handle(dict(kind="enter",target="workspace:1",rect=[10,0,40,40]))
-    bar.handle(dict(kind="leave",target="workspace:1",rect=[10,0,40,40]))
-    bar.shell.workspace_widget._on_workspace_entered.assert_called_once()
-    bar.shell.workspace_widget._on_workspace_left.assert_called_once()
+    asked=[]
+    bar.bus.subscribe("workspace_requested",asked.append)
+    bar.handle(dict(kind="click",target="workspace:-3",button=1))
+    bar.handle(dict(kind="click",target="workspace:99",button=1))
+    assert asked==[-3]
     bar.handle(dict(kind="reorder",source=1,destination=-3))
     assert events==[]
     ws=Workspace(2,"2",False,(),(),None)
@@ -196,6 +204,22 @@ def test_tray_tree_keeps_checks_submenus_and_blocks_stale_actions(bar):
     bar.menu.client=client
     assert not bar.menu.event(dict(kind="menu_activate",generation=-1,id=3))["ok"]
     assert bar.menu.client is client
+
+
+def test_tray_menu_clients_follow_the_icons(bar,monkeypatch):
+    from shell.qt.host import tray_menu
+    new=Mock(side_effect=lambda *key: NS(key=key,get_root=lambda: None))
+    monkeypatch.setattr(tray_menu.Dbusmenu.Client,"new",new)
+    item=lambda address,path="/menu": NS(address=address,menu_bus=":1.9",menu_path=path,item_is_menu=False)
+    a,b,plain=item("a"),item("b"),item("c",path="")
+    bar.menu.sync((a,b,plain));bar.menu.sync((a,plain))
+    assert new.call_count==2 and set(bar.menu._clients)=={"a"}
+    bar.shell.tray_service.snapshots=(a,plain)
+    bar.handle(dict(kind="click",target="tray:a",button=3,rect=[5,0,20,30]))
+    assert bar.menu.client.key==(":1.9","/menu") and bar.menu.address=="a"
+    bar.handle(dict(kind="click",target="tray:c",button=3,rect=[30,0,20,30]))
+    assert bar.menu.client is None
+    bar.shell.tray_service.context_menu.assert_called_once_with("c",30,30)
 
 
 def test_qml_bar_loads_all_blocks_and_delivers_clicks_without_recreating_workspaces(bar):
@@ -301,11 +325,11 @@ def test_tray_lazy_submenu_is_not_mistaken_for_an_action(bar):
 
 def test_session_action_has_a_public_power_presenter_entrypoint():
     from shell.app import ShellApplication
-    from shell.widgets.barra.power import PowerWidget
+    from shell.controllers.control_center import ControlCenterController
     # This failed in the live cutover: the Gio action referenced a missing API.
-    presenter=Mock(spec=PowerWidget)
-    ShellApplication.toggle_session(NS(power_widget=presenter))
-    presenter.toggle_menu.assert_called_once()
+    controller=Mock(spec=ControlCenterController)
+    ShellApplication.toggle_session(NS(control_center_controller=controller))
+    controller.toggle_power_panel.assert_called_once()
 
 
 def test_sound_right_click_opens_volume_slider_and_drag_sends_volume(bar):

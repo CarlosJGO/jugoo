@@ -109,7 +109,7 @@ def test_every_state_of_the_bar_has_its_own_icon():
 
 def test_workspace_icons_and_app_icons_keep_the_system_theme(provider):
     from shell.qt.runtime.icons_provider import own_icon
-    from shell.widgets.barra.workspace import _NAMED_WORKSPACE_PRESENTATION, workspace_presentation
+    from shell.ui.workspace_accents import _NAMED_WORKSPACE_PRESENTATION, workspace_presentation
     names = {icon for _label, icon in _NAMED_WORKSPACE_PRESENTATION.values()}
     names |= {workspace_presentation('1')[1], workspace_presentation('special:otro')[1], 'applications-games-symbolic'}
     assert not [name for name in names if own_icon(name)]

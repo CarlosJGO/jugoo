@@ -174,10 +174,10 @@ def verify_lock_spawn_uses_random_bg_wrapper() -> None:
 
 
 def verify_power_menu_imports() -> None:
-    import shell.widgets.barra.power as power_widget
+    from shell.servicios.energia.menu import POWER_MENU_ENTRIES
+    from shell.servicios.energia.power import ACTION_SUSPEND
 
-    assert any(entry[0] == "suspend" for entry in power_widget.POWER_MENU_ENTRIES)
-    assert power_widget.ACTION_SUSPEND == "suspend"
+    assert any(entry[0] == ACTION_SUSPEND == "suspend" for entry in POWER_MENU_ENTRIES)
 
 
 if __name__ == "__main__":

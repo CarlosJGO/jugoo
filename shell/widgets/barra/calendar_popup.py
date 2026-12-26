@@ -1,27 +1,26 @@
-"""Clock module showing current time, a compact date, and calendar tasks."""
+"""Calendar popup of the clock, with the tasks of the selected day."""
 
 from __future__ import annotations
 
 from calendar import Calendar, monthrange
-from datetime import date, datetime
+from datetime import date
 
 import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import GLib, Gtk
 
 from ... import config as shell_config
 from ...eventbus import EventBus
-from ...settings.manager import SETTINGS_CHANGED
-from ...popup_handle import PopupOutsideDismiss, hide_popup, present_popup
+from ...popup_handle import hide_popup, present_popup
 from ...popup_spawn import publish_popup_spawn
 from ...servicios.tareas.logic import calendar_day_mark, format_day_label
 from ...servicios.tareas.tasks import TASKS_CHANGED, TasksService
 from ...ui.starfield import install_starfield, resolve_event_bus
-from ...ui import SHELL_MODULE_STACK_SPACING, ShellModule, shell_label
 from ...window_identity import (
+    BarAnchor,
     TITLE_CLOCK_CALENDAR,
     anchor_button_geometry,
     compute_popup_top_left,
@@ -232,13 +231,13 @@ class ClockCalendarPopup(Gtk.Window):
 
     def __init__(
         self,
-        anchor: Gtk.Widget,
+        shell_window: object,
         *,
         event_bus: EventBus | None = None,
         tasks_service: TasksService | None = None,
     ) -> None:
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
-        self._anchor: Gtk.Widget | None = anchor
+        self._anchor: BarAnchor | None = None
         self._fixed_position: tuple[int, int] | None = None
         self._last_height = 0
         self._event_bus = event_bus
@@ -247,19 +246,14 @@ class ClockCalendarPopup(Gtk.Window):
         self._refreshing_calendar = False
 
         self.set_name("shell-clock-calendar")
-        parent = anchor.get_toplevel()
-        if isinstance(parent, Gtk.Window):
-            register_shell_popup(self, parent)
+        register_shell_popup(self, shell_window)
         configure_toplevel(self, title=TITLE_CLOCK_CALENDAR)
         configure_interactive_popup(self)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         outer.get_style_context().add_class("clock-calendar-content")
         outer.set_size_request(248, -1)
-        bus = event_bus
-        if bus is None and isinstance(parent, Gtk.Window):
-            bus = resolve_event_bus(parent)
-        install_starfield(self, outer, bus)
+        install_starfield(self, outer, event_bus or resolve_event_bus(shell_window))
 
         self._calendar = TaskMonthGrid()
         self._calendar.connect_day_selected(self._on_day_selected)
@@ -297,7 +291,7 @@ class ClockCalendarPopup(Gtk.Window):
         self.connect("destroy", self._on_destroy)
         self.connect("size-allocate", self._on_size_allocate)
 
-    def open_for(self, anchor: Gtk.Widget) -> None:
+    def open_for(self, anchor: BarAnchor) -> None:
         self._anchor = anchor
         self._fixed_position = None
         self._last_height = 0
@@ -444,147 +438,3 @@ class ClockCalendarPopup(Gtk.Window):
         reposition_popup(self, title=TITLE_CLOCK_CALENDAR, x=x, y=y)
         self._fixed_position = (x, y)
         return False
-
-
-class ClockWidget(ShellModule):
-    """Self-contained clock that ticks on GTK's main loop."""
-
-    def __init__(
-        self,
-        event_bus: EventBus | None = None,
-        tasks_service: TasksService | None = None,
-    ) -> None:
-        super().__init__(
-            "clock-widget",
-            orientation=Gtk.Orientation.VERTICAL,
-            spacing=SHELL_MODULE_STACK_SPACING,
-        )
-        self._event_bus = event_bus
-        self._tasks_service = tasks_service
-        self._tick_source_id: int | None = None
-        self._calendar_popup: ClockCalendarPopup | None = None
-        self._outside_dismiss = PopupOutsideDismiss()
-
-        self._content_box = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL,
-            spacing=SHELL_MODULE_STACK_SPACING,
-        )
-        self._hover_surface = Gtk.EventBox()
-        self._hover_surface.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
-        self._hover_surface.connect("button-press-event", self._on_clicked)
-
-        self._time_label = shell_label(
-            "",
-            role="title",
-            css_classes=("clock-time",),
-            xalign=1.0,
-        )
-        self._date_label = shell_label(
-            "",
-            role="caption",
-            css_classes=("clock-date",),
-            xalign=1.0,
-        )
-
-        self._content_box.pack_start(self._time_label, False, False, 0)
-        self._content_box.pack_start(self._date_label, False, False, 0)
-        self._hover_surface.add(self._content_box)
-        self.pack_start(self._hover_surface, False, False, 0)
-
-        self.connect("destroy", self._on_destroy)
-        if self._event_bus is not None:
-            self._event_bus.subscribe(SETTINGS_CHANGED, self._on_settings_changed)
-        self._refresh_display()
-        self._schedule_next_tick()
-
-    @staticmethod
-    def _format_time(value: datetime) -> str:
-        return value.strftime(shell_config.CLOCK_TIME_FORMAT)
-
-    def _on_settings_changed(self, payload: object) -> None:
-        if not isinstance(payload, dict):
-            return
-        if payload.get("key") in {
-            "widgets.clock_time_format",
-            "widgets.clock_date_format",
-        }:
-            self._refresh_display()
-
-    def _refresh_display(self) -> None:
-        now = datetime.now()
-        self._time_label.set_text(self._format_time(now))
-        self._date_label.set_text(now.strftime(shell_config.CLOCK_DATE_FORMAT))
-
-    def _schedule_next_tick(self) -> None:
-        now = datetime.now()
-        seconds_until_next_minute = 60 - now.second
-        if now.microsecond:
-            seconds_until_next_minute = max(1, seconds_until_next_minute)
-        self._arm_tick(seconds_until_next_minute)
-
-    def _arm_tick(self, interval_sec: int) -> None:
-        if self._tick_source_id is not None:
-            GLib.source_remove(self._tick_source_id)
-        self._tick_source_id = GLib.timeout_add_seconds(
-            interval_sec,
-            self._on_tick,
-        )
-
-    def _on_tick(self) -> bool:
-        self._refresh_display()
-        self._arm_tick(60)
-        return False
-
-    def _ensure_calendar_popup(self) -> ClockCalendarPopup:
-        if self._calendar_popup is None:
-            self._calendar_popup = ClockCalendarPopup(
-                self,
-                event_bus=self._event_bus,
-                tasks_service=self._tasks_service,
-            )
-        return self._calendar_popup
-
-    def _close_calendar(self) -> None:
-        if self._calendar_popup is not None:
-            self._calendar_popup.close()
-
-    def _open_calendar(self) -> None:
-        popup = self._ensure_calendar_popup()
-        if popup.get_visible():
-            return
-        popup.open_for(self)
-        shell = self.get_toplevel()
-        if not isinstance(shell, Gtk.Window):
-            return
-        self._outside_dismiss.install(
-            popup,
-            shell,
-            (self._hover_surface,),
-            self._close_calendar,
-            self._event_bus,
-        )
-
-    def _toggle_calendar(self) -> None:
-        popup = self._ensure_calendar_popup()
-        if popup.get_visible():
-            self._outside_dismiss.uninstall()
-            self._close_calendar()
-            return
-        self._open_calendar()
-
-    def _on_clicked(self, _widget: Gtk.Widget, event: Gdk.EventButton) -> bool:
-        if event.button != 1:
-            return False
-        self._toggle_calendar()
-        return True
-
-    def _on_destroy(self, *_args) -> None:
-        self._outside_dismiss.uninstall()
-        if self._event_bus is not None:
-            self._event_bus.unsubscribe(SETTINGS_CHANGED, self._on_settings_changed)
-        if self._tick_source_id is not None:
-            GLib.source_remove(self._tick_source_id)
-            self._tick_source_id = None
-        if self._calendar_popup is not None:
-            self._calendar_popup.destroy()
-            self._calendar_popup = None

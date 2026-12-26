@@ -237,12 +237,8 @@ Item {
                     property real startX: 0
                     property real startY: 0
                     property bool moved: false
-                    onEntered: {
-                        strip.hoveredWorkspaceId = cell.ws.id
-                        bar.send("enter", "workspace:" + cell.ws.id, 1, bar.itemRect(cell), {})
-                    }
+                    onEntered: strip.hoveredWorkspaceId = cell.ws.id
                     onExited: {
-                        bar.send("leave", "workspace:" + cell.ws.id, 1, bar.itemRect(cell), {})
                         Qt.callLater(function() {
                             if (strip.hoveredWorkspaceId === cell.ws.id)
                                 strip.hoveredWorkspaceId = null

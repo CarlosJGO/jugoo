@@ -29,7 +29,6 @@ from .memoria import load_memory, save_memory
 from .obex import ObexTransferManager, device_supports_object_push
 
 BLUETOOTH_CHANGED = "bluetooth_changed"
-BLUETOOTH_CLICKED = "bluetooth_clicked"
 
 BLUEZ_BUS_NAME = "org.bluez"
 BLUEZ_ROOT_PATH = "/"

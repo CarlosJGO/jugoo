@@ -1,7 +1,7 @@
-"""Bar presentation adapter. Domain services and existing popup controllers stay in the host.
+"""Bar presentation adapter: the bar is drawn by Qt, services and controllers stay in the host.
 
-GTK modules are retained, unmapped, as popup presenters during the bar cutover.
-Their anchors resolve to the rectangles reported by the native Qt layer.
+QML reports the rectangle of each block; the host keeps it in ``shell.bar_anchors``,
+which is all the popups need to open below the right one.
 """
 from __future__ import annotations
 
@@ -10,24 +10,23 @@ import json
 import math
 import time
 from datetime import datetime
-from types import SimpleNamespace
 
 from gi.repository import GLib
 
 from ... import config, popup_spawn
 from ...runtime_paths import xdg_data_dir
 from ...settings.widget_sizes import bar_height, widget_scales
-from ...models import compose_workspace_blocks
+from ...controllers.stats import gpu_tooltip, temperature_fill
+from ...models import ActiveWindow, compose_workspace_blocks
 from ...servicios.audio.audio import audio_output_icon_name
 from ...ui.theme import active_theme
-from ...ui.workspace_accents import accent_key_for_workspace, resolve_accent_color
-from ...widgets.barra.workspace import workspace_presentation
+from ...ui.workspace_accents import accent_key_for_workspace, resolve_accent_color, workspace_presentation
 from ...widgets.multimedia.media_format import (
     compact_bar_primary, compact_bar_secondary, window_bar_primary, window_bar_secondary,
 )
-from ...servicios.multimedia.media import is_rustica_player
+from ...servicios.multimedia.media import MEDIA_DISPLAY_PLAYER, MEDIA_DISPLAY_WINDOW, is_rustica_player
 from ...servicios.multimedia.musica import suena_musica
-from ...servicios.red.network import ethernet_icon_name, ethernet_visual_state, build_ethernet_tooltip, wifi_icon_name, wifi_visual_state, build_wifi_tooltip
+from ...servicios.red.network import wifi_icon_name, wifi_visual_state, build_wifi_tooltip
 from ...servicios.bluetooth.bluetooth import bluetooth_icon_name, bluetooth_visual_state, build_bluetooth_tooltip
 from ...servicios.teclado.gatos import zarpa
 from ...servicios.sistema.battery import battery_icon_name, battery_visual_state, build_battery_tooltip, read_battery
@@ -41,6 +40,13 @@ _EVENTS = (
     "monitor_changed", "task_watcher_heartbeat", "clima_changed", "task_watcher_reminder",
     "task_watcher_ai_reminder", "downloads_changed", "fullscreen_changed", "floating_layout_changed",
 )
+
+# Shown until Hyprland answers for the first time.
+_NO_WINDOW = ActiveWindow("", "", "", "", "window-new-symbolic")
+
+# Blocks with a popup or panel below them. Workspaces and tray icons come and go.
+_BLOCKS = frozenset({"media", "radial", "sound", "network", "bluetooth", "memory", "clock", "tasks",
+                     "power", "settings"})
 
 # Sections that change often and by themselves. They travel alone in
 # ``bar.live``: the whole ``bar.state`` re-evaluates every binding of the bar.
@@ -71,19 +77,16 @@ def _shown_gib(value):
 
 
 class QtBarHost:
-    def __init__(self, shell, center):
+    def __init__(self, shell, center, monitor=None):
         self.shell, self.center = shell, center
         self.bus = shell.event_bus
         self.geometry = None
         self.monitor_geometry = None
         self.monitor_name = ""
         self.monitor_origin = None
-        display = shell.get_display() if hasattr(shell, "get_display") else None
-        if display is not None:
-            monitor = display.get_primary_monitor() or (display.get_monitor(0) if display.get_n_monitors() else None)
-            if monitor is not None:
-                geo = monitor.get_geometry()
-                self.monitor_origin = (geo.x + geo.width // 2, geo.y + geo.height // 2)
+        if monitor is not None:
+            geo = monitor.get_geometry()
+            self.monitor_origin = (geo.x + geo.width // 2, geo.y + geo.height // 2)
         self.retract = 0
         self.retract_keep_zone = False
         self.retract_ms = 0
@@ -106,7 +109,6 @@ class QtBarHost:
             self._tray_order = []
         self._pixbuf_cache = {}
         self._anchors = {}
-        self._hovered = set()
         self._visible_special_workspaces = set()
         self._spectrum = {"visible": False, "bars": []}
         self._subscriptions = [
@@ -152,10 +154,6 @@ class QtBarHost:
         for widget in self._anchors.values():
             widget._jugoo_qt_geometry = None
         self._anchors.clear()
-        self.shell.clock_widget._hover_surface._jugoo_qt_geometry = None
-        for workspace_id in self._hovered:
-            self.bus.emit("workspace_hover_ended", {"workspace_id": workspace_id})
-        self._hovered.clear()
 
     def tick(self):
         if self._closed:
@@ -165,8 +163,6 @@ class QtBarHost:
             self.geometry = None
             self.clear_anchors()
             self.menu.close()
-            # The Qt bar is the only supported bar. Showing the GTK host here
-            # creates a stale duplicate during a Qt reconnect/restart.
         if not self.center._server.client_count:
             self.center.start_if_needed()
         self.publish()
@@ -257,7 +253,7 @@ class QtBarHost:
         media = shell.media_service
         player = media.snapshot.active
         mode = media.display_mode
-        active = shell.hyprland.snapshot.active_window if shell.hyprland.snapshot else shell.active_window_widget._active_window
+        active = shell.hyprland.snapshot.active_window if shell.hyprland.snapshot else _NO_WINDOW
         showing_media = player is not None and (is_rustica_player(player) if mode == "player" else media.snapshot.has_media)
         rustica = next((p for p in media.snapshot.players if is_rustica_player(p)), None)
         if mode == "player":
@@ -296,14 +292,14 @@ class QtBarHost:
         network = shell.network_service.snapshot
         bluetooth = shell.bluetooth_service.snapshot
         system_volume = shell.audio_service.snapshot.system_volume
-        stats = getattr(shell.stats_widget, "_last_stats", None)
+        stats = shell.stats_controller.last
         stat = {"display_mode": str(getattr(config, "STATS_DISPLAY_MODE", "detailed") or "detailed")}
         if stats:
             stat |= {"cpu": _shown(stats.cpu.usage_percent), "temperature": _shown(stats.cpu.temperature_c),
                     "cpu_level": stats.cpu.temperature_level,
-                    "cpu_fill": shell.stats_widget._temperature_bar_width(stats.cpu.temperature_c) / config.STATS_CPU_BAR_WIDTH, "memory": _shown(stats.memory.usage_percent),
+                    "cpu_fill": temperature_fill(_shown(stats.cpu.temperature_c)), "memory": _shown(stats.memory.usage_percent),
                     "used": _shown_gib(stats.memory.used_bytes), "gpu_level": stats.gpu.temperature_level,
-                    "fan": stats.gpu.fan_spinning, "gpu_tooltip": shell.stats_widget._gpu_tooltip(stats)}
+                    "fan": stats.gpu.fan_spinning, "gpu_tooltip": gpu_tooltip(stats)}
         icon_name = audio_output_icon_name(system_volume)
         tray_items = shell.tray_service.snapshots
         if config.TRAY_STACKED:
@@ -350,7 +346,7 @@ class QtBarHost:
                 "clock": {"time": now.strftime(config.CLOCK_TIME_FORMAT), "date": now.strftime(config.CLOCK_DATE_FORMAT)},
                 "weather": self._weather_payload(),
                 "tasks": {"count": shell.tasks_service.snapshot.pending_today_count,
-                          "status": shell.tasks_widget.watcher_status}}
+                          "status": shell.tasks_controller.watcher_status}}
 
     def _weather_payload(self):
         service = getattr(self.shell, "clima_service", None)
@@ -396,21 +392,16 @@ class QtBarHost:
         self.publish()
 
     def _anchor(self, key):
-        shell = self.shell
-        mapping = {"media": shell.active_window_widget, "radial": shell.pinned_apps_widget._launcher_button,
-                   "sound": shell.notifications_widget._button, "network": shell.ethernet_widget._button,
-                   "bluetooth": shell.bluetooth_widget._button, "memory": shell.stats_widget._memory_section,
-                   "clock": shell.clock_widget, "tasks": shell.tasks_widget._button,
-                   "power": shell.power_widget._button, "settings": shell.settings_widget._button}
-        if key.startswith("workspace:"):
-            try:
-                return shell.workspace_widget.get_button(int(key.split(":", 1)[1]))
-            except ValueError:
-                return None
-        if key.startswith("tray:"):
-            view = shell.tray_widget._items.get(key[5:])
-            return view.event_box if view else None
-        return mapping.get(key)
+        """The anchor of a block the bar really has, or None."""
+        kind, _, ident = key.partition(":")
+        if kind == "workspace":
+            snapshot = self.shell.hyprland.snapshot
+            known = snapshot is not None and any(str(ws.id) == ident for ws in snapshot.workspaces)
+        elif kind == "tray":
+            known = any(item.address == ident for item in self.shell.tray_service.snapshots)
+        else:
+            known = key in _BLOCKS
+        return self.shell.bar_anchors[key] if known else None
 
     def handle(self, payload):
         kind = payload.get("kind")
@@ -430,11 +421,10 @@ class QtBarHost:
             for key, widget in self._anchors.items():
                 if key not in new:
                     widget._jugoo_qt_geometry = None
+                    if key.startswith("tray:"):
+                        self.shell.bar_anchors.pop(key, None)
             self._anchors = new
-            # Clock's outside-dismiss tracks its event surface, not its root.
-            self.shell.clock_widget._hover_surface._jugoo_qt_geometry = getattr(self.shell.clock_widget, "_jugoo_qt_geometry", None)
             first, self.ready = not self.ready, True
-            self.shell.hide()
             if first:
                 self._greeted = False
             # While the bar puts itself together the cat is not there yet.
@@ -454,7 +444,6 @@ class QtBarHost:
             widget._jugoo_qt_geometry = tuple(payload["rect"])
         button = payload.get("button", 1)
         shell = self.shell
-        event = SimpleNamespace(button=button, x_root=payload.get("x", 0), y_root=payload.get("y", 0))
         if kind == "reorder":
             ids = {ws.id for ws in shell.hyprland.snapshot.workspaces} if shell.hyprland.snapshot else set()
             source, target = payload.get("source"), payload.get("destination")
@@ -464,43 +453,43 @@ class QtBarHost:
         if kind == "volume":
             shell.audio_service.set_system_volume(float(payload["value"]) / 100.0)
             return {"ok": True}
-        if key.startswith("workspace:") and widget:
-            wid = int(key.split(":", 1)[1])
-            if kind == "enter":
-                self._hovered.add(wid)
-                shell.workspace_widget._on_workspace_entered(widget, wid)
-            elif kind == "leave":
-                self._hovered.discard(wid)
-                shell.workspace_widget._on_workspace_left(widget, wid)
-            elif button == 3:
-                shell.workspace_widget._on_audio_requested(wid, widget)
-            else:
-                shell.workspace_widget._on_button_clicked(wid)
+        if key.startswith("workspace:"):
+            if kind == "click" and widget is not None:
+                wid = int(key.split(":", 1)[1])
+                if button == 3: shell.toggle_workspace_panel(wid)
+                else: self.bus.emit("workspace_requested", wid)
         elif kind == "click":
             if key == "settings": shell.toggle_settings()
             elif key == "radial":
-                if button == 3: shell.pinned_apps_widget._show_pinned_manager()
+                if button == 3: shell.pinned_apps_controller.toggle_popup()
                 else: shell.toggle_radial_launcher_from_bar()
             elif key == "power":
                 if button == 3: shell.toggle_control_center()
                 else: shell.toggle_session()
             elif key == "cat": shell.actualizador.lanzar()
             elif key == "cat_pet": shell.keyboard_cat.caricia()
-            elif key == "network": shell.ethernet_widget._on_button_press(widget, event)
-            elif key == "bluetooth": shell.bluetooth_widget._on_button_press(widget, event)
+            elif key == "network":
+                if button == 1: shell.control_center_controller.toggle_network_panel()
+                elif button == 3: shell.network_service.toggle_ethernet()
+            elif key == "bluetooth":
+                if button == 1: shell.control_center_controller.toggle_bluetooth_panel()
+                elif button == 3: shell.bluetooth_service.toggle_powered()
             elif key == "sound": shell.toggle_notifications()
-            elif key == "tasks": shell.tasks_widget._on_button_clicked()
+            elif key == "tasks": shell.control_center_controller.toggle_tasks_panel()
             elif key == "clock":
                 if button == 3:
                     rect = payload.get("rect")
                     self.center.crono.toggle(dict(zip(("x", "y", "width", "height"), rect)) if rect else None)
-                else: shell.clock_widget._toggle_calendar()
+                else: shell.calendar_controller.toggle_popup()
             elif key == "weather":
                 rect = payload.get("rect")
                 shell.control_center_controller.toggle_weather_panel(
                     dict(zip(("x", "y", "width", "height"), rect)) if rect else None)
-            elif key == "memory": shell.stats_widget._on_memory_press(widget, event)
-            elif key == "media": shell.active_window_widget._on_open_zone_press(widget, event)
+            elif key == "memory":
+                if button == 1: shell.stats_controller.toggle_popup()
+            elif key == "media":
+                if button in (1, 3):
+                    shell.media_controller.open_popup_for_mode(MEDIA_DISPLAY_WINDOW if button == 1 else MEDIA_DISPLAY_PLAYER)
             elif key in {"previous", "play", "next"}:
                 {"previous": shell.media_service.previous_track_player,
                  "play": shell.media_service.play_pause_player,
@@ -523,18 +512,17 @@ class QtBarHost:
     def tray_event(self, address, payload):
         shell = self.shell
         item = next((i for i in shell.tray_service.snapshots if i.address == address), None)
-        view = shell.tray_widget._items.get(address)
-        if item is None or view is None:
+        if item is None:
             return
         button = payload.get("button", 1)
         rect = payload.get("rect", [payload.get("x", 0), payload.get("y", 0), 1, 1])
         x, y = payload.get("x", 0), payload.get("y", 0)
         if button == 3 or button == 1 and item.item_is_menu:
-            self.menu.open(item, view, rect)
+            self.menu.open(item, rect)
         elif button == 2 and item.supports_secondary_activate:
             shell.tray_service.secondary_activate(address, x, y)
         elif button == 1 and not shell.tray_service.activate(address, x, y):
             if item.menu_path:
-                self.menu.open(item, view, rect)
+                self.menu.open(item, rect)
             elif item.supports_context_menu:
                 shell.tray_service.context_menu(address, x, y)

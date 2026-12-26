@@ -7,7 +7,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
 
-from gi.repository import Gtk, GtkLayerShell, GLib
+from gi.repository import Gdk, GLib, Gtk, GtkLayerShell
 
 from ...config import (
     ASSISTANT_CARD_WIDTH,
@@ -18,9 +18,9 @@ from ...config import (
 from ...identity import TITLE_ASSISTANT
 from ...ui.theme import active_theme
 from ...window_identity import (
+    MonitorRect,
     configure_osd_window,
     configure_toplevel,
-    monitor_containing_point,
     popup_window_size,
     query_hyprland_monitors,
     register_shell_popup,
@@ -43,7 +43,7 @@ def _fade_step() -> float:
 class AssistantLayer(Gtk.Window):
     """One non-focusable overlay for the assistant card (top-center, not bell-anchored)."""
 
-    def __init__(self, shell_window: Gtk.Window) -> None:
+    def __init__(self, shell_window: object) -> None:
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self._shell_window = shell_window
         self._fade_source_id = 0
@@ -138,10 +138,11 @@ class AssistantLayer(Gtk.Window):
             self._position_later()
 
     def _pin_to_shell_monitor(self) -> None:
-        window = self._shell_window.get_window()
-        display = self._shell_window.get_display()
-        if window is not None and display is not None:
-            output = display.get_monitor_at_window(window)
+        monitor = self._shell_monitor_rect()
+        display = Gdk.Display.get_default()
+        if monitor is not None and display is not None:
+            output = display.get_monitor_at_point(
+                monitor.x + monitor.width // 2, monitor.y + monitor.height // 2)
             if output is not None:
                 GtkLayerShell.set_monitor(self, output)
 
@@ -175,24 +176,11 @@ class AssistantLayer(Gtk.Window):
         self._target_left = max(0, left - monitor.x)
         self._target_top = max(edge, top - monitor.y)
 
-    def _shell_monitor_rect(self):
-        window = self._shell_window.get_window()
-        if window is not None:
-            origin = window.get_origin()
-            # get_origin returns (bool, x, y) on newer GI or (x, y) on older.
-            if isinstance(origin, tuple) and len(origin) == 3:
-                _ok, ox, oy = origin
-            elif isinstance(origin, tuple) and len(origin) == 2:
-                ox, oy = origin
-            else:
-                ox = oy = 0
-            allocation = self._shell_window.get_allocation()
-            cx = int(ox) + max(allocation.width, 1) // 2
-            cy = int(oy) + max(allocation.height, 1) // 2
-            found = monitor_containing_point(cx, cy)
-            if found is not None:
-                return found
-
+    def _shell_monitor_rect(self) -> MonitorRect | None:
+        """The monitor of the bar, as QML reports it."""
+        rect = getattr(getattr(self._shell_window, "qt_bar", None), "monitor_geometry", None)
+        if rect is not None:
+            return MonitorRect(*(int(value) for value in rect))
         monitors = query_hyprland_monitors()
         return monitors[0] if monitors else None
 

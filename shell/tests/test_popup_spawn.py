@@ -240,16 +240,6 @@ def test_popup_moves_are_off_thread_and_replaced_requests_are_discarded() -> Non
         assert move.call_count == 1
 
 
-def test_emerge_rect_runs_from_the_block_to_the_popup() -> None:
-    from shell.ui.bar_emerge import emerge_rect
-
-    origin = (1000, 4, 40, 28)
-    dest = (840, 40, 360, 500)
-    assert emerge_rect(origin, dest, 0) == origin
-    assert emerge_rect(origin, dest, 1) == dest
-    assert emerge_rect(origin, dest, 0.5) == (920, 22, 200, 264)
-
-
 def test_popup_box_lua_disables_compositor_animation() -> None:
     from shell.window_identity import popup_box_lua
 

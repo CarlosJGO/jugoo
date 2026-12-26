@@ -1,6 +1,6 @@
 """Hysteresis and the color fade. No GTK.
 
-The fade uses the same cosine curve as ``shell.ui.door.symmetric_ease``.
+The fade eases in and out on a cosine curve.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ Busy = Callable[[], bool]
 
 
 def ease(progress: float) -> float:
-    """Cosine ease-in-out. Same values as ``symmetric_ease``."""
+    """Cosine ease-in-out."""
     from math import cos, pi
 
     progress = max(0.0, min(1.0, progress))

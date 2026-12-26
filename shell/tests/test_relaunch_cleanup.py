@@ -15,7 +15,7 @@ from gi.repository import GLib
 from shell import app as app_module
 from shell.app import ShellApplication, ShellGtkApplication
 from shell.runtime_relaunch import collect_inherited_children
-from shell.widgets.barra import power
+from shell.controllers import power
 
 
 def test_every_watcher_is_closed_even_if_one_fails():
@@ -30,11 +30,9 @@ def test_every_watcher_is_closed_even_if_one_fails():
 
 def test_relaunch_closes_watchers_before_replacing_the_process(monkeypatch):
     calls = []
-    widget = SimpleNamespace(
-        _shell_window=SimpleNamespace(stop_watcher_processes=lambda: calls.append("close"))
-    )
+    shell = SimpleNamespace(stop_watcher_processes=lambda: calls.append("close"))
     monkeypatch.setattr(power, "relaunch_shell", lambda: calls.append("exec"))
-    power.PowerWidget._relaunch_shell(widget)
+    power.PowerController(None, shell)._relaunch_shell()
     assert calls == ["close", "exec"]
 
 

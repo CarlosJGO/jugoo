@@ -48,7 +48,6 @@ from shell.servicios.color.source import (
 from shell.servicios.color.types import CaptureRequest, ColorMode, ColorSample, OutputFrame, Swatch
 from shell.servicios.color.watch import wallpaper_id_from_changed
 from shell.servicios.escritorio.hyprland import FULLSCREEN_CHANGED, MONITOR_CHANGED
-from shell.ui.door import symmetric_ease
 from shell.ui.shell_motion import (
     bind_shell_motion,
     hold_shell_motion,
@@ -764,8 +763,9 @@ def test_a_light_bar_keeps_dark_text_while_fading() -> None:
     assert int(settled.background[1:3], 16) > 180
 
 
-def test_fade_uses_the_shell_curve_and_lands_on_the_target() -> None:
-    assert ease(0.25) == symmetric_ease(0.25)
+def test_fade_eases_symmetrically_and_lands_on_the_target() -> None:
+    assert (ease(0), ease(1)) == (0, 1)
+    assert abs(ease(0.25) + ease(0.75) - 1) < 1e-9
     assert ease(0.25) < 0.25
     base = _space().colors
     far = _recolored(base, primary="#FF4488", background="#201018")
@@ -1238,7 +1238,7 @@ def _main() -> None:
     test_hysteresis_ignores_noise_and_accepts_a_repeated_mid_shift()
     test_status_colors_patch_without_counting_as_a_new_palette()
     test_a_light_bar_keeps_dark_text_while_fading()
-    test_fade_uses_the_shell_curve_and_lands_on_the_target()
+    test_fade_eases_symmetrically_and_lands_on_the_target()
     test_motion_holds_the_palette_until_the_animation_ends()
     test_motion_pauses_an_existing_fade_and_resumes_the_latest_palette()
     test_service_holds_during_motion_and_pushes_borders_only_when_settled()

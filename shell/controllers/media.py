@@ -6,7 +6,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import GLib, Gtk
+from gi.repository import GLib
 
 from ..eventbus import EventBus
 from ..popup_handle import PopupHandle, PopupOutsideDismiss
@@ -17,8 +17,8 @@ from ..servicios.multimedia.media import (
     MEDIA_DISPLAY_WINDOW,
     MediaService,
 )
-from ..widgets.barra.active_window import MEDIA_BAR_CLICKED, ActiveWindowWidget
 from ..widgets.multimedia.media_popup import MediaPopup
+from ..window_identity import BarAnchor
 
 
 class MediaController:
@@ -28,19 +28,18 @@ class MediaController:
         self,
         event_bus: EventBus,
         media_service: MediaService,
-        active_window_widget: ActiveWindowWidget,
-        shell_window: Gtk.Window,
+        anchor: BarAnchor,
+        shell_window: object,
     ) -> None:
         self._event_bus = event_bus
         self._service = media_service
-        self._active_window_widget = active_window_widget
+        self._anchor = anchor
         self._shell_window = shell_window
         self._outside_click = PopupOutsideDismiss()
         self._popup = PopupHandle(
             lambda: MediaPopup(shell_window, media_service),
         )
 
-        self._event_bus.subscribe(MEDIA_BAR_CLICKED, self._on_media_bar_clicked)
         self._event_bus.subscribe(MEDIA_CHANGED, self._on_media_changed)
         self._event_bus.subscribe(MEDIA_DISPLAY_MODE_CHANGED, self._on_display_mode_changed)
 
@@ -73,22 +72,14 @@ class MediaController:
 
     def _open_popup(self) -> None:
         popup = self._popup.get()
-        anchor = self._active_window_widget.get_anchor_widget()
-        popup.open_for(anchor)
+        popup.open_for(self._anchor)
         self._outside_click.install(
             popup,
             self._shell_window,
-            (anchor,),
+            (self._anchor,),
             self.close_popup,
             self._event_bus,
         )
-
-    def _on_media_bar_clicked(self, mode: object) -> None:
-        GLib.idle_add(self._handle_media_bar_clicked, str(mode))
-
-    def _handle_media_bar_clicked(self, mode: str) -> bool:
-        self.open_popup_for_mode(mode)
-        return False
 
     def _on_media_changed(self, snapshot) -> None:
         self._handle_media_changed(snapshot)

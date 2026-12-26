@@ -22,6 +22,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 
 from .window_identity import (
+    BarAnchor,
     MonitorRect,
     anchor_button_geometry,
     compute_popup_top_left,
@@ -355,7 +356,7 @@ def query_spawn_monitors() -> tuple[SpawnMonitor, ...]:
 
 def publish_popup_spawn(
     window: Gtk.Window,
-    anchor: Gtk.Widget,
+    anchor: BarAnchor,
     *,
     title: str,
     offset: int,

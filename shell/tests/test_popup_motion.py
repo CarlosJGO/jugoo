@@ -114,7 +114,6 @@ def test_reduced_motion_skips_the_external_close_effect() -> None:
     window = _popup()
     with (
         mock.patch.object(popup_handle, "_cancel_popup_fade"),
-        mock.patch.object(popup_handle, "_abort_bar_emerge"),
         mock.patch.object(popup_handle, "active_theme") as theme,
         mock.patch.object(close_effect, "disintegrate_hide") as effect,
     ):

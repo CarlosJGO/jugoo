@@ -4,7 +4,6 @@ from .power import ACTION_LOCK, ACTION_SUSPEND, ACTION_LOGOUT, ACTION_REBOOT, AC
 MenuEntry = tuple[str, str, str, bool]
 
 ACTION_RELAUNCH_SHELL = "relaunch_shell"
-POWER_CONTROL_CENTER_REQUESTED = "power-control-center-requested"
 
 POWER_MENU_ENTRIES: tuple[MenuEntry, ...] = (
     (ACTION_LOCK, "Bloquear", "system-lock-screen-symbolic", False),

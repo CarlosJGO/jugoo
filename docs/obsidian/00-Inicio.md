@@ -19,24 +19,24 @@ python3 -m shell --install
 
 ## Resumen del estado
 
-- El proyecto es un shell GTK 3 propio que se dibuja como barra superior mediante GTK Layer Shell.
-- El shell propio arranca desde `shell/__main__.py` y monta sus widgets desde `shell/app.py`.
+- Jugoo son dos procesos: `shell` (servicios, lógica y algunos popups GTK 3) y `shell.qt` (la barra y las ventanas, en QML).
+- El shell propio arranca desde `shell/__main__.py` y monta servicios y controllers desde `shell/app.py`.
 - La identidad Linux oficial es `com.jugoo.Shell`. En desarrollo: `python3 -m shell`. Integración de escritorio: `python3 -m shell --install`.
-- El icono de la Radeon y su tooltip están en `shell/widgets/barra/stats.py`.
+- El icono de la Radeon está en `shell/qt/qml/bar/StatsBlock.qml` y su tooltip en `shell/controllers/stats.py`.
 - Las lecturas Radeon vienen de `/sys/class/hwmon` a través de `shell/servicios/sistema/system.py`.
 
 ## Pregunta concreta: ¿dónde está el popup de la Radeon?
 
-No es un popup GTK independiente. Es un `Gtk.DrawingArea` llamado `FanIcon`, dentro de `StatsWidget`. El texto que se muestra al dejar el cursor encima se asigna aquí:
+No es un popup: es el ventilador de `StatsBlock.qml`. El texto que se muestra al dejar el cursor encima se compone en `gpu_tooltip()`:
 
-[`shell/widgets/barra/stats.py`](../../shell/widgets/barra/stats.py#L296-L305)
+[`shell/controllers/stats.py`](../../shell/controllers/stats.py)
 
 La lectura se resuelve aquí:
 
 [`shell/servicios/sistema/system.py`](../../shell/servicios/sistema/system.py#L172-L218)
 
-Para cambiar el texto del tooltip, edita `_gpu_tooltip()`. Para añadir otro dato, primero añádelo a `GpuStats`, luego léelo en `_read_gpu()` y finalmente inclúyelo en `_gpu_tooltip()`.
+Para cambiar el texto del tooltip, edita `gpu_tooltip()`. Para añadir otro dato, primero añádelo a `GpuStats`, luego léelo en `_read_gpu()` y finalmente inclúyelo en `gpu_tooltip()`.
 
 ## Regla mental
 
-**Servicio = obtiene datos. Widget = presenta datos. Config = ajusta constantes. CSS = apariencia. Controller = coordina interacción.**
+**Servicio = obtiene datos. QML (o popup GTK) = presenta datos. Config = ajusta constantes. CSS = apariencia. Controller = coordina interacción.**

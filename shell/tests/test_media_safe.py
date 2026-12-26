@@ -416,7 +416,7 @@ def test_media_controller_refreshes_visible_popup_on_media_changed() -> None:
     controller = MediaController(
         EventBus(),
         service,
-        mock.Mock(get_anchor_widget=mock.Mock(return_value=object())),
+        object(),
         mock.Mock(),
     )
     controller._popup = FakeHandle(popup)
@@ -663,7 +663,7 @@ def _controller_with_popup(service: MediaService) -> tuple[object, _FakeMediaPop
     controller = MediaController(
         service._event_bus,
         service,
-        mock.Mock(get_anchor_widget=mock.Mock(return_value=object())),
+        object(),
         mock.Mock(),
     )
     controller._popup = _FakePopupHandle(popup)
@@ -986,7 +986,7 @@ def test_next_track_emits_media_changed_for_visible_popup() -> None:
     controller = MediaController(
         EventBus(),
         service,
-        mock.Mock(get_anchor_widget=mock.Mock(return_value=object())),
+        object(),
         mock.Mock(),
     )
     controller._popup = FakeHandle(popup)

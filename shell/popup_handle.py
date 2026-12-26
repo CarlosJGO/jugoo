@@ -13,16 +13,16 @@ from gi.repository import Gdk, GLib, Gtk
 
 from .ui.shell_motion import MotionHold
 from .ui.theme import active_theme
+from .window_identity import BarAnchor, hyprland_cursor_position
 
 T = TypeVar("T", bound=Gtk.Window)
 
 _POPUP_FADE_TICK_MS = 16
 
-# Shell bar press probes registered while a popup is open.
-_SHELL_PROBES_ATTR = "_jugoo_popup_outside_probes"
+# Dismissers of the popups that are open right now.
+_active_probes: list[PopupOutsideDismiss] = []
 # Popovers / helper surfaces that are not Gdk-children of the popup (Wayland).
 _OWNED_SURFACES_ATTR = "_jugoo_owned_surfaces"
-_event_handler_installed = False
 
 def _popup_fade_step() -> float:
     theme = active_theme()
@@ -48,63 +48,6 @@ def _cancel_popup_fade(window: Gtk.Window) -> None:
         GLib.source_remove(source_id)
         setattr(window, "_shell_fade_source_id", 0)
     _popup_motion(window).release()
-
-
-def _abort_bar_emerge(window: Gtk.Window) -> None:
-    """Drop a stuck grow/shrink flight and put the real widgets back."""
-    window._jugoo_emerge_lock = False  # type: ignore[attr-defined]
-    setattr(window, "_jugoo_emerge_opened", None)
-    flight = getattr(window, "_jugoo_emerge_flight", None)
-    if flight is not None:
-        tick = getattr(flight, "_tick", 0)
-        if tick:
-            try:
-                window.remove_tick_callback(tick)
-            except Exception:
-                pass
-            try:
-                flight._tick = 0
-            except Exception:
-                pass
-        backup = getattr(flight, "_backup", 0)
-        if backup:
-            try:
-                GLib.source_remove(backup)
-            except Exception:
-                pass
-            try:
-                flight._backup = 0
-            except Exception:
-                pass
-        try:
-            flight._phase = ""
-        except Exception:
-            pass
-        motion = getattr(flight, "_motion", None)
-        if motion is not None:
-            try:
-                motion.release()
-            except Exception:
-                pass
-    stack = window.get_child()
-    if isinstance(stack, Gtk.Stack):
-        content = None
-        cover = None
-        for child in stack.get_children():
-            try:
-                name = stack.child_get_property(child, "name")
-            except Exception:
-                continue
-            if name == "content":
-                content = child
-            elif name == "cover":
-                cover = child
-        if content is not None:
-            stack.set_visible_child(content)
-            content.show()
-        if cover is not None:
-            cover.hide()
-    window.set_opacity(1.0)
 
 
 def _fade_in_tick(window: Gtk.Window) -> bool:
@@ -146,7 +89,6 @@ def present_popup(window: Gtk.Window, *, fade: bool = True) -> None:
 
     cancel_disintegrate_hide(window)
     _cancel_popup_fade(window)
-    _abort_bar_emerge(window)
     if window.get_visible():
         window.set_opacity(1.0)
         return
@@ -172,7 +114,6 @@ def present_popup(window: Gtk.Window, *, fade: bool = True) -> None:
 def hide_popup(window: Gtk.Window) -> None:
     """Hide a popup with disintegration (preferred) or a short opacity fade."""
     _cancel_popup_fade(window)
-    _abort_bar_emerge(window)
     from .window_identity import cancel_hyprland_popup_move
 
     cancel_hyprland_popup_move(window.get_title() or "")
@@ -250,7 +191,7 @@ def _coords_in_widget_allocation(widget: Gtk.Widget, x: int, y: int) -> bool:
     return left <= x < left + width and top <= y < top + height
 
 
-def pointer_inside_widget(widget: Gtk.Widget) -> bool:
+def pointer_inside_widget(widget: Gtk.Widget | BarAnchor) -> bool:
     """True if the pointer is over ``widget``, using the Gdk window under it.
 
     Screen ``get_origin()`` + ``pointer.get_position()`` is wrong on Wayland
@@ -259,12 +200,13 @@ def pointer_inside_widget(widget: Gtk.Widget) -> bool:
     after the pointer has left and closes them while the pointer is still on
     them. Hit-test the GdkWindow under the device instead.
     """
-    qt_rect = getattr(widget, "_jugoo_qt_geometry", None)
-    if qt_rect is not None:
-        from .window_identity import hyprland_cursor_position
-        cursor = hyprland_cursor_position()
+    if isinstance(widget, BarAnchor):
+        qt_rect = widget._jugoo_qt_geometry
+        cursor = hyprland_cursor_position() if qt_rect is not None else None
+        if cursor is None:
+            return False
         left, top, width, height = qt_rect
-        return bool(cursor and left <= cursor[0] < left + width and top <= cursor[1] < top + height)
+        return left <= cursor[0] < left + width and top <= cursor[1] < top + height
     if not widget.get_mapped() or not widget.get_visible():
         return False
 
@@ -471,82 +413,12 @@ def is_pointer_leaving_surface(event: object | None) -> bool:
     return True
 
 
-def _event_button_number(event) -> int:
-    try:
-        ok, button = event.get_button()
-        if ok and int(button) > 0:
-            return int(button)
-    except Exception:
-        pass
-    button_field = getattr(event, "button", None)
-    if isinstance(button_field, int):
-        return button_field
-    if button_field is not None:
-        try:
-            return int(button_field.button)
-        except Exception:
-            pass
-    return 0
-
-
-def _event_gdk_window(event) -> Gdk.Window | None:
-    try:
-        window = event.get_window()
-        if window is not None:
-            return window
-    except Exception:
-        pass
-    return getattr(event, "window", None)
-
-
-def _collect_active_probes() -> list[PopupOutsideDismiss]:
-    probes: list[PopupOutsideDismiss] = []
-    seen: set[int] = set()
-    for shell in list(Gtk.Window.list_toplevels()):
-        registered = getattr(shell, _SHELL_PROBES_ATTR, None) or ()
-        for probe in list(registered):
-            marker = id(probe)
-            if marker in seen:
-                continue
-            seen.add(marker)
-            probes.append(probe)
-    return probes
-
-
-def _gdk_global_event_handler(event) -> None:
-    """See every GDK event for this process, then continue normal GTK dispatch.
-
-    Used so bar-button presses (which never bubble to ``Gtk.Window``) still
-    dismiss open popups — without eating the click.
-    """
-    try:
-        if event.type == Gdk.EventType.BUTTON_PRESS:
-            button = _event_button_number(event)
-            if button in (1, 3):
-                event_window = _event_gdk_window(event)
-                for probe in _collect_active_probes():
-                    probe.on_gdk_button_press(button, event_window)
-    except Exception:
-        pass
-    Gtk.main_do_event(event)
-
-
-def _ensure_global_event_handler() -> None:
-    global _event_handler_installed
-    if _event_handler_installed:
-        return
-    Gdk.event_handler_set(_gdk_global_event_handler)
-    _event_handler_installed = True
-
-
 class PopupOutsideDismiss:
     """Hide popups on outside click without eating that click.
 
-    Close triggers:
-
-    * Button press on the shell bar outside the popup/anchor (global GDK handler)
-    * ``dismiss_open_popups_if_pointer_outside()`` — Hyprland mouse *press*
-      (non-consuming ``gapplication action``) after the click reaches its target
+    The bar is another process: every click arrives through
+    ``dismiss_open_popups_if_pointer_outside()``, the Hyprland mouse *press*
+    (non-consuming ``gapplication action``) after the click reaches its target.
 
     Never closes on GTK ``focus-out``, Hyprland focus-follows-mouse, or pointer leave.
     Notification toasts keep their own expire timers.
@@ -556,8 +428,7 @@ class PopupOutsideDismiss:
 
     def __init__(self) -> None:
         self._popup: Gtk.Window | None = None
-        self._shell_window: Gtk.Window | None = None
-        self._anchors: tuple[Gtk.Widget, ...] = ()
+        self._anchors: tuple[Gtk.Widget | BarAnchor, ...] = ()
         self._on_dismiss: Callable[[], None] | None = None
         self._popup_title: str = ""
         self._install_grace_until: int = 0
@@ -568,31 +439,28 @@ class PopupOutsideDismiss:
     def install(
         self,
         popup: Gtk.Window,
-        shell_window: Gtk.Window,
-        anchor_widgets: tuple[Gtk.Widget, ...],
+        shell_window: object,
+        anchor_widgets: tuple[Gtk.Widget | BarAnchor, ...],
         on_dismiss: Callable[[], None],
         event_bus=None,
         extra_windows: tuple[Gtk.Window, ...] = (),
     ) -> None:
-        del event_bus  # Kept for call-site compatibility; focus/active-window unused.
+        del event_bus, shell_window  # Kept for call-site compatibility.
         self.uninstall()
         self._dismiss_generation += 1
         self._popup = popup
-        self._shell_window = shell_window
         self._anchors = anchor_widgets
         self._on_dismiss = on_dismiss
         self._popup_title = (popup.get_title() or "").strip()
         self._install_grace_until = GLib.get_monotonic_time() + self._INSTALL_GRACE_USEC
         self._extra_windows = extra_windows
-        self._register_shell_probe(shell_window)
-        _ensure_global_event_handler()
+        _active_probes.append(self)
 
     def uninstall(self) -> None:
         self._dismiss_generation += 1
-        if self._shell_window is not None:
-            self._unregister_shell_probe(self._shell_window)
+        if self in _active_probes:
+            _active_probes.remove(self)
         self._popup = None
-        self._shell_window = None
         self._anchors = ()
         self._on_dismiss = None
         self._popup_title = ""
@@ -610,44 +478,12 @@ class PopupOutsideDismiss:
     def set_extra_windows(self, extra_windows: tuple[Gtk.Window, ...]) -> None:
         self._extra_windows = extra_windows
 
-    def _register_shell_probe(self, shell_window: Gtk.Window) -> None:
-        probes = getattr(shell_window, _SHELL_PROBES_ATTR, None)
-        if probes is None:
-            probes = []
-            setattr(shell_window, _SHELL_PROBES_ATTR, probes)
-        if self not in probes:
-            probes.append(self)
-
-    def _unregister_shell_probe(self, shell_window: Gtk.Window) -> None:
-        probes = getattr(shell_window, _SHELL_PROBES_ATTR, None)
-        if not probes:
-            return
-        try:
-            probes.remove(self)
-        except ValueError:
-            pass
-
     def _owner_windows(self) -> tuple[Gtk.Window, ...]:
         owners: list[Gtk.Window] = []
         if self._popup is not None:
             owners.append(self._popup)
         owners.extend(self._extra_windows)
         return tuple(owners)
-
-    def _owned_gdk_windows(self) -> list[Gdk.Window]:
-        windows: list[Gdk.Window] = []
-        owners = self._owner_windows()
-        for candidate in (*owners, *_iter_owned_transient_windows(owners)):
-            if candidate is None or not candidate.get_visible():
-                continue
-            gdk_window = candidate.get_window()
-            if gdk_window is not None:
-                windows.append(gdk_window)
-        for surface in _iter_registered_owned_surfaces(owners):
-            gdk_window = surface.get_window()
-            if gdk_window is not None:
-                windows.append(gdk_window)
-        return windows
 
     def _pointer_over_popup_or_anchor(self) -> bool:
         owners = self._owner_windows()
@@ -686,58 +522,6 @@ class PopupOutsideDismiss:
                 return True
         return False
 
-    def _press_on_owned_popup(self, event_window: Gdk.Window | None) -> bool:
-        if event_window is None:
-            return False
-        for owned in self._owned_gdk_windows():
-            if _gdk_window_is_within(event_window, owned):
-                return True
-        return False
-
-    def _press_on_shell_bar(self, event_window: Gdk.Window | None) -> bool:
-        shell = self._shell_window
-        if shell is None or event_window is None:
-            return False
-        shell_gdk = shell.get_window()
-        if shell_gdk is None:
-            return False
-        return _gdk_window_is_within(event_window, shell_gdk)
-
-    def on_gdk_button_press(self, button: int, event_window: Gdk.Window | None) -> None:
-        """Bar press outside the popup → dismiss."""
-        if self._suspended:
-            return
-        if GLib.get_monotonic_time() < self._install_grace_until:
-            return
-        if button not in (1, 3):
-            return
-        popup = self._popup
-        if popup is None or not popup.get_visible():
-            return
-        if self._press_on_owned_popup(event_window):
-            return
-        if not self._press_on_shell_bar(event_window):
-            return
-        for anchor in self._anchors:
-            if pointer_inside_widget(anchor):
-                return
-        self._dismiss()
-
-    def on_shell_bar_button_press(self, button: int) -> None:
-        """Direct bar-press notify (tests and callers without a Gdk event window)."""
-        if self._suspended:
-            return
-        if GLib.get_monotonic_time() < self._install_grace_until:
-            return
-        if button not in (1, 3):
-            return
-        popup = self._popup
-        if popup is None or not popup.get_visible():
-            return
-        if self._pointer_over_popup_or_anchor():
-            return
-        self._dismiss()
-
     def dismiss_if_pointer_outside(self) -> None:
         """Hyprland mouse-press hook: close only when the pointer is outside."""
         if self._suspended:
@@ -767,7 +551,7 @@ def dismiss_open_popups_if_pointer_outside() -> None:
     Intended for Hyprland mouse-press binds (non-consuming): the click still
     reaches its target while we hide dangling Jugoo popups immediately.
     """
-    for probe in _collect_active_probes():
+    for probe in tuple(_active_probes):
         try:
             probe.dismiss_if_pointer_outside()
         except Exception:

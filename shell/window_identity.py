@@ -107,8 +107,8 @@ def configure_toplevel(
         window.set_application(app)
 
 
-def register_shell_popup(window: Gtk.Window, parent: Gtk.Window) -> None:
-    """Attach popup windows to the same Gtk.Application as the bar."""
+def register_shell_popup(window: Gtk.Window, parent: object) -> None:
+    """Attach popup windows to the Gtk.Application of the shell."""
     application = parent.get_application()
     if application is not None:
         window.set_application(application)
@@ -159,67 +159,32 @@ def configure_passive_popup(window: Gtk.Window) -> None:
     window.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
 
 
-def shell_window_bottom(anchor: Gtk.Widget) -> int | None:
-    """Bottom edge of the bar window that contains ``anchor``.
+class BarAnchor:
+    """A block of the bar, drawn by Qt: popups only need where it is.
 
-    The shell window is only as tall as the bar. A popup whose top is above
-    this edge is covered by the bar.
+    ``_jugoo_qt_geometry`` is the global (x, y, width, height) that QML
+    reports, or None while the bar is not on screen.
     """
-    qt_rect = getattr(anchor, "_jugoo_qt_geometry", None)
-    if qt_rect is not None:
-        return int(qt_rect[1] + qt_rect[3])
-    toplevel = anchor.get_toplevel()
-    if not isinstance(toplevel, Gtk.Window) or not toplevel.get_realized():
+
+    __slots__ = ("_jugoo_qt_geometry",)
+
+    def __init__(self) -> None:
+        self._jugoo_qt_geometry: tuple[int, int, int, int] | None = None
+
+
+def shell_window_bottom(anchor: BarAnchor) -> int | None:
+    """Bottom edge of the block; a popup whose top is above it covers the bar."""
+    rect = anchor._jugoo_qt_geometry
+    return None if rect is None else int(rect[1] + rect[3])
+
+
+def anchor_button_geometry(anchor: BarAnchor) -> AnchorButtonGeometry | None:
+    """Global geometry of the bar block used as a popup anchor."""
+    rect = anchor._jugoo_qt_geometry
+    if rect is None:
         return None
-    gdk_window = toplevel.get_window()
-    if gdk_window is None:
-        return None
-    origin = gdk_window.get_origin()
-    if len(origin) == 3:
-        _ok, _root_x, root_y = origin
-    else:
-        _root_x, root_y = origin
-    return int(root_y) + max(1, int(toplevel.get_allocated_height()))
-
-
-def anchor_button_geometry(anchor: Gtk.Widget) -> AnchorButtonGeometry | None:
-    """Root/screen geometry for a bar button used as a popup anchor."""
-    qt_rect = getattr(anchor, "_jugoo_qt_geometry", None)
-    if qt_rect is not None:
-        left, top, width, height = qt_rect
-        return AnchorButtonGeometry(left, top, width, height, left + width // 2, top + height)
-    toplevel = anchor.get_toplevel()
-    if not toplevel.get_realized():
-        return None
-
-    toplevel_window = toplevel.get_window()
-    if toplevel_window is None:
-        return None
-
-    translated = anchor.translate_coordinates(toplevel, 0, 0)
-    if translated is None:
-        return None
-
-    anchor_x, anchor_y = translated
-    origin = toplevel_window.get_origin()
-    if len(origin) == 3:
-        _, root_x, root_y = origin
-    else:
-        root_x, root_y = origin
-
-    allocation = anchor.get_allocation()
-    left = int(root_x + anchor_x)
-    top = int(root_y + anchor_y)
-    width = int(allocation.width)
-    height = int(allocation.height)
-    return AnchorButtonGeometry(
-        left=left,
-        top=top,
-        width=width,
-        height=height,
-        center_x=left + width // 2,
-        bottom=top + height,
-    )
+    left, top, width, height = rect
+    return AnchorButtonGeometry(left, top, width, height, left + width // 2, top + height)
 
 
 def popup_window_size(window: Gtk.Window) -> tuple[int, int]:
@@ -332,7 +297,7 @@ def monitors_from_hyprland_payload(payload: object) -> tuple[MonitorRect, ...]:
 
 def position_popup_below_anchor(
     window: Gtk.Window,
-    anchor: Gtk.Widget,
+    anchor: BarAnchor,
     *,
     title: str,
     offset: int,

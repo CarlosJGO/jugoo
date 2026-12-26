@@ -38,8 +38,26 @@ _WORKSPACE_RULE_DECLARATION_RE = re.compile(
 _SPECIAL_WORKSPACE_RE = re.compile(r"\bspecial:([A-Za-z0-9_-]+)\b", re.IGNORECASE)
 
 _current_colors: dict[str, str] = dict(DEFAULT_ACCENT_COLORS)
-_css_provider = None  # Gtk.CssProvider | None — lazy to avoid import cost at module load
-_live_accent_keys: tuple[str, ...] = ()
+
+WORKSPACE_ACCENTS_CHANGED = "workspace_accents_changed"
+
+_NAMED_WORKSPACE_PRESENTATION = {
+    "gaming": ("Juegos", "input-keyboard-symbolic"),
+    "Musica": ("Música", "audio-x-generic-symbolic"),
+    "special:minimizados": ("Minimizados", "window-minimize-symbolic"),
+    "special:scratch": ("Scratch", "view-restore-symbolic"),
+    "special:special": ("Temporal", "view-dual-symbolic"),
+}
+
+
+def workspace_presentation(name: str) -> tuple[str, str]:
+    """Return a readable label and semantic icon for a workspace."""
+    if name.isdigit():
+        return f"Workspace {name}", "view-paged-symbolic"
+    if name in _NAMED_WORKSPACE_PRESENTATION:
+        return _NAMED_WORKSPACE_PRESENTATION[name]
+    label = name.split(":", 1)[-1].replace("_", " ").replace("-", " ").title()
+    return label or "Workspace", "view-grid-symbolic"
 
 
 def is_hypr_special_name(name: str) -> bool:
@@ -61,11 +79,6 @@ def accent_key_for_workspace(name: str) -> str | None:
     if text.isdigit():
         return None
     return text
-
-
-def css_safe_key(key: str) -> str:
-    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "-", str(key).strip()).strip("-").lower()
-    return cleaned or "accent"
 
 
 def normalize_hex(value: str) -> str | None:
@@ -142,37 +155,11 @@ def set_current_accent_colors(raw: str | None) -> dict[str, str]:
         **DEFAULT_ACCENT_COLORS,
         **overrides,
     }
-    _refresh_css_provider()
     return dict(_current_colors)
 
 
 def current_accent_colors() -> dict[str, str]:
     return dict(_current_colors)
-
-
-def register_workspace_accent_names(names: Iterable[str]) -> None:
-    """Include live named workspaces in the generated GTK accent stylesheet."""
-    global _live_accent_keys
-    keys = tuple(
-        sorted(
-            {
-                key
-                for name in names
-                if (key := accent_key_for_workspace(name)) is not None
-            }
-        )
-    )
-    if keys == _live_accent_keys:
-        return
-    _live_accent_keys = keys
-    _refresh_css_provider()
-
-
-def accent_class_for_workspace(name: str) -> str | None:
-    key = accent_key_for_workspace(name)
-    if key is None:
-        return None
-    return f"ws-accent-{css_safe_key(key)}"
 
 
 def display_label_for_key(key: str) -> str:
@@ -270,63 +257,3 @@ def _keys_from_hypr_file(path: Path) -> set[str]:
     for match in re.finditer(r'name:([A-Za-z0-9_-]+)', text):
         found.add(match.group(1))
     return found
-
-
-def build_accent_css(
-    colors: Mapping[str, str] | None = None,
-    *,
-    workspace_names: Iterable[str] = (),
-) -> str:
-    table = dict(colors if colors is not None else _current_colors)
-    for name in (*_live_accent_keys, *workspace_names):
-        key = accent_key_for_workspace(name)
-        if key is not None:
-            table.setdefault(key, resolve_accent_color(key, table))
-    chunks: list[str] = []
-    for key, color in sorted(table.items()):
-        hex_color = normalize_hex(str(color))
-        if hex_color is None:
-            continue
-        safe = css_safe_key(key)
-        chunks.append(
-            f"""
-button.workspace-button.named-workspace.ws-accent-{safe} image.workspace-empty-icon {{
-    color: alpha({hex_color}, 0.90);
-}}
-button.workspace-button.named-workspace.ws-accent-{safe}:hover {{
-    background-color: alpha({hex_color}, 0.08);
-    border-radius: 5px;
-}}
-button.workspace-button.named-workspace.ws-accent-{safe}.active {{
-    background-color: transparent;
-    box-shadow: inset 0 -2px 0 {hex_color};
-}}
-""".strip()
-        )
-    return "\n".join(chunks)
-
-
-def _refresh_css_provider() -> None:
-    global _css_provider
-    import gi
-
-    gi.require_version("Gtk", "3.0")
-    gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk, Gtk
-
-    css = build_accent_css(_current_colors)
-    provider = Gtk.CssProvider()
-    try:
-        provider.load_from_data(css.encode("utf-8"))
-    except Exception as error:  # noqa: BLE001 — keep shell alive on bad colors
-        print(f"shell: workspace accent css rejected: {error}", flush=True)
-        return
-    screen = Gdk.Screen.get_default()
-    if screen is None:
-        return
-    if _css_provider is not None:
-        Gtk.StyleContext.remove_provider_for_screen(screen, _css_provider)
-    Gtk.StyleContext.add_provider_for_screen(
-        screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
-    )
-    _css_provider = provider

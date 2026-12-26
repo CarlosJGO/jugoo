@@ -119,21 +119,21 @@ def test_no_hyprland_snapshot_never_suppresses() -> None:
 
 
 def _widget(hyprland: HyprlandSnapshot, calls: list[str]):
-    from shell.widgets.barra.notifications import NotificationsWidget
+    from shell.controllers.notifications import NotificationsController
 
     widget = SimpleNamespace(
-        _sync_badge=lambda: calls.append("badge"),
         _service=SimpleNamespace(paused=False, should_play_sound=lambda _s: True),
-        _animate_bell=lambda: calls.append("bell"),
         _sound_path="/tmp/jugoo-test-notification.ogg",
-        _toast_manager=SimpleNamespace(enqueue=lambda _s: calls.append("toast")),
+        toast_manager=SimpleNamespace(enqueue=lambda _s: calls.append("toast")),
         _shell_window=SimpleNamespace(
             applications=SimpleNamespace(snapshot=_APPS),
             hyprland=SimpleNamespace(snapshot=hyprland),
         ),
     )
-    widget._sender_in_view = lambda snapshot: NotificationsWidget._sender_in_view(widget, snapshot)
-    return NotificationsWidget, widget
+    for name in ("_applications_snapshot", "_hyprland_snapshot"):
+        setattr(widget, name, getattr(NotificationsController, name).__get__(widget))
+    widget._sender_in_view = lambda snapshot: NotificationsController._sender_in_view(widget, snapshot)
+    return NotificationsController, widget
 
 
 def _receive(snapshot: NotificationSnapshot, hyprland: HyprlandSnapshot, *, enabled=True):
@@ -146,7 +146,7 @@ def _receive(snapshot: NotificationSnapshot, hyprland: HyprlandSnapshot, *, enab
         patch.object(shell_config, "NOTIFICATIONS_TOAST_ENABLED", True),
         patch.object(shell_config, "NOTIFICATIONS_SUPPRESS_ON_ACTIVE_WORKSPACE", enabled),
         patch(
-            "shell.widgets.barra.notifications.play_notification_sound",
+            "shell.controllers.notifications.play_notification_sound",
             side_effect=lambda *_a, **_k: calls.append("sound"),
         ),
     ):
@@ -156,26 +156,26 @@ def _receive(snapshot: NotificationSnapshot, hyprland: HyprlandSnapshot, *, enab
 
 def test_handler_skips_toast_and_sound_when_sender_in_view() -> None:
     calls = _receive(_notification(), _hyprland(active_id=1, sender_ws=1))
-    assert calls == ["badge"]
+    assert calls == []
 
 
 def test_handler_presents_when_sender_elsewhere() -> None:
     calls = _receive(_notification(), _hyprland(active_id=1, sender_ws=3))
-    assert calls == ["badge", "bell", "sound", "toast"]
+    assert calls == ["sound", "toast"]
 
 
 def test_handler_presents_when_setting_disabled() -> None:
     calls = _receive(_notification(), _hyprland(active_id=1, sender_ws=1), enabled=False)
-    assert calls == ["badge", "bell", "sound", "toast"]
+    assert calls == ["sound", "toast"]
 
 
 def test_critical_notifications_are_never_suppressed() -> None:
     calls = _receive(_notification(urgency=2), _hyprland(active_id=1, sender_ws=1))
-    assert calls == ["badge", "bell", "sound", "toast"]
+    assert calls == ["sound", "toast"]
 
 
 def test_shell_notifications_are_never_suppressed() -> None:
-    from shell.widgets.barra.notifications import NotificationsWidget
+    from shell.controllers.notifications import NotificationsController
 
     calls: list[str] = []
     _cls, widget = _widget(_hyprland(active_id=1, sender_ws=1), calls)
@@ -183,7 +183,7 @@ def test_shell_notifications_are_never_suppressed() -> None:
         _notification(app_name="Jugoo", desktop_entry="com.jugoo.Shell"),
         _notification(kind=NOTIFICATION_KIND_ASSISTANT),
     ):
-        assert not NotificationsWidget._sender_in_view(widget, snapshot)
+        assert not NotificationsController._sender_in_view(widget, snapshot)
 
 
 def _run() -> None:

@@ -32,7 +32,6 @@ from shell.servicios.tareas.vigilancia.eventos import (
     TASK_WATCHER_HEARTBEAT,
     TASK_WATCHER_REMINDER,
 )
-from shell.widgets.tareas.pulse import pulse_amplitude, pulse_duration_ms, pulse_progress_scale
 from shell.servicios.tareas.proveedor import LocalTaskProvider
 from shell.servicios.tareas.store import save_tasks
 from shell.servicios.tareas.vigilancia.config import WatcherConfig
@@ -792,54 +791,6 @@ def test_bridge_maps_dbus_kinds_onto_eventbus() -> None:
         (TASK_WATCHER_REMINDER, KIND_REMINDER),
         (TASK_WATCHER_AI_REMINDER, KIND_AI_REMINDER),
     ]
-
-
-def test_reminder_pulse_is_stronger_than_heartbeat() -> None:
-    assert pulse_amplitude(KIND_REMINDER) > pulse_amplitude(KIND_HEARTBEAT)
-    assert pulse_amplitude(KIND_AI_REMINDER) == pulse_amplitude(KIND_REMINDER)
-    peak_heartbeat = pulse_progress_scale(0.5, pulse_amplitude(KIND_HEARTBEAT))
-    peak_reminder = pulse_progress_scale(0.5, pulse_amplitude(KIND_REMINDER))
-    assert peak_heartbeat == 1.0 + pulse_amplitude(KIND_HEARTBEAT)
-    assert peak_reminder == 1.0 + pulse_amplitude(KIND_REMINDER)
-    assert pulse_progress_scale(0.0, 0.12) == 1.0
-    assert pulse_progress_scale(1.0, 0.12) == 1.0
-
-
-def test_pulse_playback_is_a_short_one_shot() -> None:
-    duration = pulse_duration_ms(KIND_HEARTBEAT)
-    elapsed = 0
-    ticks = 0
-    running = True
-    while running:
-        elapsed += 16
-        ticks += 1
-        running = elapsed < duration
-        assert ticks < 40
-    assert duration <= 300
-    assert not running
-    assert ticks == (duration + 15) // 16
-
-
-def test_pulse_icon_one_shot_timer_stops() -> None:
-    try:
-        import gi
-
-        gi.require_version("Gtk", "3.0")
-        from gi.repository import Gtk
-    except Exception:
-        return
-    if not Gtk.init_check()[0]:
-        return
-    from shell.widgets.tareas.tasks_icon import TasksPulseIcon
-
-    icon = TasksPulseIcon(16)
-    icon.pulse(KIND_REMINDER)
-    assert icon.source_id != 0
-    icon._elapsed_ms = pulse_duration_ms(KIND_REMINDER)
-    assert icon._tick() is False
-    assert icon.source_id == 0
-    assert icon.scale == 1.0
-    icon.stop()
 
 
 def test_watcher_lock_prevents_a_second_instance(tmp_path: Path) -> None:

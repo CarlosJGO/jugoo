@@ -54,7 +54,6 @@ from .network_hotspot import (
 )
 
 NETWORK_CHANGED = "network_changed"
-NETWORK_ETHERNET_CLICKED = "network_ethernet_clicked"
 NETWORK_DBUS_TIMEOUT_MS = 3_000
 # NetworkManager da 25 s solo a la asociación; con menos se culpaba a la
 # contraseña de una red lenta que acababa conectando.

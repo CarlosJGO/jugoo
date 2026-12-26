@@ -149,9 +149,9 @@ def test_clic_derecho_en_la_hora_abre_el_crono_y_el_izquierdo_el_calendario(bar)
     bar.center.crono = Mock()
     bar.handle(dict(kind="click", target="clock", button=3, rect=[900, 5, 95, 40]))
     bar.center.crono.toggle.assert_called_once_with({"x": 900, "y": 5, "width": 95, "height": 40})
-    bar.shell.clock_widget._toggle_calendar.assert_not_called()
+    bar.shell.calendar_controller.toggle_popup.assert_not_called()
     bar.handle(dict(kind="click", target="clock", button=1, rect=[900, 5, 95, 40]))
-    bar.shell.clock_widget._toggle_calendar.assert_called_once()
+    bar.shell.calendar_controller.toggle_popup.assert_called_once()
     bar.center.crono.toggle.assert_called_once()
 
 

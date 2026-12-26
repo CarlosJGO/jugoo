@@ -98,7 +98,7 @@ def test_sound_gate_reads_modified_config_values_at_runtime() -> None:
 def test_incoming_notification_requests_sound_playback() -> None:
     from shell import config as shell_config
     from shell.models import NOTIFICATION_KIND_NORMAL
-    from shell.widgets.barra.notifications import NotificationsWidget
+    from shell.controllers.notifications import NotificationsController
 
     sound_path = Path("/tmp/jugoo-test-notification.ogg")
     snapshot = SimpleNamespace(kind=NOTIFICATION_KIND_NORMAL, id=1)
@@ -107,9 +107,7 @@ def test_incoming_notification_requests_sound_playback() -> None:
         should_play_sound=lambda _snapshot: True,
     )
     widget = SimpleNamespace(
-        _sync_badge=lambda: None,
         _service=service,
-        _animate_bell=lambda: None,
         _sound_path=sound_path,
         _sender_in_view=lambda _snapshot: False,
     )
@@ -117,34 +115,12 @@ def test_incoming_notification_requests_sound_playback() -> None:
     with (
         patch.object(shell_config, "NOTIFICATIONS_SOUND_ENABLED", True),
         patch.object(shell_config, "NOTIFICATIONS_TOAST_ENABLED", False),
-        patch("shell.widgets.barra.notifications.play_notification_sound") as play,
+        patch("shell.controllers.notifications.play_notification_sound") as play,
     ):
-        result = NotificationsWidget._handle_notification_received(widget, snapshot)
+        result = NotificationsController._handle_notification_received(widget, snapshot)
 
     assert result is False
     play.assert_called_once_with(sound_path, enabled=True)
-
-
-def test_global_sound_setting_change_refreshes_panel_notice() -> None:
-    from shell.widgets.barra.notifications import NotificationsWidget
-
-    refreshed: list[bool] = []
-    popup = SimpleNamespace(refresh_sound_status=lambda: refreshed.append(True))
-    widget = SimpleNamespace(_popup=SimpleNamespace(maybe=popup))
-    widget._handle_notification_sound_setting_changed = lambda: (
-        NotificationsWidget._handle_notification_sound_setting_changed(widget)
-    )
-
-    with patch(
-        "shell.widgets.barra.notifications.GLib.idle_add",
-        side_effect=lambda callback: callback(),
-    ):
-        NotificationsWidget._on_settings_changed(
-            widget,
-            {"key": "notificaciones.sound_enabled"},
-        )
-
-    assert refreshed == [True]
 
 
 def _run() -> None:

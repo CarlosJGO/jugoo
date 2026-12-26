@@ -1,5 +1,8 @@
 # Ventana de grupo tipo mazo (tarea 6.1)
 
+> Historia: hoy la carta es Qt (`shell/qt/qml/NotificationDeckWindow.qml`). La versión GTK y el prototipo
+> que se citan aquí se borraron; siguen en el historial de git (`96fdd6b`).
+
 Investigación y prototipo para que las notificaciones agrupadas vivan en una
 ventana propia que sale de detrás del popup padre, como una carta de un mazo.
 El padre no se mueve ni cambia de tamaño.

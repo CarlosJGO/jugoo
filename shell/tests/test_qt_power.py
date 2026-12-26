@@ -73,13 +73,13 @@ def test_power_protocol_rejects_invalid_events(payload):
     with pytest.raises(BridgeError):encode_message(Message(op='power.event',payload=payload))
 
 
-def test_power_widget_delegates_to_qt_controller():
-    from shell.widgets.barra.power import PowerWidget
-    widget=PowerWidget.__new__(PowerWidget)
-    widget._shell_window=SimpleNamespace(control_center_controller=Mock(),qt_center=SimpleNamespace(current_view='power',hide=Mock()))
-    widget.toggle_menu()
-    widget._shell_window.control_center_controller.toggle_power_panel.assert_called_once()
-    widget.close_menu();widget._shell_window.qt_center.hide.assert_called_once()
+def test_power_actions_reach_the_service_and_close_the_menu():
+    from shell.controllers.power import PowerController
+    service=Mock();shell=SimpleNamespace(qt_center=SimpleNamespace(current_view='power',hide=Mock()))
+    power=PowerController(service,shell)
+    power.execute('lock');service.lock.assert_called_once()
+    power.execute('nothing')
+    power.close_menu();shell.qt_center.hide.assert_called_once()
 
 
 def test_qml_confirmation_cancel_keyboard_and_lifecycle(tmp_path,menu):

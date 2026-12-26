@@ -197,7 +197,7 @@ class RadialLayoutTests(unittest.TestCase):
         self.assertEqual(layout.center_x, 100)
         self.assertEqual(layout.center_y, 36)
 
-    def test_pinned_bar_uses_one_button_and_keeps_apps_manageable(self) -> None:
+    def test_pinned_manager_builds_its_buttons_only_when_opened(self) -> None:
         import gi
 
         gi.require_version("Gtk", "3.0")
@@ -205,44 +205,34 @@ class RadialLayoutTests(unittest.TestCase):
 
         if not Gtk.init_check()[0]:
             self.skipTest("GTK display unavailable")
-        from shell.widgets.barra.pinned_apps import PinnedAppsWidget
+        from shell.controllers.pinned_apps import PinnedAppsController
+        from shell.window_identity import BarAnchor
 
-        firefox = DesktopApplication(id="firefox", name="Firefox", icon="firefox")
-        editor = DesktopApplication(id="editor", name="Editor", icon="accessories-text-editor")
-        calls: list[str] = []
-        shell_window = Gtk.Window()
-        widget = PinnedAppsWidget(
-            EventBus(),
-            shell_window,
-            on_radial_launcher=lambda: calls.append("open"),
+        def snapshot(name: str, *pinned: str) -> ApplicationsSnapshot:
+            firefox = DesktopApplication(id="firefox", name=name, icon="firefox")
+            editor = DesktopApplication(id="editor", name="Editor", icon="accessories-text-editor")
+            return ApplicationsSnapshot(applications=(firefox, editor), pinned_ids=pinned)
+
+        applications = SimpleNamespace(snapshot=snapshot("Firefox"))
+        bus = EventBus()
+        manager = PinnedAppsController(
+            bus, applications, SimpleNamespace(snapshot=None), BarAnchor(),
+            SimpleNamespace(event_bus=bus, get_application=lambda: None),
         )
-        try:
-            widget._apply_snapshot(
-                ApplicationsSnapshot(
-                    applications=(firefox, editor),
-                    pinned_ids=("firefox", "editor"),
-                )
-            )
-            self.assertEqual(widget.get_children(), [widget._launcher_button])
-            self.assertEqual(set(widget._buttons), {"firefox", "editor"})
-            widget._launcher_button.emit("clicked")
-            self.assertEqual(calls, ["open"])
-            updated_firefox = DesktopApplication(
-                id="firefox",
-                name="Firefox Nightly",
-                icon="firefox-nightly",
-            )
-            widget._apply_snapshot(
-                ApplicationsSnapshot(
-                    applications=(updated_firefox, editor),
-                    pinned_ids=("firefox", "editor"),
-                )
-            )
-            self.assertEqual(widget._buttons["firefox"].get_tooltip_text(), "Firefox Nightly")
-            self.assertEqual(set(widget._buttons), {"firefox", "editor"})
-        finally:
-            widget.destroy()
-            shell_window.destroy()
+        manager.toggle_popup()  # nothing pinned: it does not open
+        self.assertIsNone(manager._popup.maybe)
+        applications.snapshot = snapshot("Firefox", "firefox", "editor")
+        popup = mock.Mock()
+        with mock.patch("shell.controllers.pinned_apps.PinnedAppsOverflowPopup", return_value=popup):
+            manager.toggle_popup()
+        popup.open_for.assert_called_once()
+        self.assertEqual(set(manager._buttons), {"firefox", "editor"})
+        manager._apply_snapshot(snapshot("Firefox Nightly", "firefox"))
+        self.assertEqual(set(manager._buttons), {"firefox"})
+        self.assertEqual(manager._buttons["firefox"].get_tooltip_text(), "Firefox Nightly")
+        manager.toggle_popup()
+        popup.close_popup.assert_called_once()
+        self.assertFalse(manager._open)
 
     def test_invalid_geometry_is_rejected(self) -> None:
         for args in ((-1, 800, 600), (1, 0, 600), (1, 800, 0)):

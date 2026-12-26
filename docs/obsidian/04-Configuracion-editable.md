@@ -9,7 +9,6 @@
 | Constante | Efecto |
 | --- | --- |
 | `SYSTEM_STATS_UPDATE_INTERVAL` | Frecuencia de lectura de CPU, RAM y GPU. |
-| `STATS_GPU_FAN_ICON_SIZE` | Tamaño del icono Radeon. |
 | `STATS_GPU_FAN_START_C` | Temperatura desde la que el icono gira. Editable en Estadísticas. |
 | `STATS_CPU_COLD_C` / `STATS_CPU_NORMAL_C` / `STATS_CPU_WARM_C` | Escalones de color de la barra de CPU. |
 | `STATS_GPU_COLD_C` / `STATS_GPU_NORMAL_C` | Escalones de color del abanico de la GPU. |

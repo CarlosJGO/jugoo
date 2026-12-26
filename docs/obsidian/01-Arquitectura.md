@@ -7,15 +7,15 @@ flowchart TD
     A[shell/__main__.py] --> B[shell/app.py]
     B --> C[ShellApplication]
     C --> D[Servicios]
-    C --> E[Widgets]
-    C --> F[ShellLayout]
+    C --> F[QtBarHost y QtCenterHost]
     C --> G[ThemeManager]
     G --> K[themes/space.toml]
     G --> L[shell/style.css]
     G --> M[Hyprland theme export]
     D --> H[EventBus]
     H --> I[Controllers]
-    E --> J[GTK / GTK Layer Shell]
+    I --> E[Popups GTK, al abrirlos]
+    F <--> J[puente: proceso shell.qt, barra y ventanas QML]
 ```
 
 ## Capas
@@ -23,9 +23,9 @@ flowchart TD
 ### Entrada y composición
 
 - [`shell/__main__.py`](../../shell/__main__.py) llama a `main`.
-- [`shell/app.py`](../../shell/app.py) crea servicios, widgets, controllers, CSS y la ventana principal. `--install` registra la identidad XDG sin arrancar la barra.
+- [`shell/app.py`](../../shell/app.py) crea servicios, controllers, CSS y los adaptadores de Qt. No tiene ventana: la barra la dibuja Qt. `--install` registra la identidad XDG sin arrancar la barra.
 - [`shell/identity.py`](../../shell/identity.py) define `com.jugoo.Shell` y los títulos de superficie.
-- [`shell/layout.py`](../../shell/layout.py) define las zonas izquierda, centro y derecha de la barra.
+- [`shell/qt/qml/BarWindow.qml`](../../shell/qt/qml/BarWindow.qml) coloca los bloques de la barra.
 
 ### Servicios
 
@@ -33,11 +33,19 @@ Los servicios leen Linux, D-Bus, PipeWire o Hyprland. No deberían construir wid
 
 ### Widgets
 
-Los widgets convierten snapshots y eventos en GTK. Están agrupados por zona o función en [`shell/widgets/`](../../shell/widgets/).
+Lo que se ve es QML ([`shell/qt/qml/`](../../shell/qt/qml/)), salvo unos popups que siguen en GTK y se crean al abrirlos (calendario, memoria, multimedia, centro de control, apps ancladas). Esos están agrupados por zona o función en [`shell/widgets/`](../../shell/widgets/).
 
 ### Controllers
 
 Los controllers conectan eventos con acciones o popups. La lógica de interacción suele estar en [`shell/controllers/`](../../shell/controllers/), no en el servicio que obtiene el dato.
+
+### Anclas
+
+Un popup sale debajo de su bloque de la barra. QML manda el rectángulo de cada bloque (`layout`) y el host lo guarda en `shell.bar_anchors` (`BarAnchor`, en [`window_identity.py`](../../shell/window_identity.py)). No hay widgets ocultos detrás.
+
+### Memoria de las ventanas Qt
+
+[`shell/qt/runtime/memoria.py`](../../shell/qt/runtime/memoria.py) suelta los gráficos de las ventanas que llevan 30 s cerradas (unos 10 MB y 5 hilos cada una). Reabrir antes es inmediato; después cuesta lo mismo que la primera vez. La de las animaciones no se suelta nunca.
 
 ### Estado y eventos
 
@@ -58,10 +66,9 @@ no puede desenfocar por sí mismo el fondo del compositor.
 
 1. Un servicio descubre una fuente del sistema.
 2. El servicio devuelve un dataclass o snapshot.
-3. Un widget lee el snapshot en un timer o recibe un evento.
-4. El widget actualiza labels, clases CSS, iconos o ventanas.
-5. El CSS compilado desde el tema aplica color, espaciado, tamaño y estado visual.
+3. `QtBarHost` (o el adaptador de esa ventana) lo recoge por un evento o un timer y lo manda por el puente, solo si cambia algo visible.
+4. QML lo pinta con los colores del tema.
 
 ## Punto de entrada real de la barra propia
 
-`ShellApplication.__init__()` monta `StatsWidget(self.system_stats)` en `self.layout.right`; el monitor Radeon se configura desde el shell GTK.
+[`shell/qt/host/bar.py`](../../shell/qt/host/bar.py) reúne lo que muestra la barra y recibe sus clics; [`BarWindow.qml`](../../shell/qt/qml/BarWindow.qml) y `shell/qt/qml/bar/` la dibujan.

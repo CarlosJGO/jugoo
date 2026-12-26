@@ -33,7 +33,6 @@ from shell.servicios.notificaciones.notifications import (
     NotificationStore,
     parse_notification_actions,
 )
-from shell.widgets.notificaciones.notification_toast import NotificationToast
 from shell.widgets.notificaciones.notification_toast_manager import NotificationToastManager
 from shell.widgets.notificaciones.toast_presentation_queue import ToastPresentationQueue
 

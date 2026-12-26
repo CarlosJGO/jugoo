@@ -6,17 +6,17 @@
 /sys/class/hwmon/<dispositivo amdgpu>/*_input
         -> shell/servicios/sistema/system.py
         -> GpuStats
-        -> shell/widgets/barra/stats.py
-        -> FanIcon + tooltip GTK
-        -> shell/style.css
+        -> shell/controllers/stats.py (lee cada pocos segundos, tooltip)
+        -> shell/qt/host/bar.py
+        -> shell/qt/qml/bar/StatsBlock.qml
 ```
 
 ## Qué hace cada archivo
 
 - [`system.py`](../../shell/servicios/sistema/system.py): busca el hwmon cuyo `name` es `amdgpu`, elige `edge`, `junction` y `mem`, lee temperaturas en miligrados y obtiene la VRAM desde `/sys/class/drm/card*/device/mem_info_vram_*`.
-- [`stats.py`](../../shell/widgets/barra/stats.py): dibuja el ventilador con Cairo, decide si gira y compone el tooltip.
-- [`shell/config.py`](../../shell/config.py): controla intervalo de actualización y tamaño del icono.
-- [`shell/style.css`](../../shell/style.css): define `.stats-gpu-fan`, `.stats-gpu-fan-spinning` y los colores térmicos.
+- [`controllers/stats.py`](../../shell/controllers/stats.py): pide las lecturas y compone el tooltip.
+- [`StatsBlock.qml`](../../shell/qt/qml/bar/StatsBlock.qml): dibuja el ventilador, lo gira y le da el color térmico.
+- [`shell/config.py`](../../shell/config.py): controla el intervalo de actualización y los umbrales.
 
 ## Umbrales actuales
 
@@ -28,7 +28,7 @@ Los valores vivos están en `shell/config.py` y se editan en el apartado Estadí
 
 ## Cambiar el tooltip
 
-Edita `StatsWidget._gpu_tooltip()` en [`stats.py`](../../shell/widgets/barra/stats.py#L307-L318). El formato actual es:
+Edita `gpu_tooltip()` en [`controllers/stats.py`](../../shell/controllers/stats.py). El formato actual es:
 
 ```text
 <nombre>

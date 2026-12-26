@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import signal
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 import gi
@@ -13,29 +14,32 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gio", "2.0")
-gi.require_version("GtkLayerShell", "0.1")
 
-from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 from .config import (
     ACTIVE_THEME,
     HYPRLAND_THEME_EXPORT_PATH,
     PERSISTENT_WORKSPACES,
-    TOP_MARGIN,
 )
 from .controllers.applications import ApplicationsController
 from .controllers.ai_prompt import AiPromptController
 from .controllers.bar_retract import BarRetractController
+from .controllers.calendar import CalendarController
 from .controllers.control_center import ControlCenterController
 from .controllers.pickers import PickersController
 from .controllers.media import MediaController
+from .controllers.notifications import NotificationsController
+from .controllers.pinned_apps import PinnedAppsController
+from .controllers.power import PowerController
 from .controllers.settings import SettingsController
+from .controllers.stats import StatsController
 from .controllers.steam import SteamController
+from .controllers.tasks import TasksController
 from .controllers.volume_osd import VolumeOsdController
 from .controllers.workspace_interaction import WorkspaceInteractionController
 from .eventbus import EventBus
 from .identity import project_root
-from .layout import ShellLayout
 from .runtime_relaunch import collect_inherited_children
 from .runtime_paths import settings_path
 from .servicios.aplicaciones.applications import ApplicationsService
@@ -74,32 +78,14 @@ from .servicios.tareas.vigilancia.sesion import (
 )
 from .servicios.teclado.actividad import KeyboardActivityService
 from .settings.manager import SettingsManager
-from .widgets.barra.active_window import ActiveWindowWidget
-from .widgets.barra.bluetooth import BluetoothWidget
-from .widgets.barra.clock import ClockWidget
-from .widgets.barra.ethernet import EthernetWidget
-from .widgets.barra.wifi import WifiWidget
-from .widgets.barra.notifications import NotificationsWidget
-from .widgets.barra.pinned_apps import PinnedAppsWidget
-from .widgets.barra.power import PowerWidget
-from .widgets.barra.settings import SettingsWidget
-from .widgets.barra.stats import StatsWidget
-from .widgets.barra.tasks import TasksWidget
-from .widgets.barra.tray import SystemTrayWidget
-from .widgets.barra.workspace import WorkspaceWidget
-from .ui import ShellModuleGroup
-from .ui.starfield import StarfieldBackground
 from .ui.theme import ThemeManager
 from .window_identity import (
     APPLICATION_ID,
-    TITLE_BAR,
-    configure_toplevel,
+    BarAnchor,
     hyprland_cursor_position,
     init_window_identity,
     query_hyprland_monitors,
 )
-
-APP_ID = "shell"
 
 
 def _gdk_monitor() -> Gdk.Monitor | None:
@@ -113,12 +99,11 @@ def _gdk_monitor() -> Gdk.Monitor | None:
     return monitor
 
 
-class ShellApplication(Gtk.Window):
-    """Mounts modules and coordinates state updates without putting IPC in a widget."""
+class ShellApplication:
+    """Wires services to controllers. It draws nothing: the bar and most windows are Qt."""
 
     def __init__(self, application: Gtk.Application) -> None:
-        super().__init__(type=Gtk.WindowType.TOPLEVEL)
-        self.set_application(application)
+        self._application = application
         self.event_bus = EventBus(dispatch_on_main=True)
         root = project_root()
         self.theme_manager = ThemeManager(
@@ -169,115 +154,48 @@ class ShellApplication(Gtk.Window):
             self.theme_manager,
         )
 
-        self.set_name(APP_ID)
-        configure_toplevel(self, title=TITLE_BAR)
-        self.set_decorated(False)
-        # Layer-shell surfaces anchored to LEFT+RIGHT must remain resizable:
-        # with resizable=False GTK rejects the compositor-assigned width and
-        # falls back to the natural size, leaving the bar short of the edges.
-        self.set_resizable(True)
-        self._configure_layer_shell()
         self.theme_manager.start()
         # The TOML stays loaded as the base. color.mode, from settings, decides
         # whether a palette replaces its colors. Off restores that theme once.
         self.color_service = attach_color_service(self.event_bus, self.theme_manager)
-        self.connect("size-allocate", self._on_bar_allocated)
+        # Where each block of the Qt bar is; the popups open below them.
+        self.bar_anchors: defaultdict[str, BarAnchor] = defaultdict(BarAnchor)
+        anchors = self.bar_anchors
 
-        self.layout = ShellLayout()
-        monitor = _gdk_monitor()
-        if monitor is not None:
-            self.layout.set_size_request(monitor.get_geometry().width, -1)
-
-        # Starfield paints the void; layout modules sit as its child above the stars.
-        self._bar_host = StarfieldBackground(
-            self.event_bus,
-            corner_radius=0.0,
-            draw_rim=True,
-        )
-        self._bar_host.get_style_context().add_class("shell-bar-host")
-        self._bar_host.set_hexpand(True)
-        self._bar_host.set_halign(Gtk.Align.FILL)
-        self._bar_host.add(self.layout)
-
-        self._overlay = Gtk.Overlay()
-        self._overlay.set_hexpand(True)
-        self._overlay.set_halign(Gtk.Align.FILL)
-        if monitor is not None:
-            self._overlay.set_size_request(monitor.get_geometry().width, -1)
-        self._overlay.add(self._bar_host)
-        self.add(self._overlay)
-        if monitor is not None:
-            self.set_size_request(monitor.get_geometry().width, -1)
-
-        self.workspace_widget = WorkspaceWidget(self.event_bus)
-        self.layout.center.add(self.workspace_widget)
-
-        self.active_window_widget = ActiveWindowWidget(self.event_bus, self.media_service)
-        self.layout.left.set_halign(Gtk.Align.START)
-        self.layout.left.add(self.active_window_widget)
-
-        self.pinned_apps_widget = PinnedAppsWidget(
-            self.event_bus,
-            self,
-            on_radial_launcher=self.toggle_radial_launcher_from_bar,
-        )
-        self.layout.left.add(self.pinned_apps_widget)
         self.keyboard_cat = GatoTeclado(self.event_bus, self.hyprland.is_locked)
 
-        self.ethernet_widget = EthernetWidget(self.event_bus, self.network_service)
-        self.wifi_widget = WifiWidget(self.event_bus, self.network_service)
-        self.bluetooth_widget = BluetoothWidget(self.event_bus, self.bluetooth_service)
-        self.tray_widget = SystemTrayWidget(self.tray_service)
-        self.layout.right.add(self.tray_widget)
-        self.notifications_widget = NotificationsWidget(
+        self.notifications_controller = NotificationsController(
             self.event_bus,
             self.notification_service,
+            anchors["sound"],
             self,
-            self.audio_service,
         )
-        self.status_cluster = ShellModuleGroup(
-            "status-cluster",
-            self.notifications_widget,
-            self.ethernet_widget,
-            self.wifi_widget,
-            self.bluetooth_widget,
-        )
-        self.layout.right.add(self.status_cluster)
-        self.stats_widget = StatsWidget(self.system_stats, self, self.event_bus)
-        self.layout.right.add(self.stats_widget)
-        self.tasks_widget = TasksWidget(self.event_bus, self.tasks_service, self)
-        self.clock_widget = ClockWidget(self.event_bus, self.tasks_service)
-        self.datetime_cluster = ShellModuleGroup(
-            "datetime-cluster",
-            self.tasks_widget,
-            self.clock_widget,
-        )
-        self.layout.right.add(self.datetime_cluster)
-        self.settings_widget = SettingsWidget(self.toggle_settings)
-        self.layout.right.add(self.settings_widget)
-        self.power_widget = PowerWidget(self.power_service, self, self.event_bus)
-        self.layout.right.add(self.power_widget)
+        self.stats_controller = StatsController(self.system_stats, anchors["memory"], self)
+        self.tasks_controller = TasksController(self.event_bus, self)
+        self.calendar_controller = CalendarController(
+            self.event_bus, self.tasks_service, anchors["clock"], self)
+        self.pinned_apps_controller = PinnedAppsController(
+            self.event_bus, self.applications, self.hyprland, anchors["radial"], self)
+        self.power_controller = PowerController(self.power_service, self)
         self.control_center_controller = ControlCenterController(
             self.event_bus,
             self.network_service,
             self.bluetooth_service,
-            self.ethernet_widget,
-            self.bluetooth_widget,
-            self.power_widget,
+            anchors,
             self,
         )
 
         self.workspace_controller = WorkspaceInteractionController(
             self.event_bus,
             self.audio_service,
-            self.workspace_widget,
+            anchors,
             self,
         )
 
         self.media_controller = MediaController(
             self.event_bus,
             self.media_service,
-            self.active_window_widget,
+            anchors["media"],
             self,
         )
 
@@ -335,7 +253,7 @@ class ShellApplication(Gtk.Window):
             self.settings_manager,
             network=self.network_service,
             bluetooth=self.bluetooth_service,
-            on_power_action=self.power_widget._execute_action,
+            on_power_action=self.power_controller.execute,
             clipboard=self.clipboard_service,
             on_clipboard_select=self.pickers_controller.select_clipboard_entry,
             on_clipboard_prepare=self.pickers_controller.prepare_clipboard_open,
@@ -344,9 +262,9 @@ class ShellApplication(Gtk.Window):
             emoji_catalog=self.pickers_controller.emoji_catalog,
             emoji_recent=self.pickers_controller.emoji_recent,
             notifications=self.notification_service,
-            toast_manager=self.notifications_widget._toast_manager,
-            on_notification_activate=self.notifications_widget.activate_notification,
-            on_notification_app_blocked=self.notifications_widget.clear_toasts_for_app,
+            toast_manager=self.notifications_controller.toast_manager,
+            on_notification_activate=self.notifications_controller.open_app,
+            on_notification_app_blocked=self.notifications_controller.toast_manager.clear_for_app,
             enabled=True,
             theme_colors=self._qt_theme_colors,
         )
@@ -380,8 +298,10 @@ class ShellApplication(Gtk.Window):
         from .qt.host.crono import QtCronoWindow
         self.qt_center.crono = QtCronoWindow(self.qt_center, self.notification_service.post)
         from .qt.host.bar import QtBarHost
-        self.qt_bar = QtBarHost(self, self.qt_center)
+        self.qt_bar = QtBarHost(self, self.qt_center, _gdk_monitor())
         self.qt_center.bar = self.qt_bar
+        self.tray_service.set_listener(self._on_tray_changed)
+        self.tray_service.start()
         self.settings_manager.set_volume_osd_delay_hook(
             self.volume_osd_controller.set_hide_delay_ms
         )
@@ -405,8 +325,6 @@ class ShellApplication(Gtk.Window):
         self.qt_center.start()
         self.qt_bar.start()
         self._sync_keyboard_cat()
-
-        self.connect("destroy", self._on_destroy)
 
         self.applications.start()
         self.steam_games.start()
@@ -438,11 +356,15 @@ class ShellApplication(Gtk.Window):
         )
         GLib.timeout_add(2500, self._launch_startup_apps)
         GLib.timeout_add(3000, self._sync_aidyc_tasks_at_startup)
-        # The GTK window still owns the legacy modules used as popup anchors
-        # and service presenters, but Qt is the only desktop bar. Mapping this
-        # layer surface even briefly creates a visible stale bar on startup.
-        self.hide()
         GLib.timeout_add(120, self.pickers_controller.warm)
+
+    def get_application(self) -> Gtk.Application:
+        """The popups join it, so that Hyprland sees them as Jugoo."""
+        return self._application
+
+    def _on_tray_changed(self, items: tuple) -> None:
+        self.qt_bar.menu.sync(items)
+        self.qt_bar.changed()
 
     def _sync_aidyc_tasks_at_startup(self) -> bool:
         self.aidyc_tasks.sync()
@@ -502,7 +424,7 @@ class ShellApplication(Gtk.Window):
         self.bluetooth_service.remove_device(address)
 
     def toggle_notifications(self) -> None:
-        self.notifications_widget.toggle_popup()
+        self.notifications_controller.toggle_popup()
 
     def dismiss_popups_outside(self) -> None:
         """Hyprland mouse-release hook: close popups if the pointer is outside."""
@@ -513,7 +435,7 @@ class ShellApplication(Gtk.Window):
         self.qt_bar.menu.dismiss_outside()
 
     def toggle_session(self) -> None:
-        self.power_widget.toggle_menu()
+        self.control_center_controller.toggle_power_panel()
 
     def toggle_launcher(self) -> None:
         if self.qt_center.showing("search"):
@@ -549,8 +471,6 @@ class ShellApplication(Gtk.Window):
     def toggle_radial_launcher_from_bar(self) -> None:
         display = Gdk.Display.get_default()
         monitor = None
-        if display is not None and self.get_window() is not None:
-            monitor = display.get_monitor_at_window(self.get_window())
         bar = getattr(self, "qt_bar", None)
         if bar is not None and bar.ready and bar.geometry and display is not None:
             x, y, width, _height = bar.geometry
@@ -792,20 +712,6 @@ class ShellApplication(Gtk.Window):
         else:
             self.keyboard_activity.close()
 
-    def _configure_layer_shell(self) -> None:
-        GtkLayerShell.init_for_window(self)
-        GtkLayerShell.set_namespace(self, APP_ID)
-        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.TOP)
-        for edge in (
-            GtkLayerShell.Edge.TOP,
-            GtkLayerShell.Edge.LEFT,
-            GtkLayerShell.Edge.RIGHT,
-        ):
-            GtkLayerShell.set_anchor(self, edge, True)
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, TOP_MARGIN)
-        GtkLayerShell.auto_exclusive_zone_enable(self)
-        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
-
     def _apply_color_monitor(self, _manager: object, _definition: object, value: object) -> None:
         self.color_service.set_monitor(str(value or ""))
 
@@ -858,9 +764,6 @@ class ShellApplication(Gtk.Window):
             seconds = 2
         self.color_service.set_sample_interval(seconds)
 
-    def _on_bar_allocated(self, _widget: Gtk.Widget, allocation: Gdk.Rectangle) -> None:
-        self.color_service.set_bar_inset(int(allocation.height))
-
     def stop_watcher_processes(self) -> None:
         """Stop the children that would outlive this process (relaunch, SIGTERM).
 
@@ -874,10 +777,16 @@ class ShellApplication(Gtk.Window):
             except Exception as error:
                 print(f"shell: {type(service).__name__} did not close: {error}")
 
-    def _on_destroy(self, *_args) -> None:
+    def close(self) -> None:
         # No service may enqueue UI work once destruction starts.
         # Color closes first: it still needs the theme manager's restore path
         # only while alive, and it must drop THEME_CHANGED before the theme goes.
+        self.tray_service.set_listener(None)
+        self.tray_service.close()
+        self.notifications_controller.close()
+        self.stats_controller.close()
+        self.tasks_controller.close()
+        self.pinned_apps_controller.close_popup()
         self.qt_bar.close()
         detach_color_service(self.color_service)
         self.theme_manager.close()
@@ -950,8 +859,15 @@ class ShellGtkApplication(Gtk.Application):
         os.kill(os.getpid(), signal.SIGTERM)
         return False
 
+    def do_shutdown(self) -> None:
+        if self._shell_window is not None:
+            self._shell_window.close()
+        Gtk.Application.do_shutdown(self)
+
     def do_activate(self) -> None:
         if self._shell_window is None:
+            # No GTK window lives all the time: without this it would quit.
+            self.hold()
             self._shell_window = ShellApplication(self)
 
     def do_command_line(self, command_line: Gio.ApplicationCommandLine) -> int:

@@ -2,7 +2,7 @@
 
 | Término | Significado en este proyecto |
 | --- | --- |
-| Shell | La aplicación GTK propia que dibuja la barra y sus ventanas auxiliares. |
+| Shell | Jugoo: el proceso GTK con la lógica y el proceso Qt que dibuja la barra y las ventanas. |
 | Widget | Componente GTK que muestra o recibe interacción. |
 | Servicio | Componente que obtiene datos o ejecuta integración con el sistema. |
 | Controller | Componente que coordina eventos, widgets y popups. |
@@ -18,11 +18,10 @@ En el proyecto las llamamos **puertas**.
 | Nivel | Nombre |
 |--------|--------|
 | Nombre de familia (docs/código) | **puertas** |
-| Clase base | `PickerOverlay` |
 | Miembros | launcher/Search, clipboard, emoji |
 | Tipo técnico (Wayland/Hyprland) | **layers** (wlr-layer-shell), no ventanas normales |
 
-Por eso no las puedes mover: no pasan por el gestor de ventanas como un float/tiled. Están ancladas a bordes del monitor (`GtkLayerShell` en capa `OVERLAY`). Hyprland las ve como layers (`hyprctl layers`), con namespaces:
+Por eso no las puedes mover: no pasan por el gestor de ventanas como un float/tiled. Están ancladas a bordes del monitor (capa `OVERLAY`). Hyprland las ve como layers (`hyprctl layers`), con namespaces:
 
 - `shell-app-launcher`
 - `shell-clipboard-picker`

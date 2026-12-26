@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+
 import os
 
 import gi
@@ -25,7 +27,7 @@ from shell.servicios.red.network import (
 )
 from shell.servicios.red.network_hotspot import NM_802_11_MODE_AP, assemble_hotspot_snapshot
 from shell.widgets.centro_control.views import ControlCenterView
-from shell.widgets.barra.power import POWER_CONTROL_CENTER_REQUESTED
+from shell.window_identity import BarAnchor
 from shell.window_identity import TITLE_CONTROL_CENTER, TITLE_NETWORK_PANEL
 
 
@@ -392,8 +394,7 @@ def test_network_panel_popup_uses_network_view() -> None:
     shell = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
     service = NetworkService(EventBus())
     bluetooth = BluetoothService(EventBus())
-    anchor = Gtk.Button(label="Ethernet")
-    shell.add(anchor)
+    anchor = BarAnchor()
 
     popup = ControlCenterPopup(shell, service, bluetooth, view=ControlCenterView.NETWORK)
     assert popup.view is ControlCenterView.NETWORK
@@ -420,8 +421,7 @@ def test_full_control_center_popup_uses_full_view() -> None:
     shell = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
     service = NetworkService(EventBus())
     bluetooth = BluetoothService(EventBus())
-    anchor = Gtk.Button(label="Power")
-    shell.add(anchor)
+    anchor = BarAnchor()
 
     popup = ControlCenterPopup(shell, service, bluetooth, view=ControlCenterView.FULL)
     assert popup.view is ControlCenterView.FULL
@@ -443,25 +443,15 @@ def _make_controller_stub(*, network_visible: bool = False, full_visible: bool =
 
     opened = {"network": False, "full": False, "bluetooth": False}
 
-    class Widget:
-        def get_anchor_button(self):
-            return object()
-
     controller = ControlCenterController.__new__(ControlCenterController)
     controller._outside_click = type("Dismiss", (), {
         "install": lambda *args, **kwargs: None,
         "uninstall": lambda *args, **kwargs: None,
     })()
-    controller._ethernet_widget = Widget()
-    controller._bluetooth_widget = Widget()
-    controller._power_widget = type("Power", (), {
-        "close_menu": lambda *_args, **_kwargs: None,
-        "get_anchor_button": Widget().get_anchor_button,
-    })()
+    controller._anchors = defaultdict(BarAnchor)
     controller._shell_window = object()
     controller._event_bus = EventBus()
     controller._active_panel = None
-    controller._active_anchor = None
     controller._network_panel = type("PopupHandle", (), {
         "is_visible": lambda self: network_visible,
         "maybe": None,
@@ -493,10 +483,8 @@ def _make_controller_stub(*, network_visible: bool = False, full_visible: bool =
         "toggle_power_panel",
         "toggle_bluetooth_panel",
         "toggle_full_control_center",
+        "_toggle_panel",
         "_open_panel",
-        "_handle_network_panel_requested",
-        "_handle_bluetooth_panel_requested",
-        "_handle_full_control_center_requested",
     ):
         setattr(controller, name, getattr(ControlCenterController, name).__get__(controller))
     return controller, opened
@@ -512,34 +500,26 @@ def test_ethernet_click_opens_network_panel_only() -> None:
     shell = SimpleNamespace(qt_center=qt, ai_prompt_controller=Mock(), pickers_controller=Mock(),
                             steam_controller=Mock(), applications_controller=Mock())
     controller._shell_window = shell
-    with patch("shell.window_identity.anchor_button_geometry", return_value=AnchorButtonGeometry(100, 0, 26, 49, 113, 49)):
-        controller._handle_network_panel_requested()
+    with patch("shell.controllers.control_center.anchor_button_geometry", return_value=AnchorButtonGeometry(100, 0, 26, 49, 113, 49)):
+        controller.toggle_network_panel()
     qt.toggle.assert_called_once_with(view="network", anchor=dict(x=100, y=0, width=26, height=49))
     assert not opened["full"] and not opened["network"]  # No GTK panel is created.
     qt.current_view = "network"
     qt.is_visible = True
-    controller._handle_network_panel_requested()
+    controller.toggle_network_panel()
     qt.hide.assert_called_once()
     qt.is_visible = False
-    with patch("shell.window_identity.anchor_button_geometry", return_value=AnchorButtonGeometry(130, 0, 26, 49, 143, 49)):
-        controller._handle_bluetooth_panel_requested()
+    with patch("shell.controllers.control_center.anchor_button_geometry", return_value=AnchorButtonGeometry(130, 0, 26, 49, 143, 49)):
+        controller.toggle_bluetooth_panel()
     qt.toggle.assert_called_with(view="bluetooth", anchor=dict(x=130, y=0, width=26, height=49))
     assert not opened["bluetooth"]
 
 
-def test_power_right_click_event_opens_full_control_center() -> None:
+def test_power_right_click_opens_full_control_center() -> None:
     controller, opened = _make_controller_stub()
-    controller._handle_full_control_center_requested()
+    controller.toggle_full_control_center()
     assert opened["full"] is True
     assert opened["network"] is False
-
-
-def test_power_event_constant_is_registered() -> None:
-    bus = EventBus()
-    seen: list[object] = []
-    bus.subscribe(POWER_CONTROL_CENTER_REQUESTED, seen.append)
-    bus.emit(POWER_CONTROL_CENTER_REQUESTED, object())
-    assert seen
 
 
 if __name__ == "__main__":
@@ -558,6 +538,5 @@ if __name__ == "__main__":
     test_network_panel_popup_uses_network_view()
     test_full_control_center_popup_uses_full_view()
     test_ethernet_click_opens_network_panel_only()
-    test_power_right_click_event_opens_full_control_center()
-    test_power_event_constant_is_registered()
+    test_power_right_click_opens_full_control_center()
     print("control center network tests OK")

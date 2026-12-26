@@ -201,6 +201,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setObjectName("jugoo-qt-center")
             obj.setTitle(TITLE_QT_CENTER)
 
+    from .memoria import LiberadorDeVentanas
+    liberador = LiberadorDeVentanas([obj for obj in roots if isinstance(obj, QQuickWindow)], parent=app)  # noqa: F841
     espacios.start()
     app.aboutToQuit.connect(espacios.close)
     api.start()

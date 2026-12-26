@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from shell.models import FloatingClient
-from shell.servicios.escritorio.bar_retract import compute_bar_retract_px, step_retract_px
+from shell.servicios.escritorio.bar_retract import compute_bar_retract_px
 from shell.servicios.escritorio.hyprland import HyprlandService
 
 
@@ -102,12 +102,6 @@ def test_horizontal_miss_does_not_retract() -> None:
         )
         == 0
     )
-
-
-def test_step_retract_eases_toward_target() -> None:
-    mid = step_retract_px(current=0.0, target=40.0)
-    assert 0.0 < mid < 40.0
-    assert step_retract_px(current=39.8, target=40.0) == 40.0
 
 
 def test_floating_clients_from_raw_filters() -> None:
@@ -223,7 +217,6 @@ if __name__ == "__main__":
     test_full_push_retracts_entire_bar()
     test_ignores_shell_and_fullscreen()
     test_horizontal_miss_does_not_retract()
-    test_step_retract_eases_toward_target()
     test_floating_clients_from_raw_filters()
     test_fullscreen_workspaces_ignore_maximize()
     test_bar_monitor_fullscreen_follows_visible_workspace()

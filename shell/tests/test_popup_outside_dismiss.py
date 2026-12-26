@@ -8,7 +8,7 @@ import gi
 
 gi.require_version("GLib", "2.0")
 
-from shell.popup_handle import PopupOutsideDismiss
+from shell.popup_handle import PopupOutsideDismiss, dismiss_open_popups_if_pointer_outside
 
 
 class _FakeEventBus:
@@ -106,7 +106,7 @@ def test_shell_click_outside_closes() -> None:
     closed, dismiss = _install_dismiss(PopupOutsideDismiss())
 
     with mock.patch("shell.popup_handle.pointer_inside_widget", return_value=False):
-        dismiss.on_shell_bar_button_press(1)
+        dismiss_open_popups_if_pointer_outside()
 
     assert closed == [True]
     assert dismiss._popup is None
@@ -116,7 +116,7 @@ def test_shell_click_on_popup_keeps_open() -> None:
     closed, dismiss = _install_dismiss(PopupOutsideDismiss())
 
     with mock.patch("shell.popup_handle.pointer_inside_widget", return_value=True):
-        dismiss.on_shell_bar_button_press(1)
+        dismiss_open_popups_if_pointer_outside()
 
     assert closed == []
     assert dismiss._popup is not None
@@ -159,7 +159,7 @@ def test_suspend_blocks_shell_click_dismiss() -> None:
     dismiss.suspend()
 
     with mock.patch("shell.popup_handle.pointer_inside_widget", return_value=False):
-        dismiss.on_shell_bar_button_press(1)
+        dismiss_open_popups_if_pointer_outside()
 
     assert closed == []
     assert dismiss._popup is not None

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from shell.widgets.barra.clock import ClockWidget
+from shell.config import CLOCK_TIME_FORMAT
 
 
 def test_clock_time_uses_12h_with_am_pm() -> None:
-    assert ClockWidget._format_time(datetime(2024, 1, 1, 13, 5)) == "01:05 PM"
-    assert ClockWidget._format_time(datetime(2024, 1, 1, 0, 7)) == "12:07 AM"
+    assert datetime(2024, 1, 1, 13, 5).strftime(CLOCK_TIME_FORMAT) == "01:05 PM"
+    assert datetime(2024, 1, 1, 0, 7).strftime(CLOCK_TIME_FORMAT) == "12:07 AM"
