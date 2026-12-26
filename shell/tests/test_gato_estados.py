@@ -14,7 +14,7 @@ from shell.eventbus import EventBus
 from shell.servicios.teclado import gato as modulo_gato
 from shell.servicios.teclado import gatos, senales
 from shell.servicios.teclado.actividad import BTN_LEFT, KEY_PRESS, KEY_RELEASE, KEY_RESET, KEYBOARD_ACTIVITY
-from shell.servicios.teclado.animacion import DESPEDIDA_HASTA, TECLEO_SIGUE, Animador
+from shell.servicios.teclado.animacion import DESPEDIDA_HASTA, TECLEO_SIGUE, TRANSICION, Animador
 from shell.servicios.teclado.gato import GatoTeclado
 from shell.servicios.teclado.gatos import (
     BAILAR, CAMINAR, CARICIA, DESPEDIR, ESTADOS, IDLE, PENSAR, SALUDAR, TECLEAR,
@@ -39,7 +39,7 @@ def _crear(carpeta: Path, **cuantos: int) -> Path:
 @pytest.fixture
 def completo(tmp_path):
     return cargar_gato(_crear(tmp_path / "completo", idle=2, teclear=4, saludar=2, despedir=3,
-                              pensar=2, caricia=2, caminar=4, bailar=4))
+                              pensar=2, caricia=2, caminar=7, bailar=4))
 
 
 @pytest.fixture
@@ -201,6 +201,7 @@ def control(tmp_path, monkeypatch):
     """Two cats, one with every state, and no real D-Bus or browser."""
     monkeypatch.setattr(gatos, "cats_root", lambda: tmp_path)
     monkeypatch.setattr(config, "KEYBOARD_CAT_STYLE", "completo")
+    monkeypatch.setattr(config, "KEYBOARD_CAT_WALK_ENABLED", False)
     monkeypatch.setattr(AvisoSesion, "activar", Mock())
     monkeypatch.setattr(VigiaIA, "activar", Mock())
     _crear(tmp_path / "completo", **{estado: 3 for estado in ESTADOS})
@@ -271,6 +272,88 @@ def test_walks_only_when_nothing_else_happens(control):
     gato.musica(False)
     gato._parar("_paseo_id"); gato._pasear()
     assert gato.animador.estado == CAMINAR
+
+
+def test_a_walk_along_the_bar_lasts_whole_rounds_and_nothing_else_happens(completo):
+    a = Animador(completo)
+    a.musica = a.pensando = True
+    # 2.5 s at 80 px/s: six rounds of four frames, and three to change shape at each end.
+    ms = a.viajar(200, 0)
+    assert ms == a.viaje == 360 + 2880 + 360 and a.pose == 360
+    a.tecla(10)
+    assert not a.disparar(CARICIA, 20) and not a.disparar(SALUDAR, 20) and not a.viajar(50, 20)
+    ida, bucle = [1, 2, 3], [4, 5, 6, 7]
+    assert [_ver(a, t)[0] for t in range(0, ms, 120)] == [f"caminar/{n}" for n in ida + bucle * 6 + ida[::-1]]
+    assert _ver(a, ms - 1) == ("caminar/1", 1)
+    assert a.actualizar(ms)[0].parent.name == "teclear" and not a.viaje
+    a.viajar(200, 5000)
+    assert a.disparar(DESPEDIR, 5100) and not a.viaje
+
+
+def test_walking_on_the_spot_changes_shape_and_back_too(completo):
+    a = Animador(completo)
+    a.disparar(CAMINAR, 0)
+    vistos = [_ver(a, t)[0][-1] for t in range(0, a.duracion(CAMINAR), 160)]
+    assert vistos == list("123" + "4567" * 4 + "321")
+    assert _ver(a, a.duracion(CAMINAR))[0] == "idle/1"
+
+
+def test_a_cat_with_few_walking_frames_has_no_change_of_shape(tmp_path):
+    a = Animador(cargar_gato(_crear(tmp_path / "corto", idle=1, caminar=3)))
+    assert a.viajar(20, 0) == 360 and a.pose == 0
+    assert [_ver(a, t)[0][-1] for t in (0, 120, 240)] == list("123")
+
+
+def test_it_turns_around_once_it_no_longer_looks_like_resting(control, completo, monkeypatch):
+    gato, reloj = control.gato, [0]
+    gato.animador.cambiar_gato(completo)
+    monkeypatch.setattr(modulo_gato, "_ahora", lambda: reloj[0])
+    assert gato.pasear(20) and gato.viaje == 1200
+    girado = []
+    for reloj[0] in range(0, 1201, 120):
+        gato.actualizar()
+        girado.append(gato.girado)
+    assert girado == [False] + [True] * 8 + [False] * 2
+
+
+def test_every_shipped_cat_changes_shape_to_walk():
+    for nombre in available_cats():
+        assert len(cargar_gato(cats_root() / nombre).estados[CAMINAR]) >= TRANSICION + 4, nombre
+
+
+def test_a_walk_needs_someone_watching_and_a_cat_that_knows(control, tmp_path):
+    gato = control.gato
+    gato.quieto(True)
+    assert not gato.pasear(100)
+    gato.quieto(False)
+    assert gato.pasear(100) and gato.viaje
+    gato.activar(False)
+    assert not gato.viaje and not gato.pasear(100)
+    assert not Animador(cargar_gato(tmp_path / "simple")).viajar(100, 0)
+
+
+def test_the_cat_only_changes_when_it_arrives(control, monkeypatch):
+    gato, reloj = control.gato, [0]
+    monkeypatch.setattr(modulo_gato, "_ahora", lambda: reloj[0])
+    antes = gato.gato.carpeta
+    ms = gato.animador.viajar(100, 0)
+    gato.actualizar()
+    gato.rotar()
+    assert gato.gato.carpeta == antes
+    reloj[0] = ms
+    gato.actualizar()
+    assert gato.gato.carpeta != antes and not gato.viaje
+
+
+def test_the_bar_decides_the_walks_while_they_are_on(control, monkeypatch):
+    control = control.gato
+    monkeypatch.setattr(config, "KEYBOARD_CAT_WALK_ENABLED", True)
+    monkeypatch.setattr(config, "KEYBOARD_CAT_WALK_MINUTES", 7)
+    control.activar(True)
+    assert control.minutos_paseo == 7 and not control._paseo_id
+    monkeypatch.setattr(config, "KEYBOARD_CAT_WALK_ENABLED", False)
+    control.activar(True)
+    assert control.minutos_paseo == 0 and control._paseo_id
 
 
 def test_thinks_until_every_reason_is_over(control):

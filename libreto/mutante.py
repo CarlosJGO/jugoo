@@ -118,4 +118,16 @@ class Mutante(Gato):
                 nota(200 if solo else 26, -14, (LIMA, '#F5B8FF', '#5CE6A8', '#FFD23F')[k], K))
         return [q(i) for i in range(8)]
 
+    def transformar(self):              # hierve, se queda en una masa llena de ojos y le brotan los tentáculos
+        def masa(d, *c): return P(d, 'url(#b)', K, 10)+''.join(c)
+        ojito = lambda x, y, r, a, b: C(x, y, r, r, '#fff', K, 7)+C(x+a, y+b, 5.5, 5.5, K)
+        burbujas = lambda *l: ''.join(C(x, y, r, r, LIMA, K, 5) for x, y, r in l)
+        sesos = lambda x, y, s, g: G(f'translate({x} {y}) rotate({g}) scale({s}) translate(-148 -60)', O('4'))
+        boca = lambda x, y: P(f'M{x-34} {y} Q{x} {y+12} {x+34} {y} Q{x+28} {y+30} {x} {y+30} Q{x-28} {y+30} {x-34} {y} Z', '#8E0F3C', K, 7)+P(f'M{x-20} {y+5} l7 13 l8 -10 Z M{x+8} {y+8} l8 11 l6 -13 Z', '#fff')
+        brote = lambda x, a, h: linea(f'M{x} 176 C{x+a*.4:.0f} {186} {x+a:.0f} {200-h} {x+a} {206-h} q{9 if a > 0 else -9} 6 {16 if a > 0 else -16} -5', TENT, K, 20, 14)
+        uno = self.gato(ojo='abierto', boca='dientes', mira=(6, 4), ceb=(1.12, 1.3), y=4, cola=dict(t='grita', v=-.6))
+        dos = masa('M34 210 C2 170 44 146 48 112 C54 66 104 78 130 50 C160 20 210 34 222 66 C262 58 304 84 292 124 C330 140 340 186 318 210 Z', sesos(166, 42, .8, 8), globo(104, 124, 33, (6, -4), 20), ojito(188, 92, 18, 4, -3), ojito(246, 122, 15, -3, 4), ojito(286, 172, 14, 3, 3), boca(184, 146))
+        tres = brote(110, -52, 0)+brote(150, -20, 0)+brote(200, 22, 0)+brote(244, 54, 0)+masa('M70 150 C56 104 96 78 134 74 C160 44 232 40 262 78 C296 104 292 164 248 176 C200 190 92 192 70 150 Z', sesos(204, 52, .7, 4), globo(188, 104, 27, (7, 0), 0), ojito(236, 98, 14, 4, 0), ojito(262, 128, 12, 3, 0), ojito(112, 128, 12, 3, 0), boca(204, 136))
+        cola = linea('M84 140 C50 136 38 110 48 78', '#E0709A', K, 13, 13)+G('translate(48 62) rotate(-10) scale(.95)', self.cabecita('grita'))
+        return [self.svg(uno, burbujas((26, 96, 12), (52, 40, 9), (262, 10, 10))), self.svg(self.cola('grita', 1, s=.9), dos, burbujas((30, 86, 11), (70, 40, 8), (300, 40, 10))), self.svg(cola, tres, burbujas((318, 120, 9)))]
 if __name__ == '__main__': Mutante.principal()

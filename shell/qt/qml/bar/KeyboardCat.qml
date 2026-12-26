@@ -8,6 +8,8 @@ Item {
     // Part of a typing frame above the bar floor (each cat sends its own).
     property real floor: 207 / 299
     property real imageSize: 51
+    // The frames look to the right.
+    property bool mirrored: false
     // Visible height of this cat's tallest frame, in widths: a tall cat shrinks
     // to fit a short bar, by the same amount in every state.
     property real tall: 207 / 360
@@ -156,6 +158,7 @@ Item {
                        - paintedHeight * (root.typing ? root.floor : 1)
         transformOrigin: Item.Bottom
         source: root.source
+        mirror: root.mirrored
         sourceSize.width: root.imageSize * 2
         sourceSize.height: root.imageSize * 2
         fillMode: Image.PreserveAspectFit

@@ -49,6 +49,13 @@ RITMOS = {
     CARICIA: Ritmo(300, minimo=1_500),
     DESPEDIR: Ritmo(320, minimo=1_200),
 }
+# De paseo por la barra va más ligero que caminando en el sitio.
+PASO_VIAJE = 120
+VELOCIDAD_VIAJE = 80  # px por segundo
+# Los primeros cuadros de ``caminar`` lo llevan de reposo a caminar: se ven una
+# vez al empezar y, al revés, al parar. Los demás son el bucle.
+TRANSICION = 3
+
 # Tras despedirse se queda en el último cuadro mientras el equipo se apaga; si
 # al final no se apaga, vuelve solo.
 DESPEDIDA_HASTA = 15_000
@@ -76,6 +83,7 @@ class Animador:
         self._tecleo_hasta: float = -1
         self._puntual = ""
         self._puntual_desde = 0
+        self._viaje = 0  # ms que dura el paseo por la barra en curso
 
     def cambiar_gato(self, gato: Gato) -> None:
         """Otro gato en la misma situación: sigue haciendo lo mismo si sabe."""
@@ -104,31 +112,74 @@ class Animador:
         if estado not in UNA_VEZ or not self.gato.tiene(estado):
             return False
         actual = self._puntual_vigente(ahora)
+        if self._viaje and estado != DESPEDIR:
+            return False
         if actual == DESPEDIR or (actual and PRIORIDAD.index(actual) < PRIORIDAD.index(estado)):
             return False
-        self._puntual, self._puntual_desde = estado, ahora
+        self._puntual, self._puntual_desde, self._viaje = estado, ahora, 0
         return True
+
+    def viajar(self, distancia: float, ahora: int) -> int:
+        """Camina ``distancia`` px por la barra: vueltas enteras, para no acabar
+        a media zancada. Hasta que llega no hace otra cosa, salvo despedirse.
+        Devuelve lo que tarda, o 0 si ahora no puede."""
+        if self._viaje or not self.disparar(CAMINAR, ahora):
+            return 0
+        vuelta = len(self._marcha()[1]) * PASO_VIAJE
+        self._viaje = 2 * self.pose + vuelta * max(1, math.ceil(distancia * 1000 / VELOCIDAD_VIAJE / vuelta))
+        return self._viaje
+
+    @property
+    def viaje(self) -> int:
+        return self._viaje
+
+    def _marcha(self) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
+        """Los cuadros de transformarse y los de caminar en bucle."""
+        lista = self.gato.estados.get(CAMINAR, ())
+        corte = TRANSICION if len(lista) > TRANSICION else 0
+        return lista[:corte], lista[corte:]
+
+    @property
+    def pose(self) -> int:
+        """Los ms que pasa sin moverse del sitio al empezar un paseo, y al acabarlo."""
+        return len(self._marcha()[0]) * PASO_VIAJE
+
+    def _paso(self, pasado: int, total: int, ms: int) -> int:
+        """Qué cuadro de ``caminar`` toca: transformarse, vueltas y destransformarse."""
+        ida, bucle = map(len, self._marcha())
+        paso, quedan = pasado // ms, (total - 1 - pasado) // ms
+        if min(paso, quedan) < ida:
+            return min(paso, quedan)
+        return ida + (paso - ida) % bucle
 
     def cancelar(self) -> None:
         """Corta el saludo, la despedida, la caricia o el paseo en curso."""
         self._puntual = ""
+        self._viaje = 0
 
     def duracion(self, estado: str) -> int:
         """Lo que tarda en verse entero un estado de una vez."""
         ritmo = RITMOS[estado]
-        vuelta = len(self.gato.estados.get(estado, ())) * ritmo.ms
-        return vuelta * max(1, math.ceil(ritmo.minimo / vuelta)) if vuelta else 0
+        extra, cuadros = 0, len(self.gato.estados.get(estado, ()))
+        if estado == CAMINAR:
+            ida, bucle = self._marcha()
+            extra, cuadros = 2 * len(ida) * ritmo.ms, len(bucle)
+        vuelta = cuadros * ritmo.ms
+        return extra + vuelta * max(1, math.ceil(ritmo.minimo / vuelta)) if vuelta else 0
 
     # —— lo que se ve ——
     def _puntual_vigente(self, ahora: int) -> str:
         if self._puntual:
-            fin = DESPEDIDA_HASTA if self._puntual == DESPEDIR else self.duracion(self._puntual)
+            fin = DESPEDIDA_HASTA if self._puntual == DESPEDIR else self._viaje or self.duracion(self._puntual)
             if not self.gato.tiene(self._puntual) or ahora - self._puntual_desde >= fin:
                 self._puntual = ""
+                self._viaje = 0
         return self._puntual
 
     def _elegir(self, ahora: int) -> str:
         activos = {self._puntual_vigente(ahora), IDLE}
+        if self._viaje:
+            return CAMINAR
         if ahora < self._tecleo_hasta:
             activos.add(TECLEAR)
         if self.pensando:
@@ -153,7 +204,12 @@ class Animador:
             pasado = ahora - self._puntual_desde
             if estado == DESPEDIR and pasado >= self.duracion(estado):
                 return lista[-1], DESPEDIDA_HASTA - pasado
-            return lista[pasado // ritmo.ms % len(lista)], ritmo.ms - pasado % ritmo.ms
+            paso = PASO_VIAJE if self._viaje else ritmo.ms
+            if estado == CAMINAR:
+                cual = self._paso(pasado, self._viaje or self.duracion(estado), paso)
+            else:
+                cual = pasado // paso % len(lista)
+            return lista[cual], paso - pasado % paso
         if len(lista) == 1 or self.quieto:
             return lista[0], None
         if estado == BAILAR and self.pulso is not None:

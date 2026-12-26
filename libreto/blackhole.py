@@ -144,4 +144,13 @@ class Blackhole(Gato):
             return self.cuadro(chispas((30, 8, 13, CREMA), (318, 8, 13, ORO)) if d > 0 else nota(20, 2, '#FF6FA8', INDIGO)+nota(304, 2, ORO, INDIGO), ojo='feliz', boca='abierta', rubor=True, y=-12, inclina=d*13, fase=f, cola=d, izq=(self.alza+10, -4), der=(self.alza+10, 4))
         return [q(i) for i in range(8)]
 
+    def transformar(self):              # el planetita pasa cerca y su gravedad lo estira como un espagueti
+        def planeta(x, y, s=1): return G(f'translate({x} {y}) scale({s})', brillo(0, 0, 34), C(0, 0, 15, 15, '#5CC8FF', INDIGO, 6), C(-5, -5, 4.5, 3.5, '#E8FBFF'), P('M-23 6 Q2 15 23 -7', s=ORO, w=5))
+        anchos = (24, 19.5, 15, 10.5, 6, 2.5)
+        fideo = lambda ds: ''.join(P(d, s=c, w=w+g) for c, w in zip(TONOS, anchos) for d, g in ds)+''.join(P(d, s=K, w=g) for d, g in ds)
+        cab = lambda x, y, g, sx, sy, o, b: G(f'translate({x} {y}) rotate({g}) scale({sx} {sy}) translate({-CX} -112)', disco(-1, -9), self.cabeza(o, b, (8, -4), False), disco(1, -9))
+        largo = fideo([('M18 190 C40 150 70 214 104 176 C130 146 150 150 190 118', 34), ('M18 190 C6 176 4 160 14 146', 5)])
+        return [self.svg(self.figura(ojo='grande', boca='o', mira=(8, -5), giro=6, x=8, y=-4, der=14), planeta(334, -18, 1.25)),
+            self.svg(largo, estrella(14, 136, 14, CREMA), cab(236, 88, -32, .98, .6, 'grande', 'o'), planeta(338, 8, 1.15)),
+            self.svg(fideo([('M52 192 L84 140', 13), ('M92 196 L112 140', 13), ('M196 140 L238 188', 13), ('M176 140 L206 196', 13), ('M84 136 C120 118 160 122 206 126', 40), ('M76 130 C40 130 30 112 26 84', 5)]), estrella(26, 74, 15, CREMA), cab(238, 84, -10, .74, .56, 'abierto', 'abierta'), planeta(338, 62))]
 if __name__ == '__main__': Blackhole.principal()

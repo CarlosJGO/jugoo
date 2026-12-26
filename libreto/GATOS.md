@@ -29,7 +29,7 @@ class MiGato(Gato):
     def palma(self, lado, alza, giro): ...        # pata levantada; gira desde el codo y llega al suelo (y ≥ 214)
     def cabeza(self, ojo, boca, mira, rubor): ... # ojo: calma abierto grande feliz cerrado · boca: w feliz abierta o
     # opcional: detras(**p) y delante(**p), lo que rodea la cabeza (disco, aura, sombrero)
-    # opcional: saludar(), despedir()… devuelven la lista de cuadros
+    # opcional: saludar(), despedir()… devuelven la lista de cuadros; caminar() solo el bucle, y transformar() los 3 de antes
 if __name__ == '__main__': MiGato.principal()
 ```
 
@@ -46,18 +46,19 @@ Los tiempos están en `RITMOS` (`servicios/teclado/animacion.py`), iguales para 
 | despedir | 6-7 | 320 ms | una vez, y **se queda en el último** mientras se apaga: tiene que valer como imagen fija. Al apagar hay 4 s como mucho |
 | pensar | 6-8 | 500 ms | **un bucle sin final** (lo pidió el usuario): algo que gira o va en ola. Nunca «da con la idea», porque no se sabe cuánto dura |
 | caricia | 4 o 6 | 300 ms | con 4, dos vueltas (mínimo 1,5 s); con 6 se ve una vez y puede contar una historia |
-| caminar | 8 o 16 | 160 ms | de cuerpo entero y mirando a la derecha; con 8, dos vueltas (mínimo 2,5 s); con 16, una, y cabe transformarse y volver. El de serie es de frente: sirve, pero queda más pobre |
+| caminar | 3 + 4 u 8 | 160 ms en su sitio, 120 ms de paseo por la barra | **los 3 primeros son la transformación** de reposo a caminar (`transformar()`); el bucle empieza en el 4 y, al parar, los 3 se ven al revés: no hay que dibujar la vuelta. El bucle, de cuerpo entero y mirando a la derecha; da vueltas enteras hasta llegar, y hacia la izquierda se refleja solo. El de serie es de frente: sirve, pero queda más pobre |
 | bailar | 4 u 8 | 2 cuadros por golpe | pares = golpe, arriba; impares = agachado. El balanceo lo añade el QML |
 
 ## Para que quede bien
 
 - **Se ve a 51 px de ancho.** Decide la columna derecha de la hoja, no el dibujo grande. Cambian de verdad: ojos, boca abierta, patas levantadas, giro de la cabeza y algo que aparece encima. No se ven: pupilas que se mueven 3 px, detalles de menos de 6 px.
 - **Una idea por gato**, sacada de lo que es, y que se repita en varios estados (el agujero negro nace de un punto, se traga una estrella y al irse cae en sí mismo). Eso es lo que lo distingue de las coreografías de serie.
-- **Que no salgan del mismo molde.** Antes de dibujar, escribir en una frase el truco de cada estado y compararlo con los que ya hay. Cogidos: *caricia*: arde (serafín), muerde (demonio), se descoloca y acaba en corazón (bauhaus), se aplasta y se estira (blanco), cortocircuito y motor (ciborg), cosquillas panza arriba (morado), contagia la mano (mutante). *Bailar*: hula-hoop, bongos, robot con láseres, ecualizador, dúo con la cola, concierto de metal. *Caminar*: cuatro patas, juguete con ruedas, botes, patas de araña, sobre un planeta, tentáculos, volar. *Despedir*: infierno, metal fundido con el pulgar, charco, constelación, tres formas, el ojo olvidado.
+- **Que no salgan del mismo molde.** Antes de dibujar, escribir en una frase el truco de cada estado y compararlo con los que ya hay. Cogidos: *caricia*: arde (serafín), muerde (demonio), se descoloca y acaba en corazón (bauhaus), se aplasta y se estira (blanco), cortocircuito y motor (ciborg), cosquillas panza arriba (morado), contagia la mano (mutante). *Bailar*: hula-hoop, bongos, robot con láseres, ecualizador, dúo con la cola, concierto de metal. *Caminar*: cuatro patas, juguete con ruedas, botes, patas de araña, sobre un planeta, tentáculos, volar. *Transformarse*: rayo que lo absorbe (alien), catalejo con ruedas (bauhaus), espagueti (blackhole), bola de masa (blanco), patas que lo izan (ciborg), envuelto en sus alas (demonio), bajo el sombrero (explorador), bíceps y salto (luchador), siesta en un planeta (morado), masa de ojos (mutante), estallido de luz (serafín). *Despedir*: infierno, metal fundido con el pulgar, charco, constelación, tres formas, el ojo olvidado.
 - **Lienzo**: 360×207 en idle/1; en los demás 360×262 (`TOP` = 55 de aire arriba). El suelo es el borde de abajo. Más alto que eso encoge al gato en barras bajas.
 - **Bordes**: dentro del marco se ve más o menos de x = -13 a 369. La palma izquierda es lo que antes se sale: giros de -7 a 17, no simétricos.
 - **Bucles**: usar `i/n` para que el último cuadro enlace con el primero. Lo que gira en un aro no puede avanzar más de medio hueco por cuadro o parece que va al revés; una marca más grande que las demás lo evita.
 - **Caminar**: la pata va hacia delante en el aire y hacia atrás apoyada (al revés parece que patina), y el suelo se mueve a la velocidad de la pata apoyada. Las cuatro patas, desfasadas un cuarto de vuelta.
+- **Transformarse**: `transformar(self)` devuelve justo 3 cuadros. El 1 parte del gato en reposo, el 2 es el truco y el 3 ya es casi el que camina, con algo de rebote. No se mueve del sitio mientras tanto. Hacia la izquierda se refleja a partir del 2, así que ese tiene que ser el que menos se parezca al reposo: tapa el giro. `dentro(cuadro)` saca el dibujo de un cuadro hecho y `aplasta(sx, sy, …)` lo deforma desde el suelo: el 3 suele salir de `self.caminar()[0]`.
 - **Contornos de varias capas**: `capas([d1, d2…], colores, relleno)` pinta todas las formas capa a capa y salen fundidas en una silueta, sin costuras.
 - **Al flotar** (nacer, irse, volar) usar solo cabeza y cola: el cuerpo termina en una base plana.
 - **Solo SVG sencillo**: Qt no pinta bien filtros, máscaras ni recortes; `revisar` avisa. Para el brillo, degradado radial.

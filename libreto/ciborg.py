@@ -127,4 +127,13 @@ class Ciborg(Gato):
             return self.svg(fondo, self.gato(pi=None, pd=None, carne=('feliz', 'abierto', 'feliz', 'loco')[k], chapa='destello' if k % 2 else 'mira', boca='abierta' if k % 2 else 'dientes', x=d*13, y=-10, mira=(8*d, 0), luz=CIAN, cola=d), rayo(*((372, 20), (372, 90), (372, -20), (372, 60))[k], cs[k]), brazo(-1, d > 0), brazo(1, d < 0))
         return [q(i) for i in range(8)]
 
+    def transformar(self):              # se le abre la espalda, salen las patas de araña y lo levantan en vilo
+        def pata(l, x0, y0, rx, ry, px, py, lejos=False):
+            c, w = ('#5D688C', 11) if lejos else ('#AEBBD2', 15); X = lambda a: 172+l*a
+            return capas(f'M{X(x0)} {y0} L{X(rx)} {ry} L{X(px)} {py}', [(K, w+11), (c, w)])+C(X(rx), ry, 10, 10, CIAN, K, 6)+P(f'M{X(px)-10} {py-8} L{X(px)} {py+10} L{X(px)+10} {py-8} Z', K, K, 5)
+        dos = lambda *a, **k: pata(-1, *a, **k)+pata(1, *a, **k)
+        todo = lambda s, y, **p: G(f'translate(172 {y}) scale({s}) translate(-172 -120)', self.gato(cola=None, **p))
+        return [self.svg(dos(80, 150, 150, 22, 168, 96), humo(30, 150, .8), humo(312, 146, .8), self.gato(y=-4, carne='loco', chapa='alerta', boca='o', cola=None)),
+            self.svg(dos(60, 120, 120, 4, 134, 198, lejos=True), dos(70, 130, 152, 30, 168, 198), todo(.8, 88, carne='loco', chapa='alerta', boca='o', pi=-6, pd=-6)),
+            self.svg(dos(40, 110, 96, 10, 92, 198, lejos=True), dos(50, 120, 134, 26, 140, 198), todo(.68, 74, carne='abierto', chapa='mira', boca='dientes', mira=(8, 0), luz=CIAN, pi=-10, pd=-10))]
 if __name__ == '__main__': Ciborg.principal()

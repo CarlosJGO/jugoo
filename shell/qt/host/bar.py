@@ -213,7 +213,8 @@ class QtBarHost:
         cat = self.shell.keyboard_cat
         return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat.tecleando, "dance": self._cat_dances(),
                 "floor": cat.gato.suelo, "tall": cat.gato.alto, "source": cat.cuadro.as_uri() if cat.cuadro else "",
-                "paw": zarpa(cat.gato.carpeta)}
+                "paw": zarpa(cat.gato.carpeta), "walk": cat.viaje, "walk_pose": cat.pose, "walk_turned": cat.girado,
+                "walk_minutes": cat.minutos_paseo}
 
     def _cat_dances(self):
         """Only with music, and never behind a fullscreen window."""
@@ -432,6 +433,8 @@ class QtBarHost:
                 self._greeted = True
                 self.shell.keyboard_cat.saludar()
             return {"ok": True}
+        if kind == "walk":
+            return {"ok": self.shell.keyboard_cat.pasear(payload["distance"])}
         key = str(payload.get("target", ""))
         if kind == "dock":
             snapshot = self.shell.hyprland.snapshot

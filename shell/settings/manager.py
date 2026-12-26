@@ -253,6 +253,8 @@ class SettingsManager:
         self._hooks["popups.volume_osd_hide_ms"] = self._apply_volume_osd
         self._hooks["widgets.workspace_accent_colors_json"] = self._apply_workspace_accents
         self._hooks["barra.keyboard_cat_enabled"] = self._apply_keyboard_cat
+        self._hooks["barra.keyboard_cat_walk_enabled"] = self._apply_keyboard_cat
+        self._hooks["barra.keyboard_cat_walk_minutes"] = self._apply_keyboard_cat
         self._hooks["barra.keyboard_cat_style"] = self._apply_keyboard_cat
         self._hooks["barra.keyboard_cat_rotation"] = self._apply_keyboard_cat
         self._hooks["barra.keyboard_cat_rotation_minutes"] = self._apply_keyboard_cat

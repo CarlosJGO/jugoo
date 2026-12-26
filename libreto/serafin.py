@@ -139,7 +139,7 @@ class Serafin(Gato):
         return [self.cuadro(self._mano(180, 34, 0), ojo='abierto', mira=(0, -8), tercero=(0, -8), boca='w', y=4), arde(1, 190, self._mano(180, 14, 0), ojo='grande', boca='o', aleteo=.2, mira=(0, -7), tercero=(0, -9)),
             arde(2, 250, self._mano(180, -4, 1), ojo='grande', boca='abierta', aleteo=-.2), arde(3, 248, self._mano(180, -4, 2), ojo='grande', boca='abierta', aleteo=.3),
             arde(4, 170, ojo='abierto', boca='w', aleteo=.2, mira=(7, 0), tercero=(6, 0)), self.cuadro(ojo='feliz', boca='feliz', rubor=True, halo=.5)]
-    def caminar(self):                  # 16 cuadros a 160 ms, una sola vez: destello, serafín bíblico volando y vuelta
+    def caminar(self):                  # el serafín bíblico, volando
         def vuela(i):
             f = i/4*math.tau; v = math.sin(f); y = 88-7*math.cos(f)
             t = lambda *c: G(f'translate(0 {y-84:.1f})', *c); s = lambda j: (-1)**(i+j)
@@ -149,8 +149,11 @@ class Serafin(Gato):
             abajo = par(186, 112, 66+5*v, .74, 'w2', AZUL); medio = par(212, 92, -14-34*v, 1.12, 'w1', ROSA, sx=.92 if v > .5 else .84 if v > -.5 else .8); arriba = par(188, 58, -62-6*v, .72, 'w3', AMBAR)
             nucleo = C(180, 84, 45, 45, 'none', K, 21)+C(180, 84, 45, 45, CREMA, ORO, 11)+''.join(ojo(180+45*math.sin(a), 84-45*math.cos(a), 11, math.degrees(a)) for a in (math.tau*(j+i/4)/6 for j in range(6)))
             return self.svg(viento, luz(180, 84, 150, 130), t(fuego, medio, abajo, arriba, nucleo, ojo(180, 84, 31, 0, AZUL, (7, 0), 7)))
-        gato = lambda **p: self.cuadro(atras=luz(180, 90, 180, 150), ojo='cerrado', aleteo=1, manos=False, tercero=None, **p)
-        return [gato(y=-4), self.svg(destello(180, 80, 140, 11)), *[vuela(i) for i in range(12)], self.svg(destello(180, 80, 140, 0)), gato(y=2, boca='feliz')]
+        return [vuela(i) for i in range(12)]
+    def transformar(self):              # cierra los ojos, se vuelve luz y estalla
+        q = self.figura(ojo='cerrado', y=-10, aleteo=1.5, ala_s=1.08, manos=False, tercero=None, viva=1.2)
+        return [self.cuadro(atras=luz(180, 90, 180, 150), ojo='cerrado', aleteo=1, manos=False, tercero=None, y=-4),
+            self.svg(luz(180, 84, 190, 160), silueta(q, ORO, 9), silueta(q, '#FFF6D0'), P('M108 122 C120 146 142 148 162 128 M252 122 C240 146 218 148 198 128 M160 164 Q180 184 200 164', s=ORO, w=10), destello(180, 72, 70, 6)), self.svg(destello(180, 80, 140, 11))]
     def _brazo(self, lado, hombro, mano, giro):
         (x0, y0), (x, y) = hombro, mano; cx, cy = 180+lado*150, (y0+y)/2+22
         d = G(f'translate({x:.0f} {y:.0f}) rotate({giro:.0f}) scale(.8)', C(0, 0, 33, 32, '#FFF6EC', K, 10), ojo(0, 9, 17), *[C(a, b, 6.5, 7.5, '#FF9FB4') for a, b in ((-18, -9), (0, -18), (18, -9))])

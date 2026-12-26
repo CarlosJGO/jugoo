@@ -123,4 +123,12 @@ class Bauhaus(Gato):
                 pi=(26, 0) if lado > 0 else 0, pd=(26, 0) if lado < 0 else 0, cola_=('c',))
         return [q(i) for i in range(8)]
 
+    def transformar(self):              # las patas se vuelven ruedas y el cuerpo sale como un catalejo
+        rueda = lambda x, g, r=31: C(x, 176, r+3, r+3, N)+disco(x, 176, r, g)+C(x, 176, 8, 8, CREMA)
+        def tramo(x, w, h, c): return caja(x, 170-h, w, h, c)
+        cab = lambda x, y, s, g, o: G(f'translate({x} {y}) rotate({g}) scale({s}) translate(-172 -112)', self.cara(o, 'risa', (9, 0)))
+        cola_ = lambda x, y, a: P(f'M{x} {y} H{x-22} V{y-a}', 'none', VERDE, 15, BUTT)+C(x-22, y-a-10, 15, 15, ROJO)
+        return [self.svg(cola(), G('translate(0 -22)', self.cuerpo()), self.cara(('circulo', 'circulo'), 'o', y=-26), rueda(74, 0, 38), rueda(270, 0, 38)),
+            self.svg(cola_(96, 120, 20), tramo(84, 60, 56, ROJO), tramo(118, 60, 70, CREMA), tramo(150, 104, 84, ORO), rueda(118, 90, 34), rueda(230, 90, 34), cab(210, 74, .86, -6, ('cuadro', 'circulo'))),
+            self.svg(cola_(44, 128, 8), tramo(34, 70, 60, ROJO), tramo(86, 74, 72, CREMA), tramo(140, 118, 84, ORO), *[caja(x, 86, 11, 84, N) for x in (150, 172)], rueda(78, 180), rueda(222, 180), cab(246, 84, .74, 8, ('circulo', 'circulo')))]
 if __name__ == '__main__': Bauhaus.principal()

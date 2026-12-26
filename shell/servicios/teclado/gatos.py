@@ -9,7 +9,8 @@ animación, con un número como nombre que dice el orden::
         saludar/1.png 2.png 3.png 4.png
 
 Solo ``idle`` es obligatorio. Un estado sin carpeta, o con la carpeta vacía,
-es un estado que ese gato no tiene. Valen SVG, PNG y WebP. El nombre que se
+es un estado que ese gato no tiene. En ``caminar``, los tres primeros lo
+llevan de reposo a caminar y el bucle empieza en el cuarto. Valen SVG, PNG y WebP. El nombre que se
 muestra sale del de la carpeta, sin el sufijo ``_svg`` que trae el zip
 (``demonio_negro_svg`` -> «Demonio negro»).
 

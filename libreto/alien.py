@@ -3,6 +3,7 @@
 No genera idle/1 ni teclear/1-2: son los dibujos originales, y de ellos salen
 las piezas (cabeza, anillo, planeta, manos) que se reutilizan aquí."""
 import math, sys
+from gatolib import aplasta, dentro, silueta
 from pathlib import Path
 K='#0E1430'; V='#B9F227'; LILA='#A98BFF'; ROSA='#FF7AB8'; ORO='#FFE07A'; CIAN='#7FF0FF'
 W=360; SUELO=207; TOP=55                     # aire de más por arriba; el suelo no cambia
@@ -125,7 +126,14 @@ def camina(i):
       correa,brazo(*mano,False),planeta(px,py,[-18,-8,2,-8][i],1.3),
       G(f'translate(29 {-32+sube}) rotate({[-2,1,3,1][i]} 111 110) scale(.62)',con_anillo(cabeza(ojo='abierto' if i!=1 else 'calma',b='abierta' if i%2==0 else 'sonrisa',dx=9),giro=[-9,-4,1,-4][i],luna=False)),
       L(f'M{140+min(paso)-30} 198 h-10 M{140+min(paso)-34} 182 h-5',LILA,5,7) if i%2==0 else '')
-F['caminar']=[camina(i) for i in range(4)]
+# los 3 primeros, de reposo a caminar (al parar se ven al revés): un rayo lo absorbe grande y lo deja de cuerpo entero
+def haz(a,b,o): return P(f'M{180-a} -70 L{180-b} 214 H{180+b} L{180+a} -70 Z',CIAN,None,x=f' fill-opacity="{o}"')+P(f'M{180-a} -70 L{180-b} 214 M{180+a} -70 L{180+b} 214',s='#E9FFFF',w=5)
+def aros(b,*ys): return ''.join(C(180,y,b*(y+260)/470,9,'none','#E9FFFF',6) for y in ys)
+def grande(ojo='grande',b='o'): return cuerpo()+con_anillo(cabeza(ojo=ojo,b=b),orbita=22)+abierta(48,120,-8,90)+abierta(312,120,8,90)
+sombra=cuerpo()+con_anillo(cabeza(),luna=False)
+F['caminar']=[svg(haz(70,176,.4),aplasta(.92,1.04,grande(),y=-10),aros(150,196)),
+    svg(haz(60,130,.55),aplasta(.5,1.16,silueta(sombra,'#5B34B8',22)+silueta(sombra,'#F3FFA0')+P('M84 92 C110 84 150 104 164 142 C130 150 92 134 84 92 Z M276 92 C250 84 210 104 196 142 C230 150 268 134 276 92 Z','#2A1A5E',None),y=-6),aros(112,20,110,200)),
+    svg(haz(46,104,.4),aplasta(.94,.94,dentro(camina(0)),cx=150,y=-22),aros(86,204))]+[camina(i) for i in range(4)]
 # bailar: una mano arriba por turnos, con el anillo haciendo de hula-hoop
 def baila(i):
     d=[-1,0,1,0][i]; y=[0,9,0,9][i]

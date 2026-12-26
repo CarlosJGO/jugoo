@@ -211,6 +211,8 @@ Tres clics seguidos en el gato de la barra abren una terminal que actualiza el s
 
 El gato baila cuando suena música: Rustica, YouTube Music en cualquier espacio, o cualquier sonido en el espacio `Musica`. Se queda quieto con algo en pantalla completa. Se apaga en Configuración → Gatos → «El gato baila con la música».
 
+De vez en cuando sale a pasear y se queda en otro sitio de la barra: junto al lanzador, a un lado u otro de los espacios de trabajo o junto al sonido. Tres clics derechos seguidos lo sacan a pasear en el momento, también con los paseos apagados, y la cuenta hasta el siguiente vuelve a empezar. Mientras camina no se le puede pulsar ni cambia de gato. Se apaga, o se elige cada cuántos minutos sale, en Configuración → Gatos → «El gato pasea por la barra».
+
 ### Elegir y vetar gatos
 
 En **Configuración → Gatos** se elige el gato de la barra y si cambia solo cada cierto tiempo o cada cierto número de pulsaciones. La ✕ de cada gato lo veta: no vuelve a salir en la lista ni en la barra, tampoco después de actualizar Jugoo. No se puede deshacer desde la interfaz; los vetos son de cada usuario y están en `~/.local/share/waybar-shell/gatos-vetados.txt`, un gato por línea.
@@ -231,7 +233,7 @@ Cada carpeta de `shell/assets/cat/keyboard/` es un gato. Dentro va una carpeta p
 | `despedir` | al apagar o reiniciar, y al suspender desde el menú de Jugoo |
 | `pensar` | mientras trabaja una IA (Claude Code, Codex o un modelo local) o carga una página en el navegador (se estima por el título y los datos que bajan) |
 | `caricia` | al hacerle un clic |
-| `caminar` | de vez en cuando, si no está pasando nada más |
+| `caminar` | cuando pasea por la barra; hacia la izquierda se ve reflejado, así que se dibuja mirando a la derecha. Si hay más de tres cuadros, los tres primeros lo transforman de reposo a caminar: se ven una vez al empezar y, al revés, al parar; el bucle empieza en el cuarto. Con el paseo apagado, de vez en cuando en su sitio |
 | `bailar` | con música, al ritmo si se reconoce; el balanceo lo hacen todos los gatos |
 
 Si falta una carpeta o está vacía, ese gato simplemente no tiene ese estado. Con uno o dos cuadros en `teclear`, son las patas: bajan al pulsar y suben al soltar. Con tres o más es una animación que avanza con cada tecla.

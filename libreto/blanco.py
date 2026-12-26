@@ -95,6 +95,12 @@ class Blanco(Gato):
             cara = G(f'translate(26 {-6 if sy > .8 else 0})', self.cara(g, 'apretado' if sy < .7 else 'feliz' if 1 < i < 5 else 'punto', 'abierta' if 1 < i < 5 else 'w', rubor=True))
             return self.svg(suelo, sombra, cola, pies, P(mueve(d, g), B, K, 11), cara)
         return [q(i) for i in range(8)]
+    def transformar(self):              # se amasa, se hace bola y las orejas le salen de golpe
+        bola = 'M150 199 C96 196 82 160 90 122 C100 72 170 44 256 44 C342 44 412 72 422 122 C430 160 416 196 362 199 Z'; m = self.f(.86, 1); g = self.f(.62, 1.14)
+        d = 'M92 198 C70 150 84 92 128 66 C130 44 134 22 142 4 C164 14 182 30 196 46 C236 40 276 40 314 46 C328 30 346 14 368 4 C376 22 380 44 382 66 C428 92 442 150 420 198 Z'
+        pop = capas(['M130 -26 L108 -46', 'M408 -26 L430 -46', 'M268 -36 V-60'], [(K, 22), ('#FFD23F', 11)])
+        return [self.svg(self.gato(self.f(.96, .66), ojos='apretado', rubor=True)), self.svg(P(mueve(bola, m), B, K, 11), G('translate(26 -8)', self.cara(self.f(.8, .9), 'cerrado', rubor=True))),
+            self.svg(pop, P(mueve(d, g), B, K, 11), G('translate(26 0)', self.cara(g, 'grande', 'o', rubor=True)))]
     def bailar(self):                   # los bongos, claro
         def bongo(x, c, hit): y = 126+6*hit; return P(f'M{x-64} {y} L{x-50} 199 H{x+50} L{x+64} {y} Z', c, K, 10)+P(f'M{x-57} {y+38} H{x+57}', 'none', '#FFD23F', 9)+C(x, y, 64, 17, '#FFF1D6', K, 10)
         def golpes(x): s = -1 if x < 256 else 1; return capas([f'M{x-74} 92 l-20 -14', f'M{x+74} 92 l20 -14'][:1 if x < 256 else 2][0 if x < 256 else 1:]+[f'M{x+s*40} 76 l{s*10} -24'], [(B, 20), (GRANA, 11)])

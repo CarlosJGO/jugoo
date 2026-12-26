@@ -31,7 +31,7 @@ def bar(monkeypatch):
                network_service=Mock(snapshot=NetworkSnapshot.empty()),
                bluetooth_service=Mock(snapshot=BluetoothSnapshot.empty()),
                stats_controller=Mock(last=SystemStats()),
-               keyboard_cat=Mock(tecleando=False,gato=cargar_gato(cat_dir("morado")),cuadro=cat_dir("morado")/"idle/1.svg"),
+               keyboard_cat=Mock(tecleando=False,gato=cargar_gato(cat_dir("morado")),cuadro=cat_dir("morado")/"idle/1.svg",viaje=0,pose=0,girado=False,minutos_paseo=0),
                tray_service=Mock(snapshots=()),
                notification_service=Mock(unread_count=0,paused=False),
                settings_manager=Mock(),
@@ -279,6 +279,136 @@ def test_qml_bar_loads_all_blocks_and_delivers_clicks_without_recreating_workspa
     assert "color" in changes and window.color().name()=="#123456"
     assert not [w for w in warnings if "not a wayland window" not in w]
     window.hide();engine.rootObjects()[1].hide();engine.deleteLater();app.processEvents()
+
+
+def _cat_bar(bar, width, scales=None):
+    """The real bar with the cat allowed to walk; returns what the test needs."""
+    from PyQt6.QtCore import QObject,QPoint,QUrl
+    from PyQt6.QtQml import QQmlApplicationEngine,qmlRegisterSingletonInstance
+    from PyQt6.QtTest import QTest
+    from shell.qt.runtime.api import CenterApi
+    from shell.qt.runtime.layer_shell import configure_layer_shell
+    from shell.qt.runtime.icons_provider import ThemeIconProvider,configure_icon_theme
+    from shell.tests.qt_support import gui_application
+    app=gui_application();api=CenterApi();api._connected=True;requests=[]
+    api._safe_request=lambda op,data:requests.append((op,data)) or {}
+    qmlRegisterSingletonInstance("Jugoo.Center",1,0,"CenterApi",api)
+    engine=QQmlApplicationEngine();assert configure_layer_shell(engine)
+    root=Path(__file__).parents[1]/"qt/qml"
+    engine.addImportPath(str(root));configure_icon_theme();engine.addImageProvider("themeIcon",ThemeIconProvider())
+    warnings=[];engine.warnings.connect(lambda rows:warnings.extend(row.toString() for row in rows))
+    engine.load(QUrl.fromLocalFile(str(root/"BarWindow.qml")))
+    api=engine.singletonInstance("Jugoo.Center","CenterApi")
+    window=engine.rootObjects()[0]
+    bar.shell.keyboard_cat.minutos_paseo=5
+    state=bar.snapshot()|{"widget_scales":scales or {}}
+    api._handle_push(Message(op="bar.state",payload=state));window.setWidth(width);QTest.qWait(300)
+    def cat(**changes):
+        state["cat"]=state["cat"]|changes
+        api._handle_push(Message(op="bar.live",payload={"cat":state["cat"]}))
+    def close():
+        assert not [w for w in warnings if "not a wayland window" not in w],warnings
+        window.hide();engine.deleteLater();app.processEvents()
+    return NS(window=window,stroll=window.findChild(QObject,"bar-cat-stroll"),cat=cat,requests=requests,close=close,wait=QTest.qWait,
+              find=lambda name:window.findChild(QObject,name),QTest=QTest,QPoint=QPoint)
+
+
+@pytest.mark.parametrize("width,scales",[(1920,{}),(1366,{"cat":1.3}),(1100,{})])
+def test_the_cat_fits_in_its_four_places_without_touching_the_blocks(bar,width,scales):
+    from PyQt6.QtCore import QPointF
+    many=tuple(Workspace(n,str(n),n==1,(),(),None) for n in range(1,6))
+    bar.shell.hyprland.snapshot=HyprlandSnapshot(many,bar.shell.hyprland.snapshot.active_window)
+    q=_cat_bar(bar,width,scales)
+    slot=q.find("bar-cat-slot");strip={}
+    def span(item):
+        a=item.mapToScene(QPointF(0,0)).x();return a,item.mapToScene(QPointF(item.property("width"),0)).x()
+    def anchors():
+        q.wait(60)
+        rects=[p for op,p in q.requests if op=="bar.event" and p["kind"]=="layout"][-1]["anchors"]
+        return {k:(r[0]-q.window.x(),r[0]-q.window.x()+r[2]) for k,r in rects.items()}
+    for place in ("home","before","after","status"):
+        q.stroll.setProperty("room",place);q.stroll.setProperty("place",place)
+        blocks=anchors();left,right=span(slot);strip[place]=blocks["workspace:1"]
+        assert right-left>50 and left>=blocks["radial"][1]-1
+        for key,(a,b) in blocks.items():
+            assert right<=a+1 or left>=b-1,(place,key,(left,right),(a,b))
+        first,last=blocks["workspace:1"][0],blocks["workspace:5"][1]
+        assert {"home":right<=first,"before":0<=first-right<=16,"after":0<=left-last<=16,"status":0<=blocks["sound"][0]-right<=16}[place]
+    if width==1920:  # room to spare: the workspaces stay where they were
+        assert len({round(x[0]) for x in strip.values()})==1
+    q.close()
+
+
+def test_the_cat_walks_to_another_place_and_does_not_listen_on_the_way(bar):
+    from PyQt6.QtCore import QObject,QPointF
+    q=_cat_bar(bar,1920)
+    slot,picture=q.find("bar-cat-slot"),q.find("keyboard-cat-picture")
+    middle=lambda: slot.mapToScene(QPointF(slot.property("width")/2,slot.property("height")/2)).toPoint()
+    click=lambda: q.QTest.mouseClick(q.window,__import__("PyQt6.QtCore",fromlist=["Qt"]).Qt.MouseButton.LeftButton,pos=middle())
+    of=lambda kind,target: [p for op,p in q.requests if op=="bar.event" and p["kind"]==kind and p.get("target")==target]
+    home=middle().x()
+    from PyQt6.QtCore import QMetaObject
+    ask=lambda: QMetaObject.invokeMethod(q.stroll,"ask")
+    ask();q.wait(50)
+    assert len(of("walk","cat"))==1 and middle().x()==home  # it waits for the host
+    q.stroll.setProperty("target","status");q.cat(walk=1000);q.wait(300)
+    assert home+20<middle().x() and not picture.property("mirror")
+    click();ask()
+    assert not of("click","cat_pet") and len(of("walk","cat"))==1
+    q.wait(800);q.cat(walk=0);q.wait(550)
+    assert q.stroll.property("place")=="status" and not q.stroll.property("moving")
+    far=middle().x();assert far>home+500
+    click();assert len(of("click","cat_pet"))==1
+    q.wait(520)
+    # Back, looking to the left, and cut short: it stays at the nearest place.
+    q.stroll.setProperty("target","home");q.cat(walk=2000);q.wait(200)
+    assert middle().x()<far and not picture.property("mirror")
+    q.cat(walk_turned=True);q.wait(30);assert picture.property("mirror")
+    q.cat(walk=0,walk_turned=False);q.wait(1000)
+    assert q.stroll.property("place")=="status" and not picture.property("mirror")
+    # It stands still while it changes shape, at both ends, with its place still open.
+    q.wait(520);far=middle().x()
+    q.stroll.setProperty("target","after");q.cat(walk=1500,walk_pose=400);q.wait(250)
+    assert middle().x()==far and q.stroll.property("room")=="status"
+    q.wait(350);assert middle().x()<far
+    q.wait(520);there=q.stroll.property("x");q.wait(200)
+    assert q.stroll.property("moving") and abs(q.stroll.property("x")-there)<=1
+    q.wait(300);q.cat(walk=0,walk_pose=0);q.wait(550)
+    assert q.stroll.property("place")=="after"
+    # Turned off, it goes back to its usual place.
+    q.cat(walk_minutes=0);q.wait(1100)
+    assert abs(middle().x()-home)<=1
+    q.close()
+
+
+def test_three_right_clicks_take_the_cat_for_a_walk(bar):
+    from PyQt6.QtCore import QPointF,Qt
+    q=_cat_bar(bar,1920);slot=q.find("bar-cat-slot")
+    middle=lambda: slot.mapToScene(QPointF(slot.property("width")/2,slot.property("height")/2)).toPoint()
+    def right(times):
+        for _ in range(times): q.QTest.mouseClick(q.window,Qt.MouseButton.RightButton,pos=middle())
+    sent=lambda kind: [p for op,p in q.requests if op=="bar.event" and p["kind"]==kind]
+    right(2);q.wait(560);right(1);q.wait(30)
+    assert not sent("walk")
+    q.wait(520);right(3);q.wait(30)
+    assert len(sent("walk"))==1 and not sent("click")  # neither a pet nor the update
+    q.stroll.setProperty("target","before");q.cat(walk=400);q.wait(100);right(3)
+    assert len(sent("walk"))==1  # already on its way
+    q.wait(400);q.cat(walk=0);q.wait(100)
+    # With the walks turned off it still goes, and stays where it went.
+    q.cat(walk_minutes=0);q.wait(1100);assert q.stroll.property("place")=="home"
+    right(3);q.wait(30);assert len(sent("walk"))==2
+    q.stroll.setProperty("target","after");q.cat(walk=400);q.wait(500);q.cat(walk=0);q.wait(700)
+    assert q.stroll.property("place")=="after" and not q.stroll.property("moving")
+    q.close()
+
+
+def test_walk_requests_are_checked_and_reach_the_cat(bar):
+    encode_message(Message(op="bar.event",payload=dict(kind="walk",distance=300)))
+    for bad in (0,-3,1.5,"9",None):
+        with pytest.raises(BridgeError): encode_message(Message(op="bar.event",payload=dict(kind="walk",distance=bad)))
+    bar.handle(dict(kind="walk",distance=300))
+    bar.shell.keyboard_cat.pasear.assert_called_once_with(300)
 
 
 def test_retract_uses_stable_monitor_origin_while_a_layout_ack_is_in_flight(bar):

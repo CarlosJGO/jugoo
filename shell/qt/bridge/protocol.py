@@ -317,7 +317,7 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
         return
     if op == "bar.event":
         kind = payload.get("kind")
-        if kind not in {"layout", "click", "reorder", "scroll", "volume", "dock", "menu_open", "menu_activate", "menu_close", "menu_geometry"}:
+        if kind not in {"layout", "click", "reorder", "scroll", "volume", "dock", "walk", "menu_open", "menu_activate", "menu_close", "menu_geometry"}:
             raise BridgeError("invalid bar event")
         def rect_ok(rect):
             return (isinstance(rect, list) and len(rect) == 4
@@ -348,6 +348,9 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             value = payload.get("value")
             if type(value) not in {int, float} or not 0 <= value <= 100:
                 raise BridgeError("invalid bar volume")
+        elif kind == "walk":
+            if type(payload.get("distance")) is not int or not 1 <= payload["distance"] <= 100000:
+                raise BridgeError("invalid cat walk")
         else:
             if not isinstance(payload.get("target"), str):
                 raise BridgeError("invalid bar target")

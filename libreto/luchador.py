@@ -4,7 +4,7 @@ idle/1 y teclear/1-2 son los originales. Usa las coreografías de serie de gatol
 es el ejemplo mínimo, solo piezas.
 """
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P, espejo
+from gatolib import C, G, Gato, Original, P, aplasta, capas, espejo
 
 O = Original(Path(__file__).parents[1]/'shell/assets/cat/keyboard/luchador_svg/idle/1.svg'); K = '#1B0B26'
 class Luchador(Gato):
@@ -26,4 +26,12 @@ class Luchador(Gato):
         b={'w':O('5.18-19'),'feliz':P('M130 160 Q160 188 190 160',s=K,w=8),'o':C(160,167,10,9,'#7A1238',K,6),'abierta':P('M128 156 Q160 164 192 156 Q190 186 160 186 Q130 186 128 156 Z','#7A1238',K,7)+C(160,179,14,5,'#FF8FA8')}[boca]
         return G(O.t('5'),O('5.0-9'),o,O('5.16-17'),b,O('5.20'))
 
+    def _biceps(self,l):                 # el brazo sale del hombro, dobla en el codo y cierra el puño junto a la oreja
+        x=lambda a:172+l*a
+        return capas([f'M{x(84)} 206 Q{x(132)} 214 {x(150)} 178 L{x(140)} 118'],[(K,58),('#F3D9B8',42)])+C(x(122),176,20,15,'#F3D9B8')+P(f'M{x(106)} 172 Q{x(122)} 152 {x(138)} 164',s=K,w=7)+C(x(138),104,28,26,'url(#p)',K,8)+P(f'M{x(128)} 96 V112 M{x(142)} 96 V112',s=K,w=6)
+    def transformar(self):              # coge impulso, saca bíceps y cae al ring
+        brazos=self._biceps(-1)+self._biceps(1)
+        golpe=''.join(P(f'M{180+l*a} {b} L{180+l*c} {d}',s='#FFD23F',w=9) for l in (-1,1) for a,b,c,d in ((146,150,170,132),(152,176,182,172)))
+        return [self.cuadro(ojo='cerrado',y=26,izq=None,der=None),self.svg(self.figura(ojo='abierto',boca='abierta',y=-14,izq=None,der=None),brazos),
+            self.svg(golpe,aplasta(1.06,.86,self.figura(ojo='feliz',boca='abierta')))]
 if __name__ == '__main__': Luchador.principal()

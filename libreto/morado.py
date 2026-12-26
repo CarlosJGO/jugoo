@@ -117,4 +117,15 @@ class Morado(Gato):
                 aro(180, ay, 160, 25, g, True, 13), gema(True), chis)
         return [q(i) for i in range(8)]
 
+    def transformar(self):              # sube un planeta debajo, duerme encima hecho un ovillo y se despereza
+        def planeta(baja, i=0):
+            cx, cy, r = 180, 356+baja, 200
+            crater = ''.join(G(f'rotate({a} {cx} {cy})', C(cx, cy-r+z, w, w*.5, '#D9568F', '#A93A78', 5)) for k in range(6) for a0 in [k*24-60+i*3] for a, z, w in ((a0, 22, 15), (a0+12, 37, 9)))
+            return C(cx, cy, r, r, '#FF8FB8', K, 9)+P(f'M{cx-150} {cy-r*.62:.0f} Q{cx} {cy-r*1.12:.0f} {cx+150} {cy-r*.62:.0f}', s='#FFB9D2', w=10)+crater
+        cab = lambda x, y, g, s, **p: G(f'translate({x} {y}) rotate({g}) scale({s}) translate(-164 -108)', self.testa(**p))
+        ovillo = capas('M150 116 H196', [(K, 100), ('#7F86FF', 86)])+cab(196, 104, 8, .56, ojo='cerrado')+linea('M96 120 C92 158 150 166 206 154', LILA, K, 17, 11)+cinco(222, 148, .9, 16)
+        zeta = capas(['M262 34 h24 l-24 26 h24', 'M300 -14 h30 l-30 32 h30'], [(K, 17), (CIELO, 8)])
+        estira = capas(['M112 84 L96 150', 'M130 84 L128 146', 'M196 126 L272 150', 'M190 120 L262 164'], [(K, 27), ('#5B45C8', 14)])+linea('M104 84 C70 78 62 44 78 12', LILA, K, 14, 11)+cinco(80, 2, .85, -12)+capas('M116 84 C146 84 164 104 194 122', [(K, 56), ('#7F86FF', 42)])
+        return [self.svg(G('translate(164 100) scale(.84) translate(-164 -122)', self.gato(ojo='cerrado', giro=-3)), planeta(42)),
+            self.svg(ovillo, planeta(8, 1), zeta), self.svg(planeta(0, 0), estira, cab(238, 92, 6, .6, ojo='cerrado', boca='o'), polvo([(26, 20, 13), (318, 4, 12)]))]
 if __name__ == '__main__': Morado.principal()

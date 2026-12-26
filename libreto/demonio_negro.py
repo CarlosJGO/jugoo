@@ -6,7 +6,7 @@ sale del infierno y vuelve a él, trama algo con un pentagrama y muerde si lo to
 """
 import math
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P, capas, espejo, estrella, llamas, mano, nota, silueta
+from gatolib import C, G, Gato, Original, P, aplasta, capas, dentro, espejo, estrella, llamas, mano, nota, silueta
 
 A = Path(__file__).parents[1]/'shell/assets/cat/keyboard/demonio_negro'
 O, T, U = Original(A/'idle/1.svg'), Original(A/'teclear/1.svg'), Original(A/'teclear/2.svg')
@@ -136,4 +136,14 @@ class DemonioNegro(Gato):
             return self.svg(fondo, pyro, self.figura(ojo='fuego' if i < 4 else 'feliz', boca='fuego' if i < 4 else 'abierta', x=-d*4, y=-10, giro=d*8, cola=d, **pata), aura(cuernos(d, 92, d*3)), nota(150-d*50, -20, (ROJO, ORO)[i//4], K))
         return [q(i) for i in range(8)]
 
+    def transformar(self):              # se envuelve en sus alas, como un murciélago, y las abre de golpe
+        ala = lambda x, y, s, g, c='url(#w)': G(f'translate({x} {y}) rotate({g}) scale({s})', P('M10 8 C14 -30 -6 -74 -52 -92 C-44 -72 -46 -58 -62 -40 C-44 -46 -32 -38 -30 -20 C-20 -28 -6 -18 10 8 Z', c, K, 7), P('M4 -2 C0 -36 -20 -66 -44 -84 M0 0 C-6 -20 -16 -32 -34 -38', s=K, w=4))
+        dos = lambda *a: ala(*a)+espejo(ala(*a), 172)
+        # un ala cruzada sobre la otra, con el garfio de cada una asomando por el hombro
+        media = P('M170 26 C142 20 116 34 104 62 L84 34 L88 82 C78 122 84 164 104 216 L124 192 L146 216 L166 190 L196 214 C214 160 214 70 170 26 Z', '#5A1F86', K, 9)+P('M104 62 C108 112 114 156 124 192 M104 62 C130 104 152 150 166 190', s='#8E46C4', w=5)
+        cuernos = P('M132 40 L120 -22 L164 24 Z', '#40364A', K, 8); cuernos += espejo(cuernos, 172)
+        ojos = P('M120 74 C138 74 156 84 164 98 C146 106 124 100 120 74 Z', ROJO, K, 7); ojos += espejo(ojos, 172)
+        return [self.svg(aura(dos(96, 128, 1.34, -10)), self.figura(ojo='fuego', boca='dientes', y=4)),
+            self.svg(brasa(172, 150, 180, 110), aura(cuernos+espejo(media, 172)+media+ojos)),
+            self.svg(aura(ala(130, 120, 1.36, -30)+espejo(ala(130, 120, 1.36, -30), 164)), aplasta(1.04, .84, dentro(self.caminar()[0])))]
 if __name__ == '__main__': DemonioNegro.principal()

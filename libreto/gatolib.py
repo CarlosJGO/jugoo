@@ -46,6 +46,11 @@ def silueta(d, c='#FFF9E0', engorda=0):
     d = re.sub(r'(fill|stroke)="(?!none)[^"]*"', rf'\1="{c}"', d)
     return re.sub(r'stroke-width="([\d.]+)"', lambda m: f'stroke-width="{float(m[1])+engorda:g}"', d) if engorda else d
 
+def dentro(cuadro):
+    """Lo dibujado en un cuadro ya hecho, sin lienzo ni marco, para meterlo en otro."""
+    return cuadro[cuadro.index('stroke-linecap="round">')+23:cuadro.rindex('</g></svg>')]
+def aplasta(sx, sy, *c, cx=180, y=0): return G(f'translate({cx} {207+y:g}) scale({sx:g} {sy:g}) translate({-cx} -207)', *c)     # desde el suelo
+
 # ---- reutilizar los dibujos originales
 class Original:
     """Las piezas de un SVG original, por número (``gatolib.py piezas`` los enseña).
@@ -134,6 +139,8 @@ class Gato:
         return [q(-3, c((36, 104, 1))), q(3, c((28, 62, 1.25), (322, 24, .9))), q(-3, c((36, 10, 1.4), (316, -12, 1.15))), q(3, c((44, -30, 1.1), (304, -40, 1.2)))]
     def caminar(self):                  # de frente, a pasitos; de cuerpo entero queda mejor
         return [self.cuadro(ojo='abierto', x=d*5, y=y, giro=d*2.5, izq=22 if d > 0 else 0, der=22 if d < 0 else 0, cola=d) for d, y in ((-1, 0), (0, 7), (1, 0), (0, 7))]
+    def transformar(self):              # los 3 cuadros de reposo a caminar; al parar se ven al revés
+        return [self.cuadro(ojo='cerrado', y=12), self.cuadro(ojo='abierto', y=-10, izq=16, der=16), self.svg(aplasta(1.08, .84, dentro(self.caminar()[0])))]
     def bailar(self):                   # dos cuadros por golpe: arriba (par) y agachado (impar)
         r = []
         for i in range(4):
@@ -146,7 +153,10 @@ class Gato:
         """No toca los originales: idle/1 y teclear, salvo que el gato los genere."""
         for e in ESTADOS:
             if not hasattr(self, e) or solo and e not in solo: continue
-            cuadros = getattr(self, e)(); cuadros = cuadros if isinstance(cuadros, dict) else dict(enumerate(cuadros, 1))
+            cuadros = getattr(self, e)()
+            if e == 'caminar':
+                paso = self.transformar(); assert len(paso) == 3, 'transformar() son 3 cuadros'; cuadros = paso+cuadros
+            cuadros = cuadros if isinstance(cuadros, dict) else dict(enumerate(cuadros, 1))
             d = Path(carpeta)/e; d.mkdir(parents=True, exist_ok=True)
             for f in d.glob('*.svg'):                               # cuadros que sobran de otra versión
                 if f.stem.isdecimal() and int(f.stem) > max(cuadros): f.unlink()

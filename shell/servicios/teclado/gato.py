@@ -28,7 +28,8 @@ ROTATION_OFF = "off"
 ROTATION_TIME = "time"
 ROTATION_PRESSES = "presses"
 
-# Cada cuánto se da un paseo, al azar entre estos segundos.
+# Con el paseo por la barra apagado, cada cuánto camina en su sitio: al azar
+# entre estos segundos.
 PASEO_S = (120, 420)
 
 
@@ -44,11 +45,13 @@ class GatoTeclado:
         self.cuadro: Path | None = None
         self._pulsadas: set[int] = set()
         self._cuadro_id = 0
+        self._viaje_visto = 0
         self._paseo_id = 0
         self._activo = False
         self._rotacion: tuple[str, int, int] = (ROTATION_OFF, 0, 0)
         self._rotacion_id = 0
         self._faltan = 0
+        self._siguiente_gato: Path | None = None  # el que saldrá al acabar el paseo
         self._golpe: tuple[float, ...] = ()
         self._sesion = AvisoSesion(self.despedir, self._volver_de_suspender)
         self._desbloqueo = AvisoDesbloqueo(bus, bloqueada, self.saludar)
@@ -68,10 +71,36 @@ class GatoTeclado:
     def tecleando(self) -> bool:
         return self.animador.estado == TECLEAR
 
+    @property
+    def viaje(self) -> int:
+        """Los ms que dura el paseo por la barra en curso; 0 si no pasea."""
+        return self.animador.viaje
+
+    @property
+    def pose(self) -> int:
+        """Los ms que tarda en transformarse, quieto, al empezar y al acabar el paseo."""
+        return self.animador.pose
+
+    @property
+    def girado(self) -> bool:
+        """Ya mira hacia donde va. El primer cuadro aún se parece al de reposo y
+        girarlo se notaría; en el segundo, a media transformación, no."""
+        return bool(self.viaje) and (not self.pose or self.cuadro != self.gato.estados[CAMINAR][0])
+
+    @property
+    def minutos_paseo(self) -> int:
+        """Cada cuánto pasea por la barra; 0 si está apagado o no sabe caminar."""
+        if not shell_config.KEYBOARD_CAT_WALK_ENABLED or not self.gato.tiene(CAMINAR):
+            return 0
+        return max(1, int(shell_config.KEYBOARD_CAT_WALK_MINUTES))
+
     # —— ciclo de vida ——
     def activar(self, activo: bool) -> None:
         """Con el gato apagado en Configuración no se escucha nada."""
         self._activo = bool(activo)
+        if not self._activo and self.viaje:
+            self.animador.cancelar()
+            self.actualizar()
         self._ajustar_senales()
 
     def cerrar(self) -> None:
@@ -96,7 +125,7 @@ class GatoTeclado:
             self._sesion.cerrar()
         for senal, estado in ((self._desbloqueo, SALUDAR), (self._pagina, PENSAR), (self._ia, PENSAR)):
             senal.activar() if sabe(estado) else senal.cerrar()
-        if not sabe(CAMINAR):
+        if not sabe(CAMINAR) or self.minutos_paseo:  # la barra decide cuándo y adónde
             self._parar("_paseo_id")
         elif not self._paseo_id:
             self._programar_paseo()
@@ -104,12 +133,16 @@ class GatoTeclado:
     # —— cuadros ——
     def actualizar(self) -> None:
         self._parar("_cuadro_id")
-        antes = (self.cuadro, self.animador.estado)
+        antes = (self.cuadro, self.animador.estado, self._viaje_visto)
         self.cuadro, espera = self.animador.actualizar(_ahora())
         if espera is not None:
             self._cuadro_id = GLib.timeout_add(espera, self._siguiente)
-        if (self.cuadro, self.animador.estado) != antes:
+        self._viaje_visto = self.viaje
+        if (self.cuadro, self.animador.estado, self._viaje_visto) != antes:
             self._bus.emit(CUADRO_CAMBIADO)
+        if self._siguiente_gato is not None and not self.viaje:
+            carpeta, self._siguiente_gato = self._siguiente_gato, None
+            self._mostrar(carpeta)
 
     def _siguiente(self) -> bool:
         self._cuadro_id = 0
@@ -125,6 +158,13 @@ class GatoTeclado:
 
     def saludar(self) -> None:
         self._disparar(SALUDAR)
+
+    def pasear(self, distancia: float) -> bool:
+        """La barra lo lleva a otro sitio, a ``distancia`` px."""
+        if not self._activo or self.animador.quieto or not self.animador.viajar(distancia, _ahora()):
+            return False
+        self.actualizar()
+        return True
 
     def caricia(self) -> None:
         self._disparar(CARICIA)
@@ -255,6 +295,9 @@ class GatoTeclado:
             self.rotar()
 
     def _mostrar(self, carpeta: Path) -> None:
+        if self.viaje:  # de paseo no se cambia: espera a que llegue
+            self._siguiente_gato = carpeta
+            return
         if carpeta == self.gato.carpeta:
             return
         self.animador.cambiar_gato(cargar_gato(carpeta))
