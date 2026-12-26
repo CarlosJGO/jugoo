@@ -54,6 +54,11 @@ def power_profile_path() -> Path:
     return xdg_data_dir() / "perfil-energia.json"
 
 
+def cursor_backup_path() -> Path:
+    """GTK cursor theme from before a Jugoo cursor was chosen, to give it back."""
+    return xdg_data_dir() / "cursor-anterior.json"
+
+
 def tasks_path() -> Path:
     return xdg_data_dir() / TASKS_PATH
 

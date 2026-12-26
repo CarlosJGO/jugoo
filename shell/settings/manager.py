@@ -9,6 +9,7 @@ from gi.repository import GLib
 
 from .. import config as shell_config
 from ..eventbus import EventBus
+from ..servicios.escritorio.cursores import Cursores
 from .layout_model import default_layout_json
 from .night_mode import NightModeService, NightModeStatus
 from .schema import (
@@ -81,6 +82,7 @@ class SettingsManager:
         self._hooks: dict[str, ApplyHook] = {}
         self._volume_osd_delay_setter: Callable[[int], None] | None = None
         self._night = NightModeService(on_status=self._emit_night_status)
+        self._cursors = Cursores()
         self._schedule_source_id = 0
         self._register_builtin_hooks()
 
@@ -154,6 +156,10 @@ class SettingsManager:
             from ..servicios.teclado.gatos import cat_choices
 
             return cat_choices()
+        if key == "cursores.tema":
+            from ..servicios.escritorio.cursores import cursor_choices
+
+            return cursor_choices()
         if key == "apariencia.ui_font" and self._font_choices is not None:
             from ..ui.fonts import SYSTEM_UI_FONT_CHOICE, normalize_ui_font
 
@@ -251,6 +257,8 @@ class SettingsManager:
         self._hooks["barra.keyboard_cat_rotation"] = self._apply_keyboard_cat
         self._hooks["barra.keyboard_cat_rotation_minutes"] = self._apply_keyboard_cat
         self._hooks["barra.keyboard_cat_rotation_presses"] = self._apply_keyboard_cat
+        self._hooks["cursores.tema"] = self._apply_cursor
+        self._hooks["cursores.tamano"] = self._apply_cursor
         self._hooks["multimedia.visualizer_enabled"] = self._apply_visualizer
         self._hooks["multimedia.visualizer_style"] = self._apply_visualizer
         self._hooks["ia.watcher_enabled"] = self._apply_task_watcher
@@ -337,6 +345,11 @@ class SettingsManager:
     ) -> None:
         if self._keyboard_cat_sync is not None:
             self._keyboard_cat_sync()
+
+    def _apply_cursor(
+        self, _manager: SettingsManager, _definition: SettingDef, _value: Any
+    ) -> None:
+        self._cursors.poner(self.get("cursores.tema"), self.get("cursores.tamano"))
 
     def _apply_visualizer(
         self, _manager: SettingsManager, _definition: SettingDef, _value: Any

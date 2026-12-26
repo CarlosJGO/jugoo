@@ -40,14 +40,14 @@ PACKAGING_HYPR = ROOT / "packaging" / "hyprland"
 # Pacman packages required for a working Jugoo + Hyprland integration.
 # Keep in sync with REQUIRED in instalar.sh (the cross-distro installer).
 REQUIRED_PACKAGES = (
-    "hyprland", "hyprlock", "hypridle", "hyprpaper", "hyprpolkitagent", "polkit",
+    "hyprland", "hyprcursor", "hyprlock", "hypridle", "hyprpaper", "hyprpolkitagent", "polkit",
     "python", "python-gobject", "python-cairo", "python-numpy",
     "gtk3", "gtk-layer-shell", "libdbusmenu-gtk3", "glib2",
     "desktop-file-utils", "gtk-update-icon-cache",
     "python-pyqt6", "qt6-declarative", "qt6-wayland", "qt6-svg", "layer-shell-qt",
     "adwaita-icon-theme", "librsvg",
     "pipewire", "pipewire-audio", "pipewire-pulse", "wireplumber", "libpulse",
-    "networkmanager", "wl-clipboard", "wtype", "grim", "procps-ng", "hwdata",
+    "networkmanager", "wl-clipboard", "wtype", "grim", "procps-ng", "hwdata", "xorg-xrdb",
 )
 
 OPTIONAL_PACKAGES = (

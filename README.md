@@ -215,6 +215,10 @@ El gato baila cuando suena música: Rustica, YouTube Music en cualquier espacio,
 
 En **Configuración → Gatos** se elige el gato de la barra y si cambia solo cada cierto tiempo o cada cierto número de pulsaciones. La ✕ de cada gato lo veta: no vuelve a salir en la lista ni en la barra, tampoco después de actualizar Jugoo. No se puede deshacer desde la interfaz; los vetos son de cada usuario y están en `~/.local/share/waybar-shell/gatos-vetados.txt`, un gato por línea.
 
+### Cambiar el cursor del ratón
+
+En **Configuración → Cursores** se elige el cursor y su tamaño. «Hyprland» es el que tendrías sin Jugoo; los demás son las carpetas de `shell/assets/cursors/`. El cambio es inmediato, pero algunas apps que ya estaban abiertas no lo muestran hasta volver a abrirlas. Para crear uno nuevo: `libreto/CURSORES.md`.
+
 ### Añadir un gato y sus animaciones
 
 Cada carpeta de `shell/assets/cat/keyboard/` es un gato. Dentro va una carpeta por estado y, en ella, los cuadros de la animación con un número como nombre: `1.svg`, `2.svg`, `3.svg`… en el orden en que se ven (SVG, PNG o WebP).

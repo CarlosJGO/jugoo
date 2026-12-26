@@ -10,6 +10,7 @@
 
 # Compositor y sesión
 hyprland                                  | hyprland                       — compositor; Jugoo usa la config Lua (versión reciente) y hyprctl
+hyprcursor                                | (viene con hyprland)           — cursores de Configuración → Cursores; en Debian, «hyprcursor-util» solo para crear nuevos
 hyprlock                                  | hyprlock                       — bloqueo de pantalla (menú de energía, hypridle)
 hypridle                                  | hypridle                       — inactividad; Jugoo reescribe ~/.config/hypr/hypridle.conf
 hyprpaper                                 | hyprpaper                      — fondo de escritorio
@@ -41,6 +42,7 @@ wtype                                     | wtype                          — p
 grim                                      | grim                           — captura para el color adaptativo
 procps-ng                                 | procps                         — pgrep / pkill
 hwdata                                    | hwdata                         — nombre de la GPU (pci.ids)
+xorg-xrdb                                 | x11-xserver-utils              — xrdb: el cursor elegido en las apps X11 (Steam, juegos)
 
 # ════════════════════ OPCIONALES ════════════════════
 # Jugoo funciona sin ellas; solo se pierde la función indicada.

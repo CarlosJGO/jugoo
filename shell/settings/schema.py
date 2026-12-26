@@ -43,6 +43,7 @@ class CategoryId(str, Enum):
     BLOQUEO = "bloqueo"
     BARRA = "barra"
     GATOS = "gatos"
+    CURSORES = "cursores"
     PANELES = "paneles"
     NOTIFICACIONES = "notificaciones"
     MULTIMEDIA = "multimedia"
@@ -64,6 +65,7 @@ CATEGORY_META: dict[CategoryId, tuple[str, str]] = {
     ),
     CategoryId.BARRA: ("Barra", "Módulos, reloj, workspaces, apps ancladas y bandeja"),
     CategoryId.GATOS: ("Gatos", "El gato de la barra: cuál sale, cuándo cambia y a cuáles no quieres ver"),
+    CategoryId.CURSORES: ("Cursores", "El cursor del ratón y su tamaño"),
     CategoryId.PANELES: ("Paneles y portapapeles", "Buscador, emoji e historial del portapapeles"),
     CategoryId.NOTIFICACIONES: ("Notificaciones", "Bloqueos de apps, avisos emergentes, duración, agrupación e historial"),
     CategoryId.MULTIMEDIA: (
@@ -1025,6 +1027,35 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             step=10,
             tier="A",
             section="Qué gato sale",
+        ),
+        # —— Cursores ——
+        SettingDef(
+            key="cursores.tema",
+            category=CategoryId.CURSORES,
+            label="Aspecto del cursor",
+            description="Pulsa el cursor que quieras. «Hyprland» es el que tienes sin Jugoo. Algunas apps abiertas no lo cambian hasta que las vuelves a abrir.",
+            value_type="choice",
+            default="base",
+            apply=APPLY_LIVE,
+            choices=(),  # filled at runtime: Hyprland's and one per folder in assets/cursors
+            tier="A",
+            section="Cursor",
+        ),
+        SettingDef(
+            key="cursores.tamano",
+            category=CategoryId.CURSORES,
+            label="Tamaño",
+            description="24 es lo normal.",
+            value_type="int",
+            default=24,
+            apply=APPLY_LIVE,
+            minimum=16,
+            maximum=64,
+            step=4,
+            tier="A",
+            section="Cursor",
+            unit="px",
+            slider=True,
         ),
         # —— Paneles y portapapeles ——
         SettingDef(

@@ -95,13 +95,13 @@ fi
 # Mantener sincronizado con system-requirements.txt (allí está el porqué de cada uno).
 if [ "$DISTRO" = arch ]; then
     REQUIRED=(
-        hyprland hyprlock hypridle hyprpaper hyprpolkitagent polkit
+        hyprland hyprcursor hyprlock hypridle hyprpaper hyprpolkitagent polkit
         python python-gobject python-cairo python-numpy
         gtk3 gtk-layer-shell libdbusmenu-gtk3 glib2 desktop-file-utils gtk-update-icon-cache
         python-pyqt6 qt6-declarative qt6-wayland qt6-svg layer-shell-qt
         adwaita-icon-theme librsvg
         pipewire pipewire-audio pipewire-pulse wireplumber libpulse
-        networkmanager wl-clipboard wtype grim procps-ng hwdata
+        networkmanager wl-clipboard wtype grim procps-ng hwdata xorg-xrdb
     )
     OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm steam binds)
     OPT_bluetooth=(bluez bluez-utils bluez-obex)
@@ -124,7 +124,7 @@ else
         layer-shell-qt qml6-module-org-kde-layershell
         qt6-svg-plugins adwaita-icon-theme librsvg2-common
         pipewire pipewire-pulse wireplumber pulseaudio-utils
-        network-manager wl-clipboard wtype grim procps hwdata
+        network-manager wl-clipboard wtype grim procps hwdata x11-xserver-utils
     )
     OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm steam binds)
     OPT_bluetooth=(bluez bluez-obexd)

@@ -893,6 +893,13 @@ class CenterApi(QObject):
 
         return idle_uri(name)
 
+    @pyqtSlot(str, result=str)
+    def cursorPreviews(self, name: str) -> str:
+        """JSON list of images of a mouse cursor, read straight from the files."""
+        from ...servicios.escritorio.cursores import vistas
+
+        return json.dumps(vistas(name))
+
     @pyqtSlot(result=str)
     def themeCatalog(self) -> str:
         """Every theme in themes/, whole, so its card can be drawn with it.
