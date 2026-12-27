@@ -6,7 +6,7 @@ luz, llega y se va en un destello, reza, arde si lo tocan y vuela con sus seis a
 """
 import math
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P, capas, espejo, estrella, llamas as _llamas, mano, nota, silueta
+from gatolib import C, G, Gato, Original, P, capas, con_brazo, espejo, estrella, llamas as _llamas, mano, nota, silueta
 
 A = Path(__file__).parents[1]/'shell/assets/cat/keyboard/serafin'
 O, T = Original(A/'idle/1.svg'), Original(A/'teclear/1.svg')
@@ -87,6 +87,10 @@ class Serafin(Gato):
         if rezo is not None: return r+self.manos(rezo)
         pata = lambda l, v: self.palma(l, *v) if isinstance(v, tuple) else self.apoyada(l, v)
         return r+(pata(-1, izq)+pata(1, der) if manos else '')
+
+    # ---- teclear por capas: la palma original, con más brazo
+    def caras(self): return self.figura(ojo='abierto', boca='w', mira=(0, 6), manos=False), self.figura(ojo='grande', boca='abierta', manos=False, aleteo=.6, halo=.5)
+    def arriba(self, lado): return con_brazo(G('translate(-310 -137)', T('19')), '#EDA9B4', K)
 
     # ---- estados
     def idle(self):                     # una luz le habla desde arriba: se destapa la cara y la escucha

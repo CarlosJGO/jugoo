@@ -4,9 +4,10 @@ idle/1 y teclear/1-2 son los originales. Usa las coreografías de serie de gatol
 es el ejemplo mínimo, solo piezas.
 """
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P, aplasta, capas, espejo
+from gatolib import C, G, Gato, Original, P, aplasta, capas, con_brazo, espejo
 
 O = Original(Path(__file__).parents[1]/'shell/assets/cat/keyboard/luchador_svg/idle/1.svg'); K = '#1B0B26'
+F, Q = (Original(Path(__file__).parents[1]/f'shell/assets/cat/keyboard/luchador_svg/teclear/{i}.svg') for i in (1,2))
 class Luchador(Gato):
     defs,marco,cx=O.defs,O.marco,172
     borde,color1,color2=K,'#FFD23F','#FF4FA0'
@@ -25,6 +26,12 @@ class Luchador(Gato):
             r=15 if ojo=='grande' else 11; o=''.join(C(x+dx,120+dy*.6,r,r+1,K)+C(x+dx-4,115+dy*.6,4,4,'#fff') for x in(112,208))
         b={'w':O('5.18-19'),'feliz':P('M130 160 Q160 188 190 160',s=K,w=8),'o':C(160,167,10,9,'#7A1238',K,6),'abierta':P('M128 156 Q160 164 192 156 Q190 186 160 186 Q130 186 128 156 Z','#7A1238',K,7)+C(160,179,14,5,'#FF8FA8')}[boca]
         return G(O.t('5'),O('5.0-9'),o,O('5.16-17'),b,O('5.20'))
+
+    # ---- teclear por capas: furioso y a puñetazos, como en los originales
+    def caras(self):
+        q=lambda o,t: o('0-3 5')+G(O.t('5'),o('6.0-20' if t else '6.0-17'))
+        return q(F,1),q(Q,0)
+    def arriba(self,l): return con_brazo(F('7.0-3'),'#B98A7C',K,24,74,8)
 
     def _biceps(self,l):                 # el brazo sale del hombro, dobla en el codo y cierra el puño junto a la oreja
         x=lambda a:172+l*a

@@ -3,7 +3,7 @@
 No genera idle/1 ni teclear/1-2: son los dibujos originales, y de ellos salen
 las piezas (cabeza, anillo, planeta, manos) que se reutilizan aquí."""
 import math, sys
-from gatolib import aplasta, dentro, silueta
+from gatolib import Original, aplasta, capas_patas, dentro, silueta
 from pathlib import Path
 K='#0E1430'; V='#B9F227'; LILA='#A98BFF'; ROSA='#FF7AB8'; ORO='#FFE07A'; CIAN='#7FF0FF'
 W=360; SUELO=207; TOP=55                     # aire de más por arriba; el suelo no cambia
@@ -69,8 +69,8 @@ def nota(x,y,c): return L(f'M{x} {y} V{y-34} L{x+20} {y-40} V{y-8}',c,6,8)+C(x-6
 def estrella(x,y,r,c=ORO,w=5):
     q=r*.28; return P(f'M{x} {y-r} L{x+q:.1f} {y-q:.1f} L{x+r} {y} L{x+q:.1f} {y+q:.1f} L{x} {y+r} L{x-q:.1f} {y+q:.1f} L{x-r} {y} L{x-q:.1f} {y-q:.1f} Z',c,K if w else None,w)
 
-def svg(*c,top=TOP):
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{SUELO+top}" viewBox="0 0 {W} {SUELO+top}">{DEFS}'
+def svg(*c,top=TOP,bajo=0):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{SUELO+top+bajo}" viewBox="0 0 {W} {SUELO+top+bajo}">{DEFS}'
       f'<g transform="translate({180-180*.94:.1f} {top+SUELO-SUELO*.94:.2f}) scale(.94)" stroke-linejoin="round" stroke-linecap="round">'+''.join(c)+'</g></svg>\n')
 def pose(dx=0,dy=0,giro=0): return f'translate({dx} {dy}) rotate({giro} 180 200)'
 
@@ -141,6 +141,12 @@ def baila(i):
     n=[nota(312,14,CIAN),'',nota(26,14,ORO),''][i]
     return svg(cuerpo(pose(d*8,y)),con_anillo(cabeza(pose(d*12,y,d*7),'feliz' if d else 'abierto','abierta' if d else 'feliz',rubor=True),giro=[14,0,-14,0][i],orbita=[150,250,30,290][i],dx=d*8,alza=-y),izq,der,n)
 F['bailar']=[baila(i) for i in range(4)]
+
+# teclear por capas: la cabeza y la cara de los originales, derechas
+def furia(n,giro,orbita):
+    o=Original(Path(__file__).parents[1]/f'shell/assets/cat/keyboard/alien_svg/teclear/{n}.svg')
+    return cuerpo()+con_anillo(o('2.0-11' if n==1 else '2.0-12'),giro=giro,orbita=orbita)
+F['patas']=capas_patas(lambda *c: svg(*c,top=0,bajo=92),furia(1,-7,22),furia(2,7,158),lambda l: apoyada(58 if l<0 else 302),lambda l: abierta(56,100,0,190))
 
 if __name__=='__main__':
     out=Path(sys.argv[1])

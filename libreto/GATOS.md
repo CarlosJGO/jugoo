@@ -1,6 +1,6 @@
 # GATOS — cómo crear un gato o sus estados
 
-`gatolib.py` pone el lienzo, las coreografías de los estados, la hoja de vista y el revisor. De cada gato solo se escriben sus **piezas** y los estados donde quiera personalidad propia. Ejemplos: `luchador.py` (el mínimo, solo piezas) y, con personalidad propia, `blackhole.py`, `serafin.py`, `demonio_negro.py`, `bauhaus.py` (plano y sin contornos), `blanco.py` (original en PNG, redibujado), `ciborg.py`, `morado.py` y `mutante.py`. (`alien.py` y `explorador.py` son anteriores y llevan todo dentro: no copiar de ahí.)
+`gatolib.py` pone el lienzo, las coreografías de los estados, la hoja de vista y el revisor. De cada gato solo se escriben sus **piezas** y los estados donde quiera personalidad propia. Ejemplos: `luchador.py` (el mínimo, solo piezas) y, con personalidad propia, `blackhole.py`, `serafin.py`, `demonio_negro.py`, `bauhaus.py` (plano y sin contornos), `blanco.py` (original en PNG, redibujado), `ciborg.py`, `morado.py`, `mutante.py`, `simio.py` (sin original: dibujado entero a partir de unas capturas, también `idle/1` y `teclear`), `mago.py` (sin cara), `cc.py` (una botella: ni cara ni manos, solo ojos) y `cthulhu.py` (terrorífico; tentáculos). (`alien.py` y `explorador.py` son anteriores y llevan todo dentro: no copiar de ahí.)
 
 ## Pasos
 
@@ -13,7 +13,9 @@
    `python3 libreto/<gato>.py <copia> && python3 libreto/gatolib.py revisar <copia> && python3 libreto/gatolib.py vista <copia> /tmp/hoja.png [estado…]`
    Con las piezas hechas ya salen todos los estados que faltan. Decidir entonces en cuáles merece la pena algo propio.
 5. **Generar en `shell/assets/cat/keyboard/<gato>`**, comprobar que git no marca los originales como cambiados y pasar `test_gato_estados.py`. Jugoo lee los cuadros al elegir el gato: reiniciarlo o cambiar de gato y volver.
-6. **Su zarpa** (`zarpazo/1.svg`, la que abre el workspace scratch): `python3 libreto/zarpazo.py shell/assets/cat/keyboard <gato>`. Sale de su `palma` con el brazo largo y las uñas; si se nota la muñeca, añadirlo a `MANGAS`. Sin ella sale la del explorador.
+6. **Sus patas al teclear** (`patas/`, obligatorio: hay un test que lo exige a cada gato). Ver «Teclear» más abajo.
+   `python3 libreto/<gato>.py <copia> patas && python3 libreto/gatolib.py patas <copia> /tmp/patas.png` (la copia necesita su `idle/1.svg`).
+7. **Su zarpa** (`zarpazo/1.svg`, la que abre el workspace scratch): `python3 libreto/zarpazo.py shell/assets/cat/keyboard <gato>`. Sale de su `palma` con el brazo largo y las uñas; si se nota la muñeca, añadirlo a `MANGAS`. Sin ella sale la del explorador.
 
 ```python
 from pathlib import Path
@@ -28,12 +30,25 @@ class MiGato(Gato):
     def apoyada(self, lado, alza=0): return G(f'translate(0 {-alza})', O('6-7' if lado < 0 else '8-9'))
     def palma(self, lado, alza, giro): ...        # pata levantada; gira desde el codo y llega al suelo (y ≥ 214)
     def cabeza(self, ojo, boca, mira, rubor): ... # ojo: calma abierto grande feliz cerrado · boca: w feliz abierta o
+    def caras(self): ...                          # (cuerpo normal, cuerpo con ritmo) sin patas, para teclear; mejor con las caras de los originales de `teclear`
     # opcional: detras(**p) y delante(**p), lo que rodea la cabeza (disco, aura, sombrero)
     # opcional: saludar(), despedir()… devuelven la lista de cuadros; caminar() solo el bucle, y transformar() los 3 de antes
 if __name__ == '__main__': MiGato.principal()
 ```
 
 `self.cuadro(*encima, ojo=, boca=, mira=(dx, dy), giro=, x=, y=, izq=, der=, cola=, rubor=)` monta un cuadro entero; `izq`/`der`: número = pata apoyada, `(alza, giro)` = palma, `None` = sin pata. Lo que no conoce (`fase=`…) llega a `detras`/`delante`. `self.svg(…)` es lo mismo con piezas sueltas.
+
+## Teclear: las patas sueltas
+
+Es el estándar desde el 2026-12-27. La barra mueve cada pata con las teclas de su mitad del teclado (`shell/qt/qml/bar/CatPaws.qml`: tiempos y alturas, comunes a todos), y no alterna `teclear/1` y `2`, que se quedan de respaldo. Cada gato lleva seis capas en `<gato>/patas/`: `cuerpo` y `frenesi` (sin patas; el segundo sale al escribir con ritmo), `izquierda` y `derecha` (el dorso) y `palma-izquierda` y `palma-derecha`. Con las piezas hechas salen solas:
+
+- **Lo normal**: solo `caras()`. El dorso es `apoyada` y la palma es `palma(lado, 100, 0)`. `capas_patas` hace coincidir la punta de una con la de la otra y las deja en el suelo.
+- **La palma no se alarga o enseña una raya en la muñeca**: `arriba(lado)` con `con_brazo(palma, color, borde)` (`morado.py`, `serafin.py`, `luchador.py`). La mano, centrada en 0,0.
+- **Brazos con hombro** (`simio.py`, `mago.py`, `cthulhu.py`): `patas()` propio con `suelta=False`; `arriba` se dibuja tal como se ve en alto y al bajar se hunde entera bajo la barra.
+- **Sin brazos** (`cc.py`): en el sitio de las patas, lo que salga del golpe (salpica abajo, pompas arriba), e `inclina` mayor para que se balancee el cuerpo. `inclina` también baja si el gato es muy ancho y se despega de la barra (`blanco.py`).
+- **Patas que salen del cuerpo** (`blanco.py`, tumbado): brazo corto con el hombro hundido en el cuerpo y `recorre` menor (0,6). Con el brazo recto hasta el suelo parecían postes; al usuario le quedaron horribles. `inclina` y `recorre` se escriben solos en `patas/ajustes.json`.
+- **Lienzo más alto que 207** (`explorador.py`): vale, siempre que sea el alto de `idle/1` más 92.
+- **Qué mirar en la hoja**: la 1.ª y la 2.ª columna, con las patas en el mismo sitio (es el paso del reposo a teclear); la 4.ª, la palma recién girada, con la silueta del dorso; las dos últimas, que al subir del todo no se vea dónde acaba el brazo.
 
 ## Los estados
 
@@ -53,7 +68,7 @@ Los tiempos están en `RITMOS` (`servicios/teclado/animacion.py`), iguales para 
 
 - **Se ve a 51 px de ancho.** Decide la columna derecha de la hoja, no el dibujo grande. Cambian de verdad: ojos, boca abierta, patas levantadas, giro de la cabeza y algo que aparece encima. No se ven: pupilas que se mueven 3 px, detalles de menos de 6 px.
 - **Una idea por gato**, sacada de lo que es, y que se repita en varios estados (el agujero negro nace de un punto, se traga una estrella y al irse cae en sí mismo). Eso es lo que lo distingue de las coreografías de serie.
-- **Que no salgan del mismo molde.** Antes de dibujar, escribir en una frase el truco de cada estado y compararlo con los que ya hay. Cogidos: *caricia*: arde (serafín), muerde (demonio), se descoloca y acaba en corazón (bauhaus), se aplasta y se estira (blanco), cortocircuito y motor (ciborg), cosquillas panza arriba (morado), contagia la mano (mutante). *Bailar*: hula-hoop, bongos, robot con láseres, ecualizador, dúo con la cola, concierto de metal. *Caminar*: cuatro patas, juguete con ruedas, botes, patas de araña, sobre un planeta, tentáculos, volar. *Transformarse*: rayo que lo absorbe (alien), catalejo con ruedas (bauhaus), espagueti (blackhole), bola de masa (blanco), patas que lo izan (ciborg), envuelto en sus alas (demonio), bajo el sombrero (explorador), bíceps y salto (luchador), siesta en un planeta (morado), masa de ojos (mutante), estallido de luz (serafín). *Despedir*: infierno, metal fundido con el pulgar, charco, constelación, tres formas, el ojo olvidado.
+- **Que no salgan del mismo molde.** Antes de dibujar, escribir en una frase el truco de cada estado y compararlo con los que ya hay. Cogidos: *caricia*: arde (serafín), muerde (demonio), se descoloca y acaba en corazón (bauhaus), se aplasta y se estira (blanco), cortocircuito y motor (ciborg), cosquillas panza arriba (morado), contagia la mano (mutante), despioja la mano (simio), convierte la mano en paloma (mago), la agitan y salta el tapón (CC), se traga la mano y deja la manga (cthulhu). *Bailar*: hula-hoop, bongos, robot con láseres, ecualizador, dúo con la cola, concierto de metal, platillos y cuerda (simio), dirige instrumentos que tocan solos (mago), lata bailarina con gafas y auriculares (CC), baila su sombra gigante (cthulhu). *Caminar*: cuatro patas, juguete con ruedas, botes, patas de araña, sobre un planeta, tentáculos, volar, de liana en liana (simio), alfombra voladora (mago), tumbada y a chorro de espuma (CC), pisotones que agrietan el suelo (cthulhu). *Transformarse*: rayo que lo absorbe (alien), catalejo con ruedas (bauhaus), espagueti (blackhole), bola de masa (blanco), patas que lo izan (ciborg), envuelto en sus alas (demonio), bajo el sombrero (explorador), bíceps y salto (luchador), siesta en un planeta (morado), masa de ojos (mutante), voltereta hecho bola (simio), peonza envuelto en la túnica (mago), caramelo de menta y explosión de espuma (CC), una ola que lo tapa (cthulhu), estallido de luz (serafín). *Despedir*: infierno, metal fundido con el pulgar, charco, constelación, tres formas, el ojo olvidado, la cáscara de plátano, la túnica vacía con el conejo, botella arrugada con los ojos en el charco (CC), se hunde y quedan los ojos bajo el agua (cthulhu). *Pensar*: máquina de escribir de la que salen hojas (simio), libro que pasa hojas con runas alrededor (mago), pajita en corazón (CC), estrellas que casi se alinean (cthulhu).
 - **Lienzo**: 360×207 en idle/1; en los demás 360×262 (`TOP` = 55 de aire arriba). El suelo es el borde de abajo. Más alto que eso encoge al gato en barras bajas.
 - **Bordes**: dentro del marco se ve más o menos de x = -13 a 369. La palma izquierda es lo que antes se sale: giros de -7 a 17, no simétricos.
 - **Bucles**: usar `i/n` para que el último cuadro enlace con el primero. Lo que gira en un aro no puede avanzar más de medio hueco por cuadro o parece que va al revés; una marca más grande que las demás lo evita.
@@ -67,6 +82,16 @@ Los tiempos están en `RITMOS` (`servicios/teclado/animacion.py`), iguales para 
 - **Ya hechos en `gatolib`**: `llamas`, `mano` (la que acaricia; con `giro` entra por el lado), `silueta` (un solo color; con `engorda`, el aura de color de los originales: ver `aura` en `demonio_negro.py`), `estrella`, `corazon`, `nota`. El destello está en `serafin.py`; la caminata a cuatro patas, en `blackhole.py` y `demonio_negro.py`.
 - **Aplastar y estirar**: `mueve` en `blanco.py` deforma los puntos del trazo y no el dibujo, así el contorno no cambia de grosor.
 - **Originales sin marco** (`marco = ''`: bauhaus, morado, mutante) llegan casi al borde: la palma va algo metida hacia dentro y la cola solo se ladea hacia el gato.
+- **Sin original** (`simio.py`): `idle()` y `teclear()` devuelven también los cuadros que en los demás no se tocan. `teclear` va en un lienzo de 360×299 con el suelo en 207; `idle/1`, en 360×207.
+- **Colgado de algo**: la mano se queda fija en su liana y es el cuerpo el que pasa por debajo; con el brazo de largo constante, el vaivén sale solo. Los brazos, detrás de la cabeza: por delante le cruzan la cara.
+- **Manos con dedos y pulgar**: la zarpa usa `manaza` (`gatolib`), que pone cada dedo debajo de su uña; el brazo lo dibuja `zarpa(x, y)` en el script de cada uno, y se apunta en `RAROS` de `zarpazo.py`.
+- **Sin cara** (`mago.py`): los gestos los hacen la abertura (se corre, se abre, se cierra), la punta de la capucha y las manos. Lo que asoma de lo negro hace de cara.
+- **Ojos que sonríen sin boca** (`ojo` en `cc.py`): el párpado de abajo sube en arco y el lagrimal no baja más que el rabillo (si baja, parece enfadada). Nada de rayitas debajo: en pequeño son bocas tristes; mejor rubor. Las pestañas, claras si el fondo es oscuro.
+- **Tentáculos** (`tentaculo` en `cthulhu.py`): largo, giro y serpenteo; con `fase=i/n` el bucle enlaza solo.
+- **Halos y niebla**: degradados radiales en `defs`, y que no lleguen al borde del lienzo o se ve el corte.
+- **Doblar, hinchar o arrugar algo entero**: `pose` en `cc.py`, los puntos pasan por una función y el trazo no cambia de grosor.
+- **Zarpa que no es una pata**: apuntarlo en `SIN_UNAS` de `zarpazo.py`; las puntas, en ±40 y ±14, donde se abren los rasgones.
+- **Un dedo levantado** solo, en pequeño, parece una peineta: mejor una varita.
 - **Patas largas y rectas hacia arriba parecen dedos**: hacerlas cortas y con almohadillas.
 - **Colores para fondo claro y oscuro**: algo casi negro (una silueta, un hilo) desaparece en la barra oscura; mirar las dos franjas de la hoja.
 - **Originales con aura**: si las primeras piezas son el dibujo entero en un color, es el aura; las buenas son las de la segunda mitad.

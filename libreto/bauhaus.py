@@ -68,6 +68,10 @@ class Bauhaus(Gato):
             m(-20, -110, 180, 130, 116, ojo('medio', 130, 106)), m(24, -132, -140, 214, 116, ojo('medio', 214, 106, True)), m(0, -128, 180, 172, 136, nariz()), m(0, 26, 90, 172, 160, boca('w')),
             m(0, 60, 0, 0, 0, O('11-16')), *encima)
 
+    # ---- teclear por capas
+    def caras(self):
+        return cola('t')+self.cuerpo()+self.cara(('circulo', 'medio'), 'dientes', (4, 4), (-2, 8), (2, -5)), cola('c')+self.cuerpo()+self.cara(('cuadro', 'diana'), 'grito', (0, 0), (-2, -5), (2, 8))
+
     # ---- estados
     def idle(self):                     # se le descuadra la cara, la recoloca y da una vuelta entera a sus colores
         q = lambda **p: self.todo(**p)

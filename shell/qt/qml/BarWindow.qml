@@ -143,6 +143,7 @@ Window {
         target: CenterApi
         function onBarJsonChanged() { win.reload() }
         function onBarLiveJsonChanged() { win.live = Object.assign({}, win.live, JSON.parse(CenterApi.barLiveJson || "{}")) }
+        function onBarPaws(left, right, hit) { keyboardCat.hear(left, right, hit) }
         function onBarSpectrumJsonChanged() { win.spectrum = JSON.parse(CenterApi.barSpectrumJson || "{}") }
         function onThemeJsonChanged() { Theme.applyJson(CenterApi.themeJson) }
     }
@@ -490,6 +491,7 @@ Window {
                 }
             }
             KeyboardCat {
+                id: keyboardCat
                 objectName: "bar-keyboard-cat"
                 anchors.fill: parent
                 visible: catSlot.catEnabled && opacity > 0
@@ -498,6 +500,9 @@ Window {
                 floor: win.live.cat && win.live.cat.floor > 0 ? win.live.cat.floor : 207 / 299
                 tall: win.live.cat && win.live.cat.tall > 0 ? win.live.cat.tall : 1
                 source: win.live.cat ? win.live.cat.source || "" : ""
+                layers: win.live.cat ? win.live.cat.layers || "" : ""
+                lean: win.live.cat && win.live.cat.lean !== undefined ? win.live.cat.lean : 3.5
+                reach: win.live.cat && win.live.cat.reach !== undefined ? win.live.cat.reach : 1
                 // The host decides when it is music. "levels" comes instead of
                 // "bars" when only the cat needs the sound. Has its own
                 // setting, so it does not follow the interface animations.

@@ -10,6 +10,7 @@ from gatolib import C, G, Gato, Original, P, capas, corazon, espejo, estrella, n
 
 O = Original(Path(__file__).parents[1]/'shell/assets/cat/keyboard/blackhole_svg/idle/1.svg')
 T = Original(Path(__file__).parents[1]/'shell/assets/cat/keyboard/blackhole_svg/teclear/2.svg')
+F = Original(Path(__file__).parents[1]/'shell/assets/cat/keyboard/blackhole_svg/teclear/1.svg')
 K = '#04020A'; INDIGO, VIOLETA, ROSA, NARANJA, ORO, CREMA = TONOS = ('#2E1470', '#7A22B8', '#E02E6A', '#FF7A1C', '#FFC23A', '#FFF6D0')
 def neon(*anchos): return list(zip(TONOS, anchos))
 PATA = neon(27, 22, 17, 12, 7, 3)
@@ -54,6 +55,7 @@ class Blackhole(Gato):
         dx, dy = mira
         if tipo == 'calma': return O('14.7')
         if tipo == 'espiral': return T('14.7')
+        if tipo == 'furia': return F('14.7')
         if tipo in ('feliz', 'cerrado'):
             d = 'M110 112 C114 84 148 82 156 110' if tipo == 'feliz' else 'M110 100 C116 122 148 124 157 104'
             o = brillo(133, 98, 34, 28)+capas(d, [(ROSA, 15), (NARANJA, 11), (CREMA, 6)]); return o+espejo(o, CX)
@@ -64,6 +66,8 @@ class Blackhole(Gato):
         return o
     def boca(self, tipo):
         if tipo == 'w': return O('14.8')
+        if tipo == 'furia': return F('14.8')
+        if tipo == 'grito': return T('14.8')
         if tipo == 'feliz': return capas('M146 167 C152 185 169 184 172 171 C175 184 192 185 198 167', [(NARANJA, 10), ('#FFF0B8', 5)])
         if tipo == 'o': return brillo(172, 176, 26)+C(172, 176, 13, 11, ROSA)+C(172, 176, 9.5, 8, ORO)+C(172, 176, 6.5, 5.5, K)
         d = 'M138 163 C156 170 188 170 206 163 C207 186 192 197 172 197 C152 197 137 186 138 163 Z'
@@ -75,6 +79,10 @@ class Blackhole(Gato):
     def _disco(self, cara, x=0, y=0, giro=0, inclina=-9, fase=0, disco_y=0, hula=1, **_): return G(f'translate({x} {y})' if x or y else '', disco(cara, inclina+giro*.6, fase, disco_y, hula=hula))
     def detras(self, **p): return self._disco(-1, **p)
     def delante(self, **p): return self._disco(1, **p)
+
+    # ---- teclear por capas
+    def caras(self): return self.figura(ojo='furia', boca='furia', izq=None, der=None), self.figura(ojo='espiral', boca='grito', izq=None, der=None)
+    def arriba(self, lado): return self.palma(-1, 0, 0, 150)
 
     # ---- estados
     def idle(self):                     # pasa una estrella, cae en el disco y se la traga

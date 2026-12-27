@@ -13,7 +13,7 @@ BAR_MINIMUM, BAR_MAXIMUM = 30, 80
 WIDGETS = (
     ("media", "Ventana activa y música", 40),
     ("radial", "Apps ancladas", 40),
-    ("cat", "Gato y descargas", 30),
+    ("cat", "Mascota y descargas", 30),
     ("workspaces", "Workspaces", 40),
     ("tray", "Bandeja del sistema", 40),
     ("status", "Sonido, red y Bluetooth", 40),

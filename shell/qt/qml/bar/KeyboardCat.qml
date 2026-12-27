@@ -5,6 +5,12 @@ Item {
     id: root
     property url source
     property bool typing: false
+    // Folder of the typing layers (CatPaws), for the cats that have them.
+    property url layers
+    property real lean: 3.5  // degrees towards the paw that strikes
+    property real reach: 1  // how far its paws rise, compared to the others
+    readonly property bool layered: paws.active && paws.item.shown
+    function hear(left, right, hit) { if (paws.active) paws.item.hear([left, right], hit, Date.now()) }
     // Part of a typing frame above the bar floor (each cat sends its own).
     property real floor: 207 / 299
     property real imageSize: 51
@@ -150,6 +156,7 @@ Item {
     Image {
         id: picture
         objectName: "keyboard-cat-picture"
+        visible: !root.layered
         width: root.drawnSize; height: root.drawnSize
         anchors.horizontalCenter: parent.horizontalCenter
         // The files preserve their original panoramic proportions. Account
@@ -162,6 +169,20 @@ Item {
         sourceSize.width: root.imageSize * 2
         sourceSize.height: root.imageSize * 2
         fillMode: Image.PreserveAspectFit
+    }
+    Loader {
+        id: paws
+        objectName: "keyboard-cat-paws"
+        anchors.fill: parent
+        active: String(root.layers) !== ""
+        sourceComponent: CatPaws {
+            folder: root.layers
+            typing: root.typing
+            resting: String(root.source).indexOf("/idle/") > 0
+            drawnSize: root.drawnSize
+            maxLean: root.lean
+            reach: root.reach
+        }
     }
     Image {
         id: leaving

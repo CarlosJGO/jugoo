@@ -66,6 +66,18 @@ _BTN_FIRST, _BTN_END = 0x100, 0x160
 _EVIOCSMASK = 0x40104593
 
 
+# Codes of the left half of the keyboard (physical position, any layout).
+_LEFT_KEYS = frozenset((*range(1, 7), *range(15, 21), *range(29, 35), *range(41, 49), 56, *range(58, 64), 86, 125))
+_KEY_SPACE = 57
+
+
+def lado(code: int) -> int | None:
+    """Hand of a key or click: 0 left, 1 right, None either (space, middle click)."""
+    if code in (_KEY_SPACE, BTN_MIDDLE):
+        return None
+    return 0 if code in _LEFT_KEYS or code == BTN_LEFT else 1
+
+
 def is_pointer_button(code: int) -> bool:
     return BTN_LEFT <= code <= _BTN_MOUSE_LAST
 

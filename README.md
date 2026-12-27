@@ -207,23 +207,25 @@ El bloque de la izquierda (ventana activa y música) solo se alarga mientras sue
 
 ### Actualizar el sistema
 
-Tres clics seguidos en el gato de la barra abren una terminal que actualiza el sistema: usa tu función o alias `act` (fish, bash o zsh) si la tienes; si no, `yay -Syu`, `sudo pacman -Syu` o, en Debian, `sudo apt update && sudo apt upgrade`. El progreso se ve en el círculo de descargas, que ocupa el lugar del gato mientras dura. Si ya hay una actualización abierta, tres clics te llevan a ella.
+Tres clics seguidos en la mascota de la barra abren una terminal que actualiza el sistema: usa tu función o alias `act` (fish, bash o zsh) si la tienes; si no, `yay -Syu`, `sudo pacman -Syu` o, en Debian, `sudo apt update && sudo apt upgrade`. El progreso se ve en el círculo de descargas, que ocupa su lugar mientras dura. Si ya hay una actualización abierta, tres clics te llevan a ella.
 
-El gato baila cuando suena música: Rustica, YouTube Music en cualquier espacio, o cualquier sonido en el espacio `Musica`. Se queda quieto con algo en pantalla completa. Se apaga en Configuración → Gatos → «El gato baila con la música».
+La mascota baila cuando suena música: Rustica, YouTube Music en cualquier espacio, o cualquier sonido en el espacio `Musica`. Se queda quieta con algo en pantalla completa. Se apaga en Configuración → Mascotas → «La mascota baila con la música».
 
-De vez en cuando sale a pasear y se queda en otro sitio de la barra: junto al lanzador, a un lado u otro de los espacios de trabajo o junto al sonido. Tres clics derechos seguidos lo sacan a pasear en el momento, también con los paseos apagados, y la cuenta hasta el siguiente vuelve a empezar. Mientras camina no se le puede pulsar ni cambia de gato. Se apaga, en Configuración → Gatos → «El gato pasea por la barra»; debajo, en «Minutos entre paseos», se elige el mínimo y el máximo, y cada espera es un tiempo al azar entre los dos.
+De vez en cuando sale a pasear y se queda en otro sitio de la barra: junto al lanzador, a un lado u otro de los espacios de trabajo o junto al sonido. Tres clics derechos seguidos la sacan a pasear en el momento, también con los paseos apagados, y la cuenta hasta el siguiente vuelve a empezar. Mientras camina no se la puede pulsar ni cambia por otra. Se apaga en Configuración → Mascotas → «La mascota pasea por la barra»; debajo, en «Minutos entre paseos», se elige el mínimo y el máximo, y cada espera es un tiempo al azar entre los dos.
 
-### Elegir y vetar gatos
+Al escribir, cada tecla mueve la pata de su mitad del teclado: baja al pulsar, se queda abajo mientras se mantiene y sube al soltar. Con ritmo suben más y le cambia la cara. A la barra solo le llega qué pata golpea, nunca qué tecla fue.
 
-En **Configuración → Gatos** se elige el gato de la barra y si cambia solo cada cierto tiempo o cada cierto número de pulsaciones. La ✕ de cada gato lo veta: no vuelve a salir en la lista ni en la barra, tampoco después de actualizar Jugoo. No se puede deshacer desde la interfaz; los vetos son de cada usuario y están en `~/.local/share/waybar-shell/gatos-vetados.txt`, un gato por línea.
+### Elegir y vetar mascotas
+
+En **Configuración → Mascotas** se elige la mascota de la barra y si cambia sola cada cierto tiempo o cada cierto número de pulsaciones. La ✕ de cada una la veta: no vuelve a salir en la lista ni en la barra, tampoco después de actualizar Jugoo. No se puede deshacer desde la interfaz; los vetos son de cada usuario y están en `~/.local/share/waybar-shell/gatos-vetados.txt`, una por línea.
 
 ### Cambiar el cursor del ratón
 
 En **Configuración → Cursores** se elige el cursor y su tamaño. «Hyprland» es el que tendrías sin Jugoo; los demás son las carpetas de `shell/assets/cursors/`. El cambio es inmediato, pero algunas apps que ya estaban abiertas no lo muestran hasta volver a abrirlas. Para crear uno nuevo: `libreto/CURSORES.md`.
 
-### Añadir un gato y sus animaciones
+### Añadir una mascota y sus animaciones
 
-Cada carpeta de `shell/assets/cat/keyboard/` es un gato. Dentro va una carpeta por estado y, en ella, los cuadros de la animación con un número como nombre: `1.svg`, `2.svg`, `3.svg`… en el orden en que se ven (SVG, PNG o WebP).
+Cada carpeta de `shell/assets/cat/keyboard/` es una mascota. Dentro va una carpeta por estado y, en ella, los cuadros de la animación con un número como nombre: `1.svg`, `2.svg`, `3.svg`… en el orden en que se ven (SVG, PNG o WebP).
 
 | Carpeta | Cuándo se ve |
 | --- | --- |
@@ -234,9 +236,10 @@ Cada carpeta de `shell/assets/cat/keyboard/` es un gato. Dentro va una carpeta p
 | `pensar` | mientras trabaja una IA (Claude Code, Codex o un modelo local) o carga una página en el navegador (se estima por el título y los datos que bajan) |
 | `caricia` | al hacerle un clic |
 | `caminar` | cuando pasea por la barra; hacia la izquierda se ve reflejado, así que se dibuja mirando a la derecha. Si hay más de tres cuadros, los tres primeros lo transforman de reposo a caminar: se ven una vez al empezar y, al revés, al parar; el bucle empieza en el cuarto. Con el paseo apagado, de vez en cuando en su sitio |
-| `bailar` | con música, al ritmo si se reconoce; el balanceo lo hacen todos los gatos |
+| `bailar` | con música, al ritmo si se reconoce; el balanceo lo hacen todas |
+| `patas` | no es un estado: el cuerpo y las patas sueltas para teclear, que la barra mueve con cada tecla. Todas las de Jugoo la traen; cómo se hace, en `libreto/GATOS.md` |
 
-Si falta una carpeta o está vacía, ese gato simplemente no tiene ese estado. Con uno o dos cuadros en `teclear`, son las patas: bajan al pulsar y suben al soltar. Con tres o más es una animación que avanza con cada tecla.
+Si falta una carpeta o está vacía, esa mascota simplemente no tiene ese estado. Sin `patas`, y con uno o dos cuadros en `teclear`, son las patas: bajan al pulsar y suben al soltar. Con tres o más es una animación que avanza con cada tecla.
 
 ### Clima
 

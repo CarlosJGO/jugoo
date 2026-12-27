@@ -16,13 +16,15 @@ from gi.repository import GLib
 
 from ... import config as shell_config
 from ...eventbus import EventBus
-from .actividad import KEY_PRESS, KEY_RELEASE, KEY_RESET, KEYBOARD_ACTIVITY, KEYBOARD_LISTENER_STATUS
+from .actividad import KEY_PRESS, KEY_RELEASE, KEY_RESET, KEYBOARD_ACTIVITY, KEYBOARD_LISTENER_STATUS, lado
 from .animacion import Animador
 from .gatos import CAMINAR, CARICIA, DESPEDIR, IDLE, PENSAR, SALUDAR, TECLEAR, available_cats, cargar_gato, cat_dir
 from .senales import AvisoDesbloqueo, AvisoSesion, CargaPagina
 from .vigia_ia import VigiaIA
 
 CUADRO_CAMBIADO = "keyboard_cat_frame"
+# {"down": [izquierda, derecha], "hit": pata que golpea o -1}: nunca qué tecla fue.
+PATAS_CAMBIADAS = "keyboard_cat_paws"
 
 ROTATION_OFF = "off"
 ROTATION_TIME = "time"
@@ -43,7 +45,8 @@ class GatoTeclado:
         self._base = str(shell_config.KEYBOARD_CAT_STYLE or "")
         self.animador = Animador(cargar_gato(cat_dir(self._base)))
         self.cuadro: Path | None = None
-        self._pulsadas: set[int] = set()
+        self._pulsadas: dict[int, int] = {}  # tecla -> pata que la pulsa
+        self._ultima_pata = 1
         self._cuadro_id = 0
         self._viaje_visto = 0
         self._paseo_id = 0
@@ -197,6 +200,7 @@ class GatoTeclado:
         if quieto != self.animador.quieto:
             self.animador.quieto = quieto
             self.actualizar()
+            self._avisar_patas()  # lo que pasó mientras no se veía
 
     def golpe(self, golpe: tuple[float, ...]) -> None:
         """Pulso de la música: (instante de un golpe par, periodo), en segundos de reloj."""
@@ -226,6 +230,7 @@ class GatoTeclado:
         self._pulsadas.clear()
         self.animador.olvidar_teclas()
         self.actualizar()
+        self._avisar_patas()
 
     def _on_actividad(self, datos: object) -> None:
         if not isinstance(datos, dict):
@@ -237,15 +242,32 @@ class GatoTeclado:
         elif not isinstance(codigo, int) or codigo < 0:
             return
         elif clase == KEY_PRESS and codigo not in self._pulsadas:
-            self._pulsadas.add(codigo)
+            pata = self._pata(codigo)
+            self._pulsadas[codigo] = self._ultima_pata = pata
             self._contar_pulsacion()
             self.animador.tecla(_ahora())
             self.actualizar()
+            self._avisar_patas(pata)
         elif clase == KEY_RELEASE:
-            self._pulsadas.discard(codigo)
+            if self._pulsadas.pop(codigo, None) is None:
+                return
+            self._avisar_patas()
             if not self._pulsadas:
                 self.animador.soltar(_ahora())
                 self.actualizar()
+
+    def _pata(self, codigo: int) -> int:
+        """0 izquierda, 1 derecha: la de su mitad del teclado; si está ocupada, la otra."""
+        pata = lado(codigo)
+        if pata is None:
+            pata = 1 - self._ultima_pata
+        ocupadas = set(self._pulsadas.values())
+        return 1 - pata if pata in ocupadas and 1 - pata not in ocupadas else pata
+
+    def _avisar_patas(self, golpea: int = -1) -> None:
+        if self.gato.patas and not self.animador.quieto:
+            ocupadas = self._pulsadas.values()
+            self._bus.emit(PATAS_CAMBIADAS, {"down": [0 in ocupadas, 1 in ocupadas], "hit": golpea})
 
     # —— qué gato ——
     def set_style(self, nombre: object) -> None:

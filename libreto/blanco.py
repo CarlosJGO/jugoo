@@ -16,6 +16,7 @@ def mueve(d, f):                        # deforma los puntos y no el trazo: el c
 def trazo(d, w=9): return P(d, 'none', K, w)
 
 class Blanco(Gato):
+    inclina, recorre = 1.2, .6          # tan ancho que, si se ladea más, se despega; y las patas le salen del cuerpo
     marco, cx, borde, color1, color2 = 'translate(0 207) scale(.7347) translate(0 -203)', 256, K, '#FF6F8E', '#5AA9FF'
 
     def f(self, sx=1, sy=1, x=0, y=0, inclina=0):
@@ -42,6 +43,12 @@ class Blanco(Gato):
         f = f or self.f(); q = lambda x, v: '' if v is None else self.pata(x, f) if v == 0 else self.pata(x, None, *v)
         return P(mueve(CUERPO, f), B, K, 11)+self.cara(f, **p)+q(0, pi)+q(290, pd)
     def zeta(self, x, y, s): return capas(f'M{x} {y} h{22*s:g} l{-22*s:g} {24*s:g} h{22*s:g}', [(B, 17), (K, 8)])
+
+    # ---- teclear por capas
+    def apoyada(self, lado, alza=0): return self.pata(0 if lado < 0 else 290)
+    def arriba(self, lado):             # la misma pata, con el hombro hundido en el cuerpo: sin él parecía un poste
+        return P('M38 300 C40 240 40 206 34 176 C27 156 25 140 31 127 C40 108 70 108 82 121 C92 132 100 146 106 172', B, K, 10)+self.cojin(55, 128)
+    def caras(self): return self.gato(pi=None, pd=None), self.gato(pi=None, pd=None, ojos='apretado', boca='abierta', rubor=True)
 
     # ---- estados
     def idle(self):                     # se duerme, le crece una burbuja y lo despierta al reventar

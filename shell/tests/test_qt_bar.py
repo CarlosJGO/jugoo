@@ -122,6 +122,16 @@ def test_key_press_moves_the_cat_without_a_snapshot(bar):
     assert not [p for _op,p in _sent(bar) if "cat" in p and _op=="bar.live"]
 
 
+def test_the_paws_travel_alone_and_never_say_which_key(bar):
+    bar.publish();_sent(bar)
+    paws={"down":[True,False],"hit":0}
+    bar.bus.emit("keyboard_cat_paws",paws)
+    assert _sent(bar)==[("bar.paws",paws)]
+    bar.close();_sent(bar)
+    bar.bus.emit("keyboard_cat_paws",paws)
+    assert not _sent(bar)
+
+
 def test_native_geometry_drives_the_popup_anchors(bar):
     anchor=bar.shell.bar_anchors["power"]
     payload=dict(kind="layout", monitor="DP-1",geometry=[-1920,0,1920,55],anchors={"power":[-40,8,30,40]})

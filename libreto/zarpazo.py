@@ -18,11 +18,16 @@ RAROS = {
     'alien_svg': lambda m: (m.abierta(180, 214-SUBE, 0, SUBE+40), m.DEFS, m.K),
     'explorador': lambda m: (m.alta(180, 214-SUBE, 0, SUBE+40), m.DEFS, m.K),
     'blanco': lambda m: (m.Blanco().pata(0, None, SUBE, .1), m.Blanco.defs, m.K),
+    'CC': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
+    'cthulhu': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
+    'mago': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
+    'simio': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
 }
 # (centro de la muñeca, color, medio ancho): la palma original acaba en un borde; aquí sigue el brazo
 MANGAS = {'morado': (289, '#A04BEA', 21), 'mutante': (52, '#C74C8C', 21), 'serafin': (310, '#EDB3B4', 21)}
+SIN_UNAS = {'CC'}                        # no es una pata: un chorro que ya acaba en cuatro puntas
 def palma(nombre):
-    m = importlib.import_module(nombre.removesuffix('_svg'))
+    m = importlib.import_module(nombre.removesuffix('_svg').lower())
     if nombre in RAROS: return RAROS[nombre](m)
     g = next(c for c in vars(m).values() if isinstance(c, type) and issubclass(c, gatolib.Gato) and c is not gatolib.Gato)()
     d, k = g.palma(1, SUBE, 0), getattr(m, 'K', g.borde)
@@ -47,11 +52,11 @@ def alturas(dentro, defs):
 def zarpa(nombre):
     dentro, defs, k = palma(nombre)
     tapa, alto, a, b = alturas(dentro, defs); c = (a+b)/2; r = (b-a)/2
-    unas = ''
-    for f in (-.62, -.22, .22, .62):
+    unas = ''; aire = 6 if nombre in SIN_UNAS else AIRE
+    for f in () if nombre in SIN_UNAS else (-.62, -.22, .22, .62):
         x = c+f*r; y = min(tapa.get(round(x)+d, 0) for d in (-3, 0, 3))+13; v = f*15
         unas += P(f'M{x-8:.1f} {y:.1f} C{x-8+v*.3:.1f} {y-16:.1f} {x-3+v*.8:.1f} {y-30:.1f} {x+v*1.5:.1f} {y-40:.1f} C{x+7+v:.1f} {y-26:.1f} {x+9+v*.3:.1f} {y-14:.1f} {x+8:.1f} {y:.1f} Z', '#FFF6E4', k, 6)
-    return lienzo(unas+dentro, defs, (round(c-ANCHO/2), round(alto-AIRE), ANCHO, LARGO))
+    return lienzo(unas+dentro, defs, (round(c-ANCHO/2), round(alto-aire), ANCHO, LARGO))
 if __name__ == '__main__':
     raiz = Path(sys.argv[1])
     for g in sys.argv[2:] or sorted(p.name for p in raiz.iterdir()):

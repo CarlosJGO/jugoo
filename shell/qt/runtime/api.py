@@ -38,6 +38,7 @@ class CenterApi(QObject):
     barJsonChanged = pyqtSignal()
     barSpectrumJsonChanged = pyqtSignal()
     barLiveJsonChanged = pyqtSignal()
+    barPaws = pyqtSignal(bool, bool, int, arguments=["left", "right", "hit"])
     volumeOsdJsonChanged = pyqtSignal()
     monitorTrialJsonChanged = pyqtSignal()
     dockJsonChanged = pyqtSignal()
@@ -1500,6 +1501,10 @@ class CenterApi(QObject):
             if payload:
                 self._bar_live_json = json.dumps(payload, ensure_ascii=False)
                 self.barLiveJsonChanged.emit()
+            return
+        if op == "bar.paws":
+            left, right = payload["down"]
+            self.barPaws.emit(left, right, payload["hit"])
             return
         if op == "bar.spectrum":
             self._bar_spectrum_json = json.dumps(payload, ensure_ascii=False)

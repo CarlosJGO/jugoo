@@ -93,6 +93,14 @@ def test_unknown_or_escaping_cat_falls_back_to_a_real_folder():
 def test_label_comes_from_the_folder_without_the_zip_suffix():
     assert [cat_label(n) for n in ("morado", "demonio_negro_svg", "serafin-svg", "svg")] == [
         "Morado", "Demonio negro", "Serafin", "Svg"]
+    assert cat_label("CC") == "CC"  # las siglas no se quedan en «Cc»
+
+
+def test_capitals_do_not_jump_the_queue(tmp_path, monkeypatch):
+    monkeypatch.setattr(gatos, "cats_root", lambda: tmp_path)
+    for nombre in ("morado", "CC", "alien"):
+        _crear(tmp_path / nombre, idle=1)
+    assert available_cats() == ("alien", "CC", "morado")
 
 
 # —— máquina de estados ——
@@ -405,6 +413,68 @@ def test_rotation_by_time_uses_one_timer(control, monkeypatch):
     gato.configure_rotation("off", 2, 500)
     quitar.assert_any_call(4242)
     monkeypatch.undo()
+
+
+# —— patas sueltas ——
+
+@pytest.fixture
+def patas(control, tmp_path):
+    """The simple cat with its typing layers, and every paw signal it sends."""
+    for capa in gatos.CAPAS:
+        (tmp_path / "simple" / gatos.PATAS).mkdir(exist_ok=True)
+        (tmp_path / "simple" / gatos.PATAS / f"{capa}.svg").write_text("<svg/>")
+    control.gato.set_style("simple")
+    avisos = []
+    control.bus.subscribe("keyboard_cat_paws", avisos.append)
+    return NS(avisos=avisos, **vars(control))
+
+
+def test_each_key_has_its_paw_and_never_says_which_key(patas):
+    a, p = 30, 25
+    for paso in ((KEY_PRESS, a), (KEY_PRESS, p), (KEY_RELEASE, a), (KEY_RELEASE, p)):
+        patas.tecla(*paso)
+    assert patas.avisos == [{"down": [True, False], "hit": 0}, {"down": [True, True], "hit": 1},
+                            {"down": [False, True], "hit": -1}, {"down": [False, False], "hit": -1}]
+
+
+def test_a_busy_paw_leaves_the_key_to_the_other(patas):
+    golpes = lambda: [aviso["hit"] for aviso in patas.avisos if aviso["hit"] >= 0]
+    patas.tecla(KEY_PRESS, 42)  # Shift held with the left
+    for codigo in (30, 31):
+        patas.tecla(KEY_PRESS, codigo)
+        patas.tecla(KEY_RELEASE, codigo)
+    assert golpes() == [0, 1, 1] and patas.avisos[-1]["down"] == [True, False]
+    patas.tecla(KEY_RELEASE, 42)
+    patas.avisos.clear()
+    for _ in range(4):  # the space bar goes to either
+        patas.tecla(KEY_PRESS, 57)
+        patas.tecla(KEY_RELEASE, 57)
+    assert golpes() == [0, 1, 0, 1]
+
+
+def test_with_layers_the_picture_stays_and_waits_with_its_paws_up(patas):
+    patas.tecla(KEY_PRESS, 30)
+    patas.cuadros.clear()
+    patas.tecla(KEY_PRESS, 25)  # only the paws move: no new picture
+    assert not patas.cuadros and patas.gato.cuadro.stem == "1"
+    a = Animador(patas.gato.gato)
+    a.tecla(0); a.soltar(1000)
+    assert _ver(a, 1000) == ("teclear/1", 500) and _ver(a, 1500)[0] == "idle/1"
+
+
+def test_paws_are_quiet_unseen_and_right_when_seen_again(patas):
+    patas.gato.quieto(True)
+    patas.tecla(KEY_PRESS, 30)
+    assert not patas.avisos
+    patas.gato.quieto(False)
+    assert patas.avisos == [{"down": [True, False], "hit": -1}]
+    patas.tecla(KEY_RESET, -1)
+    assert patas.avisos[-1] == {"down": [False, False], "hit": -1}
+
+
+def test_incomplete_layers_keep_the_two_frames(patas, tmp_path):
+    (tmp_path / "simple" / gatos.PATAS / "cuerpo.svg").unlink()
+    assert gatos.cargar_gato(tmp_path / "simple").patas is None
 
 
 # —— vetos ——

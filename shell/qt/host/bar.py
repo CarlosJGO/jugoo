@@ -117,6 +117,7 @@ class QtBarHost:
         ]
         self._subscriptions.append(("audio_visualizer_changed", self.spectrum_changed))
         self._subscriptions.append(("keyboard_cat_frame", self.cat_changed))
+        self._subscriptions.append(("keyboard_cat_paws", self.paws_changed))
         for event, callback in self._subscriptions:
             self.bus.subscribe(event, callback)
         popup_spawn.on_bar_popup = self.popup_opens
@@ -188,6 +189,11 @@ class QtBarHost:
             self._last["cat"] = cat
             self.center._server.broadcast(Message(op="bar.live", payload={"cat": cat}))
 
+    def paws_changed(self, paws):
+        """Which paw strikes and which ones hold a key; never which key."""
+        if not self._closed and self._last is not None and config.KEYBOARD_CAT_ENABLED:
+            self.center._server.broadcast(Message(op="bar.paws", payload=paws))
+
     def publish(self):
         self._source = 0
         if self._closed:
@@ -214,6 +220,7 @@ class QtBarHost:
         shortest, longest = cat.minutos_paseo or (0, 0)
         return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat.tecleando, "dance": self._cat_dances(),
                 "floor": cat.gato.suelo, "tall": cat.gato.alto, "source": cat.cuadro.as_uri() if cat.cuadro else "",
+                "layers": cat.gato.patas.as_uri() if cat.gato.patas else "", "lean": cat.gato.inclina, "reach": cat.gato.recorre,
                 "paw": zarpa(cat.gato.carpeta), "walk": cat.viaje, "walk_pose": cat.pose, "walk_turned": cat.girado,
                 "walk_minutes": shortest, "walk_minutes_max": longest}
 

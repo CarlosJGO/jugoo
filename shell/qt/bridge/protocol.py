@@ -94,6 +94,7 @@ KNOWN_OPS = frozenset(
         "bar.live",
         "bar.snapshot",
         "bar.spectrum",
+        "bar.paws",
         "bar.menu",
         "bar.event",
         "stage.fall",

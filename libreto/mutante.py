@@ -56,6 +56,12 @@ class Mutante(Gato):
         der = self.apoyada(1) if tent is None else '' if tent is False else self.tentaculo(*tent)
         return ('' if cola is False else self.cola(**(cola or {})))+G(f'translate({x*.5:g} {max(y, 0):g})', self.cuerpo())+medio+G(f'translate({x:g} {y:g}) rotate({giro:g} 160 200)', self.testa(**p))+izq+der
 
+    # ---- teclear por capas: a la derecha, el tentáculo
+    def caras(self):
+        q = lambda t, **p: self.gato(pi=None, tent=False, cola=dict(t=t, v=.3, mira=(-3, 3)), **p)
+        return q('mira', ojo='abierto', boca='dientes', mira=(6, 5)), q('grita', ojo='abierto', boca='abierta', mira=(-6, 5))
+    def arriba(self, lado): return self.palma(-1, 100, 0)+P('M31 106 H73 V218 H31 Z', '#C74C8C') if lado < 0 else linea('M296 330 V196 C296 158 334 164 334 132 C334 104 298 104 300 130', TENT, K, 25, 17)+ventosas([(296, 236), (297, 204), (307, 174), (328, 152), (332, 126), (314, 112)])
+
     # ---- estados
     def idle(self):                     # se le cae el ojo, la cola lo ve y se escandaliza
         def cuelga(x, y, mira, g): return linea(f'M106 120 C104 150 {x+6} {y-60} {x} {y-20}', '#FF6A86', K, 7, 9)+globo(x, y, 31, mira, g)

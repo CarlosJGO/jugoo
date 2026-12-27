@@ -2,13 +2,14 @@
 
     python3 libreto/gatolib.py piezas  <original.svg> <salida.png>   qué número tiene cada pieza
     python3 libreto/gatolib.py vista   <carpeta del gato> <salida.png> [estado…]   hoja con todos los cuadros
+    python3 libreto/gatolib.py patas   <carpeta del gato>… <salida.png>   cómo teclea: las patas a varias alturas
     python3 libreto/gatolib.py revisar <carpeta del gato>            recortes, cuadros que no se notan…
 
 Cada gato es un script que hereda de ``Gato``, define sus piezas y cambia los
 estados donde quiera personalidad propia. Los que no toque salen de las
 coreografías de aquí.
 """
-import math, re, sys
+import json, math, re, sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -41,6 +42,10 @@ def mano(x, y, piel='#FFD0A6', manga='#7C8CFF', borde='#0E1430', giro=0):
     """La mano de quien acaricia: dedos hacia abajo y el brazo se sale por arriba (con ``giro``, por donde sea)."""
     dedos = [f'M{x+a} {y-14} L{x+a*1.1:.0f} {y+b}' for a, b in ((-21, 6), (-7, 12), (7, 12), (21, 6))]+[f'M{x+24} {y-26} L{x+40} {y-14}']; palma = f'M{x-13} {y-24} H{x+13}'; brazo = f'M{x} {y-34} V{min(-100, y-134)}'
     return G(f'rotate({giro} {x} {y})' if giro else '', capas(brazo, [(borde, 44), (manga, 32)])+P(palma, s=borde, w=42)+capas(dedos, [(borde, 23)])+P(palma, s=piel, w=30)+capas(dedos, [(piel, 12)]))
+def manaza(piel, pliegue, borde):
+    """La mano de la zarpa de quien tiene dedos (muñeca en 0,0): cada dedo cae debajo de una uña, y el pulgar no las descoloca."""
+    dedos = [f'M{a} -46 L{b} {c}' for a, b, c in ((-17, -30, -88), (-6, -10, -100), (6, 10, -100), (17, 30, -88))]+['M-14 -14 L-46 -26']; palma = 'M-9 -34 H9 M0 -34 V-8'
+    return capas(dedos, [(borde, 28)])+P(palma, s=borde, w=58)+capas(dedos, [(piel, 18)])+P(palma, s=piel, w=48)+P('M-10 -48 V-68 M10 -48 V-68 M-26 -52 L-30 -66 M26 -52 L30 -66 M-18 -26 C-6 -34 8 -32 18 -22 M-14 -10 C-4 -18 8 -16 14 -10', s=pliegue, w=4)
 def silueta(d, c='#FFF9E0', engorda=0):
     """El mismo dibujo de un solo color; ``engorda`` ensancha los trazos (detrás del original hace de aura)."""
     d = re.sub(r'(fill|stroke)="(?!none)[^"]*"', rf'\1="{c}"', d)
@@ -50,6 +55,33 @@ def dentro(cuadro):
     """Lo dibujado en un cuadro ya hecho, sin lienzo ni marco, para meterlo en otro."""
     return cuadro[cuadro.index('stroke-linecap="round">')+23:cuadro.rindex('</g></svg>')]
 def aplasta(sx, sy, *c, cx=180, y=0): return G(f'translate({cx} {207+y:g}) scale({sx:g} {sy:g}) translate({-cx} -207)', *c)     # desde el suelo
+
+# ---- teclear: el cuerpo y las patas sueltas, que mueve la barra (CatPaws.qml)
+BAJO = 92                               # lienzo bajo el suelo en esas capas
+SUBE, FUERA = 56.5, 12.2                # lo que sube y se abre cada pata, en unidades del lienzo: lo dice CatPaws.qml
+GIRO = .12                              # a esa altura (de 0 a 1) enseña la palma: el dorso no llega a verse por debajo
+CAPAS = ('cuerpo', 'frenesi', 'izquierda', 'derecha', 'palma-izquierda', 'palma-derecha')
+def capas_patas(q, cuerpo, frenesi, dorso, arriba, suelta=True):
+    """{capa: svg}. ``q`` envuelve en el lienzo con ``BAJO``; ``dorso(lado)`` es la pata como en ``idle/1`` y
+    ``arriba(lado)`` la levantada, las dos dibujadas en el suelo, que es donde las espera la barra.
+    ``suelta``: pata que sale del suelo; ``arriba`` llega con el brazo de sobra (acaba bajo el suelo) y aquí se le
+    hace coincidir la punta con el dorso. Si no (brazos con hombro), ``arriba`` se dibuja tal como se ve en alto."""
+    e = re.search(r'scale\(([\d.]+)', q('')); e = float(e[1]) if e else 1; r = {'cuerpo': q(cuerpo), 'frenesi': q(frenesi)}
+    for l, n in ((-1, 'izquierda'), (1, 'derecha')):
+        d, a = dorso(l), arriba(l)
+        if suelta:
+            (x, y), (u, v) = _punta(q(d)), _punta(q(a)); m = (x-u, y-v)
+        else: m = (-l*FUERA, SUBE)
+        r[n], r['palma-'+n] = q(d), q(G(f'translate({m[0]/e:.1f} {m[1]/e:.1f})', a))
+    return r
+def con_brazo(mano, color, borde, medio=26, y=74, w=9):
+    """Una palma original (centrada en 0,0 y cerrada en ``y``) con brazo de sobra, sin la raya de la costura."""
+    return G('translate(180 80)', P(f'M{-medio} {y-6} V260 H{medio} V{y-6}', color, borde, w), mano, P(f'M{-medio+w/2} {y-w/2-1} H{medio-w/2} V260 H{-medio+w/2} Z', color))      # dentro del lienzo, que luego se mide
+def _punta(svg):
+    """Centro y altura de lo más alto del dibujo."""
+    import numpy as np
+    _qt(); im = _imagen(svg, W); b = im.constBits(); b.setsize(im.sizeInBytes()); t = np.frombuffer(b, np.uint8).reshape(im.height(), W, 4)[..., 3] > 128
+    y = int(np.argmax(t.any(axis=1))); x = np.nonzero(t[y:y+34].any(axis=0))[0]; return (x[0]+x[-1])/2, y
 
 # ---- reutilizar los dibujos originales
 class Original:
@@ -97,6 +129,8 @@ class Gato:
     cx = 180                            # centro del cuerpo en las coordenadas de dentro del marco
     borde, color1, color2 = '#0E1430', '#FFE07A', '#7FF0FF'
     alza = 86                           # cuánto sube la palma sobre la pata apoyada
+    inclina = 3.5                       # grados que se ladea el cuerpo hacia la pata que golpea
+    recorre = 1                         # cuánto suben las patas al teclear, respecto a lo normal
 
     def cola(self, v): return ''                                    # v de -1 a 1: hacia dónde va
     def cuerpo(self): return ''
@@ -106,10 +140,18 @@ class Gato:
     def detras(self, **p): return ''                                # entre el cuerpo y la cabeza
     def delante(self, **p): return ''                               # entre la cabeza y las patas
 
+    # ---- teclear por capas; casi siempre basta con cambiar ``caras``
+    def caras(self):
+        """El cuerpo sin patas, escribiendo normal y cuando coge ritmo."""
+        return self.figura(ojo='abierto', boca='feliz', mira=(0, 6), izq=None, der=None), self.figura(ojo='grande', boca='abierta', mira=(0, 6), izq=None, der=None)
+    def arriba(self, lado): return self.palma(lado, 100, 0)         # con brazo de sobra: ha de acabar bajo el suelo
+    def patas(self): return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), *self.caras(), self.apoyada, self.arriba)
+
     # ---- montaje
-    def svg(self, *c, top=TOP):
-        t = f'translate(0 {top}) {self.marco}' if top else self.marco
-        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{SUELO+top}" viewBox="0 0 {W} {SUELO+top}">{self.defs}'
+    def svg(self, *c, top=TOP, bajo=0):
+        """``bajo``: lienzo que sobra bajo el suelo, para lo que se mueve solo y no debe verse cortado."""
+        t = f'translate(0 {top}) {self.marco}' if top else self.marco; alto = SUELO+top+bajo
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{alto}" viewBox="0 0 {W} {alto}">{self.defs}'
                 f'<g transform="{t}" stroke-linejoin="round" stroke-linecap="round">' + ''.join(c) + '</g></svg>\n')
     def figura(self, ojo='calma', boca='w', mira=(0, 0), giro=0, x=0, y=0, izq=0, der=0, cola=0, rubor=False, **p):
         """El gato entero. ``izq``/``der``: número = pata apoyada, subida eso; (alza, giro) = palma; None = sin pata."""
@@ -151,6 +193,12 @@ class Gato:
 
     def escribir(self, carpeta, solo=()):
         """No toca los originales: idle/1 y teclear, salvo que el gato los genere."""
+        if not solo or 'patas' in solo:
+            d = Path(carpeta)/'patas'; d.mkdir(parents=True, exist_ok=True)
+            for nombre, s in self.patas().items(): (d/f'{nombre}.svg').write_text(s)
+            propios = {n: getattr(self, n) for n in ('inclina', 'recorre') if getattr(self, n) != getattr(Gato, n)}
+            if propios: (d/'ajustes.json').write_text(json.dumps(propios)+'\n')
+            else: (d/'ajustes.json').unlink(missing_ok=True)
         for e in ESTADOS:
             if not hasattr(self, e) or solo and e not in solo: continue
             cuadros = getattr(self, e)()
@@ -199,6 +247,28 @@ def vista(carpeta, salida, *estados):
                 p.save(); p.setClipRect(int(x), y, ancho, int(base-y)); p.drawImage(int(x), round(base-suelo), d); p.restore()
         p.setPen(QColor('#fff')); p.drawText(6, y+14, e); p.setPen(QColor('#444')); p.drawLine(0, y, im.width(), y)
     p.end(); im.save(str(salida))
+def patas(*args):
+    """Una fila por gato: reposo, y las patas a varias alturas con la cara normal y la de ritmo; a la derecha, a 51 px."""
+    from PyQt6.QtCore import QRectF
+    from PyQt6.QtGui import QColor, QImage, QPainter
+    from PyQt6.QtSvg import QSvgRenderer
+    _qt(); *gatos, salida = args; G_, A, M = 236, 190, 51
+    casos = [None, ('cuerpo', 0, 0), ('cuerpo', .1, .9), ('cuerpo', .42, .9), ('cuerpo', .9, .9), ('cuerpo', .9, 0), ('frenesi', 1.25, 0), ('frenesi', 0, 1.25)]
+    im = QImage(len(casos)*G_+4*(M+6), len(gatos)*A, QImage.Format.Format_RGB32); im.fill(QColor('#1b1b26')); p = QPainter(im); p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+    for j, g in enumerate(map(Path, gatos)):
+        d = g/'patas'; R = {n: QSvgRenderer(str(d/f'{n}.svg')) for n in CAPAS}; aj = d/'ajustes.json'; aj = json.loads(aj.read_text()) if aj.exists() else {}; inc, rec = aj.get('inclina', Gato.inclina), aj.get('recorre', Gato.recorre)
+        def pinta(caso, x, base, w):
+            p.save(); p.setClipRect(QRectF(x, j*A, w, base-j*A)); k = w/W
+            if not caso: f = _imagen(g/'idle/1.svg', w); p.drawImage(int(x), round(base-f.height()), f)
+            else:
+                cara, i, r = caso; caja = lambda n: (lambda s: QRectF(-w/2, -(s.height()/s.width()*w-BAJO*k), w, s.height()/s.width()*w))(R[n].defaultSize()); aplana = max(0, 1-i, 1-r) if min(i, r) == 0 and i != r else 0
+                p.translate(x+w/2, base); p.save(); p.rotate(inc*((r == 0)-(i == 0))); p.scale(1+.02*aplana, 1-.05*min(2, inc/3.5)*aplana); R[cara].render(p, caja(cara)); p.restore()
+                for l, n, h in ((-1, 'izquierda', i), (1, 'derecha', r)): p.save(); p.translate(l*h*FUERA*k*rec, -h*SUBE*k*rec); n = n if h < GIRO else 'palma-'+n; R[n].render(p, caja(n)); p.restore()
+            p.restore()
+        for i, caso in enumerate(casos): pinta(caso, i*G_, j*A+A-6, G_-8)
+        for i, caso in enumerate([casos[q] for q in (0, 1, 4, 3, 5, 6, 7, 1)]): pinta(caso, len(casos)*G_+(i % 4)*(M+6), j*A+(i//4+1)*A//2-6, M)
+        p.setPen(QColor('#fff')); p.drawText(6, j*A+14, g.name)
+    p.end(); im.save(str(salida))
 def piezas(svg, salida):
     from PyQt6.QtGui import QColor, QImage, QPainter
     _qt(); o = Original(svg); base = Gato(); base.defs, base.marco = o.defs, o.marco; l = []
@@ -231,9 +301,10 @@ def revisar(carpeta):
             antes = chico
         if len({m for m in medidas} - ({(SUELO, W)} if e == 'idle' else set())) > 1: avisos.append(f'{e}: lienzos distintos {sorted(medidas)}')
         print(f'{e}: {len(l)} cuadros, {(time.perf_counter()-t0)*1000/len(l):.0f} ms cada uno al revisar')
+    if faltan := [n for n in CAPAS if not (Path(carpeta)/'patas'/f'{n}.svg').exists()]: avisos.append(f'patas: faltan {faltan}; tecleará con dos cuadros')
     print(f'{total//1024} KB en total'); print('\n'.join(avisos) or 'sin avisos'); return len(avisos)
 
 if __name__ == '__main__':
-    orden = {'piezas': piezas, 'vista': vista, 'revisar': revisar}.get(sys.argv[1] if len(sys.argv) > 1 else '')
+    orden = {'piezas': piezas, 'vista': vista, 'patas': patas, 'revisar': revisar}.get(sys.argv[1] if len(sys.argv) > 1 else '')
     if not orden or len(sys.argv) < 3: sys.exit(__doc__)
     orden(Path(sys.argv[2]), *sys.argv[3:])

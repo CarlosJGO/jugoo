@@ -6,7 +6,7 @@ meteorito, mira la luna, pasea sobre un planeta y al irse se queda de constelaci
 """
 import math
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P, capas, estrella, linea, mano, silueta
+from gatolib import C, G, Gato, Original, P, capas, con_brazo, estrella, linea, mano, silueta
 
 A = Path(__file__).parents[1]/'shell/assets/cat/keyboard/morado'
 O, T, U = Original(A/'idle/1.svg'), Original(A/'teclear/1.svg'), Original(A/'teclear/2.svg')
@@ -44,6 +44,10 @@ class Morado(Gato):
     def gato(self, x=0, y=0, giro=0, pi=0, pd=0, cola=0, con=True, medio='', **p):
         pata = lambda l, v: '' if v is None else self.palma(l, *v) if isinstance(v, tuple) else self.apoyada(l, v)
         return ('' if cola is None else self.cola(cola, con))+G(f'translate({x*.5:g} {max(y, 0):g})', self.cuerpo())+medio+G(f'translate({x:g} {y:g}) rotate({giro:g} 164 200)', self.testa(**p))+pata(-1, pi)+pata(1, pd)
+
+    # ---- teclear por capas
+    def arriba(self, lado): return con_brazo(G('translate(-298 -137)', T('5')), '#A04BEA', K)
+    def caras(self): return self.gato(pi=None, pd=None, ojo='abierto', boca='dientes', mira=(4, 6), cola=.5), self.gato(pi=None, pd=None, ojo='mareo', boca='abierta', cola=-.5)
 
     # ---- estados
     def idle(self):                     # la estrella de la cola se va de paseo y él la persigue con la mirada

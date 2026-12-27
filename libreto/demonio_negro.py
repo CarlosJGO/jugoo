@@ -6,7 +6,7 @@ sale del infierno y vuelve a él, trama algo con un pentagrama y muerde si lo to
 """
 import math
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P, aplasta, capas, dentro, espejo, estrella, llamas, mano, nota, silueta
+from gatolib import capas_patas, BAJO, C, G, Gato, Original, P, aplasta, capas, dentro, espejo, estrella, llamas, mano, nota, silueta
 
 A = Path(__file__).parents[1]/'shell/assets/cat/keyboard/demonio_negro'
 O, T, U = Original(A/'idle/1.svg'), Original(A/'teclear/1.svg'), Original(A/'teclear/2.svg')
@@ -64,6 +64,8 @@ class DemonioNegro(Gato):
         arde = ojo in ('abierto', 'fuego')
         return G(O.t('17'), O('17.0-5'), T('20.6-7') if arde else O('17.6'), self.ojos(ojo, mira), U('20.18-19') if ojo == 'fuego' else '', O('17.9-11') if boca != 'fauces' else O('17.9'), self.boca(boca))
     def figura(self, **p): return aura(super().figura(**p))
+    def caras(self): return self.figura(ojo='abierto', boca='abierta', izq=None, der=None), self.figura(ojo='fuego', boca='fuego', izq=None, der=None)
+    def patas(self): return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), *self.caras(), lambda l: aura(self.apoyada(l)), lambda l: aura(self.arriba(l)))
     def garras(self, i):
         """Se frota las patas delante de la barbilla."""
         s = (-1)**i; return aura(G(f'translate(104 {14+6*s})', O('18-21'))+G(f'translate(-74 {14-6*s})', O('22-25')))

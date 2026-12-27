@@ -14,6 +14,9 @@ llevan de reposo a caminar y el bucle empieza en el cuarto. Valen SVG, PNG y Web
 muestra sale del de la carpeta, sin el sufijo ``_svg`` que trae el zip
 (``demonio_negro_svg`` -> «Demonio negro»).
 
+``patas``, si está completa, es ``teclear`` en capas: la barra mueve cada pata
+con su tecla en vez de alternar los cuadros.
+
 Un gato vetado es como si no existiera. Los vetos están en los datos del
 usuario (``gatos-vetados.txt``), fuera del repositorio: actualizar no los toca.
 Desde Jugoo solo se añaden; para quitar uno hay que borrar su línea a mano.
@@ -23,6 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import lru_cache
+import json
 from pathlib import Path
 import re
 import struct
@@ -38,6 +42,10 @@ PENSAR = "pensar"
 CARICIA = "caricia"
 CAMINAR = "caminar"
 BAILAR = "bailar"
+# No es un estado: las capas de ``teclear`` del gato que las tiene.
+PATAS = "patas"
+AJUSTES = "ajustes.json"  # opcional, dentro de ``patas``: {"inclina": grados, "recorre": veces}
+CAPAS = ("cuerpo", "frenesi", "izquierda", "derecha", "palma-izquierda", "palma-derecha")
 ESTADOS = (IDLE, TECLEAR, SALUDAR, DESPEDIR, PENSAR, CARICIA, CAMINAR, BAILAR)
 
 _EXTENSIONES = (".svg", ".png", ".webp")
@@ -55,6 +63,10 @@ class Gato:
     # Alto visible del cuadro más alto, respecto al ancho del gato: con él la
     # barra lo encoge si no cabe, igual en todos los estados.
     alto: float = 1.0
+    # ``teclear`` en capas (cuerpo y patas sueltas), que la barra mueve sola.
+    patas: Path | None = None
+    inclina: float = 3.5  # grados que se ladea hacia la pata que golpea
+    recorre: float = 1.0  # cuánto suben sus patas, respecto a lo normal
 
     def tiene(self, estado: str) -> bool:
         return bool(self.estados.get(estado))
@@ -114,8 +126,8 @@ def vetar(name: str) -> bool:
 def available_cats() -> tuple[str, ...]:
     vetados = _vetados()
     try:
-        return tuple(sorted(p.name for p in cats_root().iterdir()
-                            if cat_label(p.name) not in vetados and cuadros(p, IDLE)))
+        return tuple(sorted((p.name for p in cats_root().iterdir()
+                             if cat_label(p.name) not in vetados and cuadros(p, IDLE)), key=str.lower))
     except OSError:
         return ()
 
@@ -156,7 +168,24 @@ def _proporcion(cuadro: Path) -> float:
     return alto / ancho if ancho > 0 and alto > 0 else 0.0
 
 
+def _ajustes(patas: Path) -> tuple[float, float]:
+    """(inclina, recorre) de este gato; lo que falte o esté mal queda como en los demás."""
+    try:
+        datos = json.loads((patas / AJUSTES).read_text())
+    except (OSError, ValueError):
+        datos = {}
+
+    def lee(nombre: str, normal: float, tope: float) -> float:
+        try:
+            return max(0.0, min(tope, float(datos[nombre])))
+        except (ValueError, TypeError, KeyError):
+            return normal
+
+    return lee("inclina", Gato.inclina, 20.0), lee("recorre", Gato.recorre, 2.0)
+
+
 def cargar_gato(carpeta: Path) -> Gato:
+    patas = carpeta / PATAS
     estados = {estado: lista for estado in ESTADOS if (lista := cuadros(carpeta, estado))}
     reposo = _proporcion(estados[IDLE][0]) if IDLE in estados else 0.0
     suelo = 1.0
@@ -166,14 +195,17 @@ def cargar_gato(carpeta: Path) -> Gato:
         suelo = max(0.05, min(1.0, reposo / tecleo)) if reposo and tecleo else _SUELO
     altos = [min(1.0, _proporcion(cuadro)) * (suelo if estado == TECLEAR else 1.0)
              for estado, lista in estados.items() for cuadro in lista]
-    return Gato(carpeta, estados, suelo, max((alto for alto in altos if alto), default=1.0))
+    por_capas = TECLEAR in estados and all((patas / f"{capa}.svg").is_file() for capa in CAPAS)
+    return Gato(carpeta, estados, suelo, max((alto for alto in altos if alto), default=1.0),
+                patas if por_capas else None, *_ajustes(patas))
 
 
 def cat_label(name: str) -> str:
     words = name.replace("-", " ").replace("_", " ").split()
     if len(words) > 1 and words[-1].lower() == "svg":
         words.pop()
-    return " ".join(words).capitalize()
+    label = " ".join(words)
+    return label[:1].upper() + label[1:]  # «CC» conserva sus mayúsculas
 
 
 def cat_choices() -> tuple[tuple[str, str], ...]:

@@ -65,6 +65,8 @@ DESPEDIDA_HASTA = 15_000
 PATAS_MINIMO = 60
 # Con tres o más es una animación: sigue ante el teclado entre tecla y tecla.
 TECLEO_SIGUE = 1_200
+# Con las patas sueltas espera un poco con ellas en alto antes de descansar.
+PATAS_ESPERAN = 500
 
 
 class Animador:
@@ -99,7 +101,9 @@ class Animador:
         """Ya no queda ninguna tecla pulsada."""
         if self._tecleo_hasta != math.inf:
             return
-        if len(self.gato.estados.get(TECLEAR, ())) > 2:
+        if self.gato.patas:
+            self._tecleo_hasta = ahora + PATAS_ESPERAN
+        elif len(self.gato.estados.get(TECLEAR, ())) > 2:
             self._tecleo_hasta = ahora + TECLEO_SIGUE
         else:
             self._tecleo_hasta = max(ahora, self._pulsado + PATAS_MINIMO)
@@ -198,7 +202,8 @@ class Animador:
             return None, None
         if estado == TECLEAR:
             espera = None if self._tecleo_hasta == math.inf else max(1, int(self._tecleo_hasta - ahora))
-            return lista[(self._teclas - 1) % len(lista)], espera
+            # En capas el cuadro no cambia: las patas las mueve la barra.
+            return lista[0 if self.gato.patas else (self._teclas - 1) % len(lista)], espera
         ritmo = RITMOS[estado]
         if estado in UNA_VEZ:
             pasado = ahora - self._puntual_desde

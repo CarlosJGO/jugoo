@@ -58,6 +58,11 @@ class Ciborg(Gato):
         pata = lambda l, v: '' if v is None else self.palma(l, *v) if isinstance(v, tuple) else self.apoyada(l, v)
         return ('' if cola is None else self.cola(cola))+G(f'translate({x*.5:g} {max(y, 0):g})', self.cuerpo())+detras+G(f'translate({10+x:g} {y:g}) rotate({giro:g} 162 200)', self.testa(**p))+pata(-1, pi)+pata(1, pd)
 
+    # ---- teclear por capas
+    def caras(self):
+        q = lambda **p: self.gato(pi=None, pd=None, luz=CIAN, **p)
+        return q(carne='malo', chapa='mira', boca='dientes', mira=(4, 4), mirab=(0, 0)), q(carne='loco', chapa='destello', boca='abierta', cola=.5)
+
     # ---- estados
     def idle(self):                     # la mitad de carne se duerme; la de metal escanea y la despierta de un chispazo
         def haz(a, b, c=CIAN): return P(f'M222 112 L{a[0]} {a[1]} L{b[0]} {b[1]} Z', c, x=' opacity=".45"')+P(f'M222 112 L{b[0]} {b[1]}', s='#E9FEFF', w=5)
