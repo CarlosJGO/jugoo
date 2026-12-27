@@ -45,7 +45,7 @@ Un popup sale debajo de su bloque de la barra. QML manda el rectángulo de cada 
 
 ### Memoria de las ventanas Qt
 
-[`shell/qt/runtime/memoria.py`](../../shell/qt/runtime/memoria.py) suelta los gráficos de las ventanas que llevan 30 s cerradas (unos 10 MB y 5 hilos cada una). Reabrir antes es inmediato; después cuesta lo mismo que la primera vez. La de las animaciones no se suelta nunca.
+[`shell/qt/runtime/memoria.py`](../../shell/qt/runtime/memoria.py) suelta los gráficos de las ventanas que llevan 30 s cerradas (unos 10 MB y 5 hilos cada una). Reabrir antes es inmediato; después cuesta lo mismo que la primera vez. La de las animaciones no se suelta nunca. Al soltarlas, Qt olvida el dibujo de los `Shape` con `CurveRenderer` y no lo rehace si su geometría no cambia, así que `memoria.py` los marca para que se vuelvan a dibujar al abrir.
 
 ### Estado y eventos
 

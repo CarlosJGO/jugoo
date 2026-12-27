@@ -11,11 +11,18 @@ from __future__ import annotations
 import ctypes
 
 from PyQt6.QtCore import QObject, QTimer
+from PyQt6.QtQml import QQmlEngine, QQmlExpression
 from PyQt6.QtQuick import QQuickWindow
 
 ESPERA_MS = 30_000
 # Anima la salida de los demás: aparece a cada momento y tiene que ser inmediata.
 SIEMPRE_LISTAS = frozenset({"jugoo-qt-stage"})
+# PyQt no sabe leer este enumerado (1: Shape.GeometryRenderer, 4: Shape.CurveRenderer).
+_CAMBIAR_Y_DEVOLVER = """(function(shape) {
+    var renderer = shape.preferredRendererType
+    shape.preferredRendererType = renderer === 4 ? 1 : 4
+    shape.preferredRendererType = renderer
+})(this)"""
 
 
 def _devolver_al_sistema() -> None:
@@ -24,6 +31,19 @@ def _devolver_al_sistema() -> None:
         ctypes.CDLL(None).malloc_trim(0)
     except (AttributeError, OSError):  # musl
         pass
+
+
+def _redibujar_formas(item) -> None:
+    """Un `Shape` con CurveRenderer pierde su dibujo al soltar los gráficos.
+
+    Solo lo repite si cambia su geometría: el que no cambia (el cañón del
+    radial) no volvía a verse. Cambiarle el dibujante y devolvérselo marca todos
+    sus trazos como pendientes para cuando la ventana se abra.
+    """
+    if item.inherits("QQuickShape"):
+        QQmlExpression(QQmlEngine.contextForObject(item), item, _CAMBIAR_Y_DEVOLVER).evaluate()
+    for hijo in item.childItems():
+        _redibujar_formas(hijo)
 
 
 class LiberadorDeVentanas(QObject):
@@ -55,4 +75,5 @@ class LiberadorDeVentanas(QObject):
             window.releaseResources()
             window.setPersistentGraphics(True)
             window.setPersistentSceneGraph(True)
+            _redibujar_formas(window.contentItem())
         _devolver_al_sistema()
