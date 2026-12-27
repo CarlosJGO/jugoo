@@ -39,7 +39,7 @@ wireplumber libpulse                      | wireplumber pulseaudio-utils   — w
 networkmanager                            | network-manager                — panel de red (nmcli / D-Bus)
 wl-clipboard                              | wl-clipboard                   — historial del portapapeles
 wtype                                     | wtype                          — pegar emoji / portapapeles
-grim                                      | grim                           — captura para el color adaptativo
+grim                                      | grim                           — capturas de pantalla y color adaptativo
 procps-ng                                 | procps                         — pgrep / pkill
 hwdata                                    | hwdata                         — nombre de la GPU (pci.ids)
 xorg-xrdb                                 | x11-xserver-utils              — xrdb: el cursor elegido en las apps X11 (Steam, juegos)
@@ -67,7 +67,7 @@ hyprsunset                                | hyprsunset                     — a
 uwsm                                      | uwsm
 
 # Programas que usan los atajos de Hyprland (~/.config/hypr/config/binds)
-kitty brightnessctl hyprpicker flameshot  | kitty brightnessctl hyprpicker flameshot
+kitty brightnessctl hyprpicker            | kitty brightnessctl hyprpicker
 
 # Vista general de ventanas (Super+Tab) — solo AUR
 quickshell-overview-git (yay/paru)        | —

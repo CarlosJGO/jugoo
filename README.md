@@ -188,6 +188,14 @@ Las tres opciones están en **Configuración → General → Energía**.
 Al cambiar el volumen o el brillo de la pantalla aparece abajo el mismo indicador. El brillo se detecta lo cambie quien lo cambie (teclas, `brightnessctl`…), sin tocar los atajos; en equipos sin luz de fondo regulable no aparece. Su duración está en **Configuración → Sonido y multimedia → Volumen**.
 
 
+### Capturas de pantalla
+
+- **SUPER+SHIFT+C** congela la pantalla para elegir una zona. Arrastra para dibujarla; después puedes moverla desde dentro, cambiarle el tamaño desde los bordes y esquinas, o dibujar otra fuera. Las flechas la mueven píxel a píxel y con Shift cambian su tamaño. **Ctrl+C** la copia, **Ctrl+S** la guarda y **Esc** sale. Con **Ctrl+C** antes de elegir nada se copia la pantalla entera, sin guardarla.
+- **SUPER+SHIFT+C + Espacio** (sin soltar la C) toma la pantalla completa al momento, sin congelar nada: la guarda y la copia.
+
+Se guardan en la carpeta `Capturas` dentro de tu carpeta de imágenes. También están como `jugoo action screenshot` y `jugoo action screenshot-full`.
+
+
 ### Buscador
 
 Además de aplicaciones, el buscador (MainMod+Espacio) entiende:

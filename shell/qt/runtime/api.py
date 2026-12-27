@@ -70,6 +70,7 @@ class CenterApi(QObject):
     # CapsuleWindow.qml: the windows that are minimized or come back, and one that has arrived.
     capsulesMoved = pyqtSignal(str, str)  # monitor, JSON (Espacios.capsules)
     capsuleOpened = pyqtSignal(str)  # address
+    shotChanged = pyqtSignal(str)  # CapturaWindow.qml: qt/host/captura.py
     radialJsonChanged = pyqtSignal()
     notificationPopupHeightChanged = pyqtSignal()
     notificationsJsonChanged = pyqtSignal()
@@ -672,6 +673,13 @@ class CenterApi(QObject):
         state = json.loads(self._radial_json)
         self._safe_request("radial.event", {"session": state.get("session", 0),
                            "kind": kind, "id": app_id, "visible": visible})
+
+    @pyqtSlot(int, str, "QVariantList")
+    def shotEvent(self, session, kind, rect):
+        payload = {"session": session, "kind": kind}
+        if kind in {"copy", "save"}:
+            payload["rect"] = [int(value) for value in rect]
+        self._safe_request("shot.event", payload)
 
     @pyqtSlot(str)
     def radialSound(self, name):
@@ -1520,6 +1528,9 @@ class CenterApi(QObject):
         if op == "volume.osd":
             self._volume_osd_json = json.dumps(payload, ensure_ascii=False)
             self.volumeOsdJsonChanged.emit()
+            return
+        if op == "shot.state":
+            self.shotChanged.emit(json.dumps(payload))
             return
         if op == "radial.state":
             from .icons_provider import configure_icon_theme

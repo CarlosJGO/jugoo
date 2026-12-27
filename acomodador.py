@@ -56,7 +56,7 @@ OPTIONAL_PACKAGES = (
     "playerctl",
     "hyprsunset", "uwsm",
     "python-pipx", "git",
-    "kitty", "brightnessctl", "hyprpicker", "flameshot",
+    "kitty", "brightnessctl", "hyprpicker",
 )
 
 # Compartido con la autorreparación de Jugoo al arrancar (shell/autorreparar.py).

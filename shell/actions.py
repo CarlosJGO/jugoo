@@ -71,6 +71,8 @@ ACTIONS: tuple[ShellAction, ...] = (
         "Toggle emoji picker",
         legacy_flags=("--toggle-emoji",),
     ),
+    ShellAction("screenshot", "Freeze the screen and pick an area to copy or save"),
+    ShellAction("screenshot-full", "Save and copy the whole focused screen at once"),
     ShellAction("quick-note", "Create a blank floating note, discarded if closed empty"),
     ShellAction("notes", "Toggle the notes board (bottom edge)"),
     ShellAction(
@@ -295,6 +297,8 @@ def dispatch_action(
         "radial-launcher-cursor": lambda: shell.toggle_radial_launcher_at_cursor(),
         "clipboard": lambda: shell.toggle_clipboard_picker(),
         "emoji": lambda: shell.toggle_emoji_picker(),
+        "screenshot": lambda: shell.screenshot(),
+        "screenshot-full": lambda: shell.screenshot_full(),
         "quick-note": lambda: shell.new_quick_note(),
         "notes": lambda: shell.toggle_notes(),
         "steam": lambda: shell.toggle_steam_games(),

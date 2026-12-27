@@ -297,6 +297,8 @@ class ShellApplication:
         self.event_bus.subscribe("clima_changed", self.qt_center.weather.changed)
         from .qt.host.crono import QtCronoWindow
         self.qt_center.crono = QtCronoWindow(self.qt_center, self.notification_service.post)
+        from .qt.host.captura import QtCaptura
+        self.qt_center.shot = QtCaptura(self.qt_center, self.notification_service.post)
         from .qt.host.bar import QtBarHost
         self.qt_bar = QtBarHost(self, self.qt_center, _gdk_monitor())
         self.qt_center.bar = self.qt_bar
@@ -462,6 +464,12 @@ class ShellApplication:
     def _close_central_menu(self) -> None:
         self.qt_center.hide()
         self.applications_controller.close_control_center()
+
+    def screenshot(self) -> None:
+        self.qt_center.shot.region()
+
+    def screenshot_full(self) -> None:
+        self.qt_center.shot.full()
 
     def toggle_radial_launcher(self) -> None:
         self._toggle_radial_launcher(at_cursor=False)

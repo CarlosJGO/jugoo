@@ -115,9 +115,9 @@
     },
     "Utilidades": {
       "SUPER + P": "Selector de color: copia el color al portapapeles",
-      "SUPER + SHIFT + C": "Captura de una zona de la pantalla (Flameshot)",
+      "SUPER + SHIFT + C": "Captura de una zona de la pantalla (con Espacio, la pantalla completa)",
       "SUPER + SHIFT + X": "Copiar el texto de una zona de la pantalla (OCR)",
-      "SUPER + SHIFT + P": "Captura de toda la pantalla en ~/Pictures",
+      "SUPER + SHIFT + P": "Captura de la pantalla completa: la guarda y la copia",
       "SUPER + SHIFT + W": "Abrir Waywallen (fondos de pantalla)",
       "SUPER + G": "Siguiente fondo de pantalla (Waywallen)"
     }

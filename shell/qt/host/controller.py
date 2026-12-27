@@ -109,6 +109,7 @@ class QtCenterHost:
         self.tasks = None  # QtTasksPanel, bound by the shell (needs the task services)
         self._weather_anchor: dict[str, Any] = {}
         self.crono = None  # QtCronoWindow, bound by the shell (needs notifications)
+        self.shot = None  # QtCaptura, bound by the shell (needs notifications)
         self.weather = None  # QtWeatherPanel, bound by the shell (needs ServicioClima)
         self._native_dialog_open = False
         self._outside_dismiss_epoch = 0
@@ -517,6 +518,9 @@ class QtCenterHost:
         if op == "crono.finished":
             return self.crono.handle(payload) if self.crono is not None else {"ok": False}
 
+        if op == "shot.event":
+            return self.shot.handle(payload) if self.shot is not None else {"ok": False}
+
         if op == "power.snapshot":
             return self.power.snapshot()
         if op == "power.event":
@@ -544,6 +548,8 @@ class QtCenterHost:
             return self.radial.handle(payload)
 
         if op == "hello":
+            if getattr(self, "shot", None) is not None:
+                self.shot.reset()
             state = self._full_state()
             if self._pending_show is not None:
                 pending = dict(self._pending_show)

@@ -100,6 +100,8 @@ KNOWN_OPS = frozenset(
         "stage.fall",
         "radial.state",
         "radial.event",
+        "shot.state",
+        "shot.event",
         "notifications.toast_event",
         "notifications.mark_read",
         "notifications.mark_all_read",
@@ -378,6 +380,15 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
                 raise BridgeError("invalid bar orientation")
             if any(key in payload and (type(payload[key]) is not int or abs(payload[key]) > 100000) for key in ("x", "y")):
                 raise BridgeError("invalid bar position")
+        return
+    if op == "shot.event":
+        if type(payload.get("session")) is not int or payload.get("kind") not in {"close", "copy", "save", "full"}:
+            raise BridgeError("invalid screenshot event")
+        if payload["kind"] in {"copy", "save"}:
+            rect = payload.get("rect")
+            if (not isinstance(rect, list) or len(rect) != 4
+                    or not all(type(v) is int and 0 <= v <= 100000 for v in rect) or not (rect[2] and rect[3])):
+                raise BridgeError("invalid screenshot area")
         return
     if op == "radial.event":
         if type(payload.get("session")) is not int:

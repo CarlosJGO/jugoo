@@ -110,7 +110,7 @@ if [ "$DISTRO" = arch ]; then
     OPT_nocturno=(hyprsunset)
     OPT_uwsm=(uwsm)
     OPT_steam=(python-pipx git)
-    OPT_binds=(kitty brightnessctl hyprpicker flameshot)
+    OPT_binds=(kitty brightnessctl hyprpicker)
     AUR_OPTIONAL=(quickshell-overview-git)
 else
     REQUIRED=(
@@ -133,7 +133,7 @@ else
     OPT_nocturno=(hyprsunset)
     OPT_uwsm=(uwsm)
     OPT_steam=(pipx git)
-    OPT_binds=(kitty brightnessctl hyprpicker flameshot)
+    OPT_binds=(kitty brightnessctl hyprpicker)
     AUR_OPTIONAL=()
 fi
 
