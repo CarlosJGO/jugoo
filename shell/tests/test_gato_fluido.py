@@ -46,10 +46,11 @@ def test_the_pieces_are_there_and_the_lap_closes(nombre, estado):
 
 
 def test_the_repeating_states_move_and_the_rest_are_frames():
-    """GATOS.md: every cat but the pixel art one, which would lose its pixels."""
+    """GATOS.md: every cat but the pixel art one, which would lose its pixels,
+    and the one made of video pictures, which has no strokes to move."""
     for nombre in available_cats():
         gato = cargar_gato(cat_dir(nombre))
-        assert set(gato.fluidos) == (set() if nombre == "isaac" else {e for e in FLUIDOS if e in gato.estados}), nombre
+        assert set(gato.fluidos) == (set() if nombre in ("isaac", "pollito") else {e for e in FLUIDOS if e in gato.estados}), nombre
         assert not {"saludar", "despedir", "teclear"} & set(gato.fluidos)
 
 

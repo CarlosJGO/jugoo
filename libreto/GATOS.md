@@ -15,7 +15,7 @@ Es el estándar desde el 2026-12-27, para todos los gatos. La regla: lo que **se
 
 - **Los cuadros se dibujan igual que siempre**, los de todos los estados: son las poses de las que sale el movimiento, y lo que se ve con las animaciones apagadas. Sin ellos no se cargan las piezas.
 - **El movimiento sale solo** de esos cuadros (`anima.py`), al generar el gato. No hay que hacer nada más que mirarlo y corregir. Ver «Estados por movimiento».
-- **Excepción: el pixel art** (`isaac.py`), todo por cuadros, que girado o a medio píxel se estropea: `movido = dict.fromkeys((…los cinco…))`. Un test exige los cinco estados a todos los demás.
+- **Excepción: el pixel art** (`isaac.py`), todo por cuadros, que girado o a medio píxel se estropea: `movido = dict.fromkeys((…los cinco…))`. Tampoco el pollito (`pollito.py`): sus cuadros son imágenes de vídeo, sin trazos que mover. Un test exige los cinco estados a todos los demás.
 
 ## Pasos
 
