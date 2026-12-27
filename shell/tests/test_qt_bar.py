@@ -499,6 +499,16 @@ def test_window_mode_preserves_browser_mpris_while_transport_targets_rustica(bar
     assert payload["volume"] is None
 
 
+def test_the_spectrum_steps_aside_while_the_cat_dances(bar,monkeypatch):
+    player=NS(bus_name="org.mpris.MediaPlayer2.browser",identity="Browser",title="Canción",artist="Grupo",album="",has_track=True,status="playing",is_playing=True,url="",artwork_path="")
+    bar.shell.media_service.snapshot=NS(active=player,players=(player,),has_media=True)
+    monkeypatch.setattr(bar,"_cat_dances",lambda: True)  # it only does with music
+    payload=bar.snapshot()["media"]
+    assert payload["title"]=="Canción" and not payload["show_spectrum"]
+    monkeypatch.setattr(bar,"_cat_dances",lambda: False)
+    assert bar.snapshot()["media"]["show_spectrum"]
+
+
 def test_tray_lazy_submenu_is_not_mistaken_for_an_action(bar):
     import gi
     gi.require_version("Dbusmenu","0.4")

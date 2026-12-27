@@ -2,6 +2,21 @@
 
 `gatolib.py` pone el lienzo, las coreografías de los estados, la hoja de vista y el revisor. De cada gato solo se escriben sus **piezas** y los estados donde quiera personalidad propia. Ejemplos: `luchador.py` (el mínimo, solo piezas) y, con personalidad propia, `blackhole.py`, `serafin.py`, `demonio_negro.py`, `bauhaus.py` (plano y sin contornos), `blanco.py` (original en PNG, redibujado), `ciborg.py`, `morado.py`, `mutante.py`, `simio.py` (sin original: dibujado entero a partir de unas capturas, también `idle/1` y `teclear`), `mago.py` (sin cara), `cc.py` (una botella: ni cara ni manos, solo ojos) y `cthulhu.py` (terrorífico; tentáculos). (`alien.py` y `explorador.py` son anteriores y llevan todo dentro: no copiar de ahí.)
 
+## Qué va por movimiento y qué por cuadros
+
+Es el estándar desde el 2026-12-27, para todos los gatos. La regla: lo que **se repite o vuelve al reposo** se mueve; lo que **deforma el dibujo o pasa una vez** va por cuadros.
+
+| Estado | Cómo se ve | Carpeta |
+| --- | --- | --- |
+| idle, pensar, caricia, bailar | **por movimiento** | `fluido/<estado>/` (y sus cuadros de respaldo) |
+| caminar | el bucle, **por movimiento**; los 3 de transformarse, por cuadros | `fluido/caminar/` y `caminar/` |
+| teclear | **por movimiento**, cada pata con su tecla | `patas/` (y `teclear/` de respaldo) |
+| saludar, despedir, transformarse | por cuadros | `saludar/`, `despedir/`, `caminar/1-3` |
+
+- **Los cuadros se dibujan igual que siempre**, los de todos los estados: son las poses de las que sale el movimiento, y lo que se ve con las animaciones apagadas. Sin ellos no se cargan las piezas.
+- **El movimiento sale solo** de esos cuadros (`anima.py`), al generar el gato. No hay que hacer nada más que mirarlo y corregir. Ver «Estados por movimiento».
+- **Excepción: el pixel art** (`isaac.py`), todo por cuadros, que girado o a medio píxel se estropea: `movido = dict.fromkeys((…los cinco…))`. Un test exige los cinco estados a todos los demás.
+
 ## Pasos
 
 0. **Preguntar la personalidad** si el usuario no la ha dicho: qué hace en cada estado. Lo que deje libre, inventarlo a partir de lo que es el gato.
@@ -12,7 +27,8 @@
 4. **Generar en una copia, revisar y mirar**, hasta que quede:
    `python3 libreto/<gato>.py <copia> && python3 libreto/gatolib.py revisar <copia> && python3 libreto/gatolib.py vista <copia> /tmp/hoja.png [estado…]`
    Con las piezas hechas ya salen todos los estados que faltan. Decidir entonces en cuáles merece la pena algo propio.
-5. **Generar en `shell/assets/cat/keyboard/<gato>`**, comprobar que git no marca los originales como cambiados y pasar `test_gato_estados.py`. Jugoo lee los cuadros al elegir el gato: reiniciarlo o cambiar de gato y volver.
+   Y el movimiento: `python3 libreto/<gato>.py <copia> fluido && python3 libreto/gatolib.py fluido <copia> /tmp/fluido.png`
+5. **Generar en `shell/assets/cat/keyboard/<gato>`**, comprobar que git no marca los originales como cambiados y pasar `test_gato_estados.py` y `test_gato_fluido.py`. Jugoo lee los cuadros al elegir el gato: reiniciarlo o cambiar de gato y volver.
 6. **Sus patas al teclear** (`patas/`, obligatorio: hay un test que lo exige a cada gato). Ver «Teclear» más abajo.
    `python3 libreto/<gato>.py <copia> patas && python3 libreto/gatolib.py patas <copia> /tmp/patas.png` (la copia necesita su `idle/1.svg`).
 7. **Su zarpa** (`zarpazo/1.svg`, la que abre el workspace scratch): `python3 libreto/zarpazo.py shell/assets/cat/keyboard <gato>`. Sale de su `palma` con el brazo largo y las uñas; si se nota la muñeca, añadirlo a `MANGAS`. Sin ella sale la del explorador.
@@ -32,6 +48,8 @@ class MiGato(Gato):
     def cabeza(self, ojo, boca, mira, rubor): ... # ojo: calma abierto grande feliz cerrado · boca: w feliz abierta o
     def caras(self): ...                          # (cuerpo normal, cuerpo con ritmo) sin patas, para teclear; mejor con las caras de los originales de `teclear`
     # opcional: detras(**p) y delante(**p), lo que rodea la cabeza (disco, aura, sombrero)
+    # opcional: reposo(), lo de idle/1 hecho con las piezas de aquí, si no es `self.figura()` tal cual
+    # opcional: movido = {'pensar': dict(fino=4)}, cómo se mueve cada estado (ver «Estados por movimiento»)
     # opcional: saludar(), despedir()… devuelven la lista de cuadros; caminar() solo el bucle, y transformar() los 3 de antes
 if __name__ == '__main__': MiGato.principal()
 ```
@@ -50,12 +68,27 @@ Es el estándar desde el 2026-12-27. La barra mueve cada pata con las teclas de 
 - **Lienzo más alto que 207** (`explorador.py`): vale, siempre que sea el alto de `idle/1` más 92.
 - **Qué mirar en la hoja**: la 1.ª y la 2.ª columna, con las patas en el mismo sitio (es el paso del reposo a teclear); la 4.ª, la palma recién girada, con la silueta del dorso; las dos últimas, que al subir del todo no se vea dónde acaba el brazo.
 
-## Estados por piezas (`fluido/`)
+## Estados por movimiento (`fluido/`)
 
-Opcional, y solo para `idle`, `pensar`, `caricia`, `bailar` y el bucle de `caminar`. En vez de cuadros, dibujos sueltos que la barra mueve sin saltos (`bar/CatRig.qml`, 30 fps; 60 de paseo y en la caricia). Transformarse, despedirse y todo lo que deforme el dibujo sigue por cuadros. **Los cuadros de esos estados se siguen haciendo**: se ven con las animaciones apagadas, y sin ellos no se cargan las piezas. Ejemplo: `morado.py` (`fluido`, `vuelo`, `lunatico`, `planeta`, `cosquillas`, `hulahoop`).
+Dibujos sueltos que la barra mueve sin saltos (`bar/CatRig.qml`, 30 fps; 60 de paseo y en la caricia si la escena tiene 60 piezas o menos). Hay dos maneras de hacerlos.
 
-- `fluido(self)` devuelve `{estado: (piezas, ms de una vuelta, muestras, ms de entrada y salida)}`. Generar y mirar:
-  `python3 libreto/<gato>.py <copia> fluido && python3 libreto/gatolib.py fluido <copia> /tmp/fluido.png`
+### La normal: salen de los cuadros
+
+`Gato.fluido` pasa los cuadros de cada estado por `anima.py`: empareja cada trazo con el suyo de la pose siguiente, lo mueve, lo gira o lo escala, y si se deforma cambia de dibujo a medio camino. Ojos y bocas cambian de golpe; lo pequeño que flota (notas, corazones) se funde; las patas y manos que no estaban entran desde fuera. Para que empareje bien:
+
+- **Cada cosa, en su grupo**: un brazo con su mano, una nota, un platillo. Una función que devuelve varios trazos sueltos acaba en `return G('', …)`, que en los cuadros no escribe nada y aquí los mantiene juntos. Sin eso la mano se queda flotando mientras el brazo se va.
+- **Una cara que cambia, en su grupo** dentro de la cabeza (`cabecita` en `mutante.py`): si casi todos los trazos cambian, no reconoce la cabeza, y salen dos a la vez.
+- **El mismo orden de pintado en todas las poses** y los mismos trazos. Lo que cambia de sitio en la lista se toma por otra cosa y salta. `gatolib.SUELTO` es cierto mientras se hacen piezas, por si el orden tiene que ser otro (los platillos de `simio.py`).
+- **`reposo()` igual que `idle/1`**: es de donde salen y adonde vuelven `idle`, `caricia`, `pensar` y `bailar`. El de serie es `self.figura()`; si el original tiene otra cara (`serafin.py` con las alas cerradas, `mutante.py` con un ojillo cerrado), decirlo, o pega un salto.
+- **Bucles que giran o andan**: acabar con `return vuelta(q)` en vez de `[q(i) for i in range(8)]`, y poner el estado en `movido` con `fino=4`. Así saca cuatro poses por cuadro y las patas siguen su curva. Entonces `i` llega con decimales: `if int(i) == 5`, `lista[int(i) % 4]`, y `salto(i)` en vez de `i % 2`.
+- **`movido = {estado: dict(…)}`**: `fino`, `ms` (la vuelta), `pasos` (muestras), `quieto` (de 0 a 1, lo que se para en cada pose; 0,3), `corre` (no se para), `tolera` (cuánto puede fallar una forma; 5, 7 o 10 según las piezas que salgan). `None`: ese estado, por cuadros.
+- **Qué mirar en la hoja**: manos o notas sueltas, algo transparente encima del cuerpo, y que la primera imagen de `idle` sea `idle/1`.
+
+### A mano: `morado.py`
+
+Cuando se quiere algo que los cuadros no cuentan (`fluido`, `vuelo`, `lunatico`, `planeta`, `cosquillas`, `hulahoop`). Se puede mezclar: `return super().fluido() | {'pensar': …}`.
+
+- `fluido(self)` devuelve `{estado: (piezas, ms de una vuelta, muestras, ms de entrada y salida, golpes de música)}`.
 - `Pieza(dibujo, *hijos, eje=(x, y), x=, y=, giro=, sx=, sy=, ve=)`: cada propiedad es un número o una función de `f` (0 a 1 en una vuelta). `grupo(...)` mueve varias juntas. Las coordenadas son las de siempre, de dentro del marco. Primero se pinta lo de detrás.
 - Funciones hechas: `onda` (vaivén), `tramo` (va de un valor a otro y se para en cada uno), `curva` (no se para: para lo que vuela), `entre` (sí o no por ratos: ojos y bocas, con `corta=True`), `suave`.
 - **La vuelta tiene que cerrar**: el mismo valor en `f=0` y en `f=1` (hay test). Un giro puede acabar en 360, o en un paso exacto del dibujo (los cráteres, 24°).
@@ -67,11 +100,13 @@ Opcional, y solo para `idle`, `pensar`, `caricia`, `bailar` y el bucle de `camin
 - `ms` de `caminar`: los de su bucle por cuadros (8 × 120).
 - **Pata que se levanta**: con brazo por debajo del suelo, o se ve dónde acaba.
 - **Pierna que anda**: gira desde la cadera, y se encoge (`sy`) al ir hacia delante.
-- **Que cueste poco**: lo que se mueve igual, en un `grupo` y no pieza a pieza; menos de 60 piezas. El número de piezas casi no se nota; el rato en movimiento, sí.
+- **Que cueste poco**: lo que se mueve igual, en un `grupo` y no pieza a pieza. Montar una escena es ~1 ms por dibujo, y cada paso, ~10 µs por pieza a la vista. Medido en la barra entera, en % de un núcleo al bailar: 8 con 20 piezas (luchador), 10 con 44 (mago), 11 con 118 (cthulhu), 16 con 174 (demonio). `gatolib` intenta quedarse en 80 (`MUCHAS`); el test no deja pasar de 200.
 
 ## Los estados
 
 Los tiempos están en `RITMOS` (`servicios/teclado/animacion.py`), iguales para todos los gatos.
+
+Los de los cuadros. Por movimiento, la vuelta dura lo mismo (en la caricia, 400 ms por pose), y `idle` y `caricia` salen del reposo y vuelven a él solos.
 
 | Estado | Cuadros | Tiempo | Qué hay que contar |
 | --- | --- | --- | --- |
@@ -90,7 +125,7 @@ Los tiempos están en `RITMOS` (`servicios/teclado/animacion.py`), iguales para 
 - **Que no salgan del mismo molde.** Antes de dibujar, escribir en una frase el truco de cada estado y compararlo con los que ya hay. Cogidos: *caricia*: arde (serafín), muerde (demonio), se descoloca y acaba en corazón (bauhaus), se aplasta y se estira (blanco), cortocircuito y motor (ciborg), cosquillas panza arriba (morado), contagia la mano (mutante), despioja la mano (simio), convierte la mano en paloma (mago), la agitan y salta el tapón (CC), se traga la mano y deja la manga (cthulhu). *Bailar*: hula-hoop, bongos, robot con láseres, ecualizador, dúo con la cola, concierto de metal, platillos y cuerda (simio), dirige instrumentos que tocan solos (mago), lata bailarina con gafas y auriculares (CC), baila su sombra gigante (cthulhu). *Caminar*: cuatro patas, juguete con ruedas, botes, patas de araña, sobre un planeta, tentáculos, volar, de liana en liana (simio), alfombra voladora (mago), tumbada y a chorro de espuma (CC), pisotones que agrietan el suelo (cthulhu). *Transformarse*: rayo que lo absorbe (alien), catalejo con ruedas (bauhaus), espagueti (blackhole), bola de masa (blanco), patas que lo izan (ciborg), envuelto en sus alas (demonio), bajo el sombrero (explorador), bíceps y salto (luchador), siesta en un planeta (morado), masa de ojos (mutante), voltereta hecho bola (simio), peonza envuelto en la túnica (mago), caramelo de menta y explosión de espuma (CC), una ola que lo tapa (cthulhu), estallido de luz (serafín). *Despedir*: infierno, metal fundido con el pulgar, charco, constelación, tres formas, el ojo olvidado, la cáscara de plátano, la túnica vacía con el conejo, botella arrugada con los ojos en el charco (CC), se hunde y quedan los ojos bajo el agua (cthulhu). *Pensar*: máquina de escribir de la que salen hojas (simio), libro que pasa hojas con runas alrededor (mago), pajita en corazón (CC), estrellas que casi se alinean (cthulhu).
 - **Lienzo**: 360×207 en idle/1; en los demás 360×262 (`TOP` = 55 de aire arriba). El suelo es el borde de abajo. Más alto que eso encoge al gato en barras bajas.
 - **Bordes**: dentro del marco se ve más o menos de x = -13 a 369. La palma izquierda es lo que antes se sale: giros de -7 a 17, no simétricos.
-- **Bucles**: usar `i/n` para que el último cuadro enlace con el primero. Lo que gira en un aro no puede avanzar más de medio hueco por cuadro o parece que va al revés; una marca más grande que las demás lo evita.
+- **Bucles**: usar `i/n` (y `vuelta(q)`, para que el movimiento saque más poses) para que el último cuadro enlace con el primero. Lo que gira en un aro no puede avanzar más de medio hueco por cuadro o parece que va al revés; una marca más grande que las demás lo evita.
 - **Caminar**: la pata va hacia delante en el aire y hacia atrás apoyada (al revés parece que patina), y el suelo se mueve a la velocidad de la pata apoyada. Las cuatro patas, desfasadas un cuarto de vuelta.
 - **Transformarse**: `transformar(self)` devuelve justo 3 cuadros. El 1 parte del gato en reposo, el 2 es el truco y el 3 ya es casi el que camina, con algo de rebote. No se mueve del sitio mientras tanto. Hacia la izquierda se refleja a partir del 2, así que ese tiene que ser el que menos se parezca al reposo: tapa el giro. `dentro(cuadro)` saca el dibujo de un cuadro hecho y `aplasta(sx, sy, …)` lo deforma desde el suelo: el 3 suele salir de `self.caminar()[0]`.
 - **Contornos de varias capas**: `capas([d1, d2…], colores, relleno)` pinta todas las formas capa a capa y salen fundidas en una silueta, sin costuras.
@@ -121,5 +156,5 @@ Los avisos de recorte son un error salvo que algo entre o salga a propósito (un
 
 ## Quién falta
 
-Nadie: todos los gatos tienen sus ocho estados (goku lo borró el usuario).
+Nadie: todos los gatos tienen sus ocho estados y, menos isaac (pixel art), los cinco que van por movimiento (goku lo borró el usuario).
 El «pensar» de alien y explorador todavía acaba en una idea; los demás ya son bucles.

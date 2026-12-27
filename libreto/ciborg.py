@@ -6,7 +6,7 @@ asusta; la de metal arranca, escanea, calcula… y se funde haciendo el pulgar.
 """
 import math
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P, capas, linea, mano, nota
+from gatolib import salto, vuelta, C, G, Gato, Original, P, capas, linea, mano, nota
 
 A = Path(__file__).parents[1]/'shell/assets/cat/keyboard/ciborg_svg'
 O, T, U = Original(A/'idle/1.svg'), Original(A/'teclear/1.svg'), Original(A/'teclear/2.svg')
@@ -29,6 +29,8 @@ def chispa(x, y, s=1, g=0): return G(f'translate({x} {y}) rotate({g}) scale({s})
 
 class Ciborg(Gato):
     defs, marco, cx, borde, color1, color2, alza = DEFS, O.marco, 172, K, '#FFC24D', CIAN, 30
+    movido = {'pensar': dict(fino=4), 'caminar': dict(fino=4)}
+    def reposo(self): return self.gato()
     def cola(self, v): return G(f'rotate({v*7:g} 296 196)', (T if abs(v) > .4 else O)('0-9'))
     def cuerpo(self): return O('10')
     def apoyada(self, lado, alza=0): return G(f'translate(0 {-alza})' if alza else '', O('12-13' if lado < 0 else '14-17'))
@@ -95,8 +97,8 @@ class Ciborg(Gato):
         def q(i):
             m = math.tau*i/8; g = i*15                                        # seis dientes y tres agujeros: con 120° enlaza
             vapor = [humo(46+3*(i % 4), 34-(i % 4)*20, .5+.13*(i % 4))] if i % 4 else []
-            return self.svg(engranaje(150, -8, 52, g, '#FFC24D'), engranaje(224, -22, 40, -g+30, METAL), self.gato(carne='abierto' if i != 5 else 'dormido', chapa='carga', spin=i*45, boca='plana' if i % 4 < 2 else 'w', mira=(9*math.cos(m), -7), luz=CIAN if i % 2 else ROJO, y=5, giro=2*math.sin(m), pd=8 if i % 2 else 0, cola=.3*math.sin(m)), *vapor)
-        return [q(i) for i in range(8)]
+            return self.svg(engranaje(150, -8, 52, g, '#FFC24D'), engranaje(224, -22, 40, -g+30, METAL), self.gato(carne='abierto' if int(i) != 5 else 'dormido', chapa='carga', spin=i*45, boca='plana' if i % 4 < 2 else 'w', mira=(9*math.cos(m), -7), luz=CIAN if int(i) % 2 else ROJO, y=5, giro=2*math.sin(m), pd=8*salto(i), cola=.3*math.sin(m)), *vapor)
+        return vuelta(q)
     def caricia(self):                  # seis cuadros: alarma, cortocircuito y acaba ronroneando como un motor
         m = lambda x, y: mano(x, y, borde=K, manga='#6FCF97')
         mira = lambda x, y, r: ''.join(G(f'rotate({a} {x} {y})', linea(f'M{x-r} {y-r+20} V{y-r} H{x-r+20}', ROJO, K, 6, 7)) for a in (0, 90, 180, 270))
@@ -115,15 +117,15 @@ class Ciborg(Gato):
             lejos = pata(130, -56, math.pi, True)+pata(214, 70, 0, True); cerca = pata(140, -100, 0, False)+pata(204, 124, math.pi, False)
             cuerpo = P(f'M112 {112+b} H232 C248 {112+b} 248 {160+b} 226 {160+b} H118 C96 {160+b} 96 {112+b} 112 {112+b} Z', 'url(#b)', K, 9)
             cuelga = ''.join(G(f'translate({x} {146+b:g}) rotate({12*math.sin(f+k):.0f}) scale(.5)', P('M-24 0 V52 C-24 82 24 82 24 52 V0', c, K, 18)) for x, c, k in ((142, NAR, 0), (166, NAR, 1), (196, METAL, 2)))
-            cab = G(f'translate(178 {66+b*1.6:.1f}) rotate({2*math.sin(f):.1f}) scale(.62) translate(-160 -112)', self.testa('abierto' if i % 4 < 2 else 'loco', 'mira', 'w' if i % 4 < 2 else 'o', (8, 0), luz=CIAN if i % 2 else ROJO))
+            cab = G(f'translate(178 {66+b*1.6:.1f}) rotate({2*math.sin(f):.1f}) scale(.62) translate(-160 -112)', self.testa('abierto' if i % 4 < 2 else 'loco', 'mira', 'w' if i % 4 < 2 else 'o', (8, 0), luz=CIAN if int(i) % 2 else ROJO))
             suelo = capas([f'M{x:.0f} 205 h22' for k in range(5) for x in [k*96-i*12-20]], [(K, 12), ('#8D9BBC', 5)])
             return self.svg(suelo, lejos, cuelga, cuerpo, cerca, cab)
-        return [q(i) for i in range(8)]
+        return vuelta(q)
     def bailar(self):                   # el robot: todo en ángulo recto, con láseres por los ojos
         def brazo(l, arriba):
             x = 180+l*150; c = NAR if l < 0 else METAL; punta = (U if l < 0 else T); y = 88 if arriba else 196
             b = capas(f'M{180+l*96} 152 H{x} V{y}', [(K, 38), (c, 22)])
-            return b+(G(f'translate({x} {y-18}) scale(.74)', punta('12.0-4' if l < 0 else '12.0-3 12.6-7')) if arriba else P(f'M{x-22} 184 h44 v30 h-44 Z', c, K, 9))
+            return G('', b, G(f'translate({x} {y-18}) scale(.74)', punta('12.0-4' if l < 0 else '12.0-3 12.6-7')) if arriba else P(f'M{x-22} 184 h44 v30 h-44 Z', c, K, 9))
         def rayo(x, y, c): return P(f'M222 112 L{x-20} {y} L{x+20} {y} Z' if abs(y+80) < 5 else f'M222 112 L{x} {y-20} L{x} {y+20} Z', c, x=' opacity=".6"')
         def q(i):
             golpe = i % 2 == 0; k = i//2; d = (1, -1, 1, -1)[k]; cs = (CIAN, MAG, '#FFE45A', '#7DF08A')

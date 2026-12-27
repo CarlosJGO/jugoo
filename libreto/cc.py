@@ -6,7 +6,7 @@ Idea: todo lo hace el gas. El tapón saluda, la espuma empuja y, si se vacía, l
 Cada pieza son puntos que pasan por una ``pose``: así se dobla, se hincha y se arruga sin que cambie el trazo.
 """
 import math
-from gatolib import capas_patas, BAJO, C, G, Gato, P, SUELO, capas, corazon, estrella, mano, nota
+from gatolib import salto, vuelta, capas_patas, BAJO, C, G, Gato, P, SUELO, capas, corazon, estrella, mano, nota
 
 K, NEGRO, VIDRIO, BRILLO = '#1A0D10', '#0B0608', '#BFD6E2', '#F2FAFF'
 ROJO, GRANATE, ESPUMA, CREMA, ROSA, AMBAR, BURBUJA = '#E3202C', '#A8121D', '#FFF3E0', '#E9C9A2', '#FF86A6', '#C9782F', '#C99A78'
@@ -67,6 +67,8 @@ def charco(rx, x=180, y=192, ry=13): return C(x, y, rx, ry, NEGRO, CREMA, 6)+P(f
 
 class CC(Gato):
     marco, cx, borde, color1, color2, inclina = '', 180, K, ROJO, ESPUMA, 10
+    movido = {'pensar': dict(fino=4), 'caminar': dict(fino=4)}
+    def reposo(self): return self.botella()
     def cabeza(self, *a): return ''
 
     def botella(self, f=None, nivel=46, ola=0, ojo_='sonrie', mira=(0, 0), rubor=False, tapa=(0, 0, 0), gas=0, corona=0, etiqueta=(112, 158), ojos_en=None, letras=True):
@@ -139,8 +141,8 @@ class CC(Gato):
                 if len(tramo) > 1: sorbos.append(puntos(I, tramo, False))
             paja = P(puntos(I, l, False), s=K, w=20)+P(puntos(I, l, False), s=BRILLO, w=13)+''.join(P(d, s='#4A1A14', w=8) for d in sorbos)
             a = math.tau*t; f0 = pose(.86, .78, dobla=3*math.sin(a))
-            return self.svg(paja, self.botella(f0, nivel=54, ola=4*math.sin(a), gas=t, ojo_='cerrado' if i == 6 else 'sonrie', mira=(8*math.cos(a), -4+4*math.sin(a)), tapa=None, ojos_en=(*f0(180, 99), 0, .76)), tapon(300, 197))
-        return [q(i) for i in range(8)]
+            return self.svg(paja, self.botella(f0, nivel=54, ola=4*math.sin(a), gas=t, ojo_='cerrado' if int(i) == 6 else 'sonrie', mira=(8*math.cos(a), -4+4*math.sin(a)), tapa=None, ojos_en=(*f0(180, 99), 0, .76)), tapon(300, 197))
+        return vuelta(q)
     def caricia(self):                  # seis cuadros: la agitan, se hincha y ¡pop!
         m = lambda x, y, g=0: G(f'translate({x} {y}) scale(1.1)', mano(0, 0, borde=K, manga='#5B8DEF', giro=g))
         chorro = P('M166 34 C160 0 158 -30 146 -70 H214 C202 -30 200 0 194 34 Z', CREMA, K, 9)+P('M173 34 C169 0 168 -30 162 -70 H196 C192 -30 190 0 187 34 Z', ESPUMA)
@@ -154,13 +156,13 @@ class CC(Gato):
         return self.botella(f0, etiqueta=(76, 112), tapa=None, ojos_en=(cx, cy+8, giro, .76), **p), f0
     def caminar(self):                  # a propulsión: la espuma sale por el cuello y la empuja
         def q(i):
-            t = i/8; y = 132+5*math.sin(math.tau*t); g = 2.5*math.cos(math.tau*t); b, f = self.tumbada(344, y, .9, g, gas=t*2 % 1, ola=3*math.sin(math.tau*t), mira=(6, -1), ojo_='feliz' if i in (3, 4) else 'sonrie', rubor=i in (3, 4)); bx, by = f(180, 20); l = []
+            t = i/8; y = 132+5*math.sin(math.tau*t); g = 2.5*math.cos(math.tau*t); b, f = self.tumbada(344, y, .9, g, gas=t*2 % 1, ola=3*math.sin(math.tau*t), mira=(6, -1), ojo_='feliz' if 3 <= i < 5 else 'sonrie', rubor=3 <= i < 5); bx, by = f(180, 20); l = []
             for k in range(6):              # las nubes nacen en el cuello, crecen y se quedan atrás
                 u = (t*2+k/6) % 1; x = bx-8-u*(bx-34); r = (11+13*math.sin(math.pi*min(1, u*1.25)))*(1 if u < .8 else (1-u)*5)
                 if r > 4: l.append((max(x, r+6), by+(10 if k % 2 else -8)*u*1.6, r))
             viento = capas([f'M{a:.0f} {b} h{w}' for b, w, o in ((16, 46, 60), (40, 30, 260), (196, 40, 160)) for a in [(o-420*t) % 420-50] if 5 < a < 355-w], [(K, 14), (BRILLO, 6)])
             return self.svg(viento, P(f'M{bx+6:.0f} {by-13:.0f} L{bx-40:.0f} {by-20:.0f} V{by+20:.0f} L{bx+6:.0f} {by+13:.0f} Z', CREMA, K, 8), nube(l), gotas(*[(round(20+(bx-60)*(1-u)), round(by+34+28*u), 100, .7) for u in [(t+.3) % 1]]), b)
-        return [q(i) for i in range(8)]
+        return vuelta(q)
     def transformar(self):              # se traga un caramelo de menta, estalla en espuma y ya va tumbada
         menta = G('translate(180 -20)', C(0, 0, 21, 21, '#FFFFFF', K, 6), *[P('M0 0 C2 -8 8 -14 14 -14 C17 -9 18 -5 17 0 C12 -3 6 -3 0 0 Z', '#4CC3A5', x=f' transform="rotate({a})"') for a in (0, 90, 180, 270)])
         b2 = self.botella(pose(1.05, .86, giro=-42, x=36, y=-6, infla=.25), ojo_='abierto', corona=26, tapa=None, gas=.5); b3, f = self.tumbada(330, 138, .92, 3, .93, gas=.6, mira=(6, -2), ojo_='abierto'); bx, by = f(180, 20)

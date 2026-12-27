@@ -6,7 +6,7 @@ sale del infierno y vuelve a él, trama algo con un pentagrama y muerde si lo to
 """
 import math
 from pathlib import Path
-from gatolib import capas_patas, BAJO, C, G, Gato, Original, P, aplasta, capas, dentro, espejo, estrella, llamas, mano, nota, silueta
+from gatolib import salto, vuelta, capas_patas, BAJO, C, G, Gato, Original, P, aplasta, capas, dentro, espejo, estrella, llamas, mano, nota, silueta
 
 A = Path(__file__).parents[1]/'shell/assets/cat/keyboard/demonio_negro'
 O, T, U = Original(A/'idle/1.svg'), Original(A/'teclear/1.svg'), Original(A/'teclear/2.svg')
@@ -29,6 +29,7 @@ class DemonioNegro(Gato):
     defs, marco, cx = O.defs.replace('</defs>', GL), O.marco, 160
     borde, color1, color2, alza = K, ORO, ROJO, 34
 
+    movido = {'pensar': dict(fino=4), 'caminar': dict(fino=4)}
     # ---- piezas
     def cola(self, v): return G(f'rotate({v*7:.1f} 290 200)', O('13-15'))
     def cuerpo(self): return O('16')
@@ -68,7 +69,7 @@ class DemonioNegro(Gato):
     def patas(self): return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), *self.caras(), lambda l: aura(self.apoyada(l)), lambda l: aura(self.arriba(l)))
     def garras(self, i):
         """Se frota las patas delante de la barbilla."""
-        s = (-1)**i; return aura(G(f'translate(104 {14+6*s})', O('18-21'))+G(f'translate(-74 {14-6*s})', O('22-25')))
+        s = 1-2*salto(i); return aura(G(f'translate(104 {14+6*s})', O('18-21'))+G(f'translate(-74 {14-6*s})', O('22-25')))
 
     # ---- estados
     def idle(self):                     # mira que no haya nadie, se hace el santo y se le quema el halo
@@ -95,9 +96,9 @@ class DemonioNegro(Gato):
     def pensar(self):                   # bucle: trama algo frotándose las garras mientras gira el pentagrama
         def q(i):                       # la estrella tiene cinco puntas: con 72° enlaza
             m = math.tau*i/8
-            return self.svg(brasa(181, -18, 88, 50), self.figura(ojo='cerrado' if i == 5 else 'calma', boca='feliz', mira=(9*math.cos(m), 0), giro=2.5*math.sin(m), y=-4, izq=None, der=None, cola=math.sin(m)), self.garras(i),
+            return self.svg(brasa(181, -18, 88, 50), self.figura(ojo='cerrado' if int(i) == 5 else 'calma', boca='feliz', mira=(9*math.cos(m), 0), giro=2.5*math.sin(m), y=-4, izq=None, der=None, cola=math.sin(m)), self.garras(i),
                 pentagrama(181, -19, 41, i*9))
-        return [q(i) for i in range(8)]
+        return vuelta(q)
     def caricia(self):                  # seis cuadros, una sola vez: avisa, se lanza y se queda con un trozo de manga
         m = lambda x, y, g=-90, piel='#FFD0A6': mano(x, y, piel, borde=K, giro=g)
         chasquido = capas(['M30 96 L12 74 M60 84 L54 56 M16 128 L-6 122'], [(K, 15), (HUESO, 7)])
@@ -121,9 +122,9 @@ class DemonioNegro(Gato):
             def cuero(ds, c): return ''.join(P(d, s=col, w=w+e) for col, e in ((K, 17), (c, 0)) for d, w in ds)
             punta = G(f'translate({cx:.0f} {cy-8:.0f}) rotate({v*16-10:.0f}) scale(.8)', O('15.0-1'))
             cab = G(f'translate(222 {84+bota*1.4:.1f}) rotate({3*v:.1f}) scale(.6) translate(-159 -112)', self.cabeza('abierto', 'dientes' if i % 4 < 2 else 'abierta', (6, 0), False))
-            huellas = fuego([(x, 210, 6+x/14, 14+x*.42+5*(-1)**(i+j), 5*(-1)**(i+j)) for j, x in enumerate((k*54-i*13.5) % 216-30 for k in range(4)) if 6 < x < 104], 7)
+            huellas = fuego([(x, 210, 6+x/14, 14+x*.42+5-10*salto(i+j), 5-10*salto(i+j)) for j, x in enumerate((k*54-i*13.5) % 216-30 for k in range(4)) if 6 < x < 104], 7)
             return self.svg(huellas, aura(ala(True)+cuero([(d, 13) for d in lejos], '#1E1524')+cuero([(cola, 8)]+[(d, 14) for d in cerca]+[(lomo, 44)], PELO)+punta+ala(False)+cab))
-        return [q(i) for i in range(8)]
+        return vuelta(q)
     def bailar(self):                   # concierto: cabezazos, cuernos con la pata y fuego en el escenario
         def cuernos(lado, y, g):        # la pata haciendo los cuernos
             x = 181+lado*137

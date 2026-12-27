@@ -5,6 +5,7 @@ plano con trama de puntos, así que aquí se dibuja todo, también idle/1 y tecl
 Idea: un mono de feria. Va en liana, vive de plátanos y toca los platillos.
 """
 import math
+import gatolib
 from gatolib import capas_patas, BAJO, C, G, Gato, P, SUELO, capas, corazon, espejo, manaza, mano, nota
 
 K, PELO, SOMBRA, PANZA = '#22110A', '#68412C', '#48291B', '#97694A'
@@ -41,7 +42,7 @@ def brazo(lado, codo, muneca, giro=0, m='abierta', hombro=(108, 172), w=33, mech
     d = f'M{hombro[0]} {hombro[1]} L{codo[0]} {codo[1]} L{muneca[0]} {muneca[1]}'; dx, dy = codo[0]-(hombro[0]+muneca[0])/2, codo[1]-(hombro[1]+muneca[1])/2; n = math.hypot(dx, dy) or 1; dx /= n; dy /= n; r = w/2-3
     pua = P(''.join(f'M{codo[0]+dx*r-dy*q-dy*5:.1f} {codo[1]+dy*r+dx*q+dx*5:.1f} L{codo[0]+dx*(r+13)-dy*q:.1f} {codo[1]+dy*(r+13)+dx*q:.1f} L{codo[0]+dx*r-dy*q+dy*5:.1f} {codo[1]+dy*r+dx*q-dx*5:.1f} Z ' for q in (-7, 6)).strip(), PELO, K, 5) if mechon else ''
     s = pua+capas(d, [(K, w+6), (PELO, w)])+G(f'translate({muneca[0]} {muneca[1]}) rotate({giro})', MANOS[m]())
-    return espejo(s) if lado > 0 else s
+    return espejo(s) if lado > 0 else G('', s)
 def pie(x, y, s=1, giro=0):
     dedos = ((-22, 1), (-11, 4), (0, 5), (11, 4), (23, 0))
     return G(f'translate({x} {y}) rotate({giro}) scale({s})', P('M-27 2 C-24 -20 -12 -24 0 -24 C12 -24 24 -20 27 2 Z', PIEL, K, 6), *[C(a, b, 8, 7.5, HOCICO, K, 4) for a, b in dedos])
@@ -73,6 +74,7 @@ def zarpa(x, y):
 
 class Simio(Gato):
     marco, cx, borde, color1, color2 = '', 180, K, ORO, LIMA
+    def reposo(self): return self.cuerpo()+self.cabeza()+self.apoyada(-1)+self.apoyada(1)
 
     # ---- la cabeza
     def ojos(self, t, mira):
@@ -123,8 +125,8 @@ class Simio(Gato):
         La cabeza tapa los brazos: por delante le cruzaban la cara."""
         def miembro(o, c, m, w): return capas(f'M{o[0]:.0f} {o[1]:.0f} L{c[0]:.0f} {c[1]:.0f} L{m[0]:.0f} {m[1]:.0f}', [(K, w+6), (PELO, w)])
         def b(o, c, m, t='puno'):
-            g = math.degrees(math.atan2(m[0]-c[0], c[1]-m[1])); return miembro(o, c, m, 21)+G(f'translate({m[0]:.0f} {m[1]:.0f}) rotate({g:.0f}) scale(.74)', MANOS[t]())
-        def f(o, c, m, g=0): return miembro(o, c, m, 23)+pie(round(m[0]), round(m[1]), .62, g)
+            g = math.degrees(math.atan2(m[0]-c[0], c[1]-m[1])); return G('', miembro(o, c, m, 21), G(f'translate({m[0]:.0f} {m[1]:.0f}) rotate({g:.0f}) scale(.74)', MANOS[t]()))
+        def f(o, c, m, g=0): return G('', miembro(o, c, m, 23), pie(round(m[0]), round(m[1]), .62, g))
         a = math.radians(giro); q = lambda dx, dy: (x+dx*math.cos(a)-dy*math.sin(a), y+dx*math.sin(a)+dy*math.cos(a))
         t = G(f'translate({x:.0f} {y:.0f}) rotate({giro})', P(erizo(-4, 70, 36, 42, [-130, -112, -92, 92, 112, 130], 8, 7), PELO, K, 6), C(3, 74, 23, 30, PANZA))
         cab = G(f'translate({x:.0f} {y:.0f}) rotate({giro*.4:g}) scale({e}) translate(-180 -98)', self.cabeza(lado=lado, **p))
@@ -219,7 +221,7 @@ class Simio(Gato):
             n = nota(34, (-2, 20)[i//2 % 2], ROJO if s > 0 else '#5B8DEF', K) if golpe else ''
             br = brazo(-1, *b)+brazo(1, *b); cab = G(f'translate(0 {p["y"]}) rotate({p.get("giro", 0)} 180 190)', self.cabeza(ojo='feliz' if alto else 'grande', boca=p['boca'], rubor=True, ceja=4), fez)
             chaleco = P('M112 210 C108 184 116 164 136 154 L160 210 Z M248 210 C252 184 244 164 224 154 L200 210 Z', ROJO, K, 6)
-            return self.svg(llave(i), self.cuerpo(False), chaleco, pie(134, 199)+pie(226, 199), cab, br if golpe else '', d, '' if golpe else br, x, n)
+            return self.svg(llave(i), self.cuerpo(False), chaleco, pie(134, 199)+pie(226, 199), cab, br if golpe or gatolib.SUELTO else '', G('', d), '' if golpe or gatolib.SUELTO else br, x, n)
         return [q(i) for i in range(8)]
 
 if __name__ == '__main__': Simio.principal()

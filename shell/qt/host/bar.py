@@ -336,7 +336,8 @@ class QtBarHost:
                 "active_width": config.ACTIVE_WINDOW_WIDTH,
                 "media": {"title": title, "subtitle": subtitle, "icon": icon, "mode": mode,
                           "artwork": player.artwork_path if showing_media else "", "busy": media.transport_busy,
-                          "show_spectrum": showing_media,
+                          # Music already has the cat dancing to it.
+                          "show_spectrum": showing_media and not self._cat_dances(),
                           "playing": bool(player and is_rustica_player(player) and player.status == "playing"),
                           "volume": round(rustica.volume * 100) if rustica else None},
                 "workspaces": rows, "mini_cava": config.WORKSPACE_MINI_CAVA_ENABLED,

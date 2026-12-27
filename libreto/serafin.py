@@ -6,7 +6,7 @@ luz, llega y se va en un destello, reza, arde si lo tocan y vuela con sus seis a
 """
 import math
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P, capas, con_brazo, espejo, estrella, llamas as _llamas, mano, nota, silueta
+from gatolib import salto, vuelta, C, G, Gato, Original, P, capas, con_brazo, espejo, estrella, llamas as _llamas, mano, nota, silueta
 
 A = Path(__file__).parents[1]/'shell/assets/cat/keyboard/serafin'
 O, T = Original(A/'idle/1.svg'), Original(A/'teclear/1.svg')
@@ -51,6 +51,8 @@ def voz(y, *radios):
 class Serafin(Gato):
     defs, marco, cx = O.defs.replace('</defs>', LUZ), O.marco, 180
     borde, color1, color2 = K, ORO, '#FF9FB4'
+    movido = {'pensar': dict(fino=4), 'caminar': dict(fino=4)}
+    def reposo(self): return self.figura(tapa=1, alas=False)
 
     # ---- piezas
     def cuerpo(self): return O('13')
@@ -128,7 +130,7 @@ class Serafin(Gato):
             for j, (lado, k) in enumerate(((-1, 0), (1, 0), (1, 1), (-1, 1))):      # en redondo: arriba izquierda, arriba derecha, abajo…
                 d = ala(*L[k], abierto=i//2 == j); r += espejo(d) if lado < 0 else d
             return self.svg(r, self.cuerpo(), G(f'translate(0 {8+2*v:.1f})', self.cabeza('cerrado', 'w', (0, 0), False, (6*math.cos(m), 7*math.sin(m)))), self.manos(2), self._ruedas(i, 8))
-        return [q(i) for i in range(8)]
+        return vuelta(q)
     def _mano(self, x, y, estado):
         """La mano que se atreve a acariciar: 0 entera, 1 carbonizada, 2 ceniza."""
         if estado == 2: return ''.join(C(x+a, y+b, r, r*.8, c) for a, b, r, c in ((-22, 6, 6, '#6B5E72'), (-4, -8, 8, '#4A3F52'), (14, 8, 6, '#8A7D90'), (26, -10, 5, '#6B5E72'), (4, 20, 5, '#8A7D90')))
@@ -146,14 +148,14 @@ class Serafin(Gato):
     def caminar(self):                  # el serafín bíblico, volando
         def vuela(i):
             f = i/4*math.tau; v = math.sin(f); y = 88-7*math.cos(f)
-            t = lambda *c: G(f'translate(0 {y-84:.1f})', *c); s = lambda j: (-1)**(i+j)
+            t = lambda *c: G(f'translate(0 {y-84:.1f})', *c); s = lambda j: 1-2*salto(i+j)
             viento = ''.join(P(f'M{(x-i*62) % 420-40:.0f} {yy} h{l}', s=c, w=7) for x, yy, l, c in ((40, -40, 40, LLAMA), (190, 190, 46, '#FFF6D0'), (330, 10, 34, '#FFF6D0'), (120, 160, 32, LLAMA)))
             fuego = ''.join(G(f'rotate({a+s(j)*4}) translate(0 -44) scale({2.9+.5*s(j):.1f} {4.4+.9*s(j):.1f})', O('4.0-1').replace('stroke-width="5"', 'stroke-width="2.2"')) for j, a in enumerate(range(0, 360, 30)))
             fuego = G('translate(180 84)', fuego)
             abajo = par(186, 112, 66+5*v, .74, 'w2', AZUL); medio = par(212, 92, -14-34*v, 1.12, 'w1', ROSA, sx=.92 if v > .5 else .84 if v > -.5 else .8); arriba = par(188, 58, -62-6*v, .72, 'w3', AMBAR)
             nucleo = C(180, 84, 45, 45, 'none', K, 21)+C(180, 84, 45, 45, CREMA, ORO, 11)+''.join(ojo(180+45*math.sin(a), 84-45*math.cos(a), 11, math.degrees(a)) for a in (math.tau*(j+i/4)/6 for j in range(6)))
             return self.svg(viento, luz(180, 84, 150, 130), t(fuego, medio, abajo, arriba, nucleo, ojo(180, 84, 31, 0, AZUL, (7, 0), 7)))
-        return [vuela(i) for i in range(12)]
+        return vuelta(vuela, 12)
     def transformar(self):              # cierra los ojos, se vuelve luz y estalla
         q = self.figura(ojo='cerrado', y=-10, aleteo=1.5, ala_s=1.08, manos=False, tercero=None, viva=1.2)
         return [self.cuadro(atras=luz(180, 90, 180, 150), ojo='cerrado', aleteo=1, manos=False, tercero=None, y=-4),

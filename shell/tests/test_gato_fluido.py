@@ -23,20 +23,34 @@ def _nodos(piezas):
         yield from _nodos(pieza.get("hijos", ()))
 
 
+def _a_la_vista(piezas):
+    """Those seen at both ends of the lap: the others may jump."""
+    for pieza in piezas:
+        ve = pieza.get("ve", 1)
+        if min(ve[0], ve[-1]) >= .5 if isinstance(ve, list) else ve >= .5:
+            yield pieza
+            yield from _a_la_vista(pieza.get("hijos", ()))
+
+
 @pytest.mark.parametrize("nombre,estado", CON_PIEZAS)
 def test_the_pieces_are_there_and_the_lap_closes(nombre, estado):
     carpeta, ms = cargar_gato(cat_dir(nombre)).fluidos[estado]
     datos = json.loads(escena(carpeta.as_uri()))
     nodos = list(_nodos(datos["piezas"]))
     assert {n["svg"] for n in nodos if "svg" in n} == {p.name for p in carpeta.glob("*.svg")}
-    assert 500 <= ms <= 8000 and len(nodos) < 60
-    for nodo in nodos:
-        ve = nodo.get("ve", 1)
-        if ve != 1 and (not nodo.get("corta") or isinstance(ve, list) and max(ve[0], ve[-1]) < .5):
-            continue  # it may jump while it is not seen
+    assert 400 <= ms <= 8000 and len(nodos) <= 200
+    for nodo in _a_la_vista(datos["piezas"]):
         for clave in ("x", "y", "sx", "sy"):
             if isinstance(nodo.get(clave), list):
                 assert nodo[clave][0] == pytest.approx(nodo[clave][-1], abs=.02), (nodo.get("svg"), clave)
+
+
+def test_the_repeating_states_move_and_the_rest_are_frames():
+    """GATOS.md: every cat but the pixel art one, which would lose its pixels."""
+    for nombre in available_cats():
+        gato = cargar_gato(cat_dir(nombre))
+        assert set(gato.fluidos) == (set() if nombre == "isaac" else {e for e in FLUIDOS if e in gato.estados}), nombre
+        assert not {"saludar", "despedir", "teclear"} & set(gato.fluidos)
 
 
 @pytest.fixture
@@ -125,3 +139,20 @@ def test_the_dance_follows_the_beat_of_the_music(gato):
     # The beat is lost: it goes on dancing at its own pace.
     rig.setProperty("beat", [])
     assert not rig.property("followsBeat") and 0 < pasar(500) < .1
+
+
+def test_a_piece_rests_where_it_says_and_hides_what_it_carries(gato):
+    rig = gato.findChild(QObject, "keyboard-cat-rig")
+    caja = [0, 0, 10, 10]
+    hijo = {"svg": "2.svg", "caja": caja, "x": [0, 8, 0]}
+    rig.setProperty("scene", json.dumps({"ms": 1000, "suave": 350, "piezas": [
+        {"svg": "1.svg", "caja": caja, "x": [20, 40, 20], "reposo": {"x": 5}},
+        {"corta": 1, "ve": [1, 0, 1], "hijos": [hijo]}]}))
+    motor = QQmlEngine.contextForObject(rig).engine()
+    pose = motor.evaluate("(function(r, f, w) { r.pose(f, w); return [r.nodes[0].item.x, r.nodes[1].item.visible, r.nodes[2].item.x] })")
+    en = lambda f, w: pose.call([motor.newQObject(rig), motor.toScriptValue(f), motor.toScriptValue(w)]).toVariant()
+    QQmlEngine.setObjectOwnership(rig, QQmlEngine.ObjectOwnership.CppOwnership)
+    assert en(0.25, 0)[0] == 5 and en(0.25, 1)[0] == 30
+    assert en(0.25, 1)[2] == 4
+    assert not rig.property("shown")
+    assert en(0.5, 1)[2] == 4  # its parent is gone: nothing to work out

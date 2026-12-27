@@ -36,7 +36,7 @@ def brazo(lado, codo, m, giro=0, t='garra', hombro=(112, 176), w=30):
     dx, dy = codo[0]-(hombro[0]+m[0])/2, codo[1]-(hombro[1]+m[1])/2; n = math.hypot(dx, dy) or 1; dx /= n; dy /= n; x, y = codo[0]+dx*w*.35, codo[1]+dy*w*.35
     pincho = P(f'M{x-dy*9:.1f} {y+dx*9:.1f} L{x+dx*13:.1f} {y+dy*13-4:.1f} L{x+dy*9:.1f} {y-dx*9:.1f} Z', UNA, K, 5)
     s = pincho+capas(f'M{hombro[0]} {hombro[1]} L{codo[0]} {codo[1]} L{m[0]} {m[1]}', [(K, w+7), (PIEL, w)])+G(f'translate({m[0]} {m[1]}) rotate({giro})', MANOS[t]())
-    return espejo(s) if lado > 0 else s
+    return espejo(s) if lado > 0 else G('', s)
 def ala(abre=.5, x=122, y=150):
     """La izquierda. ``abre``: 0 plegada, 1 desplegada."""
     e = .7+.19*abre; g = 26-38*abre
@@ -74,6 +74,7 @@ def gigante(k, y=0, ojos=True, c='#17604C', op=.8):
 
 class Cthulhu(Gato):
     defs, marco, cx, borde, color1, color2 = DEFS, '', 180, K, NIEBLA, BRASA
+    def reposo(self): return self.figura_()
 
     def tentaculos(self, abre=0, fase=0, onda=16, largo=1, sin=()):
         """Los siete de la cara. ``abre``: 0 cuelgan, 1 se abren como una flor."""

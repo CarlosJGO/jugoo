@@ -17,8 +17,10 @@ Canvas {
         return values
     }
     opacity: 1
-    onPayloadChanged: {
-        // Levels that only the cat dances to: nothing to draw, nothing to repaint.
+    onPayloadChanged: if (visible) feed()
+    function feed() {
+        // Out of sight, or with nothing to draw (levels for the cat), it does not
+        // make the bar paint itself again.
         var blank = !payload.visible
         if (blank && empty) return
         empty = blank
@@ -38,7 +40,7 @@ Canvas {
     onStyleChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
-    onVisibleChanged: if (visible) requestPaint()
+    onVisibleChanged: if (visible) { empty = false; feed() }
     Connections { target: Theme; function onColorsChanged() { root.requestPaint() } }
     onPaint: {
         var c = getContext("2d"); c.reset()

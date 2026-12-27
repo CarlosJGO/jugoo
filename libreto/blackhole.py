@@ -6,7 +6,7 @@ reposo, piensa con una galaxia girando entre las orejas y, al irse, cae dentro d
 """
 import math
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P, capas, corazon, espejo, estrella, nota
+from gatolib import salto, vuelta, C, G, Gato, Original, P, capas, corazon, espejo, estrella, nota
 
 O = Original(Path(__file__).parents[1]/'shell/assets/cat/keyboard/blackhole_svg/idle/1.svg')
 T = Original(Path(__file__).parents[1]/'shell/assets/cat/keyboard/blackhole_svg/teclear/2.svg')
@@ -40,6 +40,7 @@ class Blackhole(Gato):
     defs, marco, cx = O.defs, O.marco, CX
     borde, color1, color2, alza = INDIGO, ORO, CREMA, 62
 
+    movido = {'pensar': dict(fino=4), 'caminar': dict(fino=4)}
     # ---- piezas
     def cola(self, v, punta='estrella'):
         x, y = 331+v*13, 78-abs(v)*3; d = f'M280 200 C{330+v*6:.0f} 194 {340+v*3:.0f} 166 {322+v*4:.0f} 144 C{304+v*4:.0f} 122 {x-13:.0f} {y+24:.0f} {x-1:.0f} {y+12:.0f}'
@@ -114,8 +115,8 @@ class Blackhole(Gato):
     def pensar(self):                   # bucle: una galaxia da vueltas entre las orejas y la sigue con la mirada
         def q(i):
             m = i/8*math.tau                # la galaxia tiene dos brazos: con media vuelta enlaza
-            return self.cuadro(galaxia(CX, -24, 47+3*math.sin(m), i*22.5), fase=i/8, cola=math.sin(m), y=10, giro=3*math.sin(m), der=9*(i % 2), ojo='cerrado' if i == 6 else 'abierto', mira=(8*math.cos(m), -6+4*math.sin(m)))
-        return [q(i) for i in range(8)]
+            return self.cuadro(galaxia(CX, -24, 47+3*math.sin(m), i*22.5), fase=i/8, cola=math.sin(m), y=10, giro=3*math.sin(m), der=9*salto(i), ojo='cerrado' if int(i) == 6 else 'abierto', mira=(8*math.cos(m), -6+4*math.sin(m)))
+        return vuelta(q)
     def caricia(self):                  # ronronea: el disco se mece y la estrella de la cola es un corazón
         def q(i, *h):
             g = (-3, 3)[i % 2]
@@ -140,7 +141,7 @@ class Blackhole(Gato):
             suelo = ''.join(estrella((x-i*11.25) % 360-4, 204, 6, ROSA) for x in (30, 120, 210, 300))   # al paso de las patas
             cab = G(f'translate(222 {86+bota*1.4:.1f}) rotate({3*v:.1f}) scale(.6) translate({-CX} -112)', disco(-1, -9+4*v, i/8), self.cabeza('abierto', 'abierta' if i % 4 < 2 else 'feliz', (8, 0), False), disco(1, -9+4*v, i/8))
             return self.svg(suelo, tubo(lejos, 11, '#160A33'), silueta, brillo(58+v*9, 56+bota, 22), estrella(58+v*9, 56+bota, 15, CREMA, giro=v*15), cab, planeta)
-        return [q(i) for i in range(8)]
+        return vuelta(q)
     def bailar(self):                   # el disco es un hula-hoop; cuatro golpes: izquierda, derecha y dos con todo arriba
         def q(i):
             f = i/8

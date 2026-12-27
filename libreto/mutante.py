@@ -6,7 +6,7 @@ tiene cabeza y opina, el ojo se cae, el tentáculo decide y el cerebro contagia.
 """
 import math
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P, capas, corazon, linea, mano, nota
+from gatolib import salto, vuelta, C, G, Gato, Original, P, capas, corazon, linea, mano, nota
 
 A = Path(__file__).parents[1]/'shell/assets/cat/keyboard/mutante'
 O, T, U = Original(A/'idle/1.svg'), Original(A/'teclear/1.svg'), Original(A/'teclear/2.svg')
@@ -21,13 +21,14 @@ def rayo(x, y, s, g): return G(f'translate({x} {y}) rotate({g}) scale({s})', cap
 
 class Mutante(Gato):
     defs, marco, cx, borde, color1, color2 = O.defs, O.marco, 160, K, LIMA, '#F5B8FF'
+    movido = {'pensar': dict(fino=4), 'caminar': dict(fino=4)}
+    def reposo(self): return self.gato(chicos=(0, 1, 0), mirac=(-3, 8))
     def cuerpo(self): return O('3')
     # ---- la cola, que es otro gato
-    def cabecita(self, t='duerme', mira=(0, 0)):
-        if t == 'duerme': return O('2.0-2')
-        if t == 'grita': return T('2.0-2')+C(-11+mira[0], -3+mira[1], 3.5, 4, K)+C(11+mira[0], -3+mira[1], 3.5, 4, K)+C(0, 14, 9, 10, '#8E0F3C', K, 5)
-        if t == 'feliz': return O('2.0')+P('M-17 0 C-14 -8 -8 -8 -5 0 M5 0 C8 -8 14 -8 17 0', s=K, w=5)+P('M-9 9 C-6 20 7 20 10 9 Z', '#8E0F3C', K, 4)
-        return T('2.0-2')+C(-11+mira[0], -3+mira[1], 4, 4.5, K)+C(11+mira[0], -3+mira[1], 4, 4.5, K)+P('M-5 14 H6', s=K, w=5)
+    def cabecita(self, t='duerme', mira=(0, 0)):       # la cara, en su grupo: así la cabeza es la misma con todas
+        ojos = lambda rx, ry: T('2.1-2')+C(-11+mira[0], -3+mira[1], rx, ry, K)+C(11+mira[0], -3+mira[1], rx, ry, K)
+        return T('2.0')+G('', O('2.1-2') if t == 'duerme' else ojos(3.5, 4)+C(0, 14, 9, 10, '#8E0F3C', K, 5) if t == 'grita' else
+            P('M-17 0 C-14 -8 -8 -8 -5 0 M5 0 C8 -8 14 -8 17 0', s=K, w=5)+P('M-9 9 C-6 20 7 20 10 9 Z', '#8E0F3C', K, 4) if t == 'feliz' else ojos(4, 4.5)+P('M-5 14 H6', s=K, w=5))
     def cola(self, t='duerme', v=0, mira=(0, 0), hasta=None, g=None, s=1):
         x, y = hasta or (314+v*6, 70); d = f'M280 200 C{336+v*3:.0f} 190 {330+v*4:.0f} 140 {(312+x)/2+v*3:.0f} 118 C{x-16:.0f} 102 {x-6:.0f} {y+18:.0f} {x:.0f} {y:.0f}'
         return capas(d, [(K, 31), ('#E0709A', 15)])+G(f'translate({x+1:.0f} {y-14:.0f}) rotate({14+v*12 if g is None else g:.0f}) scale({s})', self.cabecita(t, mira))
@@ -86,14 +87,14 @@ class Mutante(Gato):
     def pensar(self):                   # bucle: el cerebro late, suelta chispas y los ojos parpadean en ola
         def q(i):
             m = math.tau*i/8; k = 1.1+.17*math.sin(m*2); ch = [0, 0, 0]
-            if i % 2 == 0: ch[(i//2) % 3] = 1 if i < 6 else 0
-            r = ((rayo(94, 12, 1, -30), rayo(206, 10, 1, 34)), (rayo(148, -8, .8, 0),), (rayo(70, 34, .9, -58), rayo(180, 0, .95, 16)), (rayo(118, 0, .95, -14), rayo(228, 30, .9, 60)))[i % 4]
+            if int(i) % 2 == 0: ch[int(i)//2 % 3] = 1 if i < 6 else 0
+            r = ((rayo(94, 12, 1, -30), rayo(206, 10, 1, 34)), (rayo(148, -8, .8, 0),), (rayo(70, 34, .9, -58), rayo(180, 0, .95, 16)), (rayo(118, 0, .95, -14), rayo(228, 30, .9, 60)))[int(i) % 4]
             burb = ''.join(C(x, 150-((i*22.5+o) % 180), s, s, LIMA, K, 5) for x, o, s in ((22, 0, 9), (12, 90, 6), (276, 45, 7)))
-            return self.svg(burb, *r, self.gato(ojo='cerrado' if i == 6 else 'abierto', boca='cierra' if i % 4 < 2 else 'w', ceb=(k*.98, k*1.05), mira=(9*math.cos(m), -9+3*math.sin(m)), mirac=(-9*math.cos(m), 7*math.sin(m)), chicos=ch, y=8, cola=dict(t='duerme' if i in (0, 1) else 'mira', v=.6*math.sin(m), mira=(-3, -3*math.sin(m)))))
-        return [q(i) for i in range(8)]
+            return self.svg(burb, *r, self.gato(ojo='cerrado' if int(i) == 6 else 'abierto', boca='cierra' if i % 4 < 2 else 'w', ceb=(k*.98, k*1.05), mira=(9*math.cos(m), -9+3*math.sin(m)), mirac=(-9*math.cos(m), 7*math.sin(m)), chicos=ch, y=8, cola=dict(t='duerme' if i < 2 else 'mira', v=.6*math.sin(m), mira=(-3, -3*math.sin(m)))))
+        return vuelta(q)
     def caricia(self):                  # seis cuadros: acariciarle el cerebro se pega
         m = lambda x, y, p='#FFD0A6': mano(x, y, p, '#F2F4FA', K)
-        def rara(x, y, *c): return linea(f'M{x+34} {y-18} C{x+62} {y-24} {x+60} {y+14} {x+84} {y+2}', TENT, K, 13, 10)+m(x, y, VERDE)+globo(x, y-24, 15, (0, 3), 0)+''.join(c)
+        def rara(x, y, *c): return G('', linea(f'M{x+34} {y-18} C{x+62} {y-24} {x+60} {y+14} {x+84} {y+2}', TENT, K, 13, 10)+m(x, y, VERDE)+globo(x, y-24, 15, (0, 3), 0)+''.join(c))
         moco = lambda x, y0, y1: ''.join(linea(f'M{x+a} {y0} Q{x+a*1.2:.0f} {(y0+y1)/2:.0f} {x+a*1.6:.0f} {y1}', LIMA, K, 7, 8) for a in (-20, 0, 20))
         salpica = ''.join(C(x, y, r, r, LIMA, K, 6) for x, y, r in ((48, 20, 9), (74, -8, 7), (226, -6, 8), (250, 20, 10)))
         return [self.svg(self.gato(ojo='abierto', boca='cierra', mira=(4, -12)), m(148, -26)), self.svg(self.gato(ojo='cerrado', boca='w', ceb=(1.2, .55), y=4, chicos=(1, 1, 1), cola=dict(t='mira', v=-.5, mira=(-4, 0))), m(148, 34), salpica),
@@ -111,7 +112,7 @@ class Mutante(Gato):
             cuerpo = P(f'M96 {138+b:.0f} C92 {92+b:.0f} 236 {88+b:.0f} 244 {138+b:.0f} C226 {152+b:.0f} 112 {152+b:.0f} 96 {138+b:.0f} Z', 'url(#b)', K, 9)
             cab = G(f'translate(212 {72+b*1.4:.1f}) rotate({3*math.sin(f):.1f}) scale(.62) translate(-158 -112)', self.testa('abierto', 'w' if i % 4 < 2 else 'dientes', (10, 0), (1, 1+.12*math.sin(2*f))))
             return self.svg(rastro, cola, pie(138, 1, True), pie(206, 4, True), cuerpo, pie(116, 0, False), pie(170, 2.1, False), pie(226, 4.2, False), cab)
-        return [q(i) for i in range(8)]
+        return vuelta(q)
     def bailar(self):                   # dúo: la cola canta, él contesta, y cada ojo a lo suyo
         def micro(x, y, g): return G(f'translate({x} {y}) rotate({g})', P('M-7 8 L-5 44 H5 L7 8 Z', '#8D8198', K, 7), C(0, 0, 15, 16, '#EDEDF5', K, 7), P('M-9 -4 H9 M-9 5 H9', s=K, w=3))
         def q(i):

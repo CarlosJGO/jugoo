@@ -6,7 +6,7 @@ desarma al irse, se descoloca si lo tocan y anda como un juguete de madera.
 """
 import math
 from pathlib import Path
-from gatolib import C, G, Gato, Original, P
+from gatolib import salto, vuelta, C, G, Gato, Original, P
 
 A = Path(__file__).parents[1]/'shell/assets/cat/keyboard/bauhaus'
 O, T, U = Original(A/'idle/1.svg'), Original(A/'teclear/1.svg'), Original(A/'teclear/2.svg')
@@ -46,6 +46,8 @@ def cola(t='o', v=0):                       # cambia de forma, como en los origi
 
 class Bauhaus(Gato):
     defs, marco, cx, borde, color1, color2 = O.defs, O.marco, 172, N, ORO, ROJO
+    movido = {'pensar': dict(fino=4), 'caminar': dict(fino=4)}
+    def reposo(self): return cola()+self.cuerpo()+self.cara()+self.apoyada(-1)+self.apoyada(1)
     def cuerpo(self): return O('2-6')
     def apoyada(self, lado, alza=0): return G(f'translate(0 {-alza})' if alza else '', O('11-13' if lado < 0 else '14-16'))
     def palma(self, lado, alza, giro):
@@ -93,8 +95,8 @@ class Bauhaus(Gato):
                 u = (i/8+j/3) % 1
                 r += forma(t, 172+146*math.cos(math.pi*u), 128-160*math.sin(math.pi*u), 21, c, 360*u if t != 'o' else 0)
             m = math.tau*i/8
-            return self.todo(r, ojos=('medio', 'circulo') if i % 4 < 2 else ('circulo', 'medio'), b='o' if i % 4 == 0 else 'w', mira=(10*math.cos(m), -8), color=45*i, pi=10 if i % 2 else 0, pd=0 if i % 2 else 10, cola_=('o', math.sin(m)))
-        return [q(i) for i in range(8)]
+            return self.todo(r, ojos=('medio', 'circulo') if i % 4 < 2 else ('circulo', 'medio'), b='o' if int(i) % 4 == 0 else 'w', mira=(10*math.cos(m), -8), color=45*i, pi=10*salto(i), pd=10-10*salto(i), cola_=('o', math.sin(m)))
+        return vuelta(q)
     def caricia(self):                  # seis cuadros: la mano le revuelve la cara, que acaba siendo un corazón
         def mano(x, y): return caja(x-17, y-190, 34, 150, VERDE)+caja(x-26, y-60, 52, 14, N)+caja(x-34, y-46, 68, 40, CREMA)+''.join(caja(x-34+18*i, y-6, 14, (20, 28, 28, 20)[i], CREMA) for i in range(4))+P(f'M{x+34} {y-46} h18 v32 h-18 Z', CREMA)
         base = lambda *c, v=0: self.svg(cola('o', v), self.cuerpo(), *c)
@@ -116,12 +118,12 @@ class Bauhaus(Gato):
             rueda = lambda x: C(x, y, r+3, r+3, N)+disco(x, y, r, i*45)+C(x, y, 8, 8, CREMA)
             cab = G(f'translate(232 {72+b*1.5:.1f}) rotate({4*v:.1f}) scale(.7) translate(-172 -112)', self.cara(('circulo', 'medio') if i < 4 else ('medio', 'circulo'), 'risa', (9, 0)))
             return self.svg(suelo, tail, hilo, cuerpo, rueda(98), rueda(212), cab)
-        return [q(i) for i in range(8)]
+        return vuelta(q)
     def bailar(self):                   # ecualizador de bloques, y la cara parte el ritmo en dos
         alt = ((9, 6, 8, 10, 5, 8), (3, 2, 4, 3, 2, 3), (6, 9, 10, 7, 9, 5), (2, 3, 3, 4, 3, 2))
         def q(i):
             golpe = i % 2 == 0; lado = 1 if i % 4 == 0 else -1; col = (ROJO, ORO, AZUL, VERDE, ROSA, AZUL)
-            barras = ''.join(caja(4+60*j, 190-25*k, 50, 20, col[(j+(k > 5)*(2+i//4)) % 6]) for j in range(6) for k in range(alt[i % 4][j]-(golpe and i > 3 and j % 2)))
+            barras = ''.join(G('', *[caja(4+60*j, 190-25*k, 50, 20, col[(j+(k > 5)*(2+i//4)) % 6]) for k in range(alt[i % 4][j]-(golpe and i > 3 and j % 2))]) for j in range(6))
             if not golpe: return self.todo(atras=barras, ojos=('cerrado', 'cerrado'), b='dientes', y=17, color=(45, 225)[i//4], cola_=('t',))
             return self.todo(atras=barras, ojos=(('circulo', 'diana'), ('cuadro', 'circulo'), ('tri', 'feliz'), ('feliz', 'cuadro'))[i//2], b='grito' if i < 4 else 'risa', izq=(-5, -16*lado), der=(5, 16*lado), y=-6, giro=lado*3,
                 pi=(26, 0) if lado > 0 else 0, pd=(26, 0) if lado < 0 else 0, cola_=('c',))

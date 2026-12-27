@@ -11,6 +11,7 @@ estados donde quiera personalidad propia. Los que no toque salen de las
 coreografías de aquí.
 """
 import json, math, re, sys
+import anima
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -20,7 +21,11 @@ ESTADOS = ('idle', 'teclear', 'saludar', 'despedir', 'pensar', 'caricia', 'camin
 # ---- trazos
 def P(d, fill='none', s=None, w=7, x=''): return f'<path d="{d}" fill="{fill}"' + (f' stroke="{s}" stroke-width="{w}"' if s else '') + f'{x}/>'
 def C(x, y, rx, ry, fill, s=None, w=6, x_=''): return f'<ellipse cx="{x:g}" cy="{y:g}" rx="{rx:g}" ry="{ry:g}" fill="{fill}"' + (f' stroke="{s}" stroke-width="{w}"' if s else '') + f'{x_}/>'
-def G(t, *c): return f'<g transform="{t}">' + ''.join(c) + '</g>' if t else ''.join(c)
+FINO = 1                                # al hacer piezas, cuántas poses se sacan de cada cuadro de una ``vuelta``
+def salto(i): return i % 2 if isinstance(i, int) else .5-.5*math.cos(math.pi*i)       # 0 en los cuadros pares y 1 en los impares, también entre medias
+def vuelta(q, n=8): return [q(i) for i in range(n)] if FINO == 1 else [q(k/FINO) for k in range(n*FINO)]
+SUELTO = False                          # al hacer piezas (anima.py), todo grupo se nota aunque en esa pose no se mueva
+def G(t, *c): return f'<g transform="{t}">' + ''.join(c) + '</g>' if t or SUELTO else ''.join(c)
 def espejo(d, cx=180): return G(f'translate({2*cx} 0) scale(-1 1)', d)
 def capas(ds, colores, relleno=None):
     """Contorno por capas [(color, ancho)…] de fuera adentro. Varias formas a la vez
@@ -34,7 +39,7 @@ def estrella(x, y, r, c, borde=None, w=5, giro=0):
 def corazon(x, y, s, c='#FF5FA2', borde='#0E1430', w=6): return G(f'translate({x:.1f} {y:.1f}) scale({s})', P('M0 14 C-26 -4 -14 -24 0 -10 C14 -24 26 -4 0 14 Z', c, borde, w))
 def nota(x, y, c, borde='#0E1430'):
     d = f'M{x} {y} V{y-34} L{x+20} {y-40} V{y-8}'
-    return linea(d, c, borde, 6, 8) + C(x-6, y, 9, 7, c, borde, 5) + C(x+14, y-7, 9, 7, c, borde, 5) + P(d, s=c, w=6)
+    return G('', linea(d, c, borde, 6, 8), C(x-6, y, 9, 7, c, borde, 5), C(x+14, y-7, 9, 7, c, borde, 5), P(d, s=c, w=6))
 def llamas(l, borde='#0E1430', w=9, colores=('#FF6A2E', '#FFA23A', '#FFE27A')):
     """Fuego fundido en una sola mancha: [(x, y, medio ancho, alto, hacia dónde se tuerce)…]"""
     f = lambda x, y, w, h, v: f'M{x-w:.1f} {y:.1f} C{x-w*1.55:.1f} {y-h*.5:.1f} {x+v-w*.45:.1f} {y-h*.62:.1f} {x+v:.1f} {y-h:.1f} C{x+v+w*.6:.1f} {y-h*.7:.1f} {x+w*1.55:.1f} {y-h*.5:.1f} {x+w:.1f} {y:.1f} Z'
@@ -91,10 +96,11 @@ class Pieza:
 
     Cada propiedad es un número o una función de ``f``, que va de 0 a 1 en una vuelta: ``x`` e ``y`` lo desplazan,
     ``giro`` (grados), ``sx`` y ``sy`` (escala) son alrededor de ``eje``, y ``ve`` es la opacidad. Con ``corta``, ``ve``
-    pasa de golpe en vez de fundirse (ojos y bocas). ``quieta``: si sale en ``idle/1`` (1) o es algo que aparece (0)."""
-    def __init__(self, dibujo='', *hijos, eje=(180, 207), quieta=1, corta=False, **mov):
+    pasa de golpe en vez de fundirse (ojos y bocas). ``quieta``: si sale en ``idle/1`` (1) o es algo que aparece (0).
+    También vale una lista con las muestras ya hechas. ``reposo``: {propiedad: valor} en ``idle/1``, si no es el dibujo tal cual."""
+    def __init__(self, dibujo='', *hijos, eje=(180, 207), quieta=1, corta=False, reposo=None, **mov):
         assert not mov.keys()-{'x', 'y', 'giro', 'sx', 'sy', 've'}, mov
-        self.dibujo, self.hijos, self.eje, self.quieta, self.corta, self.mov = dibujo, hijos, eje, quieta, corta, mov
+        self.dibujo, self.hijos, self.eje, self.quieta, self.corta, self.reposo, self.mov = dibujo, hijos, eje, quieta, corta, reposo, mov
 def grupo(*hijos, **mov): return Pieza('', *hijos, **mov)
 def onda(f, vueltas=1, fase=0): return math.sin(math.tau*(f*vueltas+fase))
 def suave(t): t = max(0, min(1, t)); return t*t*(3-2*t)
@@ -143,12 +149,45 @@ def escena(gato, piezas, ms, pasos, suave=0, golpes=0):
         if not p.quieta: r['quieta'] = 0
         if p.corta: r['corta'] = 1
         for k, v in p.mov.items():
-            m = escala if k in 'xy' else 1; v = [round(v(i/pasos)*m, 3) for i in range(pasos+1)] if callable(v) else round(v*m, 3)
+            m = escala if k in 'xy' else 1; assert not isinstance(v, list) or len(v) == pasos+1; v = [round(q*m, 3) for q in (v if isinstance(v, list) else [v(i/pasos) for i in range(pasos+1)])] if callable(v) or isinstance(v, list) else round(v*m, 3)
             r[k] = v[0] if isinstance(v, list) and len(set(v)) == 1 else v
-        if any(k in r for k in ('giro', 'sx', 'sy')) or not p.quieta: r['eje'] = [round(q, 2) for q in punto(*p.eje)]
+        if p.reposo is not None: r['reposo'] = {k: round(v*(escala if k in 'xy' else 1), 3) for k, v in p.reposo.items()}
+        if any(k in {**r, **(p.reposo or {})} for k in ('giro', 'sx', 'sy')) or not p.quieta: r['eje'] = [round(q, 2) for q in punto(*p.eje)]
         return r
     datos = {'ms': ms, 'suave': suave, **({'golpes': golpes} if golpes else {}), 'piezas': [nodo(p) for p in piezas if p]}
     return svgs, json.dumps(datos, separators=(',', ':'))+'\n'
+
+MUCHAS = 80                             # piezas en una escena: montarla es ~1 ms por dibujo y cada paso ~10 µs por pieza a la vista
+def cuantas(l): return sum(1+cuantas(p.hijos) for p in l if p)
+def mueve(gato, estado, cuadros, reposo, ms=0, pasos=0, fino=1, **op):
+    """Un estado hecho piezas a partir de sus propios cuadros (``anima.py``). ``cuadros`` y ``reposo``: funciones que los dibujan.
+    ``fino``: poses por cuadro, si el estado usa ``vuelta``; ``quieto``, ``corre`` y ``tolera``, los de ``anima``."""
+    global FINO, SUELTO
+    FINO, SUELTO = fino, True
+    try: r = reposo(); l = cuadros()
+    finally: FINO, SUELTO = 1, False
+    n = len(l)//fino; una = estado in ('idle', 'caricia')
+    if una: l = [r]+([l[k] for k in sorted(l) if k > 1] if isinstance(l, dict) else l)+[r]; n = len(l)-1
+    ms = ms or n*{'idle': 500, 'pensar': 500, 'caricia': 400, 'caminar': 120, 'bailar': 340}[estado]
+    pasos = pasos or {'caminar': 6, 'bailar': 12, 'caricia': 18}.get(estado, 14)*n; op = {'corre': estado == 'caminar' or fino > 1} | op
+    op = {'tolera': (5, 7, 10)} | op            # si salen demasiadas piezas, menos dibujos por forma
+    p = anima.piezas(l, Pieza, pasos=pasos, bucle=not una, reposo=None if estado == 'caminar' else r, vale=lambda p: cuantas(p) <= MUCHAS, **op)
+    return p, ms, pasos, 350 if estado in ('pensar', 'bailar') else 0, n//2 if estado == 'bailar' else 0
+
+def escribe_escena(gato, carpeta, estado, l):
+    assert estado in FLUIDOS, estado
+    d = Path(carpeta)/'fluido'/estado; d.mkdir(parents=True, exist_ok=True); svgs, datos = escena(gato, *l)
+    for f in d.glob('*.svg'):
+        if f.name not in svgs: f.unlink()
+    for n, svg in svgs.items(): (d/n).write_text(svg)
+    (d/'escena.json').write_text(datos)
+def escribe_fluido(carpeta, F, reposo, camina, defs, marco=''):
+    """Para los gatos que no son un ``Gato`` (alien, explorador): los cuadros ya hechos, en ``F``."""
+    from types import SimpleNamespace
+    g = SimpleNamespace(defs=defs, marco=marco)
+    for e in FLUIDOS:
+        l = camina if e == 'caminar' else F[e]; l = l[1:] if e == 'idle' and isinstance(l, list) else l
+        escribe_escena(g, carpeta, e, mueve(g, e, lambda: l, lambda: reposo))
 
 # ---- reutilizar los dibujos originales
 class Original:
@@ -229,7 +268,10 @@ class Gato:
     def cuadro(self, *encima, atras='', top=TOP, **p): return self.svg(atras, self.figura(**p), *encima, top=top)
 
     # ---- por piezas: {estado: (piezas, ms de una vuelta, muestras, ms de entrada y salida, golpes de música)}; los que falten van por cuadros
-    def fluido(self): return {}
+    movido = {}                         # {estado: opciones de ``mueve`` que cambian}; None = ese estado, por cuadros
+    def reposo(self): return self.figura()          # el dibujo de idle/1, con las piezas de los demás cuadros
+    def fluido(self): return {e: self.de_cuadros(e) for e in FLUIDOS if self.movido.get(e, {}) is not None}
+    def de_cuadros(self, estado): return mueve(self, estado, lambda: getattr(self, estado)(), lambda: self.svg(self.reposo()), **self.movido.get(estado, {}))
 
     # ---- coreografías de serie: lista de cuadros, o {número: cuadro}
     def idle(self):                     # el 1 es el original, por eso va en el lienzo de 207
@@ -243,7 +285,7 @@ class Gato:
         return [q(0, -7, ojo='abierto'), q(0, 17, ojo='feliz', boca='abierta'), q(0, -7, ojo='feliz', boca='abierta'), q(45, 14, ojo='calma'), q(100, -10, ojo='cerrado'), q(150, 10, ojo='cerrado')]
     def pensar(self):                   # bucle: tres puntos en ola que sigue con la mirada; nunca «da con ello»
         def q(i):
-            pts = ''.join(C(self.cx+dx, -34-(14 if j == i % 3 else 0), *((14, 14) if j == i % 3 else (9, 9)), self.color1 if j == i % 3 else self.color2, self.borde, 6) for j, dx in enumerate((-46, 0, 46)))
+            pts = ''.join(C(self.cx+dx, -34-(14 if j == i % 3 else 0), *((14, 14) if j == i % 3 else (9, 9)), self.color1 if j == i % 3 or SUELTO else self.color2, self.borde, 6) for j, dx in enumerate((-46, 0, 46)))
             return self.cuadro(pts, ojo='cerrado' if i == 4 else 'abierto', mira=((i % 3-1)*7, -8), giro=(-3, 0, 3)[i % 3], der=8*(i % 2), cola=(-1, 0, 1)[i % 3])
         return [q(i) for i in range(6)]
     def caricia(self):
@@ -270,13 +312,7 @@ class Gato:
             if propios: (d/'ajustes.json').write_text(json.dumps(propios)+'\n')
             else: (d/'ajustes.json').unlink(missing_ok=True)
         if not solo or 'fluido' in solo:
-            for e, l in self.fluido().items():
-                assert e in FLUIDOS, e
-                d = Path(carpeta)/'fluido'/e; d.mkdir(parents=True, exist_ok=True); svgs, datos = escena(self, *l)
-                for f in d.glob('*.svg'):
-                    if f.name not in svgs: f.unlink()
-                for n, svg in svgs.items(): (d/n).write_text(svg)
-                (d/'escena.json').write_text(datos)
+            for e, l in self.fluido().items(): escribe_escena(self, carpeta, e, l)
         for e in ESTADOS:
             if not hasattr(self, e) or solo and e not in solo: continue
             cuadros = getattr(self, e)()

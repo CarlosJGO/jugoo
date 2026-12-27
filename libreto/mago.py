@@ -5,7 +5,7 @@ Idea: dentro de la capucha solo hay oscuridad, y de ahí saca las cosas. No tien
 pidió el usuario): los gestos los hacen la abertura, que se mueve y se abre, la punta y los guantes.
 """
 import math
-from gatolib import capas_patas, BAJO, C, G, Gato, P, SUELO, aplasta, capas, corazon, dentro, espejo, estrella, mano, manaza, nota
+from gatolib import salto, vuelta, capas_patas, BAJO, C, G, Gato, P, SUELO, aplasta, capas, corazon, dentro, espejo, estrella, mano, manaza, nota
 
 K, TELA, SOMBRA, LUZ, NEGRO = '#170A29', '#7E3FCB', '#5A2A9E', '#A56BEE', '#050308'
 GUANTE, PLIEGUE, ORO, MAGIA, ROSA, ROJO, AZUL = '#F6F0FF', '#B9A6DA', '#FFCB3D', '#7FF0FF', '#FF7AD9', '#D8345F', '#7C8CFF'
@@ -25,7 +25,7 @@ def brazo(lado, m, giro=0, t='abierta', hombro=(118, 176), ancho=23):
     p = lambda o, k, a=0: f'{o[0]+nx*k+ux*a:.1f} {o[1]+ny*k+uy*a:.1f}'; med = ((m[0]+hombro[0])/2, (m[1]+hombro[1])/2)
     tela = P(f'M{p(hombro, -17)} Q{p(med, -17)} {p(m, -ancho+3)} L{p(m, ancho+6, -5)} Q{p(med, 24)} {p(hombro, 17)} Z', TELA, K, 7)+P(f'M{p(med, 10)} L{p(m, 12, -10)}', s=SOMBRA, w=5)
     s = G(f'translate({m[0]} {m[1]}) rotate({giro})', MANOS[t]())+tela+capas(f'M{p(m, -ancho+3)} L{p(m, ancho+6, -5)}', [(K, 16), (ORO, 8)])
-    return espejo(s) if lado > 0 else s
+    return espejo(s) if lado > 0 else G('', s)
 def bola(x, y, r): return f'M{x-r:.1f} {y:.1f} a{r:.1f} {r:.1f} 0 1 0 {2*r:.1f} 0 a{r:.1f} {r:.1f} 0 1 0 {-2*r:.1f} 0 Z'
 def humo(l, c=LUZ, claro='#D9BEFF'):
     """Nube de una sola mancha: [(x, y, radio)…]"""
@@ -50,6 +50,8 @@ def luna(x, y, s=1, c=ORO): return G(f'translate({x} {y}) scale({s})', P('M5 -14
 
 class Mago(Gato):
     marco, cx, borde, color1, color2 = '', 180, K, ORO, MAGIA
+    movido = {'pensar': dict(fino=4), 'caminar': dict(fino=4)}
+    def reposo(self): return self.mago()
 
     def capucha(self, mira=(0, 0), ab=(1, 1), punta=(238, 2), lado=1, hueco=''):
         """``mira`` corre la abertura, ``ab`` la abre o la cierra y ``punta`` es dónde acaba el pico.
@@ -121,10 +123,10 @@ class Mago(Gato):
             libro = P('M88 160 L180 174 L272 160 L280 204 L180 214 L80 204 Z', ROJO, K, 7)+P('M94 152 C124 142 160 146 180 162 C200 146 236 142 266 152 L272 194 C238 186 202 190 180 204 C158 190 122 186 88 194 Z', '#FFF8E6', K, 6)+P('M180 162 V202', s=K, w=5)
             libro += P('M108 162 C128 157 148 160 164 168 M106 176 C128 171 148 174 164 182 M252 162 C232 157 212 160 196 168 M254 176 C232 171 212 174 196 182', s='#B79BD8', w=5)
             libro += P(f'M180 162 Q{180+X*.35:.0f} {162-Y*1.05:.0f} {180+X:.0f} {156-Y:.0f} L{180+X*1.03:.0f} {194-Y:.0f} Q{180+X*.35:.0f} {204-Y*.95:.0f} 180 202 Z', '#FFFFFF', K, 6)
-            f = 6*math.sin(math.tau*i/8); lee = (-9, -3, 3, 9)[i % 4]; m = lambda s, y: brazo(s, (52, y), 24, 'abierta', (112, 150))
+            f = 6*math.sin(math.tau*i/8); lee = (-9, -3, 3, 9)[int(i) % 4]; m = lambda s, y: brazo(s, (52, y), 24, 'abierta', (112, 150))
             cab = G(f'translate(180 {76+f*.4:.1f}) rotate({lee*.4:.1f}) scale(.82) translate(-180 -116)', self.capucha(mira=(lee, 9), ab=(1, .94), punta=(240+lee, 16-f)))
             return self.svg(det, P('M92 210 C90 150 110 118 142 112 H218 C250 118 270 150 268 210 Z', TELA, K, 7), cab, m(-1, 146+f), m(1, 146-f), G(f'translate(0 {f*.6-6:.1f})', libro), del_)
-        return [q(i) for i in range(8)]
+        return vuelta(q)
     def caricia(self):                  # seis cuadros: convierte en paloma la mano que lo acaricia
         def m(x, y, g=0, s=1.15): return G(f'translate({x} {y}) scale({s})', mano(0, 0, borde=K, manga=AZUL, giro=g))
         apunta = lambda x, y, g: ((x, y), g, 'varita')
@@ -140,7 +142,7 @@ class Mago(Gato):
             estela = chispas(*[(66-62*u, 128-34*k-20*math.sin(math.pi*u), 13*(1-u*.6), c) for k, c in ((0, ORO), (1, MAGIA)) for u in [(t*2+k/2) % 1] if u < .8])
             m = self.mago(mira=(15, 1), lado=-1, punta=(244+6*math.sin(math.tau*t), 26+9*math.cos(math.tau*t)), giro=3, izq=((62, 182), 0, 'posada'), der=((50, 140+6*math.sin(math.tau*t+1)), -34, 'varita'))
             return self.svg(C(180, 201, 104-y*2, 5, '#5B4A78'), viento, estela, al, G(f'translate(184 {suelo-10:.1f}) rotate({3*math.cos(math.tau*t):.1f}) scale(.72) translate(-180 -208)', m))
-        return [q(i) for i in range(8)]
+        return vuelta(q)
     def transformar(self):              # se envuelve en la túnica, gira como una peonza y ya está en la alfombra
         giro = P('M206 -46 C186 -18 122 -2 94 34 C80 62 108 98 130 126 C146 148 158 182 176 207 C200 184 214 152 232 126 C256 98 284 62 266 34 C246 2 222 -14 206 -46 Z', TELA, K, 8)+P('M118 26 C150 44 214 42 244 14 M106 78 C150 104 226 94 262 58 M140 134 C164 148 204 140 224 118', s=SOMBRA, w=8)
         giro += capas(['M74 32 C120 74 226 66 288 14', 'M98 98 C146 128 226 112 270 72', 'M134 158 C160 172 204 162 236 128'], [(K, 21), (ORO, 10)])
