@@ -230,3 +230,198 @@ def test_qml_wedges_keyboard_clicks_empty_close_and_reverse():
         window.hide()
         engine.deleteLater()
         QTest.qWait(10)
+
+
+# ---- Choosing with the pointer: the cylinder is still and the gun goes round it.
+
+@pytest.fixture
+def gun():
+    from shell.tests.qt_support import gui_application
+    app = gui_application()
+    api = CenterApi()
+    requests, sounds, warnings = [], [], []
+    qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CenterApi", api)
+    engine = QQmlApplicationEngine()
+    if not configure_layer_shell(engine):
+        pytest.skip("layer-shell-qt")
+    root = Path(__file__).parents[1] / "qt/qml"
+    engine.addImportPath(str(root))
+    from shell.qt.runtime.icons_provider import ThemeIconProvider
+    engine.addImageProvider("themeIcon", ThemeIconProvider())
+    engine.warnings.connect(lambda values: warnings.extend(v.toString() for v in values))
+    api = engine.singletonInstance("Jugoo.Center", "CenterApi") or api
+    api._safe_request = lambda op, data: requests.append((op, data)) or {}
+    api._revolver = SimpleNamespace(play=sounds.append)
+    engine.load(QUrl.fromLocalFile(str(root / "RadialLauncherWindow.qml")))
+    window = engine.rootObjects()[0]
+    session = [0]
+
+    def present(count, duration=0, ring_limit=12):
+        session[0] += 1
+        layout = asdict(radial_layout(count, 800, 600, ring_limit=ring_limit))
+        api._handle_push(Message(op="radial.state", payload=dict(
+            visible=True, session=session[0], duration=duration, monitor=dict(x=0, y=0, width=800, height=600),
+            apps=[dict(id=a.id, name=a.name, icon=a.icon) for a in snapshot(count).pinned_apps()], layout=layout)))
+        QTest.qWait(20)
+        gun.positions = layout["positions"]
+        sounds.clear()
+
+    def middle(index):
+        p = gun.positions[index]
+        return (p["start_angle"] + p["end_angle"]) / 2
+
+    def spot(index, off=0.0, depth=0.6):
+        """A point of that app on the screen; `off`: 1 is the edge of its wedge."""
+        p = gun.positions[index]
+        angle = middle(index) + off * (p["end_angle"] - p["start_angle"]) / 2 + window.property("spin")
+        radius = p["inner_radius"] + depth * (p["outer_radius"] - p["inner_radius"])
+        return 400 + radius * math.cos(angle), 300 + radius * math.sin(angle)
+
+    def move(x, y):
+        QTest.mouseMove(window, QPoint(round(x), round(y)))
+
+    def faces(index):
+        """The barrel is on that app."""
+        return math.cos(window.property("spin") + middle(index) - window.property("aim")) == pytest.approx(1, abs=1e-6)
+
+    def wake():
+        move(400, 300); move(402, 300); move(410, 300)
+    gun = SimpleNamespace(window=window, present=present, spot=spot, move=move, faces=faces, wake=wake, sounds=sounds,
+                          get=window.property, positions=[],
+                          events=lambda kind: [d for op, d in requests if op == "radial.event" and d["kind"] == kind])
+    try:
+        yield gun
+        assert not [w for w in warnings if "not a wayland window" not in w], warnings
+    finally:
+        window.hide()
+        engine.deleteLater()
+        app.processEvents()
+        QTest.qWait(10)
+
+
+def test_pointing_brings_the_gun_and_no_app_moves(gun):
+    gun.present(8, duration=190)
+    QTest.qWait(450)
+    gun.wake()
+    spin, aim = gun.get("spin"), gun.get("aim")
+    gun.move(*gun.spot(3))
+    assert gun.get("selected") == 3
+    aims = []
+    for _ in range(40):
+        QTest.qWait(8)
+        aims.append(gun.get("aim"))
+        assert gun.get("spin") == pytest.approx(spin)
+    assert gun.faces(3) and aims[0] != pytest.approx(aims[-1]) and aim != pytest.approx(aims[-1])
+    assert gun.sounds.count("change") == 3          # one for each chamber it goes by
+
+
+@pytest.mark.parametrize("count,limit", [(1, 12), (2, 12), (5, 8), (14, 8), (30, 8)])
+def test_every_app_can_be_pointed_at(gun, count, limit):
+    gun.present(count, ring_limit=limit)
+    gun.wake()
+    spin = gun.get("spin")
+    for index in [*range(count), *reversed(range(count))]:
+        gun.move(*gun.spot(index))
+        assert gun.get("selected") == index and gun.faces(index)
+    assert gun.get("spin") == pytest.approx(spin)
+
+
+def test_a_fast_sweep_ends_in_the_last_one_without_jumps(gun):
+    gun.present(8, duration=190)
+    QTest.qWait(450)
+    gun.wake()
+    spin, previous, longest = gun.get("spin"), gun.get("aim"), 0
+    for index in [1, 2, 3, 4, 5, 4, 3, 6, 7, 2]:
+        gun.move(*gun.spot(index))
+        assert gun.get("selected") == index
+        assert gun.get("aim") == pytest.approx(previous, abs=0.7)   # it goes on from where it was
+        QTest.qWait(12)
+        previous = gun.get("aim")
+        assert gun.get("spin") == pytest.approx(spin)
+    QTest.qWait(400)
+    assert gun.faces(2) and abs(gun.get("aim")) < 2 * math.pi
+
+
+def test_on_the_line_between_two_it_does_not_go_back_and_forth(gun):
+    gun.present(8)
+    gun.wake()
+    gun.move(*gun.spot(2))
+    gun.sounds.clear()
+    x, y = gun.spot(2, off=1)
+    for step in range(12):
+        gun.move(x + (1.5 if step % 2 else -1.5), y + (1.5 if step % 2 else -1.5))
+    assert gun.get("selected") == 2 and not gun.sounds
+    gun.move(*gun.spot(3, off=-0.7))
+    assert gun.get("selected") == 3
+
+
+def test_a_tremble_does_not_undo_the_keys(gun):
+    gun.present(8)
+    gun.wake()
+    x, y = gun.spot(4)
+    gun.move(x, y)
+    QTest.keyClick(gun.window, Qt.Key.Key_Right)
+    assert gun.get("selected") == 5 and gun.faces(5)
+    gun.move(x + 2, y + 1)
+    assert gun.get("selected") == 5
+    # The next one came to where the barrel was: under the pointer.
+    gun.move(x + 7, y + 3)
+    assert gun.get("selected") == 5
+    gun.move(*gun.spot(0))
+    assert gun.get("selected") == 0
+
+
+def test_opening_under_the_pointer_does_not_choose(gun):
+    gun.present(8)
+    x, y = gun.spot(5)
+    gun.move(x, y); gun.move(x + 1, y); gun.move(x + 2, y)
+    assert gun.get("selected") == 0
+    gun.move(x + 8, y)
+    assert gun.get("selected") == 5
+
+
+def test_while_it_spins_in_it_waits_for_the_cylinder_to_stop(gun):
+    gun.present(8, duration=190)
+    gun.wake()
+    gun.move(345, 300)
+    assert gun.get("selected") == 0
+    QTest.qWait(700)
+    chosen = gun.get("selected")
+    assert chosen != 0 and gun.faces(chosen)
+    assert math.cos(gun.get("aim")) == pytest.approx(-1, abs=0.1)
+
+
+def test_out_of_the_cylinder_or_on_the_axle_the_last_one_stays(gun):
+    gun.present(8)
+    gun.wake()
+    gun.move(*gun.spot(6))
+    gun.move(400, 300)
+    gun.move(790, 590)
+    assert gun.get("selected") == 6 and gun.faces(6)
+    QTest.keyClick(gun.window, Qt.Key.Key_Return)
+    assert [e["id"] for e in gun.events("activate")] == ["app-6"]
+
+
+def test_a_click_halfway_through_the_turn_launches_the_pointed_one_once(gun):
+    gun.present(8, duration=190)
+    QTest.qWait(450)
+    gun.wake()
+    x, y = gun.spot(4)
+    gun.move(x, y)
+    QTest.qWait(30)
+    QTest.mouseClick(gun.window, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
+    gun.move(*gun.spot(1))
+    QTest.qWait(250)
+    assert gun.get("selected") == 4 and gun.faces(4)
+    assert [e["id"] for e in gun.events("activate")] == ["app-4"]
+    assert math.cos(gun.get("aim") - math.atan2(y - 300, x - 400)) == pytest.approx(1, abs=1e-3)
+
+
+def test_the_gun_is_upright_on_both_sides(gun):
+    gun.present(8)
+    gun.wake()
+    for index in range(8):
+        gun.move(*gun.spot(index))
+        side = math.cos(gun.get("aim"))
+        if abs(side) > 0.2:
+            assert gun.get("over") == (side < 0)

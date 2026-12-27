@@ -9,8 +9,10 @@ import stage 1.0
 import "components"
 
 // A revolver seen from behind: the apps are its rounds. The chosen one is always
-// in front of the barrel, on the right; to choose another the cylinder turns,
-// chamber by chamber, until that one gets there. Launching it is pulling the
+// in front of the barrel. With the keys or the wheel the cylinder turns, chamber
+// by chamber, until the next one gets there. With the pointer it is the other way
+// round: the cylinder is held still, so that no app moves under the pointer, and
+// the gun goes round it until it gets to the app. Launching it is pulling the
 // trigger: the gun turns to the pointer and shoots the app that way.
 Window {
     id: win
@@ -47,13 +49,14 @@ Window {
 
     // ---- The cylinder. `turn`: how far it is turned in the gun; `aimed`: where
     // it will stop, with the chosen app in front of the barrel. `aim`: where the
-    // barrel points, 0 to the right. `entry`: what is left of its first spin.
+    // barrel points, 0 to the right; `bore`: where it will. `entry`: what is left
+    // of its first spin.
     property real turn: 0
     property real aimed: 0
     property real aim: 0
+    property real bore: 0
     property real entry: 0
     readonly property real spin: turn + entry + aim
-    property int pointed: -1            // under the pointer: only its name, it does not turn
     readonly property real sector: angleOf(selected).sweep
     function angleOf(index) {
         var p = (geometry.positions || [])[index]
@@ -61,7 +64,7 @@ Window {
     }
     function select(index, way) {
         if (dispatched || !apps.length) return
-        pointed = -1
+        settle()
         if (index === selected) return
         selected = index
         turnTo(way)
@@ -73,19 +76,81 @@ Window {
         if (way > 0 && left > 0.01) left -= 2 * Math.PI
         if (way < 0 && left < -0.01) left += 2 * Math.PI
         aimed += left
+        go()
+    }
+    // The gun goes to the app instead. What the barrel advances, the cylinder goes
+    // back in it: on the screen the cylinder stays where it is, all the way.
+    function pivot(index) {
+        revolve.stop()
+        selected = index
+        var left = wrap(angleOf(index).middle + turn)
+        bore = aim + left
+        aimed = turn - left
+        go()
+    }
+    // To `aimed` and `bore` from wherever it is now, even halfway to another app.
+    function go() {
         revolve.stop()
         engage()
-        if (locked) { turn = aimed; click(); return }  // the other ring, already in line
+        rollOver(bore)
         var chambers = Math.abs(aimed - turn) / sector
-        var ms = state.duration > 0 ? Theme.duration(Math.min(260, 75 + 45 * chambers)) : 0
-        if (ms <= 0) { turn = aimed; return }
-        revolve.from = turn; revolve.to = aimed
-        revolve.duration = ms
-        // The same small bounce against the bolt however far it comes from.
-        revolve.easing.bezierCurve = [0.3, 0.35, 0.5, 1 + 0.32 / Math.max(1, chambers), 1, 1]
+        var ms = state.duration > 0 && (!locked || Math.abs(bore - aim) > 0.01)
+            ? Theme.duration(Math.min(260, 75 + 45 * chambers)) : 0
+        if (locked) click()     // the other ring, already in line
+        if (ms <= 0) { turn = aimed; aim = bore; return }
+        // The same small bounce against the bolt however far it comes from. Both go
+        // with the same curve: what `pivot` holds still depends on it.
+        var curve = [0.3, 0.35, 0.5, 1 + 0.32 / Math.max(1, chambers), 1, 1]
+        revolveTurn.to = aimed; revolveAim.to = bore
+        revolveTurn.duration = revolveAim.duration = ms
+        revolveTurn.easing.bezierCurve = revolveAim.easing.bezierCurve = curve
         revolve.start()
     }
-    NumberAnimation { id: revolve; target: win; property: "turn"; easing.type: Easing.BezierSpline }
+    ParallelAnimation {
+        id: revolve
+        NumberAnimation { id: revolveTurn; target: win; property: "turn"; easing.type: Easing.BezierSpline }
+        NumberAnimation { id: revolveAim; target: win; property: "aim"; easing.type: Easing.BezierSpline }
+    }
+    // To the left the gun is upside down: it rolls over, so that the sight is up.
+    // Seen from here that only changes what is not the same on both sides.
+    // Almost upright it stays as it was, not to roll with every small move.
+    property bool over: false
+    property real roll: over ? -1 : 1
+    Behavior on roll { enabled: win.opening && win.state.duration > 0; NumberAnimation { duration: Theme.duration(110); easing.type: Easing.InOutSine } }
+    function rollOver(angle) { if (Math.abs(Math.cos(angle)) > 0.12) over = Math.cos(angle) < 0 }
+
+    // ---- The pointer. It chooses by moving, not by being there: when the menu opens
+    // under it, or the keys turn the cylinder, a tremble must not change the app.
+    property bool settled: true
+    property point rest                 // where it was then
+    // Opening: first comes where it was the last time, and only then where it is.
+    property int lost: 2
+    function settle() {
+        settled = true
+        rest = Qt.point(interaction.mouseX, interaction.mouseY)
+    }
+    function look(x, y) {
+        if (dispatched || !opening || !apps.length) return
+        if (settled) {
+            if (lost > 0) { --lost; rest = Qt.point(x, y) }
+            if (Math.hypot(x - rest.x, y - rest.y) < 6) return
+            settled = false
+        }
+        if (entrance.running) return    // the apps are still going by: when it stops
+        var index = under(x, y)
+        // Out of the cylinder, or on the axle, the last one is still chosen.
+        if (index >= 0 && index !== selected) pivot(index)
+    }
+    // The chosen app keeps a few pixels of its neighbours: on the line between two
+    // the gun does not go back and forth.
+    function under(x, y) {
+        var index = hitTest(x, y), p = (geometry.positions || [])[selected]
+        if (index < 0 || index === selected || !p) return index
+        var slack = 4, dx = x - animatedX, dy = y - animatedY, radius = Math.hypot(dx, dy)
+        var off = Math.abs(wrap(Math.atan2(dy, dx) - spin - (p.start_angle + p.end_angle) / 2))
+        return radius >= p.inner_radius * sectorScale - slack && radius <= p.outer_radius * sectorScale + slack
+            && (off - (p.end_angle - p.start_angle) / 2) * radius <= slack ? selected : index
+    }
     // It sounds when a chamber falls into line with the barrel, not before.
     property int chambersLeft: 0
     property int way: 1
@@ -121,6 +186,7 @@ Window {
         duration: 387
         easing.type: Easing.BezierSpline
         easing.bezierCurve: [0.159, 0.204, 0.319, 0.409, 0.478, 0.613, 0.652, 0.836, 0.826, 1, 1, 1]
+        onFinished: if (interaction.containsMouse) win.look(interaction.mouseX, interaction.mouseY)
     }
     NumberAnimation { id: unwind; target: win; property: "entry"; easing.type: Easing.InQuad }
 
@@ -133,10 +199,10 @@ Window {
     readonly property real kick: !fired || shot < 0.17 ? 0 : shot < 0.3 ? (shot - 0.17) / 0.13 : Math.pow((1 - shot) / 0.7, 2)
     NumberAnimation { id: shooting; target: win; property: "shot"; from: 0; to: 1 }
     function wrap(angle) { return Math.atan2(Math.sin(angle), Math.cos(angle)) }
-    // Where the pointer is. On the axle, or not known yet: straight on.
+    // Where the pointer is. On the axle, or not known yet: where it points already.
     function bearing() {
         var dx = interaction.mouseX - geometry.center_x, dy = interaction.mouseY - geometry.center_y
-        return interaction.containsMouse && Math.hypot(dx, dy) > 24 ? Math.atan2(dy, dx) : 0
+        return interaction.containsMouse && Math.hypot(dx, dy) > 24 ? Math.atan2(dy, dx) : aim
     }
     // The whole gun swings round to the pointer. An app that was clicked is there
     // already: it hardly moves, and it is the barrel that comes to it.
@@ -144,7 +210,6 @@ Window {
         if (dispatched || !opening || !apps.length) return
         dispatched = true
         trigger = newInstance ? "new_instance" : "activate"
-        pointed = -1
         revolve.stop(); entrance.stop()
         locked = true
         turn += wrap(entry)
@@ -157,23 +222,23 @@ Window {
         }
         rememberSelection()
         engage()
+        bore = aim + by
+        rollOver(bore)
         var far = Math.max(Math.abs(by), Math.abs(aimed - turn))
         swing.ms = state.duration > 0 && far > 0.03 ? Theme.duration(Math.min(70, 30 + 14 * far)) : 0
         if (swing.ms <= 0) {
-            aim += by; turn = aimed
+            aim = bore; turn = aimed
             shoot()
             return
         }
-        swing.bearing = aim + by
         swing.start()
     }
     // It gets there, is seen pointing for a couple of frames, and only then fires.
     SequentialAnimation {
         id: swing
         property int ms: 0
-        property real bearing: 0
         ParallelAnimation {
-            NumberAnimation { target: win; property: "aim"; to: swing.bearing; duration: swing.ms; easing.type: Easing.OutCubic }
+            NumberAnimation { target: win; property: "aim"; to: win.bore; duration: swing.ms; easing.type: Easing.OutCubic }
             NumberAnimation { target: win; property: "turn"; to: win.aimed; duration: swing.ms; easing.type: Easing.OutCubic }
         }
         PauseAnimation { duration: 34 }
@@ -210,10 +275,12 @@ Window {
             revolve.stop(); shooting.stop(); swing.stop(); entrance.stop(); unwind.stop()
             locked = true       // getting into place makes no sound
             turn = aimed = -angleOf(selected).middle
-            aim = entry = 0
+            aim = bore = entry = 0
+            over = false
+            settled = true
+            lost = 2
             dispatched = fired = false
             trigger = ""
-            pointed = -1
             shot = 0
             beam.aim(true)
             engage()
@@ -424,7 +491,7 @@ Window {
     Item {
         anchors.fill: parent
         transform: [
-            Rotation { origin.x: win.animatedX; origin.y: win.animatedY; angle: (Math.cos(win.aim) < 0 ? 9 : -9) * win.kick },
+            Rotation { origin.x: win.animatedX; origin.y: win.animatedY; angle: (win.over ? 9 : -9) * win.kick },
             Translate { x: -20 * win.kick * Math.cos(win.aim); y: -20 * win.kick * Math.sin(win.aim) }
         ]
         Item {
@@ -438,13 +505,20 @@ Window {
                 source: win.light("atmosphere", Theme.c("primary"))
                 opacity: 0.6
             }
-            // The frame holds the barrel, and the pawl on top. It only turns to shoot,
-            // and to the left it turns over: the sight is always up.
+            // The frame holds the barrel, and the pawl on top.
             Item {
-                transform: [
-                    Scale { yScale: Math.cos(win.aim) < 0 ? -1 : 1 },
-                    Rotation { angle: win.aim * 180 / Math.PI }
-                ]
+                transform: Rotation { angle: win.aim * 180 / Math.PI }
+                Shape {     // the sight goes down behind the barrel and comes out on the other side
+                    visible: frame.visible
+                    x: frame.x
+                    transform: Scale { yScale: win.roll }
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeWidth: 1.5; strokeColor: Qt.alpha(Theme.c("primary"), 0.7); fillColor: Theme.c("surface_active")
+                        joinStyle: ShapePath.RoundJoin
+                        PathSvg { path: "M" + (frame.r + frame.reach - 9) + " -8 V-17 l3 -3 h3 V-8Z" }
+                    }
+                }
                 Shape {
                     id: frame
                     objectName: "radial-barrel"
@@ -455,7 +529,7 @@ Window {
                     readonly property string outline: {
                         var o = r + 11, i = r + 3, a = Math.asin(14 / o)
                         return "M" + at(i, -bow) + "L" + at(o, -bow) + "A" + o + " " + o + " 0 0 1 " + at(o, -a)
-                             + "L" + (r + reach - 9) + " -11 v-6 l3 -3 h3 v8 h3 V12 H" + (r + reach - 9) + "L" + at(o, a)
+                             + "L" + (r + reach - 9) + " -12 h9 V12 H" + (r + reach - 9) + "L" + at(o, a)
                              + "A" + o + " " + o + " 0 0 1 " + at(o, bow) + "L" + at(i, bow) + "A" + i + " " + i + " 0 0 0 " + at(i, -bow) + "Z"
                     }
                     visible: win.apps.length > 0
@@ -466,22 +540,26 @@ Window {
                         strokeWidth: 1.5; strokeColor: Qt.alpha(Theme.c("primary"), 0.7)
                         joinStyle: ShapePath.RoundJoin
                         fillGradient: LinearGradient {
-                            x1: 0; y1: -20; x2: 0; y2: 16
+                            // The light comes from above, whichever side that is.
+                            readonly property real side: win.roll < 0 ? Math.min(-0.2, win.roll) : Math.max(0.2, win.roll)
+                            x1: 0; y1: -20 * side; x2: 0; y2: 16 * side
                             GradientStop { position: 0; color: Theme.c("surface_active") }
                             GradientStop { position: 0.4; color: Qt.tint(Theme.c("surface_active"), Qt.alpha(Theme.c("primary"), 0.45)) }
                             GradientStop { position: 1; color: Theme.c("background") }
                         }
                         PathSvg { path: frame.outline }
                     }
-                    ShapePath {     // the rib along the barrel
-                        strokeWidth: 1; strokeColor: Qt.alpha(Theme.c("text"), 0.28); fillColor: "transparent"
-                        capStyle: ShapePath.RoundCap
-                        PathSvg { path: "M" + (frame.r + 17) + " -6 H" + (frame.r + frame.reach - 12) }
-                    }
+                }
+                Rectangle {     // the rib along the barrel
+                    visible: frame.visible
+                    x: frame.x + frame.r + 17; y: -6 * win.roll - height / 2
+                    width: frame.reach - 29; height: 1
+                    color: Qt.alpha(Theme.c("text"), 0.28)
                 }
                 Item {
                     visible: frame.visible
-                    rotation: -frame.bow * 180 / Math.PI - 5
+                    rotation: (win.roll < 0 ? 1 : -1) * (frame.bow * 180 / Math.PI + 5)
+                    opacity: Math.abs(win.roll)
                     Rectangle {
                         // While it spins in, it chatters with the teeth.
                         x: frame.r - 1 + 5 * (entrance.running ? 1 - (-win.entry / (2 * Math.PI) * win.teeth) % 1 : win.lifted); y: -4
@@ -722,7 +800,7 @@ Window {
                     width: parent.width * 2; height: width
                     sourceSize.width: 96; sourceSize.height: 96
                     source: win.light("glow", Theme.c("accent"))
-                    opacity: round.chosen ? 0.55 : round.index === win.pointed ? 0.3 : 0
+                    opacity: round.chosen ? 0.55 : 0
                     visible: opacity > 0
                     Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(150) } }
                 }
@@ -765,9 +843,9 @@ Window {
             Text {
                 anchors.centerIn: parent
                 width: 60
-                readonly property var app: win.apps[win.pointed >= 0 ? win.pointed : win.selected]
+                readonly property var app: win.apps[win.selected]
                 text: app ? app.name : ""
-                color: Theme.c(win.pointed >= 0 ? "text_muted" : "text")
+                color: Theme.c("text")
                 font.pixelSize: 10; font.weight: Font.DemiBold
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
@@ -827,11 +905,7 @@ Window {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         enabled: win.opening
-        onPositionChanged: function(mouse) {
-            // Pointing does not turn it: the app would run away from the pointer.
-            var index = win.dispatched ? -1 : win.hitTest(mouse.x, mouse.y)
-            win.pointed = index === win.selected ? -1 : index
-        }
+        onPositionChanged: function(mouse) { win.look(mouse.x, mouse.y) }
         // One notch of the wheel, one chamber.
         property real rolled: 0
         onWheel: function(wheel) {
@@ -843,7 +917,7 @@ Window {
             }
         }
         onClicked: function(mouse) {
-            var index = win.hitTest(mouse.x, mouse.y)
+            var index = win.under(mouse.x, mouse.y)
             if (index < 0) {
                 if (mouse.button === Qt.LeftButton) win.closeRadial()
             } else {
