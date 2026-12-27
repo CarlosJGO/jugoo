@@ -3,7 +3,7 @@
 No genera idle/1 ni teclear/1-2: son los dibujos originales, y de ellos salen
 las piezas (cabeza, anillo, planeta, manos) que se reutilizan aquí."""
 import math, sys
-from gatolib import Original, aplasta, capas_patas, dentro, silueta
+from gatolib import Original, aplasta, capas_patas, dentro, escribe_fluido, silueta
 from pathlib import Path
 K='#0E1430'; V='#B9F227'; LILA='#A98BFF'; ROSA='#FF7AB8'; ORO='#FFE07A'; CIAN='#7FF0FF'
 W=360; SUELO=207; TOP=55                     # aire de más por arriba; el suelo no cambia
@@ -16,7 +16,7 @@ DEFS='''<defs>
 </defs>'''
 def P(d,fill='none',s=K,w=7,x=''): return f'<path d="{d}" fill="{fill}"'+(f' stroke="{s}" stroke-width="{w}"' if s else '')+f'{x}/>'
 def C(x,y,rx,ry,fill,s=None,w=6,x_=''): return f'<ellipse cx="{x}" cy="{y}" rx="{rx}" ry="{ry}" fill="{fill}"'+(f' stroke="{s}" stroke-width="{w}"' if s else '')+f'{x_}/>'
-def G(t,*c): return f'<g transform="{t}">'+''.join(c)+'</g>' if t else ''.join(c)
+def G(t,*c): return f'<g transform="{t}">'+''.join(c)+'</g>' if t or 'fluido' in sys.argv else ''.join(c)
 def L(d,c,w=8,borde=8): return P(d,s=K,w=w+borde)+P(d,s=c,w=w)      # línea con contorno
 def espejo(d): return G('translate(360 0) scale(-1 1)',d)
 
@@ -65,7 +65,7 @@ def abierta(x,y,giro=0,largo=60):
 
 # ---- cosas sueltas
 def corazon(x,y,s): return G(f'translate({x} {y}) scale({s})',P('M0 14 C-26 -4 -14 -24 0 -10 C14 -24 26 -4 0 14 Z','#FF5FA2',w=6))
-def nota(x,y,c): return L(f'M{x} {y} V{y-34} L{x+20} {y-40} V{y-8}',c,6,8)+C(x-6,y,9,7,c,K,5)+C(x+14,y-7,9,7,c,K,5)+P(f'M{x} {y-6} V{y-34} L{x+20} {y-40} V{y-12}',s=c,w=6)
+def nota(x,y,c): return G('',L(f'M{x} {y} V{y-34} L{x+20} {y-40} V{y-8}',c,6,8)+C(x-6,y,9,7,c,K,5)+C(x+14,y-7,9,7,c,K,5)+P(f'M{x} {y-6} V{y-34} L{x+20} {y-40} V{y-12}',s=c,w=6))
 def estrella(x,y,r,c=ORO,w=5):
     q=r*.28; return P(f'M{x} {y-r} L{x+q:.1f} {y-q:.1f} L{x+r} {y} L{x+q:.1f} {y+q:.1f} L{x} {y+r} L{x-q:.1f} {y+q:.1f} L{x-r} {y} L{x-q:.1f} {y-q:.1f} Z',c,K if w else None,w)
 
@@ -150,6 +150,7 @@ F['patas']=capas_patas(lambda *c: svg(*c,top=0,bajo=92),furia(1,-7,22),furia(2,7
 
 if __name__=='__main__':
     out=Path(sys.argv[1])
+    if 'fluido' in sys.argv: escribe_fluido(out,F,reposo(22),F['caminar'][3:],DEFS,'translate(10.8 12.42) scale(.94)'); sys.exit()
     for e,l in F.items():
         (out/e).mkdir(parents=True,exist_ok=True)
         for i,s in (l.items() if isinstance(l,dict) else enumerate(l,1)): (out/e/f'{i}.svg').write_text(s)

@@ -75,6 +75,104 @@ def test_frames_go_in_numeric_order_and_other_files_do_not_count(tmp_path):
     assert not cargar_gato(tmp_path).tiene(SALUDAR)  # no folder
 
 
+def _por_piezas(carpeta: Path, estado: str, ms: int) -> None:
+    (carpeta / "fluido" / estado).mkdir(parents=True)
+    (carpeta / "fluido" / estado / "escena.json").write_text('{"ms": %d, "suave": 0, "piezas": [{}]}' % ms)
+
+
+def test_a_state_in_pieces_plays_whole_and_keeps_its_rests(tmp_path):
+    carpeta = _crear(tmp_path / "piezas", idle=3, teclear=2, pensar=2, caminar=7, saludar=2)
+    for estado, ms in ((IDLE, 3000), (PENSAR, 2000), (CAMINAR, 500)):
+        _por_piezas(carpeta, estado, ms)
+    a = Animador(cargar_gato(carpeta))
+    # Resting: four quiet seconds, one lap, and quiet again.
+    assert _ver(a, 0) == ("idle/1", 4000) and a.fluido is None
+    assert _ver(a, 4000) == ("idle/1", 3000) and a.fluido == (carpeta / "fluido/idle", 3000)
+    assert _ver(a, 7000) == ("idle/1", 4000) and a.fluido is None
+    # Out of sight nothing moves, and without animations the frames come back.
+    a.quieto = True
+    assert _ver(a, 11000) == ("idle/1", None) and a.fluido is None
+    a.quieto, a.por_piezas = False, False
+    assert _ver(a, 11500)[0] == "idle/2" and a.fluido is None
+    a.por_piezas = a.pensando = True
+    assert _ver(a, 20000) == ("pensar/1", None) and a.fluido == (carpeta / "fluido/pensar", 2000)
+    a.pensando = False
+    # A walk: it changes shape in frames, walks in pieces whole laps, and back.
+    total = a.viajar(100, 30000)
+    vistos, ahora = [], 30000
+    while a.viaje:
+        cuadro, espera = _ver(a, ahora)
+        if a.viaje:
+            vistos.append((cuadro, a.fluido and a.fluido[1]))
+        ahora += espera
+    assert [v for v in vistos if v[1] is None] == [(f"caminar/{n}", None) for n in (1, 2, 3, 3, 2, 1)]
+    assert vistos[3] == ("caminar/4", 480) and len(vistos) == 7 and total == 720 + 480 * 3
+
+
+def test_the_rest_lasts_something_else_each_time(completo):
+    a = Animador(completo)
+    assert a.descansar(2000, 9000) and not a.descansar(2000, 9000)
+    ahora, descansos = 0, []
+    while len(descansos) < 20:
+        cuadro, espera = _ver(a, ahora)
+        if cuadro == "idle/1" and espera > 500:
+            descansos.append(espera)
+        ahora += espera
+    assert all(2000 <= d <= 9000 for d in descansos) and len(set(descansos)) > 10
+    # Changed from Settings: the rest under way starts over with the new range.
+    a.descansar(1000, 500)
+    assert _ver(a, ahora) == ("idle/1", 1000) and _ver(a, ahora + 1000)[0] == "idle/1"
+    assert _ver(a, ahora + 1500)[0] == "idle/2"
+
+
+def test_the_range_of_the_rest_comes_from_settings(control, monkeypatch):
+    monkeypatch.setattr(config, "KEYBOARD_CAT_IDLE_SECONDS", 60)
+    monkeypatch.setattr(config, "KEYBOARD_CAT_IDLE_SECONDS_MAX", 20)  # upside down by hand
+    control.gato.activar(True)
+    assert control.gato.animador._descanso == (60_000, 60_000)
+
+
+def test_a_dance_in_pieces_is_left_to_the_bar(tmp_path):
+    carpeta = _crear(tmp_path / "baile", idle=1, teclear=2, bailar=8)
+    _por_piezas(carpeta, BAILAR, 2720)
+    a = Animador(cargar_gato(carpeta))
+    a.musica, a.pulso = True, (0, 500)
+    assert _ver(a, 100) == ("bailar/1", None) and a.fluido == (carpeta / "fluido/bailar", 2720)
+    a.por_piezas = False
+    assert _ver(a, 300) == ("bailar/2", 200) and a.fluido is None
+
+
+def test_a_caress_in_pieces_is_told_whole(tmp_path):
+    carpeta = _crear(tmp_path / "mimo", idle=1, teclear=2, caricia=6, saludar=2)
+    _por_piezas(carpeta, CARICIA, 2600)
+    a = Animador(cargar_gato(carpeta))
+    assert a.disparar(CARICIA, 1000) and a.duracion(CARICIA) == 2600
+    assert _ver(a, 1000) == ("caricia/1", 2600) and a.fluido == (carpeta / "fluido/caricia", 2600)
+    # Petted again halfway: it goes on, without jumping back to the start.
+    assert a.disparar(CARICIA, 2000) and _ver(a, 2000) == ("caricia/1", 1600)
+    assert _ver(a, 3600)[0] == "idle/1" and a.fluido is None
+    assert a.disparar(CARICIA, 3700) and _ver(a, 3700) == ("caricia/1", 2600)
+    assert a.disparar(SALUDAR, 3800) and _ver(a, 3800)[0] == "saludar/1" and a.fluido is None
+    # Without animations, its frames.
+    a.cancelar()
+    a.por_piezas = False
+    assert a.disparar(CARICIA, 9000) and _ver(a, 9300) == ("caricia/2", 300) and a.duracion(CARICIA) == 1800
+
+
+def test_broken_pieces_leave_the_frames(tmp_path):
+    carpeta = _crear(tmp_path / "roto", idle=2)
+    _por_piezas(carpeta, IDLE, 0)
+    _por_piezas(carpeta, PENSAR, 1000)  # without the frames of that state
+    assert cargar_gato(carpeta).fluidos == {}
+
+
+def test_only_the_scenes_of_the_cats_can_be_read(tmp_path):
+    _por_piezas(tmp_path, IDLE, 1000)
+    assert gatos.escena((tmp_path / "fluido/idle").as_uri()) == "" == gatos.escena("")
+    propia = cargar_gato(cat_dir("morado")).fluidos[PENSAR][0]
+    assert '"piezas"' in gatos.escena(propia.as_uri())
+
+
 def test_a_folder_without_idle_is_not_a_cat(tmp_path, monkeypatch):
     monkeypatch.setattr(gatos, "cats_root", lambda: tmp_path)
     _crear(tmp_path / "sin", teclear=2)

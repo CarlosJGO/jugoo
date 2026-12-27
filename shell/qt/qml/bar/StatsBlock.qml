@@ -61,7 +61,7 @@ Rectangle {
             source: "image://themeIcon/jugoo-fan-symbolic?tint=" + encodeURIComponent(root.thermal(root.payload.gpu_level))
             smooth: true
         }
-        RotationAnimator on rotation { from: 0; to: 360; duration: 2000; loops: Animation.Infinite; running: !!root.payload.fan && bar.state.animations && bar.visible }
+        RotationAnimator on rotation { from: 0; to: 360; duration: 2000; loops: Animation.Infinite; running: !!root.payload.fan && bar.state.animations && bar.visible && !bar.away }
         MouseArea {
             id: fanMouse; anchors.fill: parent; hoverEnabled: true
             // Compact mode: the fan stands in for the hidden memory button.

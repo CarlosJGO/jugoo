@@ -58,7 +58,7 @@ def _publicar(api, **cambios):
 
 
 def _bloques(win):
-    """Los ScaledWidget de la barra, que son las piezas."""
+    """Los ScaledWidget de la barra, que son las piezas, y el gato, que va en su capa y no en su hueco."""
     pendientes, bloques = [win.contentItem()], []
     while pendientes:
         item = pendientes.pop()
@@ -66,7 +66,8 @@ def _bloques(win):
             bloques.append(item)
         else:
             pendientes += item.childItems()
-    return bloques
+    hueco = win.findChild(QObject, "bar-cat-slot").parentItem().parentItem()
+    return [b for b in bloques if b is not hueco] + [win.findChild(QObject, "bar-cat-holder")]
 
 
 def _entradas(api):

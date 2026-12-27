@@ -343,9 +343,12 @@ class KeyboardActivityService:
         self._permission_warned = False
         self._status = ""
         self._wake_r = self._wake_w = -1
+        self._wanted = False
+        self._paused = False
 
     def start(self) -> None:
-        if self._thread is not None:
+        self._wanted = True
+        if self._paused or self._thread is not None:
             return
         self._stop_event.clear()
         self._wake_r, self._wake_w = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
@@ -357,6 +360,24 @@ class KeyboardActivityService:
         self._thread.start()
 
     def close(self) -> None:
+        self._wanted = False
+        self._stop()
+
+    def pause(self, paused: bool) -> None:
+        """Nobody sees the cat: the devices are closed, not just ignored."""
+        if paused == self._paused:
+            return
+        self._paused = paused
+        if not self._wanted:
+            return
+        if paused:
+            self._stop()
+            # Keys still held: their release will not be seen.
+            self._event_bus.emit(KEYBOARD_ACTIVITY, {"kind": KEY_RESET, "code": -1})
+        else:
+            self.start()
+
+    def _stop(self) -> None:
         self._stop_event.set()
         if self._wake_w >= 0:
             try:

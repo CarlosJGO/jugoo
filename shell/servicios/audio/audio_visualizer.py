@@ -78,6 +78,8 @@ class AudioVisualizerService:
         self._levels_requested = False
         self._levels_only = False
         self._closed = False
+        self._paused = False
+        self._pause_lock = threading.Lock()
         self._ritmo = Ritmo(AUDIO_VISUALIZER_PCM_RATE)  # only fed while the cat dances
         self._playing_titles: tuple[str, ...] = ()
         self._sampler_thread: threading.Thread | None = None
@@ -111,6 +113,29 @@ class AudioVisualizerService:
             name="audio-visualizer-request",
             daemon=True,
         ).start()
+
+    def pause(self, paused: bool) -> None:
+        """Nobody sees the bar: no capture. The last frame stays, so that the
+        spectrum goes on from there instead of folding and unfolding."""
+        if paused == self._paused:
+            return
+        self._paused = paused
+        threading.Thread(target=self._apply_pause, name="audio-visualizer-pause", daemon=True).start()
+
+    def _apply_pause(self) -> None:
+        with self._pause_lock:  # in and out quickly: one at a time, the last one wins
+            if not self._paused:
+                self._sync_sampling(force=True)
+                return
+            with self._state_lock:
+                self._sampler_enabled = False
+                self._stop_event.set()
+                thread = self._sampler_thread
+            if thread is not None and thread.is_alive():
+                thread.join(timeout=1.0)
+            with self._state_lock:
+                self._stop_pwcat_locked()
+                self._pcm_buffer.clear()
 
     def close(self) -> None:
         with self._state_lock:
@@ -164,7 +189,7 @@ class AudioVisualizerService:
             return
         spectrum_wanted = enabled and visualizer_should_sample(self._media_service.snapshot)
         with self._state_lock:
-            if self._closed:
+            if self._closed or self._paused:
                 return
             # Neither wanted: keep it, so the fade-out belongs to whoever played.
             if spectrum_wanted or self._levels_requested:

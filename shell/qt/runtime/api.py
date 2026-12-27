@@ -912,6 +912,13 @@ class CenterApi(QObject):
         return idle_uri(name)
 
     @pyqtSlot(str, result=str)
+    def catScene(self, folder: str) -> str:
+        """How the pieces of a cat's state move, read straight from its folder."""
+        from ...servicios.teclado.gatos import escena
+
+        return escena(folder)
+
+    @pyqtSlot(str, result=str)
     def cursorPreviews(self, name: str) -> str:
         """JSON list of images of a mouse cursor, read straight from the files."""
         from ...servicios.escritorio.cursores import vistas

@@ -35,7 +35,10 @@ Item {
     readonly property real beforeRoom: opening.before
     readonly property real afterRoom: opening.after
     readonly property real statusRoom: opening.status
-    x: moving ? from + (spots[target] - from) * progress : spots[place]
+    // Where the cat is. The item itself only jumps from place to place: moving
+    // anything of the bar would paint the whole bar at every step.
+    readonly property real at: moving ? from + (spots[target] - from) * progress : spots[place]
+    x: moving ? from : spots[place]
 
     QtObject {
         id: opening
@@ -66,10 +69,10 @@ Item {
         if (!free) return
         var others = Object.keys(spots).filter(function(name) { return name !== place })
         target = others[Math.floor(Math.random() * others.length)]
-        asked(Math.max(1, Math.round(Math.abs(spots[target] - x))))
+        asked(Math.max(1, Math.round(Math.abs(spots[target] - at))))
     }
     function go(name, ms, still) {
-        from = x
+        from = at
         target = name
         progress = 0
         leftward = spots[name] < from
@@ -97,7 +100,7 @@ Item {
         } else if (trip.running && progress < 0.95) {
             // Cut short (it says goodbye): to the nearest place.
             var names = Object.keys(spots)
-            names.sort(function(a, b) { return Math.abs(spots[a] - x) - Math.abs(spots[b] - x) })
+            names.sort(function(a, b) { return Math.abs(spots[a] - at) - Math.abs(spots[b] - at) })
             go(names[0], 300, 0)
         }
     }

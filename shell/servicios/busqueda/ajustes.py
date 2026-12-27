@@ -13,6 +13,7 @@ CUBIERTOS = frozenset({'general.avatar_crop', 'general.machine_image_crop',
                        'pantalla.lock_wallpaper_path', 'sddm.background_path',
                        'barra.keyboard_cat_rotation', 'barra.keyboard_cat_rotation_minutes',
                        'barra.keyboard_cat_rotation_presses', 'barra.keyboard_cat_walk_minutes_max',
+                       'barra.keyboard_cat_idle_seconds_max',
                        'barra.widget_scales_json'})
 
 

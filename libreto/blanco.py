@@ -5,7 +5,7 @@ redibujado encima, en las mismas coordenadas (490 de ancho, el suelo en 203).
 Idea: un mochi. Blando y dormilón: se aplasta, se estira, bota, se derrite… y toca los bongos.
 """
 import math, re
-from gatolib import C, G, Gato, P, capas, corazon, mano, nota
+from gatolib import salto, vuelta, C, G, Gato, P, capas, corazon, mano, nota
 
 K, B, ROSA, GRANA, CARTON = '#0B0B0A', '#FFFFFF', '#EBA5AC', '#B0122E', '#D9A066'
 CUERPO = 'M40 198 C48 172 66 146 88 122 C108 92 140 58 169 41 C176 28 180 16 188 5 C200 10 213 21 223 32 C258 32 296 39 322 43 C345 48 362 56 379 57 C392 50 404 36 419 31 C429 58 426 88 428 119 C450 138 472 172 484 198 Z'
@@ -16,6 +16,8 @@ def mueve(d, f):                        # deforma los puntos y no el trazo: el c
 def trazo(d, w=9): return P(d, 'none', K, w)
 
 class Blanco(Gato):
+    movido = {'pensar': dict(fino=4)}
+    def reposo(self): return self.gato()
     inclina, recorre = 1.2, .6          # tan ancho que, si se ladea más, se despega; y las patas le salen del cuerpo
     marco, cx, borde, color1, color2 = 'translate(0 207) scale(.7347) translate(0 -203)', 256, K, '#FF6F8E', '#5AA9FF'
 
@@ -37,7 +39,7 @@ class Blanco(Gato):
     def pata(self, x, f=None, alza=0, giro=0):      # como la del original: abierta, enseñando las almohadillas
         if alza or giro: return G(f'rotate({giro} {x+60} 200)', P(f'M{x+40} 204 V{150-alza} C{x+20} {100-alza} {x+100} {100-alza} {x+94} {146-alza} L{x+92} 204', B, K, 10), self.cojin(x+62, 128-alza))
         a = f or (lambda a, b: (a, b)); d = mueve(PATA, lambda p, q: a(p+x, q)); X, Y = a(55+x, 128)
-        return P(d, B, K, 10)+self.cojin(X, Y)
+        return G('', P(d, B, K, 10)+self.cojin(X, Y))
     def gato(self, f=None, pi=0, pd=0, **p):
         """``pi``/``pd``: 0 = como en reposo, (alza, giro) = levantada, None = sin pata."""
         f = f or self.f(); q = lambda x, v: '' if v is None else self.pata(x, f) if v == 0 else self.pata(x, None, *v)
@@ -81,8 +83,8 @@ class Blanco(Gato):
             burb = ''.join(C(285+dx, 12-((i*12+o) % 96), 6, 6, B, '#3E7FB8', 4) for dx, o in ((-52, 0), (56, 48)))
             pecera = P('M232 -112 C176 -84 180 22 246 34 H324 C390 22 394 -84 338 -112 Z', '#A9DDFB', K, 10)+burb+pez+P('M222 -114 H348', 'none', K, 12)+P('M214 -62 C210 -40 212 -20 222 -4', 'none', B, 8)
             t = 1 if i % 4 < 2 else -1; baba = P(f'M226 158 C{220} {170+i % 4*4} {234} {170+i % 4*4} 228 158 Z', '#9ED8FF', '#3E7FB8', 5)
-            return self.svg(G(f'rotate({2*t} 256 203)', self.gato(ojos='cerrado' if i == 5 else 'punto', mira=(11*math.cos(a), -10)), pecera, baba if i % 4 else ''))
-        return [q(i) for i in range(8)]
+            return self.svg(G(f'rotate({2*t} 256 203)', self.gato(ojos='cerrado' if int(i) == 5 else 'punto', mira=(11*math.cos(a), -10)), pecera, baba if i % 4 else ''))
+        return vuelta(q)
     def caricia(self):                  # seis cuadros: se aplasta como un mochi, se queda pegado a la mano y tiembla
         m = lambda y, x=262: G(f'translate({x} {y}) scale(1.36)', capas('M0 -34 V-220', [(K, 44), ('#7C8CFF', 32)]), mano(0, 0, borde=K, manga='#7C8CFF'), P('M0 -100 V-170', 'none', '#7C8CFF', 32))
         largo = lambda a, b: (256+(a-256)*(1-.42*max(0, min(1, (190-b)/150))), 200-(200-b)*1.5)
@@ -113,7 +115,7 @@ class Blanco(Gato):
         def golpes(x): s = -1 if x < 256 else 1; return capas([f'M{x-74} 92 l-20 -14', f'M{x+74} 92 l20 -14'][:1 if x < 256 else 2][0 if x < 256 else 1:]+[f'M{x+s*40} 76 l{s*10} -24'], [(B, 20), (GRANA, 11)])
         def brazo(s, y, toca):
             x0 = 256+s*196; x1 = 256+s*(98 if toca else 200); d = f'M{x0} 226 Q{x0+s*4} {(y+226)/2:.0f} {x1} {y}'
-            return capas(d, [(K, 58), (B, 38)])+('' if toca else self.cojin(x1-3, y-22))
+            return G('', capas(d, [(K, 58), (B, 38)]), '' if toca else self.cojin(x1-3, y-22))
         def q(i):
             golpe = i % 2 == 0; doble = i == 6; iz = golpe and (i in (0, 4) or doble); de = golpe and (i == 2 or doble); d = 0 if doble or not golpe else -1 if iz else 1
             f = self.f(.8, 1.62 if golpe else 1.42, 0, -6 if golpe else 0, d*.07)

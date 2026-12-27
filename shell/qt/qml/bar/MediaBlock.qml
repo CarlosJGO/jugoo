@@ -42,7 +42,7 @@ Item {
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
     }
-    BusyIndicator { anchors.centerIn: cover; width: cover.width - 4; height: width; running: !!root.payload.busy; visible: running }
+    BusyIndicator { anchors.centerIn: cover; width: cover.width - 4; height: width; running: !!root.payload.busy && !bar.away; visible: running }
     Column {
         objectName: "media-metadata"
         x: root.payload.mode === "player" ? cover.width + 8 : 10

@@ -3,6 +3,7 @@
     python3 libreto/gatolib.py piezas  <original.svg> <salida.png>   qué número tiene cada pieza
     python3 libreto/gatolib.py vista   <carpeta del gato> <salida.png> [estado…]   hoja con todos los cuadros
     python3 libreto/gatolib.py patas   <carpeta del gato>… <salida.png>   cómo teclea: las patas a varias alturas
+    python3 libreto/gatolib.py fluido  <carpeta del gato> <salida.png> [estado…]   los estados por piezas, en 16 momentos de la vuelta
     python3 libreto/gatolib.py revisar <carpeta del gato>            recortes, cuadros que no se notan…
 
 Cada gato es un script que hereda de ``Gato``, define sus piezas y cambia los
@@ -10,6 +11,7 @@ estados donde quiera personalidad propia. Los que no toque salen de las
 coreografías de aquí.
 """
 import json, math, re, sys
+import anima
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -19,7 +21,11 @@ ESTADOS = ('idle', 'teclear', 'saludar', 'despedir', 'pensar', 'caricia', 'camin
 # ---- trazos
 def P(d, fill='none', s=None, w=7, x=''): return f'<path d="{d}" fill="{fill}"' + (f' stroke="{s}" stroke-width="{w}"' if s else '') + f'{x}/>'
 def C(x, y, rx, ry, fill, s=None, w=6, x_=''): return f'<ellipse cx="{x:g}" cy="{y:g}" rx="{rx:g}" ry="{ry:g}" fill="{fill}"' + (f' stroke="{s}" stroke-width="{w}"' if s else '') + f'{x_}/>'
-def G(t, *c): return f'<g transform="{t}">' + ''.join(c) + '</g>' if t else ''.join(c)
+FINO = 1                                # al hacer piezas, cuántas poses se sacan de cada cuadro de una ``vuelta``
+def salto(i): return i % 2 if isinstance(i, int) else .5-.5*math.cos(math.pi*i)       # 0 en los cuadros pares y 1 en los impares, también entre medias
+def vuelta(q, n=8): return [q(i) for i in range(n)] if FINO == 1 else [q(k/FINO) for k in range(n*FINO)]
+SUELTO = False                          # al hacer piezas (anima.py), todo grupo se nota aunque en esa pose no se mueva
+def G(t, *c): return f'<g transform="{t}">' + ''.join(c) + '</g>' if t or SUELTO else ''.join(c)
 def espejo(d, cx=180): return G(f'translate({2*cx} 0) scale(-1 1)', d)
 def capas(ds, colores, relleno=None):
     """Contorno por capas [(color, ancho)…] de fuera adentro. Varias formas a la vez
@@ -33,7 +39,7 @@ def estrella(x, y, r, c, borde=None, w=5, giro=0):
 def corazon(x, y, s, c='#FF5FA2', borde='#0E1430', w=6): return G(f'translate({x:.1f} {y:.1f}) scale({s})', P('M0 14 C-26 -4 -14 -24 0 -10 C14 -24 26 -4 0 14 Z', c, borde, w))
 def nota(x, y, c, borde='#0E1430'):
     d = f'M{x} {y} V{y-34} L{x+20} {y-40} V{y-8}'
-    return linea(d, c, borde, 6, 8) + C(x-6, y, 9, 7, c, borde, 5) + C(x+14, y-7, 9, 7, c, borde, 5) + P(d, s=c, w=6)
+    return G('', linea(d, c, borde, 6, 8), C(x-6, y, 9, 7, c, borde, 5), C(x+14, y-7, 9, 7, c, borde, 5), P(d, s=c, w=6))
 def llamas(l, borde='#0E1430', w=9, colores=('#FF6A2E', '#FFA23A', '#FFE27A')):
     """Fuego fundido en una sola mancha: [(x, y, medio ancho, alto, hacia dónde se tuerce)…]"""
     f = lambda x, y, w, h, v: f'M{x-w:.1f} {y:.1f} C{x-w*1.55:.1f} {y-h*.5:.1f} {x+v-w*.45:.1f} {y-h*.62:.1f} {x+v:.1f} {y-h:.1f} C{x+v+w*.6:.1f} {y-h*.7:.1f} {x+w*1.55:.1f} {y-h*.5:.1f} {x+w:.1f} {y:.1f} Z'
@@ -82,6 +88,106 @@ def _punta(svg):
     import numpy as np
     _qt(); im = _imagen(svg, W); b = im.constBits(); b.setsize(im.sizeInBytes()); t = np.frombuffer(b, np.uint8).reshape(im.height(), W, 4)[..., 3] > 128
     y = int(np.argmax(t.any(axis=1))); x = np.nonzero(t[y:y+34].any(axis=0))[0]; return (x[0]+x[-1])/2, y
+
+# ---- estados por piezas: en vez de cuadros, dibujos sueltos que mueve la barra (CatRig.qml)
+FLUIDOS = ('idle', 'pensar', 'caminar', 'caricia', 'bailar')
+class Pieza:
+    """Un dibujo que se mueve entero, o un grupo de piezas que se mueven juntas (``hijos``).
+
+    Cada propiedad es un número o una función de ``f``, que va de 0 a 1 en una vuelta: ``x`` e ``y`` lo desplazan,
+    ``giro`` (grados), ``sx`` y ``sy`` (escala) son alrededor de ``eje``, y ``ve`` es la opacidad. Con ``corta``, ``ve``
+    pasa de golpe en vez de fundirse (ojos y bocas). ``quieta``: si sale en ``idle/1`` (1) o es algo que aparece (0).
+    También vale una lista con las muestras ya hechas. ``reposo``: {propiedad: valor} en ``idle/1``, si no es el dibujo tal cual."""
+    def __init__(self, dibujo='', *hijos, eje=(180, 207), quieta=1, corta=False, reposo=None, **mov):
+        assert not mov.keys()-{'x', 'y', 'giro', 'sx', 'sy', 've'}, mov
+        self.dibujo, self.hijos, self.eje, self.quieta, self.corta, self.reposo, self.mov = dibujo, hijos, eje, quieta, corta, reposo, mov
+def grupo(*hijos, **mov): return Pieza('', *hijos, **mov)
+def onda(f, vueltas=1, fase=0): return math.sin(math.tau*(f*vueltas+fase))
+def suave(t): t = max(0, min(1, t)); return t*t*(3-2*t)
+def tramo(*puntos):
+    """Función de ``f`` que pasa por (cuándo, valor) con arranque y frenada suaves: tramo((0, 0), (.3, 8), (1, 0))."""
+    def v(f):
+        for (a, p), (b, q) in zip(puntos, puntos[1:]):
+            if f <= b: return p+(q-p)*suave((f-a)/(b-a) if b > a else 1)
+        return puntos[-1][1]
+    return v
+def curva(*puntos):
+    """Como ``tramo``, pero sin pararse en cada punto: para lo que vuela."""
+    def v(f):
+        n = len(puntos); i = next((k for k in range(n-1) if f <= puntos[k+1][0]), n-2); (a, p), (b, q) = puntos[i], puntos[i+1]
+        m = lambda k: 0 if k in (0, n-1) else (puntos[k+1][1]-puntos[k-1][1])/(puntos[k+1][0]-puntos[k-1][0])
+        h = b-a; t = max(0, min(1, (f-a)/h)); return (2*t**3-3*t*t+1)*p+(t**3-2*t*t+t)*h*m(i)+(3*t*t-2*t**3)*q+(t**3-t*t)*h*m(i+1)
+    return v
+def entre(*ratos, si=1, no=0): return lambda f: si if any(a <= f < b for a, b in ratos) else no
+def _matriz(t):
+    """translate/scale/rotate de un ``transform`` -> (escala, función que lleva un punto fuera del marco)."""
+    e, x, y = 1, 0, 0
+    for n, v in re.findall(r'(\w+)\(([^)]*)\)', t):
+        v = [float(q) for q in re.split(r'[ ,]+', v.strip())]
+        if n == 'translate': x += e*v[0]; y += e*(v[1] if len(v) > 1 else 0)
+        elif n == 'scale' and len(set(v)) == 1: e *= v[0]
+        else: raise ValueError(f'marco con {n}: las piezas solo entienden mover y escalar')
+    return e, lambda a, b: (e*a+x, e*b+y)
+def escena(gato, piezas, ms, pasos, suave=0, golpes=0):
+    """({archivo: svg}, json) de un estado. ``pasos``: muestras por vuelta, la barra une una con otra; ``suave``: los ms que
+    tarda en salir del reposo y en volver; ``golpes``: los de música que dura una vuelta (pares), que entonces sigue el
+    pulso y ``ms`` solo vale si no se conoce. Cada SVG se recorta a su dibujo, así que puede empezar fuera del lienzo."""
+    import numpy as np
+    _qt(); escala, punto = _matriz(gato.marco); svgs, vistos = {}, {}
+    def recorte(d):
+        if d in vistos: return vistos[d]
+        M = 360; hoja = lambda x, y, w, h: (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="{x} {y} {w} {h}">{gato.defs if "url(#" in d else ""}'
+            f'<g{f""" transform="{gato.marco}\"""" if gato.marco else ""} stroke-linejoin="round" stroke-linecap="round">{d}</g></svg>\n')
+        im = _imagen(hoja(-M, -M, W+2*M, W+2*M), (W+2*M)//2); b = im.constBits(); b.setsize(im.sizeInBytes()); t = np.frombuffer(b, np.uint8).reshape(im.height(), im.width(), 4)[..., 3] > 0
+        ys, xs = np.nonzero(t.any(axis=1))[0], np.nonzero(t.any(axis=0))[0]; assert len(xs), 'pieza vacía'
+        x, y, x2, y2 = (int(q)*2-M+r for q, r in ((xs[0], -4), (ys[0], -4), (xs[-1], 6), (ys[-1], 6)))
+        n = f'{len(svgs)+1}.svg'; svgs[n] = hoja(x, y, x2-x, y2-y); vistos[d] = (n, [x, y, x2-x, y2-y]); return vistos[d]
+    def nodo(p):
+        r = {}
+        if p.dibujo: r['svg'], r['caja'] = recorte(p.dibujo)
+        if p.hijos: r['hijos'] = [nodo(h) for h in p.hijos if h]
+        if not p.quieta: r['quieta'] = 0
+        if p.corta: r['corta'] = 1
+        for k, v in p.mov.items():
+            m = escala if k in 'xy' else 1; assert not isinstance(v, list) or len(v) == pasos+1; v = [round(q*m, 3) for q in (v if isinstance(v, list) else [v(i/pasos) for i in range(pasos+1)])] if callable(v) or isinstance(v, list) else round(v*m, 3)
+            r[k] = v[0] if isinstance(v, list) and len(set(v)) == 1 else v
+        if p.reposo is not None: r['reposo'] = {k: round(v*(escala if k in 'xy' else 1), 3) for k, v in p.reposo.items()}
+        if any(k in {**r, **(p.reposo or {})} for k in ('giro', 'sx', 'sy')) or not p.quieta: r['eje'] = [round(q, 2) for q in punto(*p.eje)]
+        return r
+    datos = {'ms': ms, 'suave': suave, **({'golpes': golpes} if golpes else {}), 'piezas': [nodo(p) for p in piezas if p]}
+    return svgs, json.dumps(datos, separators=(',', ':'))+'\n'
+
+MUCHAS = 80                             # piezas en una escena: montarla es ~1 ms por dibujo y cada paso ~10 µs por pieza a la vista
+def cuantas(l): return sum(1+cuantas(p.hijos) for p in l if p)
+def mueve(gato, estado, cuadros, reposo, ms=0, pasos=0, fino=1, **op):
+    """Un estado hecho piezas a partir de sus propios cuadros (``anima.py``). ``cuadros`` y ``reposo``: funciones que los dibujan.
+    ``fino``: poses por cuadro, si el estado usa ``vuelta``; ``quieto``, ``corre`` y ``tolera``, los de ``anima``."""
+    global FINO, SUELTO
+    FINO, SUELTO = fino, True
+    try: r = reposo(); l = cuadros()
+    finally: FINO, SUELTO = 1, False
+    n = len(l)//fino; una = estado in ('idle', 'caricia')
+    if una: l = [r]+([l[k] for k in sorted(l) if k > 1] if isinstance(l, dict) else l)+[r]; n = len(l)-1
+    ms = ms or n*{'idle': 500, 'pensar': 500, 'caricia': 400, 'caminar': 120, 'bailar': 340}[estado]
+    pasos = pasos or {'caminar': 6, 'bailar': 12, 'caricia': 18}.get(estado, 14)*n; op = {'corre': estado == 'caminar' or fino > 1} | op
+    op = {'tolera': (5, 7, 10)} | op            # si salen demasiadas piezas, menos dibujos por forma
+    p = anima.piezas(l, Pieza, pasos=pasos, bucle=not una, reposo=None if estado == 'caminar' else r, vale=lambda p: cuantas(p) <= MUCHAS, **op)
+    return p, ms, pasos, 350 if estado in ('pensar', 'bailar') else 0, n//2 if estado == 'bailar' else 0
+
+def escribe_escena(gato, carpeta, estado, l):
+    assert estado in FLUIDOS, estado
+    d = Path(carpeta)/'fluido'/estado; d.mkdir(parents=True, exist_ok=True); svgs, datos = escena(gato, *l)
+    for f in d.glob('*.svg'):
+        if f.name not in svgs: f.unlink()
+    for n, svg in svgs.items(): (d/n).write_text(svg)
+    (d/'escena.json').write_text(datos)
+def escribe_fluido(carpeta, F, reposo, camina, defs, marco=''):
+    """Para los gatos que no son un ``Gato`` (alien, explorador): los cuadros ya hechos, en ``F``."""
+    from types import SimpleNamespace
+    g = SimpleNamespace(defs=defs, marco=marco)
+    for e in FLUIDOS:
+        l = camina if e == 'caminar' else F[e]; l = l[1:] if e == 'idle' and isinstance(l, list) else l
+        escribe_escena(g, carpeta, e, mueve(g, e, lambda: l, lambda: reposo))
 
 # ---- reutilizar los dibujos originales
 class Original:
@@ -161,6 +267,12 @@ class Gato:
                 self.detras(x=x, y=y, giro=giro, **p) + cab + self.delante(x=x, y=y, giro=giro, **p) + pata(-1, izq) + pata(1, der))
     def cuadro(self, *encima, atras='', top=TOP, **p): return self.svg(atras, self.figura(**p), *encima, top=top)
 
+    # ---- por piezas: {estado: (piezas, ms de una vuelta, muestras, ms de entrada y salida, golpes de música)}; los que falten van por cuadros
+    movido = {}                         # {estado: opciones de ``mueve`` que cambian}; None = ese estado, por cuadros
+    def reposo(self): return self.figura()          # el dibujo de idle/1, con las piezas de los demás cuadros
+    def fluido(self): return {e: self.de_cuadros(e) for e in FLUIDOS if self.movido.get(e, {}) is not None}
+    def de_cuadros(self, estado): return mueve(self, estado, lambda: getattr(self, estado)(), lambda: self.svg(self.reposo()), **self.movido.get(estado, {}))
+
     # ---- coreografías de serie: lista de cuadros, o {número: cuadro}
     def idle(self):                     # el 1 es el original, por eso va en el lienzo de 207
         q = lambda **p: self.cuadro(top=0, **p)
@@ -173,7 +285,7 @@ class Gato:
         return [q(0, -7, ojo='abierto'), q(0, 17, ojo='feliz', boca='abierta'), q(0, -7, ojo='feliz', boca='abierta'), q(45, 14, ojo='calma'), q(100, -10, ojo='cerrado'), q(150, 10, ojo='cerrado')]
     def pensar(self):                   # bucle: tres puntos en ola que sigue con la mirada; nunca «da con ello»
         def q(i):
-            pts = ''.join(C(self.cx+dx, -34-(14 if j == i % 3 else 0), *((14, 14) if j == i % 3 else (9, 9)), self.color1 if j == i % 3 else self.color2, self.borde, 6) for j, dx in enumerate((-46, 0, 46)))
+            pts = ''.join(C(self.cx+dx, -34-(14 if j == i % 3 else 0), *((14, 14) if j == i % 3 else (9, 9)), self.color1 if j == i % 3 or SUELTO else self.color2, self.borde, 6) for j, dx in enumerate((-46, 0, 46)))
             return self.cuadro(pts, ojo='cerrado' if i == 4 else 'abierto', mira=((i % 3-1)*7, -8), giro=(-3, 0, 3)[i % 3], der=8*(i % 2), cola=(-1, 0, 1)[i % 3])
         return [q(i) for i in range(6)]
     def caricia(self):
@@ -199,6 +311,8 @@ class Gato:
             propios = {n: getattr(self, n) for n in ('inclina', 'recorre') if getattr(self, n) != getattr(Gato, n)}
             if propios: (d/'ajustes.json').write_text(json.dumps(propios)+'\n')
             else: (d/'ajustes.json').unlink(missing_ok=True)
+        if not solo or 'fluido' in solo:
+            for e, l in self.fluido().items(): escribe_escena(self, carpeta, e, l)
         for e in ESTADOS:
             if not hasattr(self, e) or solo and e not in solo: continue
             cuadros = getattr(self, e)()
@@ -243,7 +357,7 @@ def vista(carpeta, salida, *estados):
         y = r*alto; p.fillRect(n*G_, y+alto//2, franja, alto//2, QColor('#e8e8ee'))
         for c, f in enumerate(l):
             for ancho, x, base in ((G_, c*G_, y+alto-4), (M, n*G_+6+c*(M+4), y+alto//2-8), (M, n*G_+6+c*(M+4), y+alto-8)):
-                d = _imagen(f, ancho); suelo = ancho*SUELO/W if e == 'teclear' else d.height()      # lo que baja del suelo no se ve en la barra
+                d = _imagen(f, ancho); suelo = d.height()-ancho*BAJO/W if e == 'teclear' else d.height()      # lo que baja del suelo no se ve en la barra
                 p.save(); p.setClipRect(int(x), y, ancho, int(base-y)); p.drawImage(int(x), round(base-suelo), d); p.restore()
         p.setPen(QColor('#fff')); p.drawText(6, y+14, e); p.setPen(QColor('#444')); p.drawLine(0, y, im.width(), y)
     p.end(); im.save(str(salida))
@@ -268,6 +382,25 @@ def patas(*args):
         for i, caso in enumerate(casos): pinta(caso, i*G_, j*A+A-6, G_-8)
         for i, caso in enumerate([casos[q] for q in (0, 1, 4, 3, 5, 6, 7, 1)]): pinta(caso, len(casos)*G_+(i % 4)*(M+6), j*A+(i//4+1)*A//2-6, M)
         p.setPen(QColor('#fff')); p.drawText(6, j*A+14, g.name)
+    p.end(); im.save(str(salida))
+def fluido(carpeta, salida, *estados):
+    """Lo pinta el mismo QML de la barra. Una fila por estado y, debajo, lo mismo a 51 px sobre oscuro y claro."""
+    from PyQt6.QtCore import QObject, QUrl
+    from PyQt6.QtGui import QColor, QImage, QPainter
+    from PyQt6.QtQuick import QQuickView
+    import os
+    os.environ['QT_QUICK_BACKEND'] = 'software'; _qt(); N, G_, A = 16, 180, 215; qml = Path(__file__).parents[1]/'shell/qt/qml/bar/CatRig.qml'
+    filas = [e for e in FLUIDOS if (carpeta/'fluido'/e/'escena.json').exists() and (not estados or e in estados)]
+    im = QImage(N//2*G_, len(filas)*2*A, QImage.Format.Format_RGB32); im.fill(QColor('#1b1b26')); p = QPainter(im)
+    for j, e in enumerate(filas):
+        for ancho in (G_, 51):
+            v = QQuickView(); v.setColor(QColor(0, 0, 0, 0)); v.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView); v.resize(ancho, round(ancho*.76)); v.setSource(QUrl.fromLocalFile(str(qml))); r = v.rootObject(); assert r, v.errors()
+            r.setProperty('drawnSize', ancho); d = carpeta/'fluido'/e; r.setProperty('folder', QUrl.fromLocalFile(str(d))); r.setProperty('scene', (d/'escena.json').read_text()); v.show()
+            for i in range(N):
+                r.pose(i/N, 1); _qt.app.processEvents(); c = v.grabWindow(); x, y = i % (N//2)*G_, j*2*A+i//(N//2)*A
+                if ancho == G_: p.drawImage(x, y+16, c)
+                else: p.fillRect(x+90, y+157, 90, 58, QColor('#e8e8ee')); p.drawImage(x+20, y+165, c); p.drawImage(x+110, y+165, c)
+        p.setPen(QColor('#fff')); p.drawText(4, j*2*A+13, e)
     p.end(); im.save(str(salida))
 def piezas(svg, salida):
     from PyQt6.QtGui import QColor, QImage, QPainter
@@ -305,6 +438,6 @@ def revisar(carpeta):
     print(f'{total//1024} KB en total'); print('\n'.join(avisos) or 'sin avisos'); return len(avisos)
 
 if __name__ == '__main__':
-    orden = {'piezas': piezas, 'vista': vista, 'patas': patas, 'revisar': revisar}.get(sys.argv[1] if len(sys.argv) > 1 else '')
+    orden = {'piezas': piezas, 'vista': vista, 'patas': patas, 'fluido': fluido, 'revisar': revisar}.get(sys.argv[1] if len(sys.argv) > 1 else '')
     if not orden or len(sys.argv) < 3: sys.exit(__doc__)
     orden(Path(sys.argv[2]), *sys.argv[3:])

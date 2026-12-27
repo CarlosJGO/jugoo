@@ -60,6 +60,10 @@ def _barra(jugoo, **cambios):
     jugoo.BarWindow.setWidth(800)
     jugoo.api._handle_push(Message(op="bar.state", payload=estado))
     QTest.qWait(120)
+    # The cat comes just after, on its own layer. Without a compositor, a window
+    # that shows takes the keyboard from the one the test opens next.
+    gato = jugoo.BarWindow.findChild(QObject, "jugoo-qt-bar-cat")
+    assert esperar(lambda: gato.isVisible() == bool(estado.get("cat", {}).get("enabled")), 1000)
 
 
 def _icono(jugoo, nombre):

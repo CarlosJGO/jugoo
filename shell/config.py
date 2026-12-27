@@ -69,6 +69,9 @@ DISINTEGRATE_CLOSE_ENABLED = True
 KEYBOARD_CAT_ENABLED = True
 # The cat sways while music plays (reuses the visualizer levels; no extra capture).
 KEYBOARD_CAT_DANCE_ENABLED = True
+# At rest it does its small thing after a random wait between these seconds.
+KEYBOARD_CAT_IDLE_SECONDS = 4
+KEYBOARD_CAT_IDLE_SECONDS_MAX = 10
 # It walks to another spot of the bar after a random wait between these minutes.
 KEYBOARD_CAT_WALK_ENABLED = True
 KEYBOARD_CAT_WALK_MINUTES = 5
