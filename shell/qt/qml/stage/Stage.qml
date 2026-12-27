@@ -80,15 +80,20 @@ QtObject {
         if (!place || out[target]) return null
         var actor = actors[target].actor, ratio = 2 * (bar.screen ? bar.screen.devicePixelRatio : 1)
         var asked = actor.grabToImage(function(shot) {
-            out[target] = shot  // the picture lives as long as this reference
-            ready(shot.url)
+            // Qt 6.8 destroys the shot after this call: the address is kept by itself,
+            // and an image that nobody sees keeps the picture in memory.
+            var url = String(shot.url)
+            out[target] = {url: url, keeper: keeper.createObject(bar.contentItem, {source: url})}
+            ready(url)
         }, Qt.size(Math.ceil(place.width * ratio), Math.ceil(place.height * ratio)))
         return asked ? place : null
     }
+    property Component keeper: Component { Image { visible: false } }
     // The bar shows an empty place while the icon is out.
     function leave(target) { if (out[target]) { actors[target].actor.scale = 0; actors[target].away = true } }
     function giveBack(target) {
         if (!out[target]) return
+        if (out[target].keeper) out[target].keeper.destroy()
         delete out[target]
         actors[target].actor.scale = 1
         actors[target].away = false

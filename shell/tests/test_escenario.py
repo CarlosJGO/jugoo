@@ -122,6 +122,26 @@ def test_la_ventana_sale_de_su_icono_y_al_cerrar_vuelve_a_serlo(jugoo, vista, ve
     assert actor.scale() == 1 and _limpio(salida) and not escena.isVisible()
 
 
+def test_la_foto_del_icono_sigue_viva_al_cerrar(jugoo):
+    """Qt 6.8 destruye la captura tras el aviso: la ventana se quedaba abierta, vacía y borrosa."""
+    _barra(jugoo)
+    salida = jugoo.Main.findChild(QObject, "emerge")
+    _abrir(jugoo, "settings")
+    assert esperar(lambda: _limpio(salida), 3000)
+    jugoo.BarWindow.releaseResources()  # vacía la caché de imágenes que nadie usa
+    QTest.qWait(50)
+    _cerrar(jugoo)
+    fotos, pendientes = [], [jugoo.StageWindow.contentItem()]
+    while pendientes:
+        item = pendientes.pop()
+        pendientes += item.childItems()
+        fuente = item.property("source")
+        if isinstance(fuente, QUrl) and fuente.scheme() == "itemgrabber":
+            fotos.append(item.implicitWidth())
+    assert fotos and all(ancho > 0 for ancho in fotos)
+    assert esperar(lambda: not jugoo.Main.isVisible(), 3000)
+
+
 SIN_ICONO = [("search", "Main"), ("clipboard", "ClipboardWindow"), ("emoji", "EmojiWindow"), ("steam", "SteamWindow"), ("notes", "NotesWindow")]
 
 
