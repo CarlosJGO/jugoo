@@ -357,7 +357,7 @@ def vista(carpeta, salida, *estados):
         y = r*alto; p.fillRect(n*G_, y+alto//2, franja, alto//2, QColor('#e8e8ee'))
         for c, f in enumerate(l):
             for ancho, x, base in ((G_, c*G_, y+alto-4), (M, n*G_+6+c*(M+4), y+alto//2-8), (M, n*G_+6+c*(M+4), y+alto-8)):
-                d = _imagen(f, ancho); suelo = ancho*SUELO/W if e == 'teclear' else d.height()      # lo que baja del suelo no se ve en la barra
+                d = _imagen(f, ancho); suelo = d.height()-ancho*BAJO/W if e == 'teclear' else d.height()      # lo que baja del suelo no se ve en la barra
                 p.save(); p.setClipRect(int(x), y, ancho, int(base-y)); p.drawImage(int(x), round(base-suelo), d); p.restore()
         p.setPen(QColor('#fff')); p.drawText(6, y+14, e); p.setPen(QColor('#444')); p.drawLine(0, y, im.width(), y)
     p.end(); im.save(str(salida))
