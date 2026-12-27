@@ -62,7 +62,7 @@ Rectangle {
         Behavior on glow { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(140) } }
     }
     SequentialAnimation on opacity {
-        running: root.pulse && Theme.animations && root.visible
+        running: root.pulse && Theme.animations && root.visible && !(root.bar && root.bar.away)
         loops: Animation.Infinite
         NumberAnimation { from: 1; to: 0.45; duration: 600 }
         NumberAnimation { from: 0.45; to: 1; duration: 600 }

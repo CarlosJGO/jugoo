@@ -42,6 +42,7 @@ class StatsController:
         self._shell_window = shell_window
         self._popup = PopupHandle(lambda: MemoryPopup(shell_window))
         self._outside_click = PopupOutsideDismiss()
+        self._paused = False
         self._applications_running = False
         self._applications_read_at = float("-inf")
         self.last: SystemStats = stats_service.read()
@@ -53,7 +54,17 @@ class StatsController:
             self._timer_id = 0
         self._outside_click.uninstall()
 
+    def pause(self, paused: bool) -> None:
+        """Nobody sees the bar: no readings, except for the open popup."""
+        if paused == self._paused:
+            return
+        self._paused = paused
+        if not paused:
+            self._refresh()
+
     def _refresh(self) -> bool:
+        if self._paused and not self._popup.is_visible():
+            return GLib.SOURCE_CONTINUE
         self.last = self._service.read()
         if self._popup.is_visible():
             self._popup.get().open_for(self._anchor, self.last)

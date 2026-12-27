@@ -87,6 +87,10 @@ Window {
     }
     // Whole and in its place: its icons can go out to open windows.
     readonly property bool onDuty: !entrance.active && retractTarget === 0 && retractShown < 1
+    // Out of sight (fullscreen, a workspace without bar) and done sliding: nothing
+    // in it moves. The order to come back wakes it up before its first pixel shows.
+    property bool covered: false
+    readonly property bool away: covered && !retractSlide.running
     // Hidden behind a fullscreen window there is nobody to see it.
     function enter() { entrance.active = visible && state.animations === true && !(state.retract > 0) }
     property var buttons: [radial, sound, network, bluetooth, tasks, clock, settings, power]
@@ -126,6 +130,7 @@ Window {
         state = JSON.parse(CenterApi.barJson || "{}")
         live = {cat: state.cat, downloads: state.downloads, stats: state.stats}
         syncRetract()
+        covered = !!state.hidden    // after it: the slide is already running
         Theme.applyJson(JSON.stringify(state.theme || {}))
         scheduleLayout()
         settledLayoutTimer.restart()
@@ -151,6 +156,7 @@ Window {
         objectName: "bar-theme-surface"
         anchors.fill: parent
         drawRim: true
+        still: win.away
     }
     Row {
         id: left
@@ -495,8 +501,9 @@ Window {
                 objectName: "bar-download-ring"
                 width: height; height: Math.min(42, catSlot.height - 2)
                 anchors.centerIn: parent
-                visible: opacity > 0
+                visible: opacity > 0 && !entrance.active
                 active: catSlot.ringOn
+                still: win.away
                 progress: win.live.downloads ? win.live.downloads.progress || 0 : 0
                 cuts: win.live.downloads ? win.live.downloads.cuts || [] : []
                 waiting: !!win.live.downloads && !!win.live.downloads.waiting

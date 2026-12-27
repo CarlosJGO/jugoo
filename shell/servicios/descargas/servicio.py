@@ -44,6 +44,7 @@ class DescargasService:
         self._lock = threading.Lock()
         self._parar = threading.Event()
         self._despertar = threading.Event()
+        self._pausado = False
         self._hilo: threading.Thread | None = None
 
     @property
@@ -81,6 +82,12 @@ class DescargasService:
             self._payload = self._ciclo.payload()
         self._bus.emit(EVENTO, self._payload)
 
+    def pause(self, pausado: bool) -> None:
+        """Nadie ve el círculo: no se sondea. Al volver, una pasada enseguida."""
+        if pausado != self._pausado:
+            self._pausado = pausado
+            self._despertar.set()
+
     def sondear(self, ahora: float | None = None) -> dict:
         """Una pasada por todas las fuentes. Devuelve el payload nuevo."""
         ahora = time.time() if ahora is None else ahora
@@ -101,6 +108,10 @@ class DescargasService:
 
     def _bucle(self) -> None:
         while not self._parar.is_set():
+            if self._pausado:
+                self._despertar.wait()
+                self._despertar.clear()
+                continue
             payload = self.sondear()
             espera = ACTIVO_SEGUNDOS if payload["active"] else REPOSO_SEGUNDOS
             self._despertar.wait(espera)

@@ -11,6 +11,7 @@ Item {
     property real progress: 0          // 0–1, lo da el servicio
     property var cuts: []              // posiciones (0–1) de los cortes
     property bool waiting: false
+    property bool still: false         // nadie la ve: sin latido
     property var percent: null
     property string tooltip: ""
     property real thickness: 5
@@ -84,7 +85,7 @@ Item {
         from: 0; to: 1; duration: Theme.duration(450); easing.type: Easing.OutCubic
     }
     SequentialAnimation on pulse {
-        running: root.visible && root.waiting
+        running: root.visible && root.waiting && !root.still
         loops: Animation.Infinite
         NumberAnimation { from: 0; to: 1; duration: 700; easing.type: Easing.InOutSine }
         NumberAnimation { from: 1; to: 0; duration: 700; easing.type: Easing.InOutSine }

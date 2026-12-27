@@ -110,7 +110,8 @@ class BarRetractController:
         if self._fullscreen_hold:
             self._zone_locked = True
         clients = self._relevant_clients()
-        self._sync_poll(clients)
+        # Hidden, it does not follow any window: an event says when that ends.
+        self._sync_poll(() if self._fullscreen_hold else clients)
         target = self._compute_target(clients)
         self._set_target(target)
         if self._zone_released():

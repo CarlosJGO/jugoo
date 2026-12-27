@@ -54,6 +54,10 @@ _BLOCKS = frozenset({"media", "radial", "sound", "network", "bluetooth", "memory
 _LIVE_SECTIONS = ("stats", "cat", "downloads", "dock")
 
 
+# What only works for the bar: stopped while nobody can see it.
+_BAR_ONLY = ("keyboard_activity", "audio_visualizer", "descargas_service", "stats_controller")
+
+
 # Between two songs the player stops for a moment: the cat keeps dancing.
 _MUSIC_GRACE_SEC = 1.5
 
@@ -90,6 +94,7 @@ class QtBarHost:
         self.retract = 0
         self.retract_keep_zone = False
         self.retract_ms = 0
+        self._resting = False
         self.ready = False
         self._greeted = False
         from .tray_menu import QtTrayMenu
@@ -194,13 +199,36 @@ class QtBarHost:
         if not self._closed and self._last is not None and config.KEYBOARD_CAT_ENABLED:
             self.center._server.broadcast(Message(op="bar.paws", payload=paws))
 
+    @property
+    def hidden(self):
+        """Nobody can see the bar: behind a fullscreen window or on a workspace without it."""
+        return (self.retract_keep_zone and self.retract >= self.height
+                or bool(self.shell.hyprland.monitor_has_fullscreen(self.monitor_name)))
+
+    def _rest(self, hidden):
+        if hidden == self._resting:
+            return
+        self._resting = hidden
+        for name in _BAR_ONLY:
+            service = getattr(self.shell, name, None)
+            if service is not None:
+                service.pause(hidden)
+
     def publish(self):
         self._source = 0
         if self._closed:
             return False
-        payload = self.snapshot()
+        hidden = self.hidden
+        # Before the snapshot: coming back, it already carries fresh readings,
+        # and all of it travels with the order to slide in.
+        self._rest(hidden)
+        last = self._last
+        if hidden and last is not None and last["hidden"]:
+            payload = last | self._unseen()
+        else:
+            payload = self.snapshot()
         self.shell.audio_visualizer.request_levels(payload["cat"]["dance"])
-        last, self._last = self._last, payload
+        self._last = payload
         self._sync_cat(payload["cat"]["dance"])  # a new frame travels by itself (cat_changed)
         if last is None or _steady(payload) != _steady(last):
             self.center._server.broadcast(Message(op="bar.state", payload=payload))
@@ -212,7 +240,7 @@ class QtBarHost:
 
     def _sync_cat(self, dances):
         cat = self.shell.keyboard_cat
-        cat.quieto(self.shell.hyprland.monitor_has_fullscreen(self.monitor_name))
+        cat.quieto(self._resting)
         cat.musica(dances)
 
     def _cat_payload(self):
@@ -255,6 +283,17 @@ class QtBarHost:
             source = "data:image/png;base64," + base64.b64encode(data).decode() if ok else ""
             self._pixbuf_cache[item.address] = (pixbuf, source)
         return self._pixbuf_cache[item.address][1]
+
+    def _unseen(self):
+        """All that matters of a hidden bar: its place, its theme and the app dock."""
+        found = self.shell.hyprland.snapshot
+        workspaces, active = (found.workspaces, found.active_window) if found else ((), _NO_WINDOW)
+        return self._place() | {"dock": self._dock_payload(workspaces, active.address)}
+
+    def _place(self):
+        return {"hidden": self.hidden, "theme": self.center._theme_payload(), "height": self.height,
+                "widget_scales": self._widget_scales(), "top_margin": config.TOP_MARGIN, "retract": self.retract,
+                "retract_keep_zone": self.retract_keep_zone, "retract_ms": self.retract_ms}
 
     def snapshot(self):
         shell = self.shell
@@ -329,7 +368,7 @@ class QtBarHost:
                  "attention": item.status == "NeedsAttention"} for item in tray_items]
         current_ids = {item.address for item in shell.tray_service.snapshots}
         self._pixbuf_cache = {key: value for key, value in self._pixbuf_cache.items() if key in current_ids}
-        return {"enabled": True, "theme": self.center._theme_payload(), "height": self.height, "widget_scales": self._widget_scales(), "top_margin": config.TOP_MARGIN, "retract": self.retract, "retract_keep_zone": self.retract_keep_zone, "retract_ms": self.retract_ms,
+        return {"enabled": True, **self._place(),
                 "monitor": self.monitor_name, "monitor_origin": self.monitor_origin, "animations": bool(config.SHELL_ANIMATIONS_ENABLED and (theme is None or theme.animation.enabled)),
                 "opacity": theme.effects.opacity if theme else 1, "starfield": config.STARFIELD_ENABLED, "background": theme.effects.background if theme else "space",
                 "radius": theme.shape.radius if theme else 16, "font": shell.settings_manager.get("apariencia.ui_font"),
