@@ -220,24 +220,30 @@ def should_schedule_connectivity_followup(
     previous: NetworkSnapshot,
     current: NetworkSnapshot,
 ) -> bool:
-    """Decide if a targeted connectivity re-check is needed after a snapshot change."""
-    ethernet = current.ethernet
-    if ethernet is None or not ethernet.connected:
-        return False
+    """Decide if a targeted connectivity re-check is needed after a snapshot change.
+
+    Applies to ethernet and Wi-Fi: NetworkManager can keep a stale "limited"
+    after connecting until someone calls CheckConnectivity.
+    """
     if current.connectivity.has_internet:
         return False
 
-    previous_ethernet = previous.ethernet
-    if previous_ethernet is None:
-        return True
-    if previous_ethernet.state != "connected" and ethernet.state == "connected":
-        return True
-    if previous.connectivity.has_internet and not current.connectivity.has_internet:
-        return True
-    if previous_ethernet.ip_address != ethernet.ip_address:
-        return True
-    if previous_ethernet.link_up != ethernet.link_up:
-        return True
+    for before, now in (
+        (previous.ethernet, current.ethernet),
+        (previous.wifi, current.wifi),
+    ):
+        if now is None or not now.connected:
+            continue
+        if before is None or not before.connected:
+            return True
+        if previous.connectivity.has_internet:
+            return True
+        if before.connection_name != now.connection_name:
+            return True
+        if before.ip_address != now.ip_address:
+            return True
+        if before.link_up != now.link_up:
+            return True
     return False
 
 
@@ -2055,14 +2061,18 @@ class NetworkService:
         self._connectivity_followup_delays = list(NETWORK_CONNECTIVITY_FOLLOWUP_DELAYS_MS)
         _logger.debug("Scheduling connectivity followup (%s)", trigger)
         self._refresh_snapshot(emit=True, force_connectivity_check=True)
-        if (
-            self._snapshot.ethernet
-            and self._snapshot.ethernet.connected
-            and self._snapshot.connectivity.has_internet
-        ):
+        if self._connectivity_confirmed():
             self._cancel_connectivity_followup()
             return
         self._queue_connectivity_followup_tick()
+
+    def _connectivity_confirmed(self) -> bool:
+        """An active ethernet or Wi-Fi link has Internet: no more retries needed."""
+        snapshot = self._snapshot
+        return snapshot.connectivity.has_internet and any(
+            iface is not None and iface.connected
+            for iface in (snapshot.ethernet, snapshot.wifi)
+        )
 
     def _queue_connectivity_followup_tick(self) -> None:
         if not self._connectivity_followup_delays:
@@ -2076,11 +2086,7 @@ class NetworkService:
     def _connectivity_followup_tick(self) -> bool:
         self._connectivity_followup_source_id = 0
         self._refresh_snapshot(emit=True, force_connectivity_check=True)
-        if (
-            self._snapshot.ethernet
-            and self._snapshot.ethernet.connected
-            and self._snapshot.connectivity.has_internet
-        ):
+        if self._connectivity_confirmed():
             self._cancel_connectivity_followup()
             return False
         if self._connectivity_followup_delays:

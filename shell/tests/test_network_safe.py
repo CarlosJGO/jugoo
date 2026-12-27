@@ -109,6 +109,24 @@ def test_should_schedule_connectivity_followup_when_internet_lost() -> None:
     assert should_schedule_connectivity_followup(previous, current) is True
 
 
+def test_wifi_with_stale_limited_schedules_connectivity_followup() -> None:
+    def wifi(**kwargs) -> NetworkInterfaceSnapshot:
+        return _iface(interface="wlan0", device_type="wifi", speed_mbps=None, **kwargs)
+
+    connected = _snapshot(ethernet=wifi(state="connected"), connectivity="limited")
+    assert connected.wifi is not None and connected.ethernet is None
+    connecting = _snapshot(ethernet=wifi(state="connecting", ip_address=""), connectivity="none")
+    online = _snapshot(ethernet=wifi(state="connected"), connectivity="full")
+
+    # Bar started with Wi-Fi already up, just connected, and Internet "lost".
+    assert should_schedule_connectivity_followup(NetworkSnapshot.empty(), connected) is True
+    assert should_schedule_connectivity_followup(connecting, connected) is True
+    assert should_schedule_connectivity_followup(online, connected) is True
+    # Really offline: no endless re-checks while nothing changes.
+    assert should_schedule_connectivity_followup(connected, connected) is False
+    assert should_schedule_connectivity_followup(connected, online) is False
+
+
 def test_should_not_schedule_connectivity_followup_when_stable() -> None:
     previous = _snapshot(ethernet=_iface(state="connected"), connectivity="full")
     current = _snapshot(ethernet=_iface(state="connected"), connectivity="full")
@@ -486,6 +504,7 @@ if __name__ == "__main__":
     test_icon_sequence_internet_lost()
     test_should_schedule_connectivity_followup_after_reconnect()
     test_should_schedule_connectivity_followup_when_internet_lost()
+    test_wifi_with_stale_limited_schedules_connectivity_followup()
     test_should_not_schedule_connectivity_followup_when_stable()
     test_read_manager_connectivity_force_check()
     test_toggle_connect_schedules_connectivity_followup()
