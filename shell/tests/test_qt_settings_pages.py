@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import pytest
 from PyQt6.QtCore import QObject, QPointF, QUrl
 from PyQt6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
 from PyQt6.QtTest import QTest
@@ -18,7 +19,7 @@ QML = Path(__file__).parents[1] / "qt/qml"
 # Edited inside the card of a sibling setting.
 COVERED = {"general.avatar_crop", "general.machine_image_crop", "pantalla.lock_wallpaper_path", "sddm.background_path",
            "barra.keyboard_cat_rotation", "barra.keyboard_cat_rotation_minutes", "barra.keyboard_cat_rotation_presses",
-           "barra.keyboard_cat_walk_minutes_max", "barra.widget_scales_json"}
+           "barra.keyboard_cat_walk_minutes_max", "barra.keyboard_cat_idle_seconds_max", "barra.widget_scales_json"}
 
 
 def _items(item):
@@ -188,7 +189,8 @@ Window { width: 640; height: 700; visible: true; color: "#14142a"
         app.processEvents()
 
 
-def test_cat_walk_range_ends_push_each_other():
+@pytest.mark.parametrize("key,card", [("barra.keyboard_cat_walk_minutes", "cat-walk"), ("barra.keyboard_cat_idle_seconds", "cat-idle")])
+def test_cat_walk_range_ends_push_each_other(key, card):
     from PyQt6.QtCore import QMetaObject
 
     app = gui_application()
@@ -202,12 +204,12 @@ import QtQuick
 import "settings"
 Window { width: 640; height: 700; visible: true; color: "#14142a"
     SettingsView { objectName: "view"; anchors.fill: parent }
-}''', QUrl.fromLocalFile(str(QML / "CatWalkProbe.qml")))
+}''', QUrl.fromLocalFile(str(QML / "RangeProbe.qml")))
     window = engine.rootObjects()[0]
     api = engine.singletonInstance("Jugoo.Center", "CenterApi") or registered
     api._connected = True
     catalog = build_settings_catalog()
-    low, high = "barra.keyboard_cat_walk_minutes", "barra.keyboard_cat_walk_minutes_max"
+    low, high = key, key + "_max"
     payload = serialize_settings_catalog(catalog, {item.key: item.default for item in catalog} | {low: 30, high: 10})
     sent = []
 
@@ -225,7 +227,7 @@ Window { width: 640; height: 700; visible: true; color: "#14142a"
         publish()
         window.findChild(QObject, "view").setProperty("categoryId", "gatos")
         QTest.qWait(60)
-        spin = lambda name: next(i for i in _items(window.contentItem()) if i.objectName() == "cat-walk-" + name)
+        spin = lambda name: next(i for i in _items(window.contentItem()) if i.objectName() == card + "-" + name)
 
         def change(name, value):
             sent.clear()

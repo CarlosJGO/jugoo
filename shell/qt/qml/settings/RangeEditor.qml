@@ -4,12 +4,13 @@ import theme 1.0
 import Jugoo.Center 1.0
 import "../components"
 
-// The wait between the cat's walks: from … to …. Each end is its own setting
-// and pushes the other one, so the range is never upside down.
+// A range: from … to …. Each end is its own setting (<key> and <key>_max) and
+// pushes the other one, so it is never upside down.
 Rectangle {
     id: root
     property var definition: ({})
     property var values: ({})
+    property string name: "range"
     readonly property string lowKey: definition.key || ""
     readonly property string highKey: lowKey + "_max"
     readonly property int low: Number(values[lowKey] || 1)
@@ -36,7 +37,7 @@ Rectangle {
         color: Theme.c("text_muted", "#a9a4d6")
         font.pixelSize: 12
     }
-    component Minutes: ThemedSpinBox {
+    component End: ThemedSpinBox {
         from: Number(root.definition.minimum || 1)
         to: Number(root.definition.maximum || 240)
         Layout.preferredWidth: 96
@@ -71,17 +72,17 @@ Rectangle {
             }
         }
         Word { text: "De" }
-        Minutes {
-            objectName: "cat-walk-from"
+        End {
+            objectName: root.name + "-from"
             value: root.low
-            Accessible.name: "Mínimo de minutos entre paseos"
+            Accessible.name: (root.definition.label || "") + ", mínimo"
             onValueModified: root.save(value, Math.max(value, root.high))
         }
         Word { text: "a" }
-        Minutes {
-            objectName: "cat-walk-to"
+        End {
+            objectName: root.name + "-to"
             value: root.high
-            Accessible.name: "Máximo de minutos entre paseos"
+            Accessible.name: (root.definition.label || "") + ", máximo"
             onValueModified: root.save(Math.min(value, root.low), value)
         }
         Word { text: root.definition.unit || "" }

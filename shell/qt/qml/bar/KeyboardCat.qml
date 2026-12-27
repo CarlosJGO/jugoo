@@ -9,6 +9,14 @@ Item {
     property url layers
     property real lean: 3.5  // degrees towards the paw that strikes
     property real reach: 1  // how far its paws rise, compared to the others
+    // Folder of a state made of loose pieces (CatRig) while it plays, how it moves
+    // and how long a lap is. The frames of that state are not used.
+    property url rig
+    property var sceneOf: folder => ""
+    property int rigMs: 0
+    property bool rigSmooth: false
+    readonly property bool resting: String(source).indexOf("/idle/") > 0
+    readonly property bool rigged: rigging.shown && !typing
     readonly property bool layered: paws.active && paws.item.shown
     function hear(left, right, hit) { if (paws.active) paws.item.hear([left, right], hit, Date.now()) }
     // Part of a typing frame above the bar floor (each cat sends its own).
@@ -28,6 +36,9 @@ Item {
     property var levels: []
     property bool dance: false
     property real maxAngle: 5
+    // How far out of its width the dance takes it, at most: the lean, from a
+    // pivot 2.5 heights down, and the bounce.
+    readonly property real swing: height * 2.5 * Math.sin(maxAngle * Math.PI / 180) + width * 0.03
     // A silence shorter than this (between songs, a break) does not stop it.
     property int holdMs: 2500
     // [epoch ms of an even beat, ms between beats]; empty when there is none.
@@ -109,9 +120,14 @@ Item {
     // song restarts the capture and leaves a shorter gap than this.
     Timer { id: idle; interval: root.holdMs; onTriggered: root.rest() }
     Timer {
+        id: swayer
         interval: 33; repeat: true
         running: root.swaying && root.hasBeat && root.dance
-        onTriggered: root.step(Date.now())
+        onTriggered: {
+            var now = Date.now()
+            root.step(now)
+            if (rigging.shown) rigging.step(now)    // both in the same frame
+        }
     }
     ParallelAnimation {
         id: settle
@@ -138,7 +154,7 @@ Item {
     // shrinks away while the new one grows in, instead of a sudden swap.
     property url shownSource: ""
     property real shownFactor: 1
-    function catOf(url) {  // <cat>/<state>/<frame>
+    function catOf(url) {  // <cat>/<state>/<frame>, or <cat>/fluido/<state>
         return String(url).split("/").slice(0, -2).join("/")
     }
     onSourceChanged: {
@@ -149,6 +165,7 @@ Item {
             swap.restart()
         }
         shownSource = source
+        leaveRig()
         shownFactor = typing ? floor : 1
     }
     onTypingChanged: shownFactor = typing ? floor : 1
@@ -156,7 +173,7 @@ Item {
     Image {
         id: picture
         objectName: "keyboard-cat-picture"
-        visible: !root.layered
+        visible: !root.layered && !root.rigged
         width: root.drawnSize; height: root.drawnSize
         anchors.horizontalCenter: parent.horizontalCenter
         // The files preserve their original panoramic proportions. Account
@@ -170,6 +187,33 @@ Item {
         sourceSize.height: root.imageSize * 2
         fillMode: Image.PreserveAspectFit
     }
+    // The folder stays while it goes back to the resting pose.
+    onRigChanged: if (String(rig) !== "") {
+        if (String(rigging.folder) !== String(rig)) {
+            rigging.scene = ""
+            rigging.folder = rig
+            rigging.scene = sceneOf(rig)
+        }
+        rigging.running = true
+    } else {
+        rigging.running = false
+        leaveRig()
+    }
+    // Only the same cat goes back to its resting pose; anything else cuts in.
+    function leaveRig() { if (!resting || catOf(rigging.folder) !== catOf(source)) rigging.cut() }
+    CatRig {
+        id: rigging
+        objectName: "keyboard-cat-rig"
+        anchors.fill: parent
+        visible: root.rigged
+        drawnSize: root.drawnSize
+        lap: root.rigMs
+        beat: root.hasBeat ? root.beat : []
+        driven: swayer.running
+        // A short gesture with fast hands: at every frame, like a walk.
+        smooth: root.rigSmooth || String(folder).endsWith("/caricia")
+        mirrored: root.mirrored
+    }
     Loader {
         id: paws
         objectName: "keyboard-cat-paws"
@@ -178,7 +222,7 @@ Item {
         sourceComponent: CatPaws {
             folder: root.layers
             typing: root.typing
-            resting: String(root.source).indexOf("/idle/") > 0
+            resting: root.resting
             drawnSize: root.drawnSize
             maxLean: root.lean
             reach: root.reach

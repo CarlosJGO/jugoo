@@ -31,7 +31,7 @@ def bar(monkeypatch):
                network_service=Mock(snapshot=NetworkSnapshot.empty()),
                bluetooth_service=Mock(snapshot=BluetoothSnapshot.empty()),
                stats_controller=Mock(last=SystemStats()),
-               keyboard_cat=Mock(tecleando=False,gato=cargar_gato(cat_dir("morado")),cuadro=cat_dir("morado")/"idle/1.svg",viaje=0,pose=0,girado=False,minutos_paseo=None),
+               keyboard_cat=Mock(tecleando=False,gato=cargar_gato(cat_dir("morado")),cuadro=cat_dir("morado")/"idle/1.svg",viaje=0,pose=0,girado=False,fluido=None,minutos_paseo=None),
                tray_service=Mock(snapshots=()),
                notification_service=Mock(unread_count=0,paused=False),
                settings_manager=Mock(),
@@ -291,7 +291,7 @@ def test_qml_bar_loads_all_blocks_and_delivers_clicks_without_recreating_workspa
     window.hide();engine.rootObjects()[1].hide();engine.deleteLater();app.processEvents()
 
 
-def _cat_bar(bar, width, scales=None):
+def _cat_bar(bar, width, scales=None, **changes):
     """The real bar with the cat allowed to walk; returns what the test needs."""
     from PyQt6.QtCore import QObject,QPoint,QUrl
     from PyQt6.QtQml import QQmlApplicationEngine,qmlRegisterSingletonInstance
@@ -311,7 +311,7 @@ def _cat_bar(bar, width, scales=None):
     api=engine.singletonInstance("Jugoo.Center","CenterApi")
     window=engine.rootObjects()[0]
     bar.shell.keyboard_cat.minutos_paseo=(5,5)
-    state=bar.snapshot()|{"widget_scales":scales or {}}
+    state=bar.snapshot()|{"widget_scales":scales or {}}|changes
     api._handle_push(Message(op="bar.state",payload=state));window.setWidth(width);QTest.qWait(300)
     def cat(**changes):
         state["cat"]=state["cat"]|changes
@@ -356,13 +356,13 @@ def test_the_cat_walks_to_another_place_and_does_not_listen_on_the_way(bar):
     middle=lambda: slot.mapToScene(QPointF(slot.property("width")/2,slot.property("height")/2)).toPoint()
     click=lambda: q.QTest.mouseClick(q.window,__import__("PyQt6.QtCore",fromlist=["Qt"]).Qt.MouseButton.LeftButton,pos=middle())
     of=lambda kind,target: [p for op,p in q.requests if op=="bar.event" and p["kind"]==kind and p.get("target")==target]
-    home=middle().x()
+    home=middle().x();begin=q.stroll.property("at");at=lambda: home+q.stroll.property("at")-begin
     from PyQt6.QtCore import QMetaObject
     ask=lambda: QMetaObject.invokeMethod(q.stroll,"ask")
     ask();q.wait(50)
     assert len(of("walk","cat"))==1 and middle().x()==home  # it waits for the host
     q.stroll.setProperty("target","status");q.cat(walk=1000);q.wait(300)
-    assert home+20<middle().x() and not picture.property("mirror")
+    assert home+20<at() and middle().x()==home and not picture.property("mirror")
     click();ask()
     assert not of("click","cat_pet") and len(of("walk","cat"))==1
     q.wait(800);q.cat(walk=0);q.wait(550)
@@ -372,7 +372,7 @@ def test_the_cat_walks_to_another_place_and_does_not_listen_on_the_way(bar):
     q.wait(520)
     # Back, looking to the left, and cut short: it stays at the nearest place.
     q.stroll.setProperty("target","home");q.cat(walk=2000);q.wait(200)
-    assert middle().x()<far and not picture.property("mirror")
+    assert at()<far and not picture.property("mirror")
     q.cat(walk_turned=True);q.wait(30);assert picture.property("mirror")
     q.cat(walk=0,walk_turned=False);q.wait(1000)
     assert q.stroll.property("place")=="status" and not picture.property("mirror")
@@ -380,14 +380,51 @@ def test_the_cat_walks_to_another_place_and_does_not_listen_on_the_way(bar):
     q.wait(520);far=middle().x()
     q.stroll.setProperty("target","after");q.cat(walk=1500,walk_pose=400);q.wait(250)
     assert middle().x()==far and q.stroll.property("room")=="status"
-    q.wait(350);assert middle().x()<far
-    q.wait(520);there=q.stroll.property("x");q.wait(200)
-    assert q.stroll.property("moving") and abs(q.stroll.property("x")-there)<=1
+    q.wait(350);assert at()<far
+    q.wait(520);there=q.stroll.property("at");q.wait(200)
+    assert q.stroll.property("moving") and abs(q.stroll.property("at")-there)<=1
     q.wait(300);q.cat(walk=0,walk_pose=0);q.wait(550)
     assert q.stroll.property("place")=="after"
     # Turned off, it goes back to its usual place.
     q.cat(walk_minutes=0);q.wait(1100)
     assert abs(middle().x()-home)<=1
+    q.close()
+
+
+def test_nothing_the_cat_does_paints_the_bar_again(bar):
+    q=_cat_bar(bar,1366);cat=bar.shell.keyboard_cat.gato;layer=q.find("jugoo-qt-bar-cat")
+    q.find("bar-theme-surface").setProperty("still",True)
+    assert layer.isVisible() and q.find("bar-keyboard-cat").window() is layer
+    q.cat(source=cat.estados["idle"][0].as_uri());q.wait(400)
+    painted={"bar":0,"cat":0}
+    q.window.afterRendering.connect(lambda:painted.__setitem__("bar",painted["bar"]+1))
+    layer.afterRendering.connect(lambda:painted.__setitem__("cat",painted["cat"]+1))
+    def during(ms,least):
+        painted.update(bar=0,cat=0);q.wait(ms)
+        assert painted["bar"]<=1 and painted["cat"]>=least,painted
+    folder,ms=cat.fluidos["idle"]
+    q.cat(rig=folder.as_uri(),rig_ms=ms);during(500,8)
+    q.cat(rig="",rig_ms=0);q.cat(source=cat.estados["saludar"][5].as_uri());during(200,1)
+    # On its way, once its place has closed behind it.
+    folder,ms=cat.fluidos["caminar"]
+    q.stroll.setProperty("target","status")
+    q.cat(source=cat.estados["caminar"][3].as_uri(),rig=folder.as_uri(),rig_ms=ms,walk=4000);q.wait(900)
+    across=layer.property("across");during(700,15);assert layer.property("across")>across+20
+    q.close()
+
+
+@pytest.mark.parametrize("height,scale",[(40,1),(55,1.3)])
+def test_no_cat_is_cut_by_the_edges_of_its_layer_when_it_dances(bar,height,scale):
+    from shell.servicios.teclado.gatos import available_cats
+    q=_cat_bar(bar,1366,{"cat":scale},height=height);layer=q.find("jugoo-qt-bar-cat");cat=q.find("bar-keyboard-cat")
+    assert layer.property("across")+layer.property("spare")==round(q.stroll.property("at"))
+    for name in available_cats():
+        own=cargar_gato(cat_dir(name));moves,ms=own.fluidos.get("bailar",(None,0))
+        q.cat(source=own.estados["bailar"][0].as_uri(),rig=moves.as_uri() if moves else "",rig_ms=ms);q.wait(500 if name==available_cats()[0] else 30)
+        for angle in (-5,5):
+            cat.setProperty("danceAngle",angle);cat.setProperty("bounce",1);q.wait(20)
+            image=layer.grabWindow();side=[image.pixelColor(x,y).alpha() for x in (0,image.width()-1) for y in range(image.height())]
+            assert image.width()>51*scale+10 and max(side)==0,(name,angle)
     q.close()
 
 

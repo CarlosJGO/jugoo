@@ -61,6 +61,7 @@ class GatoTeclado:
         self._motivos: set[str] = set()  # por qué piensa: puede haber más de uno
         self._pagina = CargaPagina(bus, lambda si: self._pensar("pagina", si))
         self._ia = VigiaIA(lambda si: self._pensar("ia", si))
+        self._descansar()
         self.actualizar()
         bus.subscribe(KEYBOARD_ACTIVITY, self._on_actividad)
         bus.subscribe(KEYBOARD_LISTENER_STATUS, self._on_lector)
@@ -85,6 +86,11 @@ class GatoTeclado:
         return self.animador.pose
 
     @property
+    def fluido(self) -> tuple[Path, int] | None:
+        """(carpeta, ms de una vuelta) del estado que ahora va por piezas."""
+        return self.animador.fluido
+
+    @property
     def girado(self) -> bool:
         """Ya mira hacia donde va. El primer cuadro aún se parece al de reposo y
         girarlo se notaría; en el segundo, a media transformación, no."""
@@ -103,10 +109,18 @@ class GatoTeclado:
     def activar(self, activo: bool) -> None:
         """Con el gato apagado en Configuración no se escucha nada."""
         self._activo = bool(activo)
+        cambia = self._descansar()
         if not self._activo and self.viaje:
             self.animador.cancelar()
+            cambia = True
+        if cambia:
             self.actualizar()
         self._ajustar_senales()
+
+    def _descansar(self) -> bool:
+        minimo = max(1, int(shell_config.KEYBOARD_CAT_IDLE_SECONDS))
+        maximo = max(minimo, int(shell_config.KEYBOARD_CAT_IDLE_SECONDS_MAX))
+        return self.animador.descansar(minimo * 1000, maximo * 1000)
 
     def cerrar(self) -> None:
         self._activo = False
@@ -138,12 +152,13 @@ class GatoTeclado:
     # —— cuadros ——
     def actualizar(self) -> None:
         self._parar("_cuadro_id")
-        antes = (self.cuadro, self.animador.estado, self._viaje_visto)
+        antes = (self.cuadro, self.animador.estado, self._viaje_visto, self.animador.fluido)
+        self.animador.por_piezas = bool(shell_config.SHELL_ANIMATIONS_ENABLED)
         self.cuadro, espera = self.animador.actualizar(_ahora())
         if espera is not None:
             self._cuadro_id = GLib.timeout_add(espera, self._siguiente)
         self._viaje_visto = self.viaje
-        if (self.cuadro, self.animador.estado, self._viaje_visto) != antes:
+        if (self.cuadro, self.animador.estado, self._viaje_visto, self.animador.fluido) != antes:
             self._bus.emit(CUADRO_CAMBIADO)
         if self._siguiente_gato is not None and not self.viaje:
             carpeta, self._siguiente_gato = self._siguiente_gato, None

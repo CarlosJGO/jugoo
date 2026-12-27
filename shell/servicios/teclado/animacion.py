@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+import random
 from pathlib import Path
 
 from .gatos import (
@@ -33,7 +34,8 @@ UNA_VEZ = (DESPEDIR, SALUDAR, CARICIA, CAMINAR)
 @dataclass(frozen=True)
 class Ritmo:
     ms: int  # lo que dura cada cuadro
-    # Quieto en el primer cuadro antes de cada vuelta.
+    # Quieto en el primer cuadro antes de cada vuelta. El reposo la cambia por
+    # un rango (``descansar``).
     pausa: int = 0
     # Los de una vez repiten vueltas enteras hasta durar al menos esto: así un
     # gato con dos cuadros saluda tanto rato como uno con ocho.
@@ -76,8 +78,14 @@ class Animador:
         self.pensando = False
         # Detrás de una pantalla completa: ni reposo ni bucles.
         self.quieto = False
+        # Los estados por piezas los mueve la barra; si no puede, van por cuadros.
+        self.por_piezas = True
+        # (carpeta de las piezas, ms de una vuelta) de lo que se está moviendo así.
+        self.fluido: tuple[Path, int] | None = None
         # (instante de un golpe par, ms entre golpes) de la música, si se conoce.
         self.pulso: tuple[float, float] | None = None
+        self._descanso = (RITMOS[IDLE].pausa,) * 2  # entre cuántos ms descansa
+        self._pausa = RITMOS[IDLE].pausa  # lo que toca esta vez
         self.estado = IDLE
         self._desde: int | None = None  # hasta el primer cuadro
         self._teclas = 0
@@ -90,6 +98,17 @@ class Animador:
     def cambiar_gato(self, gato: Gato) -> None:
         """Otro gato en la misma situación: sigue haciendo lo mismo si sabe."""
         self.gato = gato
+
+    def descansar(self, minimo: int, maximo: int) -> bool:
+        """En reposo se queda quieto entre estos ms, al azar, antes de cada
+        vuelta. Devuelve si cambia algo; el descanso en curso empieza de nuevo."""
+        rango = (minimo, max(minimo, maximo))
+        if rango == self._descanso:
+            return False
+        self._descanso = rango
+        if self.estado == IDLE:
+            self._desde = None
+        return True
 
     # —— lo que pasa ——
     def tecla(self, ahora: int) -> None:
@@ -120,6 +139,8 @@ class Animador:
             return False
         if actual == DESPEDIR or (actual and PRIORIDAD.index(actual) < PRIORIDAD.index(estado)):
             return False
+        if actual == estado and self._piezas(estado):
+            return True  # por piezas acaba lo que está contando: empezar otra vez sería un salto
         self._puntual, self._puntual_desde, self._viaje = estado, ahora, 0
         return True
 
@@ -169,9 +190,14 @@ class Animador:
             ida, bucle = self._marcha()
             extra, cuadros = 2 * len(ida) * ritmo.ms, len(bucle)
         vuelta = cuadros * ritmo.ms
+        if estado != CAMINAR and (piezas := self._piezas(estado)):
+            vuelta = piezas[1]
         return extra + vuelta * max(1, math.ceil(ritmo.minimo / vuelta)) if vuelta else 0
 
     # —— lo que se ve ——
+    def _piezas(self, estado: str) -> tuple[Path, int] | None:
+        return self.gato.fluidos.get(estado) if self.por_piezas else None
+
     def _puntual_vigente(self, ahora: int) -> str:
         if self._puntual:
             fin = DESPEDIDA_HASTA if self._puntual == DESPEDIR else self._viaje or self.duracion(self._puntual)
@@ -193,10 +219,15 @@ class Animador:
         return next(e for e in PRIORIDAD if e in activos and (e == IDLE or self.gato.tiene(e)))
 
     def actualizar(self, ahora: int) -> tuple[Path | None, int | None]:
-        """(cuadro, ms hasta el próximo cambio o ``None`` si se queda quieto)."""
+        """(cuadro, ms hasta el próximo cambio o ``None`` si se queda quieto).
+
+        Mientras algo va por piezas (``fluido``) el cuadro no cambia.
+        """
+        self.fluido = None
         estado = self._elegir(ahora)
         if estado != self.estado or self._desde is None:
             self.estado, self._desde = estado, ahora
+            self._pausa = random.randint(*self._descanso)
         lista = self.gato.estados.get(estado, ())
         if not lista:
             return None, None
@@ -211,11 +242,25 @@ class Animador:
                 return lista[-1], DESPEDIDA_HASTA - pasado
             paso = PASO_VIAJE if self._viaje else ritmo.ms
             if estado == CAMINAR:
-                cual = self._paso(pasado, self._viaje or self.duracion(estado), paso)
+                total = self._viaje or self.duracion(estado)
+                cual = self._paso(pasado, total, paso)
+                ida, bucle = map(len, self._marcha())
+                if cual >= ida and (piezas := self._piezas(estado)):
+                    # Todo el bucle de un tirón, hasta que toque destransformarse.
+                    self.fluido = (piezas[0], bucle * paso)
+                    return lista[ida], max(1, total - ida * paso - pasado)
+            elif piezas := self._piezas(estado):
+                self.fluido = piezas
+                return lista[0], max(1, self.duracion(estado) - pasado)
             else:
                 cual = pasado // paso % len(lista)
             return lista[cual], paso - pasado % paso
         if len(lista) == 1 or self.quieto:
+            return lista[0], None
+        piezas = self._piezas(estado)
+        if piezas and estado != IDLE:
+            # Un bucle: la barra lo lleva sola, y el baile, con el pulso.
+            self.fluido = piezas
             return lista[0], None
         if estado == BAILAR and self.pulso is not None:
             # Dos cuadros por golpe, contados desde el golpe: van con el vaivén.
@@ -223,7 +268,18 @@ class Animador:
             medios = (ahora - instante) / (periodo / 2)
             falta = (math.floor(medios) + 1 - medios) * periodo / 2
             return lista[math.floor(medios) % len(lista)], max(1, math.ceil(falta))
-        pasado = (ahora - self._desde) % (ritmo.pausa + len(lista) * ritmo.ms) - ritmo.pausa
+        if estado != IDLE:
+            pasado = (ahora - self._desde) % (len(lista) * ritmo.ms)
+            return lista[pasado // ritmo.ms], ritmo.ms - pasado % ritmo.ms
+        # Reposo: quieto un rato, una vuelta, y a sortear el siguiente rato.
+        vuelta = piezas[1] if piezas else len(lista) * ritmo.ms
+        while ahora - self._desde >= self._pausa + vuelta:
+            self._desde += self._pausa + vuelta
+            self._pausa = random.randint(*self._descanso)
+        pasado = ahora - self._desde - self._pausa
         if pasado < 0:
             return lista[0], -pasado
+        if piezas:
+            self.fluido = piezas
+            return lista[0], vuelta - pasado
         return lista[pasado // ritmo.ms], ritmo.ms - pasado % ritmo.ms

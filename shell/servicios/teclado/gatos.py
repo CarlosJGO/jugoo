@@ -17,6 +17,10 @@ muestra sale del de la carpeta, sin el sufijo ``_svg`` que trae el zip
 ``patas``, si está completa, es ``teclear`` en capas: la barra mueve cada pata
 con su tecla en vez de alternar los cuadros.
 
+``fluido/<estado>/`` es un estado por piezas: dibujos sueltos y, en
+``escena.json``, cómo se mueve cada uno. La barra los anima sin saltos y los
+cuadros de ese estado quedan para cuando las animaciones están apagadas.
+
 Un gato vetado es como si no existiera. Los vetos están en los datos del
 usuario (``gatos-vetados.txt``), fuera del repositorio: actualizar no los toca.
 Desde Jugoo solo se añaden; para quitar uno hay que borrar su línea a mano.
@@ -30,6 +34,7 @@ import json
 from pathlib import Path
 import re
 import struct
+from urllib.parse import unquote, urlsplit
 
 from ...identity import assets_dir
 from ...runtime_paths import vetoed_cats_path
@@ -46,6 +51,10 @@ BAILAR = "bailar"
 PATAS = "patas"
 AJUSTES = "ajustes.json"  # opcional, dentro de ``patas``: {"inclina": grados, "recorre": veces}
 CAPAS = ("cuerpo", "frenesi", "izquierda", "derecha", "palma-izquierda", "palma-derecha")
+# Tampoco es un estado: los que van por piezas (``CatRig.qml``), en vez de por cuadros.
+FLUIDO = "fluido"
+ESCENA = "escena.json"
+FLUIDOS = (IDLE, PENSAR, CAMINAR, CARICIA, BAILAR)
 ESTADOS = (IDLE, TECLEAR, SALUDAR, DESPEDIR, PENSAR, CARICIA, CAMINAR, BAILAR)
 
 _EXTENSIONES = (".svg", ".png", ".webp")
@@ -67,6 +76,8 @@ class Gato:
     patas: Path | None = None
     inclina: float = 3.5  # grados que se ladea hacia la pata que golpea
     recorre: float = 1.0  # cuánto suben sus patas, respecto a lo normal
+    # Estado -> (carpeta de sus piezas, ms que dura una vuelta).
+    fluidos: dict[str, tuple[Path, int]] = field(default_factory=dict)
 
     def tiene(self, estado: str) -> bool:
         return bool(self.estados.get(estado))
@@ -184,6 +195,31 @@ def _ajustes(patas: Path) -> tuple[float, float]:
     return lee("inclina", Gato.inclina, 20.0), lee("recorre", Gato.recorre, 2.0)
 
 
+def _fluidos(carpeta: Path, estados: dict) -> dict[str, tuple[Path, int]]:
+    """Los estados por piezas; uno roto o sin sus cuadros se queda como si no lo hubiera."""
+    fluidos = {}
+    for estado in FLUIDOS:
+        piezas = carpeta / FLUIDO / estado
+        try:
+            datos = json.loads((piezas / ESCENA).read_text())
+            if estado in estados and datos["piezas"] and int(datos["ms"]) > 0:
+                fluidos[estado] = (piezas, int(datos["ms"]))
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+    return fluidos
+
+
+def escena(uri: str) -> str:
+    """El ``escena.json`` de una carpeta de piezas (como la manda la barra), o ``""``."""
+    carpeta = Path(unquote(urlsplit(uri).path)).resolve()
+    if not carpeta.is_relative_to(cats_root().resolve()):
+        return ""
+    try:
+        return (carpeta / ESCENA).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+
+
 def cargar_gato(carpeta: Path) -> Gato:
     patas = carpeta / PATAS
     estados = {estado: lista for estado in ESTADOS if (lista := cuadros(carpeta, estado))}
@@ -197,7 +233,7 @@ def cargar_gato(carpeta: Path) -> Gato:
              for estado, lista in estados.items() for cuadro in lista]
     por_capas = TECLEAR in estados and all((patas / f"{capa}.svg").is_file() for capa in CAPAS)
     return Gato(carpeta, estados, suelo, max((alto for alto in altos if alto), default=1.0),
-                patas if por_capas else None, *_ajustes(patas))
+                patas if por_capas else None, *_ajustes(patas), _fluidos(carpeta, estados))
 
 
 def cat_label(name: str) -> str:

@@ -76,7 +76,7 @@ Window {
             pieces: [
                 {item: radialBox, style: "hit"}, {item: cronoBox, style: "fade"}, {item: mediaBox, style: "fromRight"},
                 {item: workspacesBox, style: "fade"}, {item: dateBox, style: "flip"},
-                {item: catBox, style: "drop"}, {item: statusBox, style: "rise"},
+                {item: catHolder, style: "drop"}, {item: statusBox, style: "rise"},
                 {item: trayBox, style: "fromLeft"}, {item: statsBox, style: "stretch"},
                 {item: settingsBox, style: "roll"},
                 // Waits for the gear to stop, to be the last blow.
@@ -490,30 +490,6 @@ Window {
                     stroll.call()
                 }
             }
-            KeyboardCat {
-                id: keyboardCat
-                objectName: "bar-keyboard-cat"
-                anchors.fill: parent
-                visible: catSlot.catEnabled && opacity > 0
-                typing: !!win.live.cat && !!win.live.cat.typing
-                mirrored: stroll.walking && stroll.leftward && !!win.live.cat.walk_turned
-                floor: win.live.cat && win.live.cat.floor > 0 ? win.live.cat.floor : 207 / 299
-                tall: win.live.cat && win.live.cat.tall > 0 ? win.live.cat.tall : 1
-                source: win.live.cat ? win.live.cat.source || "" : ""
-                layers: win.live.cat ? win.live.cat.layers || "" : ""
-                lean: win.live.cat && win.live.cat.lean !== undefined ? win.live.cat.lean : 3.5
-                reach: win.live.cat && win.live.cat.reach !== undefined ? win.live.cat.reach : 1
-                // The host decides when it is music. "levels" comes instead of
-                // "bars" when only the cat needs the sound. Has its own
-                // setting, so it does not follow the interface animations.
-                levels: win.spectrum ? (win.spectrum.visible ? win.spectrum.bars : win.spectrum.levels) || [] : []
-                beat: win.spectrum && win.spectrum.beat || []
-                dance: catSlot.catEnabled && !catSlot.ringOn && !stroll.walking && !!win.live.cat.dance
-                opacity: catSlot.ringOn ? 0 : 1
-                scale: catSlot.ringOn ? 0.35 : catTap.pressed ? 0.88 : 1
-                Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
-                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.InOutBack } }
-            }
             DownloadRing {
                 id: downloadRing
                 objectName: "bar-download-ring"
@@ -532,6 +508,77 @@ Window {
                 Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
                 Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutBack } }
                 Behavior on rotation { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(360); easing.type: Easing.OutCubic } }
+            }
+        }
+    }
+    // The cat lives on its own small surface over the bar: whatever it does, the
+    // bar is not painted again. Its place in the bar, the clicks and the download
+    // ring stay in `catBox`. A child surface would make Hyprland repaint the
+    // whole screen, so it is a layer; the name is one that Hyprland does not animate.
+    Window {
+        id: catLayer
+        objectName: "jugoo-qt-bar-cat"
+        title: "Jugoo Qt Bar Cat"
+        color: "transparent"
+        transientParent: null
+        flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
+        // After the bar, or it would be under it.
+        property bool ready: false
+        visible: win.visible && ready && catSlot.catEnabled
+        // Room at both sides: dancing, the cat leans out of its place.
+        readonly property int spare: Math.ceil((keyboardCat.swing + 2) * catBox.factor)
+        width: Math.ceil(catHolder.width * catBox.factor) + 2 * spare; height: win.height
+        readonly property int across: Math.round(stroll.at) - spare
+        LayerShell.Window.screen: CenterApi.barScreen
+        LayerShell.Window.scope: "shell-qt-stage"
+        LayerShell.Window.layer: LayerShell.Window.LayerTop
+        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
+        LayerShell.Window.exclusionZone: -1
+        LayerShell.Window.margins: CenterApi.trayMenuMargins(across, win.topOffset)
+        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+        LayerShell.Window.activateOnShow: false
+        // As in the bar: the new margin travels with the next frame.
+        onAcrossChanged: update()
+        Connections {
+            target: win
+            function onTopOffsetChanged() { catLayer.update() }
+            function onVisibleChanged() { catLayer.ready = false; if (win.visible) afterBar.restart(); else afterBar.stop() }
+        }
+        Timer { id: afterBar; interval: 100; onTriggered: catLayer.ready = true }
+        Item {
+            id: catHolder
+            objectName: "bar-cat-holder"
+            x: catLayer.spare
+            width: 51; height: catSlot.height
+            transformOrigin: Item.TopLeft
+            scale: catBox.factor
+            KeyboardCat {
+                id: keyboardCat
+                objectName: "bar-keyboard-cat"
+                anchors.fill: parent
+                visible: catSlot.catEnabled && opacity > 0
+                typing: !!win.live.cat && !!win.live.cat.typing
+                mirrored: stroll.walking && stroll.leftward && !!win.live.cat.walk_turned
+                floor: win.live.cat && win.live.cat.floor > 0 ? win.live.cat.floor : 207 / 299
+                tall: win.live.cat && win.live.cat.tall > 0 ? win.live.cat.tall : 1
+                source: win.live.cat ? win.live.cat.source || "" : ""
+                rig: win.live.cat ? win.live.cat.rig || "" : ""
+                rigMs: win.live.cat ? win.live.cat.rig_ms || 0 : 0
+                rigSmooth: stroll.walking
+                sceneOf: folder => CenterApi.catScene(String(folder))
+                layers: win.live.cat ? win.live.cat.layers || "" : ""
+                lean: win.live.cat && win.live.cat.lean !== undefined ? win.live.cat.lean : 3.5
+                reach: win.live.cat && win.live.cat.reach !== undefined ? win.live.cat.reach : 1
+                // The host decides when it is music. "levels" comes instead of
+                // "bars" when only the cat needs the sound. Has its own
+                // setting, so it does not follow the interface animations.
+                levels: win.spectrum ? (win.spectrum.visible ? win.spectrum.bars : win.spectrum.levels) || [] : []
+                beat: win.spectrum && win.spectrum.beat || []
+                dance: catSlot.catEnabled && !catSlot.ringOn && !stroll.walking && !!win.live.cat.dance
+                opacity: catSlot.ringOn ? 0 : 1
+                scale: catSlot.ringOn ? 0.35 : catTap.pressed ? 0.88 : 1
+                Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
+                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.InOutBack } }
             }
         }
     }

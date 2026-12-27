@@ -28,6 +28,7 @@ Item {
         "widgets.task_priorities_json": taskPrioritiesEditor,
         "barra.keyboard_cat_style": keyboardCatEditor,
         "barra.keyboard_cat_walk_minutes": catWalkEditor,
+        "barra.keyboard_cat_idle_seconds": catIdleEditor,
         "cursores.tema": cursorEditor,
         "barra.widget_scale": widgetSizesEditor,
         "multimedia.notification_sound_path": soundEditor,
@@ -268,7 +269,16 @@ Item {
     }
     Component {
         id: catWalkEditor
-        CatWalkEditor {
+        RangeEditor {
+            name: "cat-walk"
+            definition: parent ? parent.definition : ({})
+            values: root.catalog.values || ({})
+        }
+    }
+    Component {
+        id: catIdleEditor
+        RangeEditor {
+            name: "cat-idle"
             definition: parent ? parent.definition : ({})
             values: root.catalog.values || ({})
         }

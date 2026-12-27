@@ -9,6 +9,7 @@ Canvas {
     property var fromBars: []
     property var targetBars: []
     property real progress: 1
+    property bool empty: false
     readonly property var displayBars: {
         var values = []
         for (var i = 0; i < targetBars.length; ++i)
@@ -17,6 +18,10 @@ Canvas {
     }
     opacity: 1
     onPayloadChanged: {
+        // Levels that only the cat dances to: nothing to draw, nothing to repaint.
+        var blank = !payload.visible
+        if (blank && empty) return
+        empty = blank
         var previous = displayBars.slice()
         interpolation.stop()
         fromBars = previous

@@ -50,13 +50,32 @@ Es el estándar desde el 2026-12-27. La barra mueve cada pata con las teclas de 
 - **Lienzo más alto que 207** (`explorador.py`): vale, siempre que sea el alto de `idle/1` más 92.
 - **Qué mirar en la hoja**: la 1.ª y la 2.ª columna, con las patas en el mismo sitio (es el paso del reposo a teclear); la 4.ª, la palma recién girada, con la silueta del dorso; las dos últimas, que al subir del todo no se vea dónde acaba el brazo.
 
+## Estados por piezas (`fluido/`)
+
+Opcional, y solo para `idle`, `pensar`, `caricia`, `bailar` y el bucle de `caminar`. En vez de cuadros, dibujos sueltos que la barra mueve sin saltos (`bar/CatRig.qml`, 30 fps; 60 de paseo y en la caricia). Transformarse, despedirse y todo lo que deforme el dibujo sigue por cuadros. **Los cuadros de esos estados se siguen haciendo**: se ven con las animaciones apagadas, y sin ellos no se cargan las piezas. Ejemplo: `morado.py` (`fluido`, `vuelo`, `lunatico`, `planeta`, `cosquillas`, `hulahoop`).
+
+- `fluido(self)` devuelve `{estado: (piezas, ms de una vuelta, muestras, ms de entrada y salida)}`. Generar y mirar:
+  `python3 libreto/<gato>.py <copia> fluido && python3 libreto/gatolib.py fluido <copia> /tmp/fluido.png`
+- `Pieza(dibujo, *hijos, eje=(x, y), x=, y=, giro=, sx=, sy=, ve=)`: cada propiedad es un número o una función de `f` (0 a 1 en una vuelta). `grupo(...)` mueve varias juntas. Las coordenadas son las de siempre, de dentro del marco. Primero se pinta lo de detrás.
+- Funciones hechas: `onda` (vaivén), `tramo` (va de un valor a otro y se para en cada uno), `curva` (no se para: para lo que vuela), `entre` (sí o no por ratos: ojos y bocas, con `corta=True`), `suave`.
+- **La vuelta tiene que cerrar**: el mismo valor en `f=0` y en `f=1` (hay test). Un giro puede acabar en 360, o en un paso exacto del dibujo (los cráteres, 24°).
+- **`idle` empieza y acaba en la postura de `idle/1`**, porque se ve una vuelta entre pausas. `quieta=0` es lo que no sale en `idle/1`: aparece creciendo desde su `eje`.
+- **`caricia` se ve una vez entera** (2,6 s en morado), aunque lo acaricien otra vez a medias. Para cambiar de postura (panza arriba): aplastar un grupo, cambiarlo por el otro con `corta` en el mismo instante y que rebote al salir.
+- **`bailar` sigue el pulso de la música**: el quinto valor son los golpes que dura una vuelta (4). El golpe cae en `f` = 0, 1/4, 2/4…, y en los pares el gato está a la derecha, porque el balanceo lo añade el QML. Cada dos golpes tiene que volver al mismo lado. `ms` solo cuenta sin pulso (680 por golpe).
+- **La mano**: brazo largo hacia arriba (hasta -300) y entrar y salir desde -340, o en barras altas se ve cortado.
+- **Entrada y salida** (350 ms en `pensar` y `bailar`): se funde con el reposo solo. En los demás, 0.
+- `ms` de `caminar`: los de su bucle por cuadros (8 × 120).
+- **Pata que se levanta**: con brazo por debajo del suelo, o se ve dónde acaba.
+- **Pierna que anda**: gira desde la cadera, y se encoge (`sy`) al ir hacia delante.
+- **Que cueste poco**: lo que se mueve igual, en un `grupo` y no pieza a pieza; menos de 60 piezas. El número de piezas casi no se nota; el rato en movimiento, sí.
+
 ## Los estados
 
 Los tiempos están en `RITMOS` (`servicios/teclado/animacion.py`), iguales para todos los gatos.
 
 | Estado | Cuadros | Tiempo | Qué hay que contar |
 | --- | --- | --- | --- |
-| idle | 4-7 | 500 ms, y 4 s quieto en el 1 | algo pequeño y vuelta a la calma. El último debe parecerse al 1. Lienzo de 207, o de 262 si necesita aire por arriba (el 1 se queda en 207) |
+| idle | 4-7 | 500 ms, y quieto en el 1 entre vueltas (4-10 s al azar, en Configuración) | algo pequeño y vuelta a la calma. El último debe parecerse al 1. Lienzo de 207, o de 262 si necesita aire por arriba (el 1 se queda en 207) |
 | saludar | 4 u 8 | 280 ms | se repite entero hasta 2,2 s: con 8 se ve **una** vez, así que puede tener entrada; con 4, dos |
 | despedir | 6-7 | 320 ms | una vez, y **se queda en el último** mientras se apaga: tiene que valer como imagen fija. Al apagar hay 4 s como mucho |
 | pensar | 6-8 | 500 ms | **un bucle sin final** (lo pidió el usuario): algo que gira o va en ola. Nunca «da con la idea», porque no se sabe cuánto dura |
