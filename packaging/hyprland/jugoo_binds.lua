@@ -12,6 +12,9 @@ local youtubeMusic = "BROWSER='" .. BROWSER .. "' jugoo-youtube-music"
 -- Quick notes, music and the manual game override are managed here.
 hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd(youtubeMusic), { locked = true })
 
+-- Whatever sounds on the music workspace counts as music: Jugoo's pet dances to it.
+hl.bind(mainMod .. " + SHIFT + M", hl.dsp.window.move({ workspace = "name:Musica", follow = true }))
+
 -- Repair the focused game window without relying on its WM_CLASS.
 hl.bind(mainMod .. " + SHIFT + G", require("config.jugoo_gaming").mark_active)
 

@@ -30,7 +30,8 @@
       "SUPER + mouse:272": "Arrastrar la ventana con el ratón",
       "SUPER + mouse:273": "Redimensionar la ventana con el ratón",
       "SUPER + minus": "Cerrar las ventanitas fantasma de Unity (20×20)",
-      "SUPER + SHIFT + G": "Marcar la ventana activa como juego (arregla juegos mal detectados)"
+      "SUPER + SHIFT + G": "Marcar la ventana activa como juego (arregla juegos mal detectados)",
+      "SUPER + SHIFT + M": "Llevar la ventana al espacio de música (la mascota baila con lo que suene ahí)"
     },
     "Navegación": {
       "SUPER + Left": "Mover el foco a la ventana de la izquierda",

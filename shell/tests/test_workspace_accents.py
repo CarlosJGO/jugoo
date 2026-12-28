@@ -101,6 +101,14 @@ def test_youtube_music_rule_and_bind_use_shift_a_shortcut() -> None:
     assert 'workspace = "name:Musica"' in rules
 
 
+def test_shift_m_takes_the_window_to_the_music_workspace() -> None:
+    from shell.config import MUSIC_WORKSPACE
+
+    binds = Path("packaging/hyprland/jugoo_binds.lua").read_text(encoding="utf-8")
+    bind = next(line for line in binds.splitlines() if '" + SHIFT + M"' in line)
+    assert f'workspace = "name:{MUSIC_WORKSPACE}"' in bind
+
+
 def test_hyprland_special_workspace_without_numeric_id_is_stable() -> None:
     raw_workspace = {
         "address": "special:scratch",
