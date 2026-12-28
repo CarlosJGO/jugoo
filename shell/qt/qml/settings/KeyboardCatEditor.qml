@@ -20,6 +20,26 @@ Rectangle {
     property string vetoing: ""
     readonly property string rotation: String(values["barra.keyboard_cat_rotation"] || "off")
 
+    // Why the cats cannot follow the keyboard ({} when they can).
+    property var access: JSON.parse(CenterApi.keyboardAccess() || "{}")
+
+    // Only after asking for the permission: the password dialog has no answer here.
+    Timer {
+        id: accessCheck
+        property int left: 0
+        interval: 2000
+        repeat: true
+        running: left > 0
+        onTriggered: {
+            left -= 1
+            var now = JSON.parse(CenterApi.keyboardAccess() || "{}")
+            if (now.reason !== root.access.reason) {
+                left = 0
+                root.access = now
+            }
+        }
+    }
+
     function definitionOf(key) {
         var cats = catalog.categories || []
         for (var i = 0; i < cats.length; ++i) {
@@ -60,6 +80,47 @@ Rectangle {
             font.pixelSize: 11
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
+        }
+        Rectangle {
+            objectName: "keyboard-cat-access"
+            visible: !!root.access.reason
+            Layout.fillWidth: true
+            implicitHeight: accessColumn.implicitHeight + 20
+            radius: Theme.r(10)
+            color: Qt.alpha(Theme.c("warning", "#f5b942"), 0.12)
+            border.width: 1
+            border.color: Theme.c("warning", "#f5b942")
+            ColumnLayout {
+                id: accessColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 10
+                spacing: 6
+                Text {
+                    text: root.access.title || ""
+                    color: Theme.c("text", "#f2f0ff")
+                    font.pixelSize: 12
+                    font.bold: true
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    objectName: "keyboard-cat-access-text"
+                    text: root.access.text || ""
+                    color: Theme.c("text", "#f2f0ff")
+                    font.pixelSize: 11
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+                ThemedButton {
+                    objectName: "keyboard-cat-access-grant"
+                    visible: !!root.access.can_grant
+                    enabled: !accessCheck.running
+                    text: "Dar permiso"
+                    onClicked: if (CenterApi.grantKeyboardAccess()) accessCheck.left = 60
+                }
+            }
         }
         Flow {
             Layout.fillWidth: true

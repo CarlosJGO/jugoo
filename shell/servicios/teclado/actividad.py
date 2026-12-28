@@ -21,6 +21,7 @@ from typing import Iterable
 from ...eventbus import EventBus
 
 KEYBOARD_ACTIVITY = "keyboard_activity"
+NO_PERMISSION = "no_permission"  # estado del lector: ver permiso.py
 KEYBOARD_LISTENER_STATUS = "keyboard_listener_status"
 
 # Payload kinds for KEYBOARD_ACTIVITY.
@@ -396,6 +397,11 @@ class KeyboardActivityService:
                     pass
         self._wake_r = self._wake_w = -1
 
+    @property
+    def status(self) -> str:
+        """Last KEYBOARD_LISTENER_STATUS emitted, for who subscribes later."""
+        return self._status
+
     def _set_status(self, status: str) -> None:
         if status != self._status:
             self._status = status
@@ -447,7 +453,7 @@ class KeyboardActivityService:
         if opened:
             self._set_status("listening")
         elif denied:
-            self._set_status("no_permission")
+            self._set_status(NO_PERMISSION)
             if not self._permission_warned:
                 self._permission_warned = True
                 print(

@@ -33,6 +33,7 @@ KNOWN_OPS = frozenset(
         "settings.get_all",
         "settings.set",
         "settings.veto_cat",
+        "settings.keyboard_access",
         "settings.pick_image",
         "settings.pick_file",
         "settings.pick_sound",

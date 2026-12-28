@@ -654,6 +654,9 @@ class QtCenterHost:
                             for value, label in self._settings.choices_for("barra.keyboard_cat_style")],
             }
 
+        if op == "settings.keyboard_access":
+            return self._grant_keyboard_access()
+
         if op == "settings.pick_image":
             return self._pick_image(str(payload["key"]), str(payload.get("title") or ""))
 
@@ -1300,6 +1303,35 @@ class QtCenterHost:
         if preview is None:
             preview = self._sound_preview = SoundPreview()
         preview.play(key, self._settings.get(key))
+        return {"ok": True}
+
+    def _grant_keyboard_access(self) -> dict[str, Any]:
+        """Add the user to the input group in a thread: pkexec waits for the password."""
+        import threading
+
+        from ...servicios.sddm.service import _default_pkexec
+        from ...servicios.teclado.permiso import conceder
+
+        if getattr(self, "_granting_keyboard", False):
+            return {"ok": False}
+        self._granting_keyboard = True
+
+        def done(ok: bool, message: str) -> bool:
+            self._granting_keyboard = False
+            if self._notifications is not None:
+                self._notifications.post(
+                    app_name="Jugoo", app_icon="input-keyboard", body=message,
+                    summary="Permiso del teclado" if ok else "No se dio el permiso del teclado")
+            return False
+
+        def run() -> None:
+            try:
+                ok, message = conceder(_default_pkexec)
+            except Exception as error:  # noqa: BLE001
+                ok, message = False, str(error)
+            GLib.idle_add(done, ok, message)
+
+        threading.Thread(target=run, name="jugoo-keyboard-access", daemon=True).start()
         return {"ok": True}
 
     def _pick_image(self, key: str, title: str) -> dict[str, Any]:

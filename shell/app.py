@@ -77,6 +77,7 @@ from .servicios.tareas.vigilancia.sesion import (
     stop_task_watcher_service,
 )
 from .servicios.teclado.actividad import KeyboardActivityService
+from .servicios.teclado.permiso import AvisoPermiso
 from .settings.manager import SettingsManager
 from .ui.theme import ThemeManager
 from .window_identity import (
@@ -144,6 +145,7 @@ class ShellApplication:
         self.bluetooth_service = BluetoothService(self.event_bus)
         self.media_service = MediaService(self.event_bus)
         self.keyboard_activity = KeyboardActivityService(self.event_bus)
+        self.aviso_teclado = AvisoPermiso(self.event_bus, self._notify_keyboard)
         self.descargas_service = DescargasService(self.event_bus)
         # Weather: a GLib minute check; HTTP only every 30 min, in a short thread.
         self.clima_service = ServicioClima(self.event_bus, self.settings_manager.get)
@@ -347,6 +349,7 @@ class ShellApplication:
         self._sync_audio_visualizer()
         self._sync_descargas()
         self.notification_service.start()
+        self.aviso_teclado.start(self.keyboard_activity.status)
         self.tasks_service.start()
         self.task_watcher_bridge.start()
         GLib.idle_add(self._ensure_task_watcher)
@@ -600,6 +603,10 @@ class ShellApplication:
         self.notification_service.post(
             app_name="Jugoo", summary=summary, body=body, app_icon="preferences-system-power")
 
+    def _notify_keyboard(self, summary: str, body: str) -> None:
+        self.notification_service.post(
+            app_name="Jugoo", summary=summary, body=body, app_icon="input-keyboard")
+
     def _notify_update(self, summary: str, body: str) -> None:
         self.notification_service.post(
             app_name="Jugoo", summary=summary, body=body, app_icon="system-software-update")
@@ -813,6 +820,7 @@ class ShellApplication:
         self.descargas_service.close()
         self.clima_service.close()
         self.keyboard_cat.cerrar()
+        self.aviso_teclado.close()
         self.media_service.close()
         self.audio_visualizer.close()
         self.notification_service.close()

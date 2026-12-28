@@ -934,6 +934,21 @@ class CenterApi(QObject):
 
         return idle_uri(name)
 
+    @pyqtSlot(result=str)
+    def keyboardAccess(self) -> str:
+        """JSON on why the cat cannot follow the keyboard; {} when it can.
+
+        Checked here: this process inherits its groups from the bar.
+        """
+        from ...servicios.teclado.permiso import estado
+
+        return json.dumps(estado(), ensure_ascii=False)
+
+    @pyqtSlot(result=bool)
+    def grantKeyboardAccess(self) -> bool:
+        """Ask for the password to add the user to the input group."""
+        return bool((self._safe_request("settings.keyboard_access", {}) or {}).get("ok"))
+
     @pyqtSlot(str, result=str)
     def catScene(self, folder: str) -> str:
         """How the pieces of a cat's state move, read straight from its folder."""
