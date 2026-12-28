@@ -244,14 +244,21 @@ def test_barra_gato_baila_con_el_espectro():
         silencio()
         assert sway.property("angle") == 0
 
-        # El ajuste propio apagado, o el círculo de descargas: quieto.
-        for apagado in (estado(dance=False), estado(descargando=True)):
-            api._handle_push(Message(op="bar.state", payload=apagado))
-            QTest.qWait(50)
-            assert not cat.property("dance")
-            sonar(frames=6)
-            assert cat.property("danceAngle") == 0 and sway.property("angle") == 0
-            silencio()
+        # El círculo de descargas va a su lado: sigue bailando.
+        api._handle_push(Message(op="bar.state", payload=estado(descargando=True)))
+        QTest.qWait(50)
+        assert cat.property("dance")
+        sonar()
+        assert cat.property("danceAngle") != 0
+        silencio()
+
+        # El ajuste propio apagado: quieto.
+        api._handle_push(Message(op="bar.state", payload=estado(dance=False)))
+        QTest.qWait(50)
+        assert not cat.property("dance")
+        sonar(frames=6)
+        assert cat.property("danceAngle") == 0 and sway.property("angle") == 0
+        silencio()
     finally:
         for root in engine.rootObjects():
             root.setProperty("visible", False)

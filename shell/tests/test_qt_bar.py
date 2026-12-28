@@ -261,18 +261,12 @@ def test_qml_bar_loads_all_blocks_and_delivers_clicks_without_recreating_workspa
     x,y,w,h=anchors["power"]
     QTest.mouseClick(window,Qt.MouseButton.LeftButton,pos=QPoint(x+w//2,y+h//2))
     assert any(p.get("target")=="power" and p["kind"]=="click" for op,p in requests)
-    # Three quick clicks on the cat, and only three, start the system update.
+    # Every click on the cat is a caress, however many: nothing else.
     from PyQt6.QtCore import QObject,QPointF
     slot=window.findChild(QObject,"bar-cat-slot");spot=slot.mapToScene(QPointF(slot.property("width")/2,slot.property("height")/2)).toPoint()
-    updates=lambda: [p for _op,p in requests if p.get("target")=="cat"]
-    def cat_clicks(times):
-        for _ in range(times): QTest.mouseClick(window,Qt.MouseButton.LeftButton,pos=spot)
-    pets=lambda: [p for _op,p in requests if p.get("target")=="cat_pet"]
-    cat_clicks(2);QTest.qWait(600);cat_clicks(2)
-    assert len(pets())==2  # one per round of clicks
-    assert not updates()
-    cat_clicks(1)
-    assert len(updates())==1 and updates()[0]["kind"]=="click"
+    for _ in range(3): QTest.mouseClick(window,Qt.MouseButton.LeftButton,pos=spot)
+    assert len([p for _op,p in requests if p.get("target")=="cat_pet"])==3
+    assert not [p for _op,p in requests if p.get("target")=="cat"]
     # bar.live touches its own section; state and theme stay as they were.
     api=engine.singletonInstance("Jugoo.Center","CenterApi")
     changes=[];window.stateChanged.connect(lambda: changes.append("state"));window.colorChanged.connect(lambda *_: changes.append("color"))
@@ -316,10 +310,11 @@ def _cat_bar(bar, width, scales=None, **changes):
     def cat(**changes):
         state["cat"]=state["cat"]|changes
         api._handle_push(Message(op="bar.live",payload={"cat":state["cat"]}))
+    def push(section): api._handle_push(Message(op="bar.live",payload=section))
     def close():
         assert not [w for w in warnings if "not a wayland window" not in w],warnings
         window.hide();engine.deleteLater();app.processEvents()
-    return NS(window=window,stroll=window.findChild(QObject,"bar-cat-stroll"),cat=cat,requests=requests,close=close,wait=QTest.qWait,
+    return NS(window=window,stroll=window.findChild(QObject,"bar-cat-stroll"),cat=cat,push=push,requests=requests,close=close,wait=QTest.qWait,
               find=lambda name:window.findChild(QObject,name),QTest=QTest,QPoint=QPoint)
 
 
@@ -346,6 +341,43 @@ def test_the_cat_fits_in_its_four_places_without_touching_the_blocks(bar,width,s
         assert {"home":right<=first,"before":0<=first-right<=16,"after":0<=left-last<=16,"status":0<=blocks["sound"][0]-right<=16}[place]
     if width==1920:  # room to spare: the workspaces stay where they were
         assert len({round(x[0]) for x in strip.values()})==1
+    q.close()
+
+
+@pytest.mark.parametrize("width,scale",[(1920,1),(1366,1.3)])
+def test_the_download_ring_sits_beside_the_cat_and_goes_with_it(bar,width,scale):
+    from PyQt6.QtCore import QPointF
+    downloads={"active":True,"percent":40,"progress":0.4,"cuts":[],"waiting":False,"tooltip":"a"}
+    q=_cat_bar(bar,width,{"cat":scale},downloads=downloads);q.wait(900)
+    layer,ring,slot=q.find("jugoo-qt-bar-cat"),q.find("bar-download-ring"),q.find("bar-cat-slot")
+    assert q.find("bar-keyboard-cat").property("visible") and ring.property("opacity")==1
+    def beside():
+        end=layer.property("across")+layer.property("spare")+51*scale
+        start=layer.property("across")+ring.mapToScene(QPointF(0,0)).x()
+        assert 0<start-end<12 and ring.mapToScene(QPointF(ring.property("width"),0)).x()<=layer.width()
+        return start,start+ring.property("width")*scale
+    for place in ("home","before","after","status"):
+        q.stroll.setProperty("room",place);q.stroll.setProperty("place",place);q.wait(60)
+        start,end=beside();left=slot.mapToScene(QPointF(0,0)).x()
+        rects=[p for op,p in q.requests if op=="bar.event" and p["kind"]=="layout"][-1]["anchors"]
+        for key,r in rects.items():
+            a=r[0]-q.window.x()
+            assert end<=a+1 or left>=a+r[2]-1,(place,key,(left,end),r)
+    # Walking it stays at its side, and it does not paint the bar either.
+    q.stroll.setProperty("room","home");q.stroll.setProperty("place","home");q.wait(60)
+    q.find("bar-theme-surface").setProperty("still",True)
+    q.stroll.setProperty("target","status");q.cat(walk=4000);q.wait(1200)
+    painted=[];q.window.afterRendering.connect(lambda:painted.append(1))
+    before=beside()[0];q.wait(500);assert beside()[0]>before+20 and len(painted)<=1
+    q.wait(2700);q.cat(walk=0);q.wait(600)
+    # When everything finishes it leaves, and its room closes.
+    wide=q.stroll.property("berth")
+    q.push({"downloads":downloads|{"active":False}});q.wait(500)
+    assert not ring.property("visible") and wide>q.stroll.property("berth")==pytest.approx(51*scale+8)
+    # Without a cat it is there on its own.
+    q.cat(enabled=False);q.push({"downloads":downloads});q.wait(600)
+    assert layer.isVisible() and ring.property("visible") and not q.find("bar-keyboard-cat").property("visible")
+    assert layer.property("across")+ring.mapToScene(QPointF(0,0)).x()==pytest.approx(q.stroll.property("at"),abs=1)
     q.close()
 
 
@@ -441,23 +473,45 @@ def test_the_wait_between_walks_is_drawn_from_the_range(bar):
     q.close()
 
 
-def test_three_right_clicks_take_the_cat_for_a_walk(bar):
+def test_right_click_on_the_cat_opens_its_menu(bar):
     from PyQt6.QtCore import QPointF,Qt
-    q=_cat_bar(bar,1920);slot=q.find("bar-cat-slot")
-    middle=lambda: slot.mapToScene(QPointF(slot.property("width")/2,slot.property("height")/2)).toPoint()
-    def right(times):
-        for _ in range(times): q.QTest.mouseClick(q.window,Qt.MouseButton.RightButton,pos=middle())
-    sent=lambda kind: [p for op,p in q.requests if op=="bar.event" and p["kind"]==kind]
-    right(2);q.wait(560);right(1);q.wait(30)
-    assert not sent("walk")
-    q.wait(520);right(3);q.wait(30)
-    assert len(sent("walk"))==1 and not sent("click")  # neither a pet nor the update
-    q.stroll.setProperty("target","before");q.cat(walk=400);q.wait(100);right(3)
-    assert len(sent("walk"))==1  # already on its way
-    q.wait(400);q.cat(walk=0);q.wait(100)
+    q=_cat_bar(bar,1920);slot=q.find("bar-cat-slot");menu=q.find("jugoo-qt-cat-menu")
+    middle=lambda item: item.mapToScene(QPointF(item.property("width")/2,item.property("height")/2)).toPoint()
+    right=lambda: q.QTest.mouseClick(q.window,Qt.MouseButton.RightButton,pos=middle(slot))
+    def line(key):  # they hang from their item, not from the object tree
+        todo=[menu.contentItem()]
+        while todo:
+            item=todo.pop()
+            if item.objectName()=="cat-menu:"+key: return item
+            todo+=item.childItems()
+    pick=lambda key: q.QTest.mouseClick(menu,Qt.MouseButton.LeftButton,pos=middle(line(key)))
+    sent=lambda kind,target="cat": [p for op,p in q.requests if op=="bar.event" and p["kind"]==kind and p.get("target")==target]
+    assert not menu.isVisible()
+    right();q.wait(300)
+    assert menu.isVisible() and menu.property("opened") and not sent("walk") and not sent("click")
+    # Under the cat, small, and without the keyboard.
+    cat=q.stroll.property("at")+51/2
+    assert abs(menu.property("left")+menu.width()/2-cat)<=1 and menu.width()<150 and menu.height()<80
+    assert menu.flags()&Qt.WindowType.WindowDoesNotAcceptFocus
+    right();q.wait(250);assert not menu.isVisible()  # the same click puts it away
+    right();q.wait(300);pick("update");q.wait(250)
+    assert len(sent("click"))==1 and not menu.isVisible() and not sent("walk")
+    right();q.wait(300);pick("walk");q.wait(30)
+    assert len(sent("walk"))==1 and len(sent("click"))==1
+    # On its way there is no menu.
+    q.stroll.setProperty("target","before");q.cat(walk=400);q.wait(100);right();q.wait(30)
+    assert not menu.property("opened")
+    q.wait(400);q.cat(walk=0);q.wait(650)
+    # The mouse goes elsewhere: it leaves by itself, but not at once.
+    q.QTest.mouseMove(q.window,middle(slot));right();q.wait(300);assert menu.property("opened")
+    q.QTest.mouseMove(q.window,q.QPoint(1500,20));q.wait(200);assert menu.property("opened")
+    q.wait(450);assert not menu.property("opened")
+    # A caress puts it away too.
+    right();q.wait(60);q.QTest.mouseClick(q.window,Qt.MouseButton.LeftButton,pos=middle(slot))
+    assert not menu.property("opened") and len(sent("click","cat_pet"))==1
     # With the walks turned off it still goes, and stays where it went.
     q.cat(walk_minutes=0);q.wait(1100);assert q.stroll.property("place")=="home"
-    right(3);q.wait(30);assert len(sent("walk"))==2
+    right();q.wait(300);pick("walk");q.wait(30);assert len(sent("walk"))==2
     q.stroll.setProperty("target","after");q.cat(walk=400);q.wait(500);q.cat(walk=0);q.wait(700)
     assert q.stroll.property("place")=="after" and not q.stroll.property("moving")
     q.close()

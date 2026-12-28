@@ -453,7 +453,7 @@ Window {
         pose: () => win.live.cat.walk_pose || 0
         minutes: catSlot.catEnabled ? win.live.cat.walk_minutes || 0 : 0
         minutesMax: catSlot.catEnabled ? win.live.cat.walk_minutes_max || 0 : 0
-        free: win.visible && win.onDuty && !catSlot.ringOn && catSlot.clicks === 0
+        free: win.visible && win.onDuty && !catMenu.opened
         spots: ({
             home: left.x + left.width + 8,
             before: workspaceViewport.x + workspacesBox.x - 8 - catBox.width,
@@ -462,75 +462,74 @@ Window {
         })
         onAsked: distance => win.send("walk", "cat", 1, null, {distance: distance})
     }
-    // The cat turns into the download ring while something downloads or
-    // updates, and back when everything finishes.
+    // The cat's place. While something downloads or updates it is wider: the
+    // download ring sits at the cat's right and goes with it everywhere.
     ScaledWidget {
         id: catBox
         bar: win; factor: win.factor("cat"); anchors.verticalCenter: parent.verticalCenter
         x: stroll.x
+        width: (catSlot.width + catSlot.ringRoom) * factor
         Item {
             id: catSlot
             objectName: "bar-cat-slot"
             readonly property bool catEnabled: !!win.live.cat && !!win.live.cat.enabled
-            readonly property bool ringOn: !!win.live.downloads && !!win.live.downloads.active && !stroll.walking
+            readonly property bool ringOn: !!win.live.downloads && !!win.live.downloads.active
+            // The neighbours step aside for the ring, and come back after it.
+            readonly property real ringX: catEnabled ? width + 6 : 0
+            property real ringRoom: ringOn ? ringX - width + ringSpot.width : 0
+            Behavior on ringRoom { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutCubic } }
             visible: catEnabled || ringOn
-            width: visible ? 51 : 0
+            width: catEnabled ? 51 : 0
             // The whole bar, whatever its size: the cat stands on the lower edge.
             height: win.height / catBox.factor
-            // Un clic: caricia. Tres seguidos: actualizar el sistema en una terminal.
-            property int clicks: 0
-            Timer { id: catClicks; interval: 500; onTriggered: catSlot.clicks = 0 }
+            // Left: a caress. Right: what else it can do.
             TapHandler {
                 id: catTap
                 enabled: !stroll.walking
-                onTapped: {
-                    if (catSlot.clicks === 0 && !catSlot.ringOn) win.send("click", "cat_pet", 1, null, {})
-                    catSlot.clicks += 1
-                    catClicks.restart()
-                    if (catSlot.clicks < 3) return
-                    catClicks.stop(); catSlot.clicks = 0
-                    win.send("click", "cat", 1, null, {})
-                }
+                onTapped: { catMenu.close(); win.send("click", "cat_pet", 1, null, {}) }
             }
-            // Tres seguidos con el derecho: sale a pasear ya.
-            property int calls: 0
-            Timer { id: catCalls; interval: 500; onTriggered: catSlot.calls = 0 }
             TapHandler {
                 acceptedButtons: Qt.RightButton
                 enabled: !stroll.walking
-                onTapped: {
-                    catSlot.calls += 1
-                    catCalls.restart()
-                    if (catSlot.calls < 3) return
-                    catCalls.stop(); catSlot.calls = 0
-                    stroll.call()
-                }
+                onTapped: catMenu.toggle()
             }
-            DownloadRing {
-                id: downloadRing
-                objectName: "bar-download-ring"
+            HoverHandler { id: catHover }
+            // The ring is drawn with the cat, on a surface the mouse goes
+            // through: this is where it is pointed at.
+            Item {
+                id: ringSpot
+                objectName: "bar-download-spot"
+                x: catSlot.ringX
                 width: height; height: Math.min(42, catSlot.height - 2)
-                anchors.centerIn: parent
-                visible: opacity > 0 && !entrance.active
-                active: catSlot.ringOn
-                still: win.away
-                progress: win.live.downloads ? win.live.downloads.progress || 0 : 0
-                cuts: win.live.downloads ? win.live.downloads.cuts || [] : []
-                waiting: !!win.live.downloads && !!win.live.downloads.waiting
-                percent: win.live.downloads ? win.live.downloads.percent : null
-                tooltip: win.live.downloads ? win.live.downloads.tooltip || "" : ""
-                opacity: catSlot.ringOn ? 1 : 0
-                scale: catSlot.ringOn ? 1 : 0.35
-                rotation: catSlot.ringOn ? 0 : -120
-                Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
-                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutBack } }
-                Behavior on rotation { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(360); easing.type: Easing.OutCubic } }
+                anchors.verticalCenter: parent.verticalCenter
+                HoverHandler { id: ringHover; enabled: catSlot.ringOn && !stroll.walking }
+                ToolTip {
+                    // Beside it: the cat's surface would cover it here.
+                    x: ringSpot.width + 6; y: (ringSpot.height - height) / 2
+                    visible: ringHover.hovered && text !== ""
+                    text: win.live.downloads ? win.live.downloads.tooltip || "" : ""
+                }
             }
         }
     }
+    CatMenu {
+        id: catMenu
+        center: stroll.at + catSlot.width * catBox.factor / 2
+        below: win.topOffset + win.height
+        held: catHover.hovered
+        allowed: win.visible && win.onDuty && catSlot.catEnabled && !stroll.walking && !stroll.moving
+        options: [
+            {key: "walk", icon: "jugoo-paw-symbolic", label: "Pasear"},
+            {key: "update", icon: "view-refresh-symbolic", label: "Actualizar"}
+        ]
+        onChosen: key => {
+            if (key === "walk") stroll.call()
+            else if (key === "update") win.send("click", "cat", 1, null, {})
+        }
+    }
     // The cat lives on its own small surface over the bar: whatever it does, the
-    // bar is not painted again. Its place in the bar, the clicks and the download
-    // ring stay in `catBox`. A child surface would make Hyprland repaint the
+    // bar is not painted again; the same goes for the download ring at its side.
+    // Their place in the bar, the clicks and the hover stay in `catBox`. A child surface would make Hyprland repaint the
     // whole screen, so it is a layer; the name is one that Hyprland does not animate.
     Window {
         id: catLayer
@@ -541,10 +540,11 @@ Window {
         flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
         // After the bar, or it would be under it.
         property bool ready: false
-        visible: win.visible && ready && catSlot.catEnabled
+        visible: win.visible && ready && (catSlot.catEnabled || ringShown)
+        readonly property bool ringShown: downloadRing.opacity > 0
         // Room at both sides: dancing, the cat leans out of its place.
         readonly property int spare: Math.ceil((keyboardCat.swing + 2) * catBox.factor)
-        width: Math.ceil(catHolder.width * catBox.factor) + 2 * spare; height: win.height
+        width: Math.ceil((ringShown ? catSlot.ringX + downloadRing.width : catHolder.width) * catBox.factor) + 2 * spare; height: win.height
         readonly property int across: Math.round(stroll.at) - spare
         LayerShell.Window.screen: CenterApi.barScreen
         LayerShell.Window.scope: "shell-qt-stage"
@@ -573,7 +573,7 @@ Window {
                 id: keyboardCat
                 objectName: "bar-keyboard-cat"
                 anchors.fill: parent
-                visible: catSlot.catEnabled && opacity > 0
+                visible: catSlot.catEnabled
                 typing: !!win.live.cat && !!win.live.cat.typing
                 mirrored: stroll.walking && stroll.leftward && !!win.live.cat.walk_turned
                 floor: win.live.cat && win.live.cat.floor > 0 ? win.live.cat.floor : 207 / 299
@@ -591,11 +591,36 @@ Window {
                 // setting, so it does not follow the interface animations.
                 levels: win.spectrum ? (win.spectrum.visible ? win.spectrum.bars : win.spectrum.levels) || [] : []
                 beat: win.spectrum && win.spectrum.beat || []
-                dance: catSlot.catEnabled && !catSlot.ringOn && !stroll.walking && !!win.live.cat.dance
-                opacity: catSlot.ringOn ? 0 : 1
-                scale: catSlot.ringOn ? 0.35 : catTap.pressed ? 0.88 : 1
-                Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
+                dance: catSlot.catEnabled && !stroll.walking && !!win.live.cat.dance
+                scale: catTap.pressed ? 0.88 : 1
                 Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.InOutBack } }
+            }
+        }
+        Item {
+            objectName: "bar-download-holder"
+            x: catLayer.spare + catSlot.ringX * catBox.factor
+            height: catSlot.height
+            transformOrigin: Item.TopLeft
+            scale: catBox.factor
+            visible: !entrance.active
+            DownloadRing {
+                id: downloadRing
+                objectName: "bar-download-ring"
+                width: ringSpot.width; height: ringSpot.height
+                anchors.verticalCenter: parent.verticalCenter
+                visible: opacity > 0
+                active: catSlot.ringOn
+                still: win.away
+                progress: win.live.downloads ? win.live.downloads.progress || 0 : 0
+                cuts: win.live.downloads ? win.live.downloads.cuts || [] : []
+                waiting: !!win.live.downloads && !!win.live.downloads.waiting
+                percent: win.live.downloads ? win.live.downloads.percent : null
+                opacity: catSlot.ringOn ? 1 : 0
+                scale: catSlot.ringOn ? 1 : 0.35
+                rotation: catSlot.ringOn ? 0 : -120
+                Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(260); easing.type: Easing.InOutCubic } }
+                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutBack } }
+                Behavior on rotation { enabled: Theme.animations; NumberAnimation { duration: Theme.duration(360); easing.type: Easing.OutCubic } }
             }
         }
     }

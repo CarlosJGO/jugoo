@@ -1,5 +1,5 @@
 #!/bin/sh
-# Actualiza el sistema dentro de una terminal (tres clics en el gato de la barra).
+# Actualiza el sistema dentro de una terminal («Actualizar» en el menú del gato de la barra).
 # Orden: tu función `act` → yay → pacman → apt.
 #
 # `act` solo cuenta como función o alias de tu shell: también es el nombre de un

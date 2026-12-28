@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import theme 1.0
 
 // Barra circular de descargas: UNA sola barra que avanza desde arriba en
@@ -13,7 +12,6 @@ Item {
     property bool waiting: false
     property bool still: false         // nadie la ve: sin latido
     property var percent: null
-    property string tooltip: ""
     property real thickness: 5
     // Mientras se desvanece al terminar se queda como estaba (lleno).
     property bool active: true
@@ -160,8 +158,4 @@ Item {
         font.pixelSize: value >= 100 ? 10 : 11
         font.bold: true
     }
-
-    HoverHandler { id: hover }
-    ToolTip.visible: hover.hovered && root.tooltip !== ""
-    ToolTip.text: root.tooltip
 }

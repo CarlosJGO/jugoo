@@ -1,4 +1,4 @@
-"""Tres clics en el gato: qué orden se ejecuta y en qué terminal. Nunca actualiza de verdad."""
+"""«Actualizar» en el menú del gato: qué orden se ejecuta y en qué terminal. Nunca actualiza de verdad."""
 import os
 import pty
 import shutil

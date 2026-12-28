@@ -320,7 +320,7 @@ def test_servicio_emite_solo_si_cambia():
 
 def test_barra_cambia_gato_por_circulo():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PyQt6.QtCore import QObject, QUrl
+    from PyQt6.QtCore import QObject, QPointF, QUrl
     from PyQt6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
     from PyQt6.QtTest import QTest
 
@@ -360,15 +360,17 @@ def test_barra_cambia_gato_por_circulo():
         api._handle_push(Message(op="bar.state", payload=base | {"downloads": downloads}))
         QTest.qWait(1500)
         assert ring.property("visible") and ring.property("opacity") == pytest.approx(1)
-        assert not cat.property("visible")
+        # Al lado del gato, que sigue en su sitio, y en su misma capa.
+        assert cat.property("visible") and cat.property("opacity") == 1 and cat.property("scale") == 1
+        assert ring.window() is cat.window()
+        fin = cat.mapToScene(QPointF(cat.property("width"), 0)).x()
+        inicio = ring.mapToScene(QPointF(0, 0)).x()
+        assert 0 < inicio - fin < 12
+        assert inicio + ring.property("width") <= ring.window().width()
         percent = window.findChild(QObject, "download-ring-percent")
         assert percent.property("text") == "58%"
         if os.environ.get("JUGOO_GUARDAR_ANILLO"):
-            from PyQt6.QtCore import QPointF
-
-            punto = ring.mapToScene(QPointF(0, 0))
-            window.grabWindow().copy(int(punto.x()) - 60, 0, 130, 55).scaled(390, 165).save(
-                os.environ["JUGOO_GUARDAR_ANILLO"])
+            ring.window().grabWindow().save(os.environ["JUGOO_GUARDAR_ANILLO"])
     finally:
         for root in engine.rootObjects():
             root.setProperty("visible", False)
