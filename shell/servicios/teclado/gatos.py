@@ -49,7 +49,8 @@ CAMINAR = "caminar"
 BAILAR = "bailar"
 # No es un estado: las capas de ``teclear`` del gato que las tiene.
 PATAS = "patas"
-AJUSTES = "ajustes.json"  # opcional, dentro de ``patas``: {"inclina": grados, "recorre": veces}
+# Opcional. En ``patas``: {"inclina": grados, "recorre": veces}; en ``saludar``: {"cae": sí o no}.
+AJUSTES = "ajustes.json"
 CAPAS = ("cuerpo", "frenesi", "izquierda", "derecha", "palma-izquierda", "palma-derecha")
 # Tampoco es un estado: los que van por piezas (``CatRig.qml``), en vez de por cuadros.
 FLUIDO = "fluido"
@@ -78,6 +79,9 @@ class Gato:
     recorre: float = 1.0  # cuánto suben sus patas, respecto a lo normal
     # Estado -> (carpeta de sus piezas, ms que dura una vuelta).
     fluidos: dict[str, tuple[Path, int]] = field(default_factory=dict)
+    # Al armarse la barra cae en su sitio, ya saludando. Si no, su saludo es la
+    # entrada (sale de una trampilla, de una estrella…) y empieza donde está.
+    cae: bool = True
 
     def tiene(self, estado: str) -> bool:
         return bool(self.estados.get(estado))
@@ -195,6 +199,14 @@ def _ajustes(patas: Path) -> tuple[float, float]:
     return lee("inclina", Gato.inclina, 20.0), lee("recorre", Gato.recorre, 2.0)
 
 
+def _cae(carpeta: Path, saludo: int) -> bool:
+    """Un saludo largo (se ve una sola vez) cuenta su propia entrada, salvo que diga otra cosa."""
+    try:
+        return bool(json.loads((carpeta / SALUDAR / AJUSTES).read_text())["cae"])
+    except (OSError, ValueError, TypeError, KeyError):
+        return saludo < 8
+
+
 def _fluidos(carpeta: Path, estados: dict) -> dict[str, tuple[Path, int]]:
     """Los estados por piezas; uno roto o sin sus cuadros se queda como si no lo hubiera."""
     fluidos = {}
@@ -233,7 +245,8 @@ def cargar_gato(carpeta: Path) -> Gato:
              for estado, lista in estados.items() for cuadro in lista]
     por_capas = TECLEAR in estados and all((patas / f"{capa}.svg").is_file() for capa in CAPAS)
     return Gato(carpeta, estados, suelo, max((alto for alto in altos if alto), default=1.0),
-                patas if por_capas else None, *_ajustes(patas), _fluidos(carpeta, estados))
+                patas if por_capas else None, *_ajustes(patas), _fluidos(carpeta, estados),
+                _cae(carpeta, len(estados.get(SALUDAR, ()))))
 
 
 def cat_label(name: str) -> str:

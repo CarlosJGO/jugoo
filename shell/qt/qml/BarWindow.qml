@@ -76,12 +76,13 @@ Window {
             pieces: [
                 {item: radialBox, style: "hit"}, {item: cronoBox, style: "fade"}, {item: mediaBox, style: "fromRight"},
                 {item: workspacesBox, style: "fade"}, {item: dateBox, style: "flip"},
-                {item: catHolder, style: "drop"}, {item: statusBox, style: "rise"},
+                {item: catHolder, style: win.catArrival}, {item: statusBox, style: "rise"},
                 {item: trayBox, style: "fromLeft"}, {item: statsBox, style: "stretch"},
                 {item: settingsBox, style: "roll"},
                 // Waits for the gear to stop, to be the last blow.
                 {item: powerBox, style: "stamp", wait: 420}
             ]
+            onArriving: item => { if (item === catHolder) CenterApi.barCue("cat_arrives") }
             onFinished: { entrance.active = false; win.scheduleLayout() }
         }
     }
@@ -92,7 +93,16 @@ Window {
     property bool covered: false
     readonly property bool away: covered && !retractSlide.running
     // Hidden behind a fullscreen window there is nobody to see it.
-    function enter() { entrance.active = visible && state.animations === true && !(state.retract > 0) }
+    function enter() {
+        var enters = visible && state.animations === true && !(state.retract > 0)
+        if (enters) {
+            catArrival = state.cat && state.cat.falls === false ? "appear" : "drop"
+            CenterApi.barCue("entrance")
+        }
+        entrance.active = enters
+    }
+    // Fixed when the entrance starts: a cat whose greeting is an entrance does not fall.
+    property string catArrival: "drop"
     property var buttons: [radial, sound, network, bluetooth, tasks, clock, settings, power]
 
     function itemRect(item) {

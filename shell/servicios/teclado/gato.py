@@ -179,6 +179,12 @@ class GatoTeclado:
     def saludar(self) -> None:
         self._disparar(SALUDAR)
 
+    def esperar_entrada(self) -> None:
+        """La barra se está armando y él aún no se ve: espera ya en el primer
+        cuadro del saludo, que empieza con ``saludar`` cuando le toca llegar."""
+        if self._activo and self.animador.preparar(SALUDAR, _ahora()):
+            self.actualizar()
+
     def pasear(self, distancia: float) -> bool:
         """La barra lo lleva a otro sitio, a ``distancia`` px."""
         if not self._activo or self.animador.quieto or not self.animador.viajar(distancia, _ahora()):

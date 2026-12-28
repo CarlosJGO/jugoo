@@ -16,6 +16,7 @@ def mueve(d, f):                        # deforma los puntos y no el trazo: el c
 def trazo(d, w=9): return P(d, 'none', K, w)
 
 class Blanco(Gato):
+    cae = True                          # el saludo empieza con algo entero, que puede caer con la barra
     movido = {'pensar': dict(fino=4)}
     def reposo(self): return self.gato()
     inclina, recorre = 1.2, .6          # tan ancho que, si se ladea más, se despega; y las patas le salen del cuerpo

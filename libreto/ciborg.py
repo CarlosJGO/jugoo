@@ -28,6 +28,7 @@ def humo(x, y, s=1): return G(f'translate({x} {y}) scale({s})', capas(['M-16 0 h
 def chispa(x, y, s=1, g=0): return G(f'translate({x} {y}) rotate({g}) scale({s})', P('M-6 -26 L14 -26 L4 -6 L20 -6 L-12 28 L-3 4 L-18 4 Z', '#FFE45A', K, 7))
 
 class Ciborg(Gato):
+    cae = True                          # el saludo empieza con algo entero, que puede caer con la barra
     defs, marco, cx, borde, color1, color2, alza = DEFS, O.marco, 172, K, '#FFC24D', CIAN, 30
     movido = {'pensar': dict(fino=4), 'caminar': dict(fino=4)}
     def reposo(self): return self.gato()

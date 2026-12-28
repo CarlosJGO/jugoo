@@ -10,6 +10,7 @@ Item {
     property real barHeight: 0      // known before the window gets its size
     property real lift: barHeight      // how far above its place the bar is
     property int pending: pieces.length
+    signal arriving(Item item)
     signal finished()
 
     anchors.fill: parent
@@ -36,6 +37,7 @@ Item {
             style: modelData.style
             delay: 640 + index * 170 + (modelData.wait || 0)
             barWidth: root.width; barHeight: root.barHeight
+            onArriving: root.arriving(target)
             onArrived: if (--root.pending === 0) thud.start()
         }
     }

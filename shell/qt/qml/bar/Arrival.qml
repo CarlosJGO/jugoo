@@ -10,10 +10,12 @@ Item {
     property int delay: 0
     property real barWidth: 0
     property real barHeight: 0
+    signal arriving()              // its turn: from now on it can be seen
     signal arrived()
 
     readonly property var styles: ({
         fade:      {ms: 650, easing: Easing.InOutQuad},
+        appear:    {ms: 1, easing: Easing.Linear},     // it brings its own entrance
         drop:      {ms: 750, easing: Easing.OutBounce},
         rise:      {ms: 520, easing: Easing.OutBack},
         hit:       {ms: 800, easing: Easing.Linear},
@@ -79,6 +81,7 @@ Item {
     SequentialAnimation {
         id: motion
         PauseAnimation { duration: Theme.duration(root.delay) }
+        ScriptAction { script: root.arriving() }
         ParallelAnimation {
             NumberAnimation {
                 target: root; property: "t"; from: 0; to: 1
@@ -88,7 +91,7 @@ Item {
             }
             NumberAnimation {
                 target: root.target; property: "opacity"; from: 0; to: 1
-                duration: Theme.duration(root.style === "fade" ? 650 : root.style === "stamp" ? 200 : 90)
+                duration: Theme.duration(root.style === "fade" ? 650 : root.style === "stamp" ? 200 : root.style === "appear" ? 1 : 90)
             }
         }
         ScriptAction { script: { root.restore(); root.arrived() } }

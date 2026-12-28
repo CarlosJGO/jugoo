@@ -372,6 +372,17 @@ class CenterApi(QObject):
             return
         self._safe_request("bar.event", payload)
 
+    @pyqtSlot(str)
+    def barCue(self, kind):
+        """Something just happened in the bar's entrance. It never waits for the
+        host, busy starting up: the animation would freeze. If it gets lost, the
+        layout sent at the end makes up for it."""
+        if self._connected:
+            try:
+                self._client.notify("bar.event", {"kind": kind})
+            except OSError:
+                pass
+
     @pyqtSlot(str, int)
     def panelResize(self, view, height):
         if not self._visible or self._view != view or view not in {"network", "bluetooth", "power", "tasks", "weather"}:

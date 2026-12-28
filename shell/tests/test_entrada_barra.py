@@ -5,11 +5,11 @@ from unittest.mock import Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
-from PyQt6.QtCore import QObject, QUrl
+from PyQt6.QtCore import QObject, QPointF, QUrl
 from PyQt6.QtQml import QQmlApplicationEngine, QQmlProperty, qmlRegisterSingletonInstance
 from PyQt6.QtTest import QTest
 
-from shell.qt.bridge.protocol import Message
+from shell.qt.bridge.protocol import Message, encode_message
 from shell.qt.runtime.api import CenterApi
 from shell.tests.qt_support import gui_application
 from shell.tests.test_qt_bar import bar  # noqa: F401  (fixture)
@@ -122,10 +122,62 @@ def test_sin_animaciones_o_tapada_aparece_entera(barra, cambios):
     assert all(b.opacity() == 1 for b in _bloques(win))
 
 
-def test_el_gato_saluda_cuando_ya_esta_en_su_sitio(bar):  # noqa: F811
+@pytest.mark.parametrize("cae", [True, False])
+def test_el_gato_empieza_a_saludar_al_llegar_su_turno(barra, cae):
+    win, api = barra
+    gato = win.findChild(QObject, "bar-cat-holder")
+    avisos = []
+
+    def avisa(op, datos):
+        encode_message(Message(op=op, payload=datos))  # el protocolo lo deja pasar
+        avisos.append((datos["kind"], gato.opacity()))
+
+    api._client.notify = avisa
+    _publicar(api, cat=dict(ESTADO["cat"], falls=cae))
+    assert [a[0] for a in avisos] == ["entrance"] and gato.opacity() == 0
+    api._handle_push(Message(op="bar.live", payload={"cat": dict(ESTADO["cat"], falls=not cae)}))  # otro gato a medias
+    alturas = []
+    for _ in range(250):
+        QTest.qWait(10)
+        if len(avisos) > 1:
+            alturas.append(gato.mapToItem(gato.parentItem(), QPointF(0, 0)).y())
+            if len(alturas) > 15:
+                break
+    assert [a[0] for a in avisos] == ["entrance", "cat_arrives"]
+    assert avisos[1][1] == 0  # nadie lo ha visto todavía
+    assert win.findChild(QObject, "bar-entrance").property("active")  # y a la barra le faltan piezas
+    assert gato.opacity() == 1
+    assert (min(alturas) < -10) is cae  # o cae, o ya está en su sitio
+
+
+def test_el_gato_saluda_una_vez_por_entrada(bar):  # noqa: F811
     aviso = dict(kind="layout", monitor="eDP-1", geometry=[0, 0, 1366, 52], anchors={})
+    gato = bar.shell.keyboard_cat
+    bar.handle(dict(kind="entrance"))
+    gato.esperar_entrada.assert_called_once()
     bar.handle(dict(aviso, entering=True))
-    bar.shell.keyboard_cat.saludar.assert_not_called()
+    gato.saludar.assert_not_called()
+    bar.handle(dict(kind="cat_arrives"))
+    gato.saludar.assert_called_once()
+    bar.handle(dict(aviso, entering=True))
     bar.handle(dict(aviso, entering=False))
+    gato.saludar.assert_called_once()
+    # Si la barra se va antes de que llegue, saluda al volver: no se queda esperando.
+    bar.handle(dict(kind="entrance"))
     bar.handle(dict(aviso, entering=False))
+    assert gato.saludar.call_count == 2
+
+
+def test_un_aviso_que_se_pierde_no_corta_la_conexion(barra):
+    _win, api = barra
+    api._client.notify = Mock(side_effect=ConnectionError("not connected"))
+    api.barCue("entrance")
+    api._client.notify.assert_called_once()
+    assert api._connected and not api._reconnect.isActive()
+
+
+def test_sin_entrada_saluda_en_cuanto_hay_barra(bar):  # noqa: F811
+    aviso = dict(kind="layout", monitor="eDP-1", geometry=[0, 0, 1366, 52], anchors={}, entering=False)
+    bar.handle(aviso)
+    bar.handle(aviso)
     bar.shell.keyboard_cat.saludar.assert_called_once()

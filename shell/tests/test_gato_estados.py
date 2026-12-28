@@ -268,6 +268,33 @@ def test_one_shot_states_repeat_whole_rounds_until_their_minimum(completo):
     assert _ver(a, a.duracion(SALUDAR))[0].startswith("idle/")
 
 
+def test_it_waits_at_the_door_on_the_first_frame_of_its_greeting(completo, simple):
+    a = Animador(completo)
+    assert a.preparar(SALUDAR, 0)
+    a.tecla(10)  # out of sight: not even a key takes it out of there
+    assert _ver(a, 10) == ("saludar/1", None) and _ver(a, 60_000) == ("saludar/1", None)
+    assert a.disparar(SALUDAR, 60_000)
+    assert _ver(a, 60_000) == ("saludar/1", 280) and _ver(a, 60_280)[0] == "saludar/2"
+    # A cat that cannot greet does not wait, nor one that takes its place.
+    assert not Animador(simple).preparar(SALUDAR, 0)
+    a.cancelar()
+    a.olvidar_teclas()
+    a.preparar(SALUDAR, 70_000)
+    a.cambiar_gato(simple)
+    assert _ver(a, 70_000)[0] == "idle/1"
+
+
+def test_only_the_cats_whose_greeting_is_not_an_entrance_fall_with_the_bar(tmp_path):
+    caen = {n for n in available_cats() if cargar_gato(cat_dir(n)).cae}
+    assert {"alien_svg", "blanco", "ciborg_svg", "diego", "kira", "luchador_svg", "pollito"} <= caen
+    assert not {"cthulhu", "isaac", "morado", "serafin"} & caen
+    assert cargar_gato(_crear(tmp_path / "corto", idle=1, saludar=4)).cae
+    largo = _crear(tmp_path / "largo", idle=1, saludar=8)
+    assert not cargar_gato(largo).cae
+    (largo / "saludar" / "ajustes.json").write_text('{"cae": true}')
+    assert cargar_gato(largo).cae
+
+
 def test_goodbye_stays_on_its_last_frame_and_gives_up_in_the_end(completo):
     a = Animador(completo)
     a.disparar(DESPEDIR, 0)

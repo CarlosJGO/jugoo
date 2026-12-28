@@ -38,6 +38,7 @@ Item {
             // Called back while it was leaving: it goes on from there.
             last = Date.now()
             if (!shown) { clock = followsBeat ? beatClock(last) : 0; weight = easeMs > 0 ? 0 : 1 }
+            wander()
             pose(phase(), weight)
             shown = nodes.length > 0
         } else if (easeMs === 0) shown = false
@@ -47,8 +48,29 @@ Item {
 
     function phase() { return (clock % lapMs + lapMs) % lapMs / lapMs }
     function beatClock(nowMs) { return (nowMs - beat[0]) / beat[1] / beats % 1 * lapMs }
+    // The pieces with `azar` ([x, y], how far they go) look somewhere else on
+    // every lap: jumps at random, each one on its own, and home at both ends.
+    function wander() {
+        for (var i = 0; i < nodes.length; ++i) {
+            var d = nodes[i].data
+            if (!d.azar) continue
+            var many = Math.max(12, Math.round(lapMs / 60)), xs = [0], ys = [0], x = 0, y = 0
+            while (xs.length < many - 5) {
+                for (var hold = 3 + Math.floor(Math.random() * 14); hold > 0 && xs.length < many - 5; --hold) { xs.push(x); ys.push(y) }
+                // Far enough from where it looks now, or it would not be seen.
+                do {
+                    var a = Math.random() * 2 * Math.PI, far = 0.6 + 0.4 * Math.random()
+                    var nx = Math.cos(a) * far * d.azar[0], ny = Math.sin(a) * far * d.azar[1]
+                } while (Math.hypot((nx - x) / d.azar[0], (ny - y) / d.azar[1]) < 0.7)
+                xs.push((x + nx) / 2); ys.push((y + ny) / 2)
+                x = nx; y = ny
+            }
+            xs.push(x / 2, 0, 0); ys.push(y / 2, 0, 0)
+            d.x = xs; d.y = ys
+        }
+    }
     function step(nowMs) {
-        var ms = Math.max(0, Math.min(200, nowMs - last))
+        var ms = Math.max(0, Math.min(200, nowMs - last)), before = clock
         last = nowMs
         if (followsBeat) {
             // At the pace of the music, gliding to its beat. Two beats are a whole
@@ -58,6 +80,7 @@ Item {
             var gap = ((beatClock(nowMs) - clock) % swing + swing) % swing
             clock += (gap > swing / 2 ? gap - swing : gap) * 0.25
         } else clock += ms
+        if (Math.floor(before / lapMs) !== Math.floor(clock / lapMs)) wander()
         if (easeMs > 0) weight = Math.max(0, Math.min(1, weight + (running ? ms : -ms) / easeMs))
         if (!running && weight === 0) { shown = false; return }
         pose(phase(), weight)

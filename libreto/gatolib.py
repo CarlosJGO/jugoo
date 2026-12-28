@@ -97,11 +97,24 @@ class Pieza:
     Cada propiedad es un número o una función de ``f``, que va de 0 a 1 en una vuelta: ``x`` e ``y`` lo desplazan,
     ``giro`` (grados), ``sx`` y ``sy`` (escala) son alrededor de ``eje``, y ``ve`` es la opacidad. Con ``corta``, ``ve``
     pasa de golpe en vez de fundirse (ojos y bocas). ``quieta``: si sale en ``idle/1`` (1) o es algo que aparece (0).
-    También vale una lista con las muestras ya hechas. ``reposo``: {propiedad: valor} en ``idle/1``, si no es el dibujo tal cual."""
-    def __init__(self, dibujo='', *hijos, eje=(180, 207), quieta=1, corta=False, reposo=None, **mov):
+    También vale una lista con las muestras ya hechas. ``reposo``: {propiedad: valor} en ``idle/1``, si no es el dibujo tal cual.
+    ``azar``: (x, y), hasta dónde se va de su sitio, a saltos y cada vez a un lado distinto (lo sortea la barra)."""
+    def __init__(self, dibujo='', *hijos, eje=(180, 207), quieta=1, corta=False, reposo=None, azar=None, **mov):
         assert not mov.keys()-{'x', 'y', 'giro', 'sx', 'sy', 've'}, mov
-        self.dibujo, self.hijos, self.eje, self.quieta, self.corta, self.reposo, self.mov = dibujo, hijos, eje, quieta, corta, reposo, mov
+        self.dibujo, self.hijos, self.eje, self.quieta, self.corta, self.reposo, self.azar, self.mov = dibujo, hijos, eje, quieta, corta, reposo, azar, mov
 def grupo(*hijos, **mov): return Pieza('', *hijos, **mov)
+def foto(piezas, f, azar=()):
+    """Las piezas en el momento ``f``, como un dibujo: los cuadros de un estado hecho a mano. ``azar``: adónde mira cada pieza que va por libre, de -1 a 1."""
+    sitios = iter(azar)
+    def una(p):
+        v = lambda k, d=0: p.mov[k](f) if callable(p.mov.get(k)) else p.mov.get(k, d)
+        x, y, ve = v('x'), v('y'), v('ve', 1); a, b = p.eje
+        if p.azar: m, n = next(sitios, (0, 0)); x += m*p.azar[0]; y += n*p.azar[1]
+        d = p.dibujo+''.join(una(h) for h in p.hijos if h)
+        if ve < (.5 if p.corta else .03): return ''
+        d = G(f'translate({x+a:.1f} {y+b:.1f}) rotate({v("giro"):.1f}) scale({v("sx", 1):.3f} {v("sy", 1):.3f}) translate({-a:g} {-b:g})', d)
+        return d if p.corta or ve > .97 else f'<g opacity="{ve:.2f}">{d}</g>'
+    return ''.join(una(p) for p in piezas if p)
 def onda(f, vueltas=1, fase=0): return math.sin(math.tau*(f*vueltas+fase))
 def suave(t): t = max(0, min(1, t)); return t*t*(3-2*t)
 def tramo(*puntos):
@@ -148,6 +161,7 @@ def escena(gato, piezas, ms, pasos, suave=0, golpes=0):
         if p.hijos: r['hijos'] = [nodo(h) for h in p.hijos if h]
         if not p.quieta: r['quieta'] = 0
         if p.corta: r['corta'] = 1
+        if p.azar: r['azar'] = [round(v*escala, 2) for v in p.azar]; r['x'] = r['y'] = 0
         for k, v in p.mov.items():
             m = escala if k in 'xy' else 1; assert not isinstance(v, list) or len(v) == pasos+1; v = [round(q*m, 3) for q in (v if isinstance(v, list) else [v(i/pasos) for i in range(pasos+1)])] if callable(v) or isinstance(v, list) else round(v*m, 3)
             r[k] = v[0] if isinstance(v, list) and len(set(v)) == 1 else v
@@ -236,6 +250,7 @@ class Gato:
     borde, color1, color2 = '#0E1430', '#FFE07A', '#7FF0FF'
     alza = 86                           # cuánto sube la palma sobre la pata apoyada
     inclina = 3.5                       # grados que se ladea el cuerpo hacia la pata que golpea
+    cae = None                          # al armarse la barra: True cae ya saludando, False su saludo es la entrada; None: cae si el saludo tiene menos de 8 cuadros
     recorre = 1                         # cuánto suben las patas al teclear, respecto a lo normal
 
     def cola(self, v): return ''                                    # v de -1 a 1: hacia dónde va
@@ -323,6 +338,9 @@ class Gato:
             for f in d.glob('*.svg'):                               # cuadros que sobran de otra versión
                 if f.stem.isdecimal() and int(f.stem) > max(cuadros): f.unlink()
             for i, s in cuadros.items(): (d/f'{i}.svg').write_text(s)
+            if e == 'saludar':
+                if self.cae is None: (d/'ajustes.json').unlink(missing_ok=True)
+                else: (d/'ajustes.json').write_text(json.dumps({'cae': self.cae})+'\n')
     @classmethod
     def principal(cls):
         if len(sys.argv) < 2: sys.exit(f'uso: python3 {sys.argv[0]} <carpeta de salida> [estado…]')

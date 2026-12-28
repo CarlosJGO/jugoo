@@ -93,6 +93,7 @@ class Animador:
         self._tecleo_hasta: float = -1
         self._puntual = ""
         self._puntual_desde = 0
+        self._en_puerta = False  # espera en su primer cuadro a que lo disparen
         self._viaje = 0  # ms que dura el paseo por la barra en curso
 
     def cambiar_gato(self, gato: Gato) -> None:
@@ -142,7 +143,14 @@ class Animador:
         if actual == estado and self._piezas(estado):
             return True  # por piezas acaba lo que está contando: empezar otra vez sería un salto
         self._puntual, self._puntual_desde, self._viaje = estado, ahora, 0
+        self._en_puerta = False
         return True
+
+    def preparar(self, estado: str, ahora: int) -> bool:
+        """Se queda en el primer cuadro de un estado de una vez hasta que lo
+        disparen: así, quien aún no se ve no enseña antes el reposo."""
+        self._en_puerta = self.disparar(estado, ahora)
+        return self._en_puerta
 
     def viajar(self, distancia: float, ahora: int) -> int:
         """Camina ``distancia`` px por la barra: vueltas enteras, para no acabar
@@ -181,6 +189,7 @@ class Animador:
         """Corta el saludo, la despedida, la caricia o el paseo en curso."""
         self._puntual = ""
         self._viaje = 0
+        self._en_puerta = False
 
     def duracion(self, estado: str) -> int:
         """Lo que tarda en verse entero un estado de una vez."""
@@ -201,9 +210,8 @@ class Animador:
     def _puntual_vigente(self, ahora: int) -> str:
         if self._puntual:
             fin = DESPEDIDA_HASTA if self._puntual == DESPEDIR else self._viaje or self.duracion(self._puntual)
-            if not self.gato.tiene(self._puntual) or ahora - self._puntual_desde >= fin:
-                self._puntual = ""
-                self._viaje = 0
+            if not self.gato.tiene(self._puntual) or not self._en_puerta and ahora - self._puntual_desde >= fin:
+                self.cancelar()
         return self._puntual
 
     def _elegir(self, ahora: int) -> str:
@@ -237,6 +245,8 @@ class Animador:
             return lista[0 if self.gato.patas else (self._teclas - 1) % len(lista)], espera
         ritmo = RITMOS[estado]
         if estado in UNA_VEZ:
+            if self._en_puerta:
+                return lista[0], None
             pasado = ahora - self._puntual_desde
             if estado == DESPEDIR and pasado >= self.duracion(estado):
                 return lista[-1], DESPEDIDA_HASTA - pasado

@@ -204,6 +204,7 @@ def principal(origen, carpeta):
         for i, clave in enumerate(claves.split(), 1):
             if (estado, i) == ('idle', 1): svg(cuadro(videos, clave, REPOSO), carpeta/'idle/1.svg'); continue
             cuadro(videos, clave, REPOSO if estado == 'teclear' else ALTO).save(carpeta/estado/f'{i}.png', optimize=True)
+    (carpeta/'saludar/ajustes.json').write_text('{"cae": true}\n')       # el huevo cae entero
     patas(videos['N'], carpeta/'patas')
     zarpa(carpeta)
 

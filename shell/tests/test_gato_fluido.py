@@ -142,6 +142,23 @@ def test_the_dance_follows_the_beat_of_the_music(gato):
     assert not rig.property("followsBeat") and 0 < pasar(500) < .1
 
 
+def test_a_loose_eye_looks_somewhere_else_every_lap(gato):
+    rig = gato.findChild(QObject, "keyboard-cat-rig")
+    ojo = {"svg": "1.svg", "caja": [0, 0, 10, 10], "azar": [15, 14], "x": 0, "y": 0}
+    rig.setProperty("scene", json.dumps({"ms": 7000, "suave": 0, "piezas": [ojo, ojo]}))
+    QQmlEngine.setObjectOwnership(rig, QQmlEngine.ObjectOwnership.CppOwnership)
+    motor = QQmlEngine.contextForObject(rig).engine()
+    lee = motor.evaluate("(function(r) { r.wander(); return r.nodes.map(n => [n.data.x, n.data.y]) })")
+    vistas = []
+    for _ in range(20):
+        for xs, ys in lee.call([motor.newQObject(rig)]).toVariant():
+            assert len(xs) == len(ys) > 50 and xs[0] == ys[0] == xs[-1] == ys[-1] == 0
+            assert max(map(abs, xs)) <= 15 and max(map(abs, ys)) <= 14
+            assert max((x / 15) ** 2 + (y / 14) ** 2 for x, y in zip(xs, ys)) > .3  # far enough to be seen
+            vistas.append((tuple(xs), tuple(ys)))
+    assert len(set(vistas)) == len(vistas)  # neither eye repeats itself, nor copies the other
+
+
 def test_a_piece_rests_where_it_says_and_hides_what_it_carries(gato):
     rig = gato.findChild(QObject, "keyboard-cat-rig")
     caja = [0, 0, 10, 10]

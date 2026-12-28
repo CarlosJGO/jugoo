@@ -247,7 +247,7 @@ class QtBarHost:
         cat = self.shell.keyboard_cat
         shortest, longest = cat.minutos_paseo or (0, 0)
         return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat.tecleando, "dance": self._cat_dances(),
-                "floor": cat.gato.suelo, "tall": cat.gato.alto, "source": cat.cuadro.as_uri() if cat.cuadro else "",
+                "falls": cat.gato.cae, "floor": cat.gato.suelo, "tall": cat.gato.alto, "source": cat.cuadro.as_uri() if cat.cuadro else "",
                 "layers": cat.gato.patas.as_uri() if cat.gato.patas else "", "lean": cat.gato.inclina, "reach": cat.gato.recorre,
                 "rig": cat.fluido[0].as_uri() if cat.fluido else "", "rig_ms": cat.fluido[1] if cat.fluido else 0,
                 "paw": zarpa(cat.gato.carpeta), "walk": cat.viaje, "walk_pose": cat.pose, "walk_turned": cat.girado,
@@ -477,11 +477,22 @@ class QtBarHost:
             first, self.ready = not self.ready, True
             if first:
                 self._greeted = False
-            # While the bar puts itself together the cat is not there yet.
+            # While the bar puts itself together the cat greets when it arrives
+            # ("cat_arrives"); this is for a bar that comes out whole.
             if not self._greeted and not payload.get("entering"):
                 self._greeted = True
                 self.shell.keyboard_cat.saludar()
             return {"ok": True}
+        if kind == "entrance":
+            # Out of sight until its turn: it waits on the first frame of its
+            # greeting, so that the resting pose never shows before it.
+            self._greeted = False
+            self.shell.keyboard_cat.esperar_entrada()
+            return None  # nobody waits for an answer
+        if kind == "cat_arrives":
+            self._greeted = True
+            self.shell.keyboard_cat.saludar()
+            return None
         if kind == "walk":
             return {"ok": self.shell.keyboard_cat.pasear(payload["distance"])}
         key = str(payload.get("target", ""))

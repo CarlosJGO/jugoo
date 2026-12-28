@@ -104,6 +104,8 @@ Clic derecho en la hora la abre y la cierra (el izquierdo sigue siendo el calend
 
 Al aparecer (inicio de sesión o reinicio) la barra cae vacía y sus bloques llegan uno a uno. El orden y el estilo de cada bloque están en la lista `pieces` de [`BarWindow.qml`](../../shell/qt/qml/BarWindow.qml); los estilos (`hit`, `fromRight`, `fade`, `flip`, `drop`, `rise`, `fromLeft`, `stretch`, `roll`, `stamp`), en [`bar/Arrival.qml`](../../shell/qt/qml/bar/Arrival.qml). Un `Loader` la carga solo mientras dura. Con las animaciones apagadas, o detrás de una ventana a pantalla completa, la barra sale entera.
 
+El gato llega saludando. Al empezar, la barra avisa (`entrance`) y él espera, sin verse, en el primer cuadro del saludo (`Animador.preparar`); cuando le toca, `cat_arrives` lo pone en marcha. Si su saludo ya es una entrada (`Gato.cae` es falso) usa el estilo `appear` en vez de `drop`. Los dos avisos van con `CenterApi.barCue`, que no espera al host para no congelar la caída.
+
 ## Dónde localizar cada popup
 
 | Popup | Widget | Controller o dueño |
