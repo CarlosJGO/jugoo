@@ -69,9 +69,6 @@ uwsm                                      | uwsm
 # Programas que usan los atajos de Hyprland (~/.config/hypr/config/binds)
 kitty brightnessctl hyprpicker            | kitty brightnessctl hyprpicker
 
-# Vista general de ventanas (Super+Tab) — solo AUR
-quickshell-overview-git (yay/paru)        | —
-
 # IA local (recordatorios, resumen, pregunta rápida): llama.cpp con 'llama-cli'
 # y un modelo .gguf en ${XDG_DATA_HOME:-~/.local/share}/jugoo/models/ (configurable en Ajustes).
 llama.cpp (AUR)                           | llama.cpp

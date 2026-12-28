@@ -111,7 +111,6 @@ if [ "$DISTRO" = arch ]; then
     OPT_uwsm=(uwsm)
     OPT_steam=(python-pipx git)
     OPT_binds=(kitty brightnessctl hyprpicker)
-    AUR_OPTIONAL=(quickshell-overview-git)
 else
     REQUIRED=(
         hyprland hyprlock hypridle hyprpaper hyprpolkitagent polkitd pkexec
@@ -134,7 +133,6 @@ else
     OPT_uwsm=(uwsm)
     OPT_steam=(pipx git)
     OPT_binds=(kitty brightnessctl hyprpicker)
-    AUR_OPTIONAL=()
 fi
 
 declare -A GROUP_LABEL=(
@@ -282,13 +280,6 @@ if ASK_ANSWER=$([ "$WITH_OPTIONAL" = 1 ] && echo S) ask "¿Instalar dependencias
         fi
         if [[ " ${SELECTED_GROUPS[*]} " = *" musica "* ]]; then
             install_rustica || fail "No se pudo instalar Rustica."
-        fi
-    fi
-    if [ "${#AUR_OPTIONAL[@]}" -gt 0 ]; then
-        aur=""
-        for helper in paru yay; do command -v "$helper" >/dev/null 2>&1 && { aur=$helper; break; }; done
-        if [ -n "$aur" ] && [ "$ASSUME_YES" = 0 ] && ask "  · AUR: vista general de ventanas (${AUR_OPTIONAL[*]})?" N; then
-            run "$aur" -S --needed "${AUR_OPTIONAL[@]}" || fail "No se pudo instalar desde AUR."
         fi
     fi
 else
