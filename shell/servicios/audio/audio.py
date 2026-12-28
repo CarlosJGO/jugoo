@@ -42,6 +42,17 @@ def is_audio_event(line: str) -> bool:
     facility = line.partition(" on ")[2].split(" ", 1)[0].strip()
     return facility in _AUDIO_FACILITIES
 
+
+def parent_pid(pid: int) -> int:
+    """The process that started ``pid``; 0 if it is gone."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as file:
+            # The name goes in brackets and may contain anything, brackets too.
+            return int(file.read().rpartition(")")[2].split()[1])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
 # Codec / chip nicks that do not identify the listening device for humans.
 _CODEC_LABEL = re.compile(
     r"^(?:ALC|CMI|USB)\d+\b|^HD-Audio\b|\bALC\d+\s+(?:Analog|Digital)\b",
@@ -742,7 +753,7 @@ class AudioService:
 
         candidates: list[Window] = []
         if pid is not None:
-            candidates = [win for win in self._hyprland_windows if win.pid == pid]
+            candidates = self._windows_of_process(pid)
 
         if not candidates:
             candidates = [
@@ -778,6 +789,20 @@ class AudioService:
             workspace_id=selected.workspace_id,
             window_address=selected.address,
         )
+
+    def _windows_of_process(self, pid: int) -> list[Window]:
+        """Windows of the process, or of the closest one above it that has any.
+
+        Chrome, Electron and web apps play from a child process, and by name they are not
+        found either: the window is «YouTube» and the stream «Google Chrome».
+        """
+        for _ in range(16):
+            if pid <= 1:
+                break
+            if windows := [win for win in self._hyprland_windows if win.pid == pid]:
+                return windows
+            pid = parent_pid(pid)
+        return []
 
     @staticmethod
     def _volume_from_item(item: dict[str, Any]) -> float:

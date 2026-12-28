@@ -422,3 +422,34 @@ def test_window_changes_remap_streams_without_asking_pactl(monkeypatch):
     emit()
     assert where() == []
     assert len(queries) == 4
+
+
+def _stream_of(windows, parents, **properties):
+    service = AudioService(EventBus())
+    service._hyprland_windows = windows
+    item = {"index": 5, "corked": False, "mute": False,
+            "properties": {"application.name": "Google Chrome", "media.name": "Playback", **properties}}
+    with mock.patch("shell.servicios.audio.audio.parent_pid", side_effect=lambda pid: parents.get(pid, 0)):
+        return service._parse_stream_item(item, stream_kind="playback", device_by_id={}, device_key="sink")
+
+
+def test_chrome_plays_from_a_child_of_the_process_with_the_window() -> None:
+    # With YouTube open its window no longer matches by name either.
+    chrome = Window("0x1", "google-chrome", "Canción - YouTube - Google Chrome", -1337, "YouTube", "youtube", pid=100)
+    terminal = Window("0x2", "kitty", "kitty", 1, "Kitty", "kitty", pid=50)
+    windows = (terminal, chrome)
+    stream = _stream_of(windows, {300: 200, 200: 100, 100: 50}, **{"application.process.id": "300"})
+    assert stream is not None and (stream.window_address, stream.workspace_id) == ("0x1", -1337)
+    # Nothing above it has a window: by name, as before, or nowhere.
+    assert _stream_of(windows, {300: 1}, **{"application.process.id": "300"}) is None
+    named = _stream_of(windows, {300: 1}, **{"application.process.id": "300", "application.name": "kitty"})
+    assert named is not None and named.window_address == "0x2"
+
+
+def test_parent_pid_reads_the_real_process() -> None:
+    import os
+
+    from shell.servicios.audio.audio import parent_pid
+
+    assert parent_pid(os.getpid()) == os.getppid()
+    assert parent_pid(2**31 - 2) == 0
