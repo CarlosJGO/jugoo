@@ -52,17 +52,21 @@ def test_local_icon_priority_and_no_art_fallback(tmp_path):
 def test_manual_game_override_marks_before_moving_and_is_idempotent():
     result = subprocess.run(['lua','-'], input='''
 local calls = {}
-local w = { address = "0x123", mapped = true, tags = {} }
+local w = { address = "0x123", mapped = true, tags = {}, fullscreen = 0, floating = false,
+            size = { x = 640, y = 700 }, monitor = { width = 1366, height = 768, scale = 1 } }
+local later
 local function dispatcher(kind)
     return function(args) return {kind = kind, args = args} end
 end
 hl = {
     get_active_window = function() return w end,
+    get_window = function() return w end,
+    timer = function(run) later = run end,
     dispatch = function(call) table.insert(calls, call) end,
     window_rule = function() end,
     dsp = { window = {} },
 }
-for _, kind in ipairs({"tag", "set_prop", "move", "fullscreen_state"}) do
+for _, kind in ipairs({"tag", "set_prop", "move", "float", "resize", "center", "fullscreen_state"}) do
     hl.dsp.window[kind] = dispatcher(kind)
 end
 local module = dofile("packaging/hyprland/jugoo_gaming.lua")
@@ -71,11 +75,19 @@ module.mark_active()
 assert(calls[1].kind == "tag" and calls[1].args.tag == "+jugoo-game")
 assert(calls[4].kind == "move" and calls[4].args.workspace == "name:gaming")
 assert(calls[4].args.follow == true)
-assert(calls[5].args.internal == 2 and calls[5].args.client == 2)
+-- Tiled: it floats and is offered the whole screen, never forced to fullscreen.
+assert(calls[5].kind == "float" and calls[6].kind == "resize" and calls[6].args.x == 1366)
+assert(calls[7].kind == "center" and #calls == 7)
+w.floating = true
+later();assert(#calls == 8 and calls[8].kind == "center")  -- it went back to its own size
+w.size = { x = 1366, y = 768 }
+later();assert(#calls == 9 and calls[9].kind == "fullscreen_state")  -- it took the screen
+assert(calls[9].args.internal == 2 and calls[9].args.client == 0)
+w.fullscreen = 2
 w.tags = {"other", "jugoo-game"};assert(module.is_game(w))
 w.tags = "other, jugoo-game*";assert(module.is_game(w))
-module.mark_active();assert(calls[6].args.tag == "+jugoo-game")
-w = nil;module.mark_active();assert(#calls == 10)
+module.mark_active();assert(calls[10].args.tag == "+jugoo-game")
+w = nil;module.mark_active();assert(#calls == 13)
 ''', text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
 
