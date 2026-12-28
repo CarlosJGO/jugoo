@@ -220,6 +220,7 @@ El bloque de la izquierda (ventana activa y música) solo se alarga mientras sue
 - Clic en un sol: ir a ese espacio. Clic en un planeta: ir a esa ventana.
 - Arrastra un planeta a otro sol y la ventana pasa a ese espacio; la vista sigue abierta.
 - Las órbitas se paran en el sistema bajo el puntero, para poder agarrar sus planetas. Al señalar uno sale su nombre y su título.
+- De fondo flotan tres gatos distintos, elegidos al azar, tecleando solos sobre su nebulosa. Cuando uno se sale de la pantalla, entra otro. Los vetados no salen.
 - Esc, o SUPER+Tab otra vez: salir.
 
 El sol con más planetas ocupa más sitio, y sus planetas encogen para que quepan todos los soles. Las órbitas se reparten solas; para fijar cuántas ventanas comparten cada una: **Configuración → Barra → Workspaces → Planetas por órbita**.

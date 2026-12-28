@@ -156,6 +156,7 @@ def test_opens_once_and_the_same_key_closes_it(host):
     validate_message(host.sent[0])
     estado = host.sent[0]["payload"]
     assert estado["screen"] == "eDP-1" and len(estado["suns"]) == 6 and len(host.files()) == 1
+    assert len(estado["cats"]) >= 3 and {"layers", "lean", "reach"} == set(estado["cats"][0])
     host.view.toggle()
     assert not host.view.visible and host.sent[-1]["payload"]["visible"] is False and not host.files()
 
@@ -285,9 +286,9 @@ def ventana():
         cielo = orbita.cielo(_espacios(*cuantas), pantalla.width(), pantalla.height())
         api.orbitChanged.emit(json.dumps({"session": session, "visible": True, **cielo, **extra}))
 
-    def abrir(*cuantas, session=1):
+    def abrir(*cuantas, session=1, **extra):
         from shell.tests.qt_support import esperar
-        enviar(*cuantas, session=session, screen="x", image="")
+        enviar(*cuantas, session=session, screen="x", image="", **extra)
         assert esperar(lambda: window.property("settled"))
         QTest.qWait(300)
 
@@ -414,3 +415,88 @@ def test_a_click_does_not_wait_for_the_big_bang(ventana):
     assert not ventana.window.property("settled")
     QTest.mouseClick(ventana.window, Qt.MouseButton.LeftButton, pos=_en(ventana.find("sun:2")))
     assert ventana.requests == [("orbit.event", {"session": 1, "kind": "workspace", "id": 2})]
+
+
+# ---- los gatos del fondo
+
+def _gatos(ventana):
+    return [h for h in _todos(ventana.window.contentItem()) if h.objectName().startswith("orbit-cat-")]
+
+
+def _pasar(ventana, segundos):
+    """Adelanta el fondo sin esperar, dejando que se carguen los que llegan."""
+    from PyQt6.QtCore import QMetaObject, Q_ARG
+    from shell.tests.qt_support import esperar
+    for _ in range(round(segundos / 0.25)):
+        QMetaObject.invokeMethod(ventana.find("orbit-cats"), "step", Q_ARG("QVariant", 0.25))
+        assert esperar(lambda: all(g.property("ready") for g in _gatos(ventana)))
+
+
+def test_the_cats_that_can_type_and_are_not_vetoed(monkeypatch):
+    from shell.servicios.teclado import gatos
+    todos = gatos.tecleadores()
+    assert len(todos) == len(gatos.available_cats()) == len({g["layers"] for g in todos})
+    monkeypatch.setattr(gatos, "_vetados", lambda: frozenset({gatos.cat_label("morado")}))
+    assert {g["layers"] for g in todos} - {g["layers"] for g in gatos.tecleadores()} == {
+        (gatos.cats_root() / "morado" / "patas").as_uri()}
+
+
+def test_there_are_always_three_different_cats(ventana):
+    from shell.servicios.teclado.gatos import tecleadores
+    ventana.open(2, cats=tecleadores())
+    ancho, alto = ventana.window.width(), ventana.window.height()
+    assert all(0 < g.x() < ancho and 0 < g.y() < alto for g in _gatos(ventana))     # nacen a la vista
+    vistos, relevos = set(), 0
+    antes = [g.property("named") for g in _gatos(ventana)]
+    for _ in range(90):
+        _pasar(ventana, 2)
+        ahora = [g.property("named") for g in _gatos(ventana)]
+        assert len(ahora) == len(set(ahora)) == 3
+        relevos += sum(a != b for a, b in zip(antes, ahora))
+        vistos.update(ahora)
+        antes = ahora
+    assert relevos >= 6 and len(vistos) > 5
+
+
+def test_a_cat_that_leaves_is_soon_another_one_in_view(ventana):
+    from shell.servicios.teclado.gatos import tecleadores
+    ventana.open(1, cats=tecleadores())
+    ancho, alto = ventana.window.width(), ventana.window.height()
+    gato = _gatos(ventana)[0]
+    quien = gato.property("named")
+    gato.setProperty("toX", -2 * gato.property("beyond")); gato.setProperty("dirX", -1.0); gato.setProperty("dirY", 0.0)
+    _pasar(ventana, 0.25)
+    assert gato.property("named") != quien
+    assert not (0 < gato.x() < ancho and 0 < gato.y() < alto)       # entra desde fuera
+    _pasar(ventana, 1.5)
+    assert 0 < gato.x() < ancho and 0 < gato.y() < alto
+
+
+def test_the_cats_type_without_anybody_touching_the_keyboard(ventana):
+    from PyQt6.QtTest import QTest
+    from shell.servicios.teclado.gatos import tecleadores
+    ventana.open(1, cats=tecleadores())
+    patas = [next(h for h in _todos(g) if h.property("leftUp") is not None) for g in _gatos(ventana)]
+    alturas = [[(QTest.qWait(30), p.property("leftUp"), p.property("rightUp"))[1:] for _ in range(50)] for p in patas]
+    for de_uno in alturas:
+        for lado in zip(*de_uno):
+            assert min(lado) < 0.3 and max(lado) > 0.7
+
+
+@pytest.mark.parametrize("cuantos", [0, 1, 2, 3])
+def test_with_few_cats_none_is_repeated(ventana, cuantos):
+    from shell.servicios.teclado.gatos import tecleadores
+    ventana.open(1, cats=tecleadores()[:cuantos])
+    _pasar(ventana, 60)
+    assert len({g.property("named") for g in _gatos(ventana)}) == len(_gatos(ventana)) == cuantos
+
+
+def test_the_cats_go_with_the_view(ventana):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+    from shell.servicios.teclado.gatos import tecleadores
+    from shell.tests.qt_support import esperar
+    ventana.open(1, cats=tecleadores())
+    QTest.keyClick(ventana.window, Qt.Key.Key_Escape)
+    assert esperar(lambda: not ventana.window.isVisible())
+    assert esperar(lambda: not _gatos(ventana))

@@ -12,6 +12,10 @@ Item {
     property bool resting: false
     property real drawnSize: 51
     property real reach: 1  // short paws rise less
+    // Outside the bar (the orbits) they are bigger and must not stop a frame.
+    property int imageSize: 102
+    property bool asynchronous: false
+    readonly property bool loaded: body.status === Image.Ready
     // On screen, from the first key until both paws are back on the floor.
     property bool shown: false
 
@@ -132,7 +136,8 @@ Item {
 
     component Layer: Image {
         width: root.drawnSize; height: root.drawnSize
-        sourceSize.width: 102; sourceSize.height: 102
+        sourceSize.width: root.imageSize; sourceSize.height: root.imageSize
+        asynchronous: root.asynchronous
         fillMode: Image.PreserveAspectFit
     }
     component Paw: Item {

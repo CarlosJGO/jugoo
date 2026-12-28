@@ -1,7 +1,7 @@
 """Los dibujos de la vista de órbitas: ``image://astro/<cuál>?ink=<color>``.
 
 ``sun`` y ``glow`` (su corona), ``flash`` (un resplandor sin rayos), ``shade`` (la cara de noche de un planeta, con la
-luz a la izquierda) y ``stars`` (el cielo). Se pintan una vez, al tamaño pedido:
+luz a la izquierda), ``stars`` (el cielo) y ``nebula`` (un remolino de gas). Se pintan una vez, al tamaño pedido:
 luego solo se mueven y se estiran.
 """
 
@@ -101,7 +101,40 @@ def _stars(painter: QPainter, w: float, h: float, ink: QColor) -> None:
         painter.drawEllipse(QPointF(dice.uniform(0, w), dice.uniform(0, h)), size, size)
 
 
-_DRAW = {"sun": _sun, "glow": _glow, "flash": _flash, "shade": _shade, "stars": _stars}
+def _nebula(painter: QPainter, w: float, h: float, ink: QColor) -> None:
+    """Brazos de bocanadas en espiral: al girar parece que el gas se retuerce."""
+    middle, radius = QPointF(w / 2, h / 2), min(w, h) / 2
+    dice = random.Random(11)
+    painter.setPen(Qt.PenStyle.NoPen)
+
+    def puff(where: QPointF, size: float, tone: QColor, alpha: float) -> None:
+        size = min(size, radius - math.hypot(where.x() - middle.x(), where.y() - middle.y()))
+        if size <= 0:
+            return
+        soft = QRadialGradient(where, size)
+        soft.setColorAt(0, _alpha(tone, alpha))
+        soft.setColorAt(0.5, _alpha(tone, alpha * 0.45))
+        soft.setColorAt(1, _alpha(tone, 0))
+        painter.setBrush(soft)
+        painter.drawEllipse(where, size, size)
+
+    core = QRadialGradient(middle, radius * 0.92)     # denso: tiene que tapar lo que hay detrás
+    for place, alpha in ((0, 0.97), (0.5, 0.88), (0.75, 0.4), (1, 0)):
+        core.setColorAt(place, _alpha(_mix(ink, QColor("black"), 0.3), alpha))
+    painter.setBrush(core)
+    painter.drawEllipse(middle, radius * 0.92, radius * 0.92)
+    arms, steps = 3, 26
+    for step in range(steps):
+        part = step / steps
+        for arm in range(arms):
+            angle = math.tau * arm / arms + part * 4.4 + dice.uniform(-0.12, 0.12)
+            far = radius * (0.08 + 0.72 * part)
+            where = QPointF(middle.x() + math.cos(angle) * far, middle.y() + math.sin(angle) * far)
+            tone = _mix(ink, QColor("white"), 0.62 * (1 - part) * dice.uniform(0.5, 1))
+            puff(where, radius * (0.24 - 0.08 * part) * dice.uniform(0.8, 1.2), tone, 0.5 * (1 - part * 0.6))
+
+
+_DRAW = {"sun": _sun, "glow": _glow, "flash": _flash, "shade": _shade, "stars": _stars, "nebula": _nebula}
 
 
 class Astros(QQuickImageProvider):

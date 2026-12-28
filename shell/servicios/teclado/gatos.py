@@ -249,6 +249,14 @@ def cargar_gato(carpeta: Path) -> Gato:
                 _cae(carpeta, len(estados.get(SALUDAR, ()))))
 
 
+def tecleadores() -> list[dict[str, object]]:
+    """Los gatos que saben teclear por capas, como los pide ``CatPaws.qml``."""
+    carpetas = [cats_root() / nombre / PATAS for nombre in available_cats()]
+    return [{"layers": patas.as_uri(), "lean": inclina, "reach": recorre} for patas in carpetas
+            if all((patas / f"{capa}.svg").is_file() for capa in CAPAS)
+            for inclina, recorre in [_ajustes(patas)]]
+
+
 def cat_label(name: str) -> str:
     words = name.replace("-", " ").replace("_", " ").split()
     if len(words) > 1 and words[-1].lower() == "svg":

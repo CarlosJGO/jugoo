@@ -3,6 +3,7 @@ import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
 import theme 1.0
 import "components"
+import "orbit"
 
 // The workspaces as suns and their windows as planets. It opens with a big bang:
 // a point bursts and throws the suns to their places, and each one its planets.
@@ -94,6 +95,7 @@ Window {
         target = CenterApi.screenNamed(next.screen)
         backdrop.source = next.image || ""
         sync(next)
+        cats.start(next.cats)
         choosing = true
         visible = true
         hand.forceActiveFocus()
@@ -130,7 +132,7 @@ Window {
         choosing = false; settled = false
         visible = false
         over = null; held = null; lure = null
-        worlds.clear(); sky.clear()
+        worlds.clear(); sky.clear(); cats.clear()
         backdrop.source = ""
         night = 0; bang = 0; flare = 0
         spark.size = 0; shock.reach = 0
@@ -179,6 +181,7 @@ Window {
         onTriggered: {
             var passed = Math.min(0.05, frameTime)
             if (win.choosing) hand.look()       // the sky moves under a still pointer too
+            cats.step(passed)
             for (var i = 0; i < stars.count; i++) {
                 var star = stars.itemAt(i)
                 // Time stops in the system one is looking at, so its planets can be caught.
@@ -238,6 +241,14 @@ Window {
             border.color: Qt.tint(Theme.c("primary"), "#90ffffff")
             opacity: 0.75 * (1 - reach)
             visible: reach > 0 && reach < 1
+        }
+
+        DriftingCats {
+            id: cats
+            objectName: "orbit-cats"
+            width: win.width; height: win.height    // known before it is shown
+            bang: win.bang
+            awake: win.choosing
         }
 
         Repeater {

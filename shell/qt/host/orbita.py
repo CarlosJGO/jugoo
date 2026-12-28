@@ -25,6 +25,7 @@ from ...servicios.escritorio.hyprland import (
     WORKSPACE_REQUESTED,
 )
 from ...servicios.pantalla import captura
+from ...servicios.teclado.gatos import tecleadores
 from ...ui.orbita_layout import repartir
 from ...ui.workspace_accents import accent_key_for_workspace, resolve_accent_color, workspace_presentation
 from ..bridge.protocol import Message
@@ -155,6 +156,7 @@ class QtOrbita:
         def work():
             screen = pantalla()
             image = self._backdrop(session) if screen else ""
+            cats = tecleadores() if screen else []
 
             def finish():
                 self._opening = False
@@ -165,7 +167,7 @@ class QtOrbita:
                 self._screen, self._visible = screen, True
                 self._workspace = self._hyprland.active_workspace_id
                 self._last = self._sky()
-                self._send(visible=True, screen=screen["name"], image=image, **self._last)
+                self._send(visible=True, screen=screen["name"], image=image, cats=cats, **self._last)
                 return False
             self._host._dispatch_main(finish)
         self._run(work)
