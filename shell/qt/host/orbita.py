@@ -97,6 +97,7 @@ class QtOrbita:
         self._screen: dict[str, Any] = {}
         self._workspace = 0         # el que estaba a la vista al abrir
         self._last: dict[str, Any] = {}
+        self._dancing = False       # los gatos del fondo
         self._clean()
         for event in (WORKSPACE_CHANGED, WINDOW_OPENED, WINDOW_CLOSED, ACTIVE_WINDOW_CHANGED):
             event_bus.subscribe(event, self._changed)
@@ -116,6 +117,12 @@ class QtOrbita:
             self._visible = False
             self._send(visible=False)
             self._clean()
+
+    def dance(self, dancing: bool) -> None:
+        """Lo dice la barra, que ya mira si suena música para su gato."""
+        if self._visible and dancing != self._dancing:
+            self._dancing = dancing
+            self._send(visible=True, dance=dancing, **self._last)
 
     def reset(self) -> None:
         """La interfaz acaba de conectarse: lo que enseñaba ya no está."""
@@ -167,7 +174,11 @@ class QtOrbita:
                 self._screen, self._visible = screen, True
                 self._workspace = self._hyprland.active_workspace_id
                 self._last = self._sky()
-                self._send(visible=True, screen=screen["name"], image=image, cats=cats, **self._last)
+                bar = getattr(self._host, "bar", None)
+                self._dancing = bar is not None and bar.music_for_cats()
+                self._send(visible=True, screen=screen["name"], image=image, cats=cats, dance=self._dancing, **self._last)
+                if self._dancing:
+                    bar.changed()   # que pida ya el pulso de la música
                 return False
             self._host._dispatch_main(finish)
         self._run(work)

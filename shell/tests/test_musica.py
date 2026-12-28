@@ -86,13 +86,15 @@ def barra():
                audio_service=mock.Mock(snapshot=SILENCIO))
     shell.hyprland.monitor_has_fullscreen.return_value = False
     host = NS(shell=shell, monitor_name="eDP-1", _music_until=0.0)
-    return NS(shell=shell, baila=lambda: QtBarHost._cat_dances(host))
+    host.music_for_cats = lambda: QtBarHost.music_for_cats(host)
+    return NS(shell=shell, orbitas=host.music_for_cats, baila=lambda: QtBarHost._cat_dances(host))
 
 
 def test_baila_con_musica_y_no_en_pantalla_completa(barra, monkeypatch):
     assert barra.baila()
     barra.shell.hyprland.monitor_has_fullscreen.return_value = True
     assert not barra.baila()
+    assert barra.orbitas()  # las órbitas van por encima: ahí sí se les ve
     barra.shell.hyprland.monitor_has_fullscreen.assert_called_with("eDP-1")
     barra.shell.hyprland.monitor_has_fullscreen.return_value = False
     barra.shell.media_service.snapshot = _media()

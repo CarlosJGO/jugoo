@@ -8,6 +8,12 @@ Item {
     property var all: []
     property real bang: 1               // they are thrown with the suns
     property bool awake: false
+    property bool music: false
+    property var levels: []             // bar.spectrum
+    property var beat: []
+    property int joined: 0              // they start one after another: loading a dance takes a while
+    onMusicChanged: joined = 0
+    Timer { interval: 110; repeat: true; running: cats.music && cats.joined < cats.count; onTriggered: cats.joined++ }
     readonly property int count: Math.min(3, all.length)
 
     function start(list) {
@@ -87,14 +93,18 @@ Item {
             property real pace: 20
             property real near: 1       // the far ones are smaller and slower
             property real rush: 0
-            readonly property real beyond: size * 0.95
+            readonly property real beyond: size * near * 0.95
             objectName: "orbit-cat-" + index
             awake: cats.awake
-            size: Math.round(Math.min(cats.width, cats.height) * 0.17 * near)
+            music: cats.music && index < cats.joined
+            levels: cats.levels
+            beat: cats.beat
+            // The same for all: another size would be to load the cat again.
+            size: Math.round(Math.min(cats.width, cats.height) * 0.17)
             z: near
             x: cats.width / 2 + (toX - cats.width / 2) * cats.bang
-            y: cats.height / 2 + (toY - cats.height / 2) * cats.bang + Math.sin(time * 0.8 + phase) * size * 0.06
-            scale: 0.1 + 0.9 * cats.bang
+            y: cats.height / 2 + (toY - cats.height / 2) * cats.bang + Math.sin(time * 0.8 + phase) * size * near * 0.06
+            scale: near * (0.1 + 0.9 * cats.bang)
         }
     }
 }

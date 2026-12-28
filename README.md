@@ -220,7 +220,7 @@ El bloque de la izquierda (ventana activa y música) solo se alarga mientras sue
 - Clic en un sol: ir a ese espacio. Clic en un planeta: ir a esa ventana.
 - Arrastra un planeta a otro sol y la ventana pasa a ese espacio; la vista sigue abierta.
 - Las órbitas se paran en el sistema bajo el puntero, para poder agarrar sus planetas. Al señalar uno sale su nombre y su título.
-- De fondo flotan tres gatos distintos, elegidos al azar, tecleando solos sobre su nebulosa. Cuando uno se sale de la pantalla, entra otro. Los vetados no salen.
+- De fondo flotan tres gatos distintos, elegidos al azar, tecleando solos sobre su nebulosa; si suena música, bailan a su ritmo, como la mascota de la barra. Cuando uno se sale de la pantalla, entra otro. Los vetados no salen.
 - Esc, o SUPER+Tab otra vez: salir.
 
 El sol con más planetas ocupa más sitio, y sus planetas encogen para que quepan todos los soles. Las órbitas se reparten solas; para fijar cuántas ventanas comparten cada una: **Configuración → Barra → Workspaces → Planetas por órbita**.
@@ -229,7 +229,7 @@ El sol con más planetas ocupa más sitio, y sus planetas encogen para que quepa
 
 Clic derecho en la mascota de la barra → «Actualizar» abre una terminal que actualiza el sistema: usa tu función o alias `act` (fish, bash o zsh) si la tienes; si no, `yay -Syu`, `sudo pacman -Syu` o, en Debian, `sudo apt update && sudo apt upgrade`. El progreso se ve en el círculo de descargas, que sale a su lado mientras dura. Si ya hay una actualización abierta, te lleva a ella.
 
-La mascota baila cuando suena música: Rustica, YouTube Music en cualquier espacio, o cualquier sonido en el espacio `Musica`. **SUPER+SHIFT+M** lleva ahí la ventana activa, para que baile con lo que sea. Se queda quieta con algo en pantalla completa. Se apaga en Configuración → Mascotas → «La mascota baila con la música».
+La mascota baila cuando suena música: Rustica, YouTube Music en cualquier espacio, o cualquier sonido en el espacio `Musica`. **SUPER+SHIFT+M** lleva ahí la ventana activa, para que baile con lo que sea. Se queda quieta con algo en pantalla completa; las de las órbitas, no. Se apaga en Configuración → Mascotas → «La mascota baila con la música».
 
 De vez en cuando sale a pasear y se queda en otro sitio de la barra: junto al lanzador, a un lado u otro de los espacios de trabajo o junto al sonido. Clic derecho → «Pasear» la saca a pasear en el momento, también con los paseos apagados, y la cuenta hasta el siguiente vuelve a empezar. Mientras camina no se la puede pulsar ni cambia por otra. Se apaga en Configuración → Mascotas → «La mascota pasea por la barra»; debajo, en «Minutos entre paseos», se elige el mínimo y el máximo, y cada espera es un tiempo al azar entre los dos.
 

@@ -250,11 +250,19 @@ def cargar_gato(carpeta: Path) -> Gato:
 
 
 def tecleadores() -> list[dict[str, object]]:
-    """Los gatos que saben teclear por capas, como los pide ``CatPaws.qml``."""
-    carpetas = [cats_root() / nombre / PATAS for nombre in available_cats()]
-    return [{"layers": patas.as_uri(), "lean": inclina, "reach": recorre} for patas in carpetas
-            if all((patas / f"{capa}.svg").is_file() for capa in CAPAS)
-            for inclina, recorre in [_ajustes(patas)]]
+    """Los gatos que saben teclear por capas, y cómo bailan, para ``DriftingCat.qml``."""
+    gatos = []
+    for carpeta in (cats_root() / nombre for nombre in available_cats()):
+        patas = carpeta / PATAS
+        if not all((patas / f"{capa}.svg").is_file() for capa in CAPAS):
+            continue
+        inclina, recorre = _ajustes(patas)
+        baile = cuadros(carpeta, BAILAR)
+        piezas = carpeta / FLUIDO / BAILAR
+        gatos.append({"layers": patas.as_uri(), "lean": inclina, "reach": recorre,
+                      "idle": cuadros(carpeta, IDLE)[0].as_uri(), "steps": [cuadro.as_uri() for cuadro in baile],
+                      "rig": piezas.as_uri() if baile and (piezas / ESCENA).is_file() else ""})
+    return gatos
 
 
 def cat_label(name: str) -> str:

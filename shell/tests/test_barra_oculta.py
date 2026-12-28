@@ -62,6 +62,21 @@ def test_una_ventana_flotante_que_la_empuja_no_es_estar_oculta(bar, servicios): 
     assert not bar.hidden and not any(s.pause.called for s in servicios)
 
 
+def test_oculta_sigue_oyendo_si_bailan_los_gatos_de_las_orbitas(bar, servicios, monkeypatch):  # noqa: F811
+    sonido = bar.shell.audio_visualizer
+    bar.center.orbit = Mock(visible=True)
+    bar.music_for_cats = lambda: True
+    bar.shell.hyprland.monitor_has_fullscreen.return_value = True
+    bar.publish()
+    assert bar.shell.stats_controller.pause.call_args.args == (True,) and not sonido.pause.called
+    sonido.request_levels.assert_called_with(True)
+    bar.center.orbit.dance.assert_called_with(True)
+    bar.center.orbit.visible = False
+    bar.publish()
+    sonido.pause.assert_called_once_with(True)
+    sonido.request_levels.assert_called_with(False)
+
+
 def test_oculta_el_dock_sigue_al_dia(bar, monkeypatch):  # noqa: F811
     monkeypatch.setattr("shell.config.APP_DOCK_ENABLED", True)
     bar.shell.hyprland.monitor_has_fullscreen.return_value = True

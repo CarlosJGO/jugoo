@@ -86,6 +86,7 @@ Window {
             return
         }
         if (next.session === session) {
+            if (next.dance !== undefined) cats.music = next.dance
             if (choosing) sync(next)
             return
         }
@@ -95,6 +96,7 @@ Window {
         target = CenterApi.screenNamed(next.screen)
         backdrop.source = next.image || ""
         sync(next)
+        cats.music = !!next.dance
         cats.start(next.cats)
         choosing = true
         visible = true
@@ -132,7 +134,7 @@ Window {
         choosing = false; settled = false
         visible = false
         over = null; held = null; lure = null
-        worlds.clear(); sky.clear(); cats.clear()
+        worlds.clear(); sky.clear(); cats.clear(); cats.music = false
         backdrop.source = ""
         night = 0; bang = 0; flare = 0
         spark.size = 0; shock.reach = 0
@@ -249,6 +251,10 @@ Window {
             width: win.width; height: win.height    // known before it is shown
             bang: win.bang
             awake: win.choosing
+            // The sound of the bar, only while they dance to it.
+            readonly property var sound: music ? JSON.parse(CenterApi.barSpectrumJson || "{}") : ({})
+            levels: (sound.visible ? sound.bars : sound.levels) || []
+            beat: sound.beat || []
         }
 
         Repeater {

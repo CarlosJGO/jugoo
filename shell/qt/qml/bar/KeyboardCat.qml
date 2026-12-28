@@ -22,6 +22,10 @@ Item {
     // Part of a typing frame above the bar floor (each cat sends its own).
     property real floor: 207 / 299
     property real imageSize: 51
+    // Outside the bar (the orbits) nothing may stop a frame while it loads.
+    property bool asynchronous: false
+    readonly property bool loaded: paws.active && paws.item.loaded
+    readonly property bool rigReady: String(rig) !== "" && rigging.complete
     // The frames look to the right.
     property bool mirrored: false
     // Visible height of this cat's tallest frame, in widths: a tall cat shrinks
@@ -36,9 +40,10 @@ Item {
     property var levels: []
     property bool dance: false
     property real maxAngle: 5
-    // How far out of its width the dance takes it, at most: the lean, from a
-    // pivot 2.5 heights down, and the bounce.
-    readonly property real swing: height * 2.5 * Math.sin(maxAngle * Math.PI / 180) + width * 0.03
+    property real pivot: 2.5  // how far down it leans from, in heights
+    // How far out of its width the dance takes it, at most: the lean, from its
+    // pivot, and the bounce.
+    readonly property real swing: height * pivot * Math.sin(maxAngle * Math.PI / 180) + width * 0.03
     // A silence shorter than this (between songs, a break) does not stop it.
     property int holdMs: 2500
     // [epoch ms of an even beat, ms between beats]; empty when there is none.
@@ -146,7 +151,7 @@ Item {
         objectName: "keyboard-cat-sway"
         // Pivot well below the cat: a few degrees draw a very flat arc.
         origin.x: root.width / 2
-        origin.y: root.height * 2.5
+        origin.y: root.height * root.pivot
         angle: root.danceAngle
     }]
 
@@ -182,6 +187,7 @@ Item {
                        - paintedHeight * (root.typing ? root.floor : 1)
         transformOrigin: Item.Bottom
         source: root.source
+        asynchronous: root.asynchronous
         mirror: root.mirrored
         sourceSize.width: root.imageSize * 2
         sourceSize.height: root.imageSize * 2
@@ -206,6 +212,7 @@ Item {
         objectName: "keyboard-cat-rig"
         anchors.fill: parent
         visible: root.rigged
+        asynchronous: root.asynchronous
         drawnSize: root.drawnSize
         lap: root.rigMs
         beat: root.hasBeat ? root.beat : []
@@ -224,6 +231,8 @@ Item {
             typing: root.typing
             resting: root.resting
             drawnSize: root.drawnSize
+            imageSize: Math.round(root.imageSize * 2)
+            asynchronous: root.asynchronous
             maxLean: root.lean
             reach: root.reach
         }

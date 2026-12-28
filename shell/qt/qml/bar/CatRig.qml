@@ -17,6 +17,12 @@ Item {
     property bool driven: false     // somebody else calls step(), at its own pace
     property int lap: 0             // ms of a lap; 0: the scene's own
     property real drawnSize: 51
+    // Outside the bar it must not stop a frame: it is put together little by little,
+    // and until `complete` something is missing.
+    property bool asynchronous: false
+    property int loading: 0         // pictures
+    property var queue: []          // pieces to make: [data, parent item, parent node]
+    readonly property bool complete: nodes.length > 0 && loading === 0
     // On screen, from the start until it is back in the resting pose.
     property bool shown: false
     readonly property bool moving: shown && (slow.running || fast.running || driven)
@@ -34,14 +40,16 @@ Item {
 
     onSceneChanged: build()
     onRunningChanged: {
-        if (running) {
-            // Called back while it was leaving: it goes on from there.
-            last = Date.now()
-            if (!shown) { clock = followsBeat ? beatClock(last) : 0; weight = easeMs > 0 ? 0 : 1 }
-            wander()
-            pose(phase(), weight)
-            shown = nodes.length > 0
-        } else if (easeMs === 0) shown = false
+        if (running) start()
+        else if (easeMs === 0) shown = false
+    }
+    function start() {
+        // Called back while it was leaving: it goes on from there.
+        last = Date.now()
+        if (!shown) { clock = followsBeat ? beatClock(last) : 0; weight = easeMs > 0 ? 0 : 1 }
+        wander()
+        pose(phase(), weight)
+        shown = nodes.length > 0
     }
     // Another state takes over: no way back to the resting pose.
     function cut() { if (!running) shown = false }
@@ -130,16 +138,26 @@ Item {
     }
 
     function build() {
-        for (var i = 0; i < nodes.length; ++i) if (nodes[i].top) nodes[i].item.destroy()
-        nodes = []
+        maker.stop()
+        nodes.concat(made).forEach(function(node) { if (node.top) node.item.destroy() })
+        nodes = []; made = []; queue = []
         shown = false
         if (scene === "") return
-        var read = JSON.parse(scene), made = []
+        var read = JSON.parse(scene)
         easeMs = read.suave || 0
         beats = read.golpes || 0
         lapMs = Qt.binding(function() { return Math.max(1, root.lap || read.ms) })
-        function add(data, parent, up) {
-            var item = piece.createObject(parent, {data_: data, art: data.svg ? folder + "/" + data.svg : ""})
+        queue = read.piezas.map(function(data) { return [data, canvas, null] })
+        if (asynchronous) maker.start()
+        else make(Infinity)
+    }
+    property var made: []
+    // Parents before their children, and brothers in order: that is how they are painted.
+    function make(ms) {
+        var until = Date.now() + ms, next = 0
+        while (next < queue.length && Date.now() < until) {
+            var data = queue[next][0], up = queue[next][2]
+            var item = piece.createObject(queue[next][1], {data_: data, art: data.svg ? folder + "/" + data.svg : ""})
             var rest = data.quieta === undefined ? 1 : data.quieta
             var node = {item: item, data: data, top: !up, up: up, gone: false, seen: -1, rest: rest, fades: data.ve !== undefined || !rest,
                         moves: !!data.eje || !!data.reposo || data.x !== undefined || data.y !== undefined, matrix: null}
@@ -147,11 +165,15 @@ Item {
             var children = data.hijos || []
             if (data.eje) { node.matrix = matrix.createObject(item); item.transform = [node.matrix] }
             if (!node.still || !up || children.length) made.push(node)  // the top ones, to take them away later
-            for (var j = 0; j < children.length; ++j) add(children[j], item, node)
+            for (var j = 0; j < children.length; ++j) queue.push([children[j], item, node])
+            ++next
         }
-        for (var k = 0; k < read.piezas.length; ++k) add(read.piezas[k], canvas, null)
-        nodes = made
+        queue = queue.slice(next)
+        if (queue.length) return
+        maker.stop()
+        nodes = made; made = []
         pose(0, 1)
+        if (running) start()
     }
 
     Component { id: matrix; Matrix4x4 {} }
@@ -167,7 +189,11 @@ Item {
                 // Twice its size on screen, as the frames.
                 sourceSize.width: Math.ceil(box[2] * root.drawnSize / 180)
                 sourceSize.height: Math.ceil(box[3] * root.drawnSize / 180)
+                asynchronous: root.asynchronous
                 source: parent.art
+                property bool late: status === Image.Loading
+                onLateChanged: root.loading += late ? 1 : -1
+                Component.onDestruction: if (late) root.loading--
             }
         }
     }
@@ -178,6 +204,7 @@ Item {
         y: root.height - 207 * root.drawnSize / 360
         transform: Scale { xScale: (root.mirrored ? -1 : 1) * root.drawnSize / 360; yScale: root.drawnSize / 360 }
     }
+    Timer { id: maker; interval: 8; repeat: true; onTriggered: root.make(4) }
     Timer { id: slow; interval: 33; repeat: true; running: root.shown && !root.every && !root.driven; onTriggered: root.step(Date.now()) }
     FrameAnimation { id: fast; running: root.shown && root.every && !root.driven; onTriggered: root.step(Date.now()) }
 }

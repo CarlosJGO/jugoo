@@ -55,7 +55,7 @@ _LIVE_SECTIONS = ("stats", "cat", "downloads", "dock")
 
 
 # What only works for the bar: stopped while nobody can see it.
-_BAR_ONLY = ("keyboard_activity", "audio_visualizer", "descargas_service", "stats_controller")
+_BAR_ONLY = ("keyboard_activity", "descargas_service", "stats_controller")
 
 
 # Between two songs the player stops for a moment: the cat keeps dancing.
@@ -95,6 +95,7 @@ class QtBarHost:
         self.retract_keep_zone = False
         self.retract_ms = 0
         self._resting = False
+        self._deaf = False          # nobody needs the sound
         self.ready = False
         self._greeted = False
         from .tray_menu import QtTrayMenu
@@ -214,20 +215,32 @@ class QtBarHost:
             if service is not None:
                 service.pause(hidden)
 
+    def _mute(self, deaf):
+        if deaf != self._deaf:
+            self._deaf = deaf
+            self.shell.audio_visualizer.pause(deaf)
+
     def publish(self):
         self._source = 0
         if self._closed:
             return False
         hidden = self.hidden
+        orbit = getattr(self.center, "orbit", None)
+        watched = orbit is not None and orbit.visible
+        orbit_dances = watched and self.music_for_cats()
         # Before the snapshot: coming back, it already carries fresh readings,
         # and all of it travels with the order to slide in.
         self._rest(hidden)
+        # The cats of the orbits dance over a fullscreen window too.
+        self._mute(hidden and not orbit_dances)
         last = self._last
         if hidden and last is not None and last["hidden"]:
             payload = last | self._unseen()
         else:
             payload = self.snapshot()
-        self.shell.audio_visualizer.request_levels(payload["cat"]["dance"])
+        self.shell.audio_visualizer.request_levels(payload["cat"]["dance"] or orbit_dances)
+        if watched:
+            orbit.dance(orbit_dances)
         self._last = payload
         self._sync_cat(payload["cat"]["dance"])  # a new frame travels by itself (cat_changed)
         if last is None or _steady(payload) != _steady(last):
@@ -256,11 +269,15 @@ class QtBarHost:
     def _cat_dances(self):
         """Only with music, and never behind a fullscreen window."""
         shell = self.shell
-        if not (config.KEYBOARD_CAT_ENABLED and config.KEYBOARD_CAT_DANCE_ENABLED):
+        if not config.KEYBOARD_CAT_ENABLED or shell.hyprland.monitor_has_fullscreen(self.monitor_name):
             return False
-        if shell.hyprland.monitor_has_fullscreen(self.monitor_name):
+        return self.music_for_cats()
+
+    def music_for_cats(self):
+        """Whether a cat that is in view has something to dance to: here and in the orbits."""
+        if not config.KEYBOARD_CAT_DANCE_ENABLED:
             return False
-        now = time.monotonic()
+        shell, now = self.shell, time.monotonic()
         if suena_musica(shell.media_service.snapshot, shell.audio_service.snapshot, shell.hyprland.snapshot):
             self._music_until = now + _MUSIC_GRACE_SEC
         return now < self._music_until

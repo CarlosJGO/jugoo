@@ -156,9 +156,23 @@ def test_opens_once_and_the_same_key_closes_it(host):
     validate_message(host.sent[0])
     estado = host.sent[0]["payload"]
     assert estado["screen"] == "eDP-1" and len(estado["suns"]) == 6 and len(host.files()) == 1
-    assert len(estado["cats"]) >= 3 and {"layers", "lean", "reach"} == set(estado["cats"][0])
+    assert len(estado["cats"]) >= 3 and {"layers", "lean", "reach", "idle", "steps", "rig"} == set(estado["cats"][0])
     host.view.toggle()
     assert not host.view.visible and host.sent[-1]["payload"]["visible"] is False and not host.files()
+
+
+def test_it_says_whether_the_cats_dance_and_when_that_changes(host):
+    host.view._host.bar = NS(music_for_cats=lambda: True, changed=lambda: host.asked.append("pulso"))
+    host.open()
+    assert host.sent[-1]["payload"]["dance"] is True and host.asked == ["pulso"]
+    host.view.dance(True)
+    assert len(host.sent) == 1
+    host.view.dance(False)
+    estado = host.sent[-1]["payload"]
+    assert estado["dance"] is False and estado["visible"] and len(estado["suns"]) == 6
+    host.view.close()
+    host.view.dance(True)
+    assert host.sent[-1]["payload"]["visible"] is False
 
 
 def test_without_a_picture_it_opens_anyway(host, monkeypatch):
@@ -484,6 +498,53 @@ def test_the_cats_type_without_anybody_touching_the_keyboard(ventana):
     for de_uno in alturas:
         for lado in zip(*de_uno):
             assert min(lado) < 0.3 and max(lado) > 0.7
+
+
+def _artistas(ventana):
+    return [h for h in _todos(ventana.window.contentItem()) if h.objectName() == "orbit-performer"]
+
+
+@pytest.mark.parametrize("cuales", ["piezas", "cuadros"])
+def test_with_music_they_dance_and_then_type_again(ventana, cuales):
+    import time
+    from PyQt6.QtTest import QTest
+    from shell.qt.bridge.protocol import Message
+    from shell.servicios.teclado.gatos import tecleadores
+    from shell.tests.qt_support import esperar
+
+    golpe = time.time() * 1000
+
+    def suena():
+        ventana.api._handle_push(Message(op="bar.spectrum", payload={
+            "visible": False, "bars": [], "levels": [0.6] * 8, "beat": [golpe, 500]}))
+    gatos = [g | {"rig": g["rig"] if cuales == "piezas" else ""} for g in tecleadores() if g["rig"]]
+    suena()
+    ventana.open(1, cats=gatos, dance=False)
+    assert esperar(lambda: all(a.property("typing") for a in _artistas(ventana)))
+    ventana.send(1, dance=True)
+    assert esperar(lambda: all(g.property("dancing") for g in _gatos(ventana)))
+    vistos, giros = set(), set()
+    for _ in range(40):
+        suena()
+        QTest.qWait(30)
+        for a in _artistas(ventana):
+            assert not a.property("typing") and not a.property("layered")
+            assert a.property("rigged") == (cuales == "piezas")
+            vistos.add(a.property("source").toString()); giros.add(round(a.property("danceAngle")))
+    assert min(giros) < -4 and max(giros) > 4       # a un lado y al otro
+    assert len(vistos) == 3 if cuales == "piezas" else len(vistos) > 6
+    _pasar(ventana, 40)                             # los relevos también bailan
+    assert esperar(lambda: all(g.property("dancing") for g in _gatos(ventana)))
+    ventana.send(1, dance=False)
+    assert esperar(lambda: all(a.property("typing") and a.property("layered") and not a.property("danceAngle")
+                               for a in _artistas(ventana)))
+
+
+def test_opened_with_music_they_are_already_dancing(ventana):
+    from shell.servicios.teclado.gatos import tecleadores
+    from shell.tests.qt_support import esperar
+    ventana.open(1, cats=tecleadores(), dance=True)
+    assert len(_gatos(ventana)) == 3 and esperar(lambda: all(g.property("dancing") for g in _gatos(ventana)))
 
 
 @pytest.mark.parametrize("cuantos", [0, 1, 2, 3])
