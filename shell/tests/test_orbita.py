@@ -435,7 +435,10 @@ def _pasar(ventana, segundos):
 def test_the_cats_that_can_type_and_are_not_vetoed(monkeypatch):
     from shell.servicios.teclado import gatos
     todos = gatos.tecleadores()
-    assert len(todos) == len(gatos.available_cats()) == len({g["layers"] for g in todos})
+    # Sin patas sueltas no se puede teclear en el aire.
+    con_patas = {(gatos.cats_root() / g / "patas").as_uri() for g in gatos.available_cats()
+                 if (gatos.cats_root() / g / "patas").is_dir()}
+    assert len(todos) == len(con_patas) and {g["layers"] for g in todos} == con_patas
     monkeypatch.setattr(gatos, "_vetados", lambda: frozenset({gatos.cat_label("morado")}))
     assert {g["layers"] for g in todos} - {g["layers"] for g in gatos.tecleadores()} == {
         (gatos.cats_root() / "morado" / "patas").as_uri()}
