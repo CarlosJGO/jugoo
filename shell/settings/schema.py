@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Any, Callable, Literal
 
 from .. import config as shell_config
+from ..servicios.sistema.system import has_dedicated_gpu
 from . import widget_sizes
 from .task_taxonomy import default_categories_json, default_priorities_json
 from ..ui.workspace_accents import default_accent_colors_json
@@ -1912,6 +1913,21 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
                 ("icon", "Solo ventilador · datos al pasar el cursor"),
                 ("hidden", "Ocultar estadísticas"),
             ),
+            tier="A",
+            section="En la barra",
+        ),
+        SettingDef(
+            key="estadisticas.gpu_fan_visible",
+            category=CategoryId.ESTADISTICAS,
+            label="Abanico de la gráfica",
+            description=(
+                "El abanico que acompaña a los datos de CPU y RAM. De fábrica sale solo si el "
+                "equipo tiene gráfica dedicada. En «Solo ventilador» se ve siempre."
+            ),
+            value_type="bool",
+            default=has_dedicated_gpu(),
+            config_attr="STATS_GPU_FAN_VISIBLE",
+            apply=APPLY_LIVE,
             tier="A",
             section="En la barra",
         ),

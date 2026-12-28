@@ -18,6 +18,7 @@ Sources used (no subprocess, no background threads):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 import socket
 import time
@@ -26,6 +27,7 @@ from ... import config as shell_config
 
 HWMON_ROOT = Path("/sys/class/hwmon")
 DRM_ROOT = Path("/sys/class/drm")
+PCI_DEVICES_ROOT = Path("/sys/bus/pci/devices")
 PROC_STAT = Path("/proc/stat")
 PROC_MEMINFO = Path("/proc/meminfo")
 PROC_CPUINFO = Path("/proc/cpuinfo")
@@ -67,6 +69,11 @@ GPU_HWMON_NAMES = ("amdgpu",)
 GPU_EDGE_LABELS = ("edge", "temp1_input")
 GPU_JUNCTION_LABELS = ("junction", "hotspot")
 GPU_MEMORY_LABELS = ("mem",)
+
+PCI_DISPLAY_CLASS = "0x03"
+PCI_VENDOR_NVIDIA = "0x10de"
+PCI_VENDOR_AMD = "0x1002"
+PCI_VENDOR_INTEL = "0x8086"
 
 SENSOR_REDISCOVERY_INTERVAL_SEC = 30.0
 
@@ -577,6 +584,33 @@ def _read_meminfo_totals() -> tuple[int | None, int | None]:
         if total is not None and available is not None:
             break
     return total, available
+
+
+@cache
+def has_dedicated_gpu() -> bool:
+    """Whether a graphics card is installed; looked up once per run."""
+    try:
+        devices = sorted(PCI_DEVICES_ROOT.iterdir())
+    except OSError:
+        return False
+    return any(
+        (_read_text(device / "class") or "").startswith(PCI_DISPLAY_CLASS)
+        and _is_dedicated_gpu(device)
+        for device in devices
+    )
+
+
+def _is_dedicated_gpu(device: Path) -> bool:
+    vendor = _read_text(device / "vendor")
+    if vendor == PCI_VENDOR_NVIDIA:
+        return True
+    if vendor == PCI_VENDOR_INTEL:
+        # Integrated graphics sit on the root bus; Arc cards hang from a bridge.
+        return not device.name.startswith("0000:00:")
+    if vendor == PCI_VENDOR_AMD:
+        # amdgpu exposes the northbridge voltage (in1, "vddnb") only on APUs.
+        return not any(device.glob("hwmon/hwmon*/in1_input"))
+    return False  # virtual machines and server consoles
 
 
 def _find_amdgpu_device() -> Path | None:

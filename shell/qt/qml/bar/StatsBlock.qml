@@ -10,14 +10,16 @@ Rectangle {
     // detailed: CPU/RAM/fan · icon: fan only, data in its tooltip · hidden.
     readonly property string displayMode: payload.display_mode || "detailed"
     readonly property bool compact: displayMode === "icon"
+    // Compact always keeps the fan: it is all there is to hover and click.
+    readonly property bool showFan: compact || payload.show_fan !== false
     function fmt(value, suffix) {
         return value === null || value === undefined ? "--" : Math.round(value) + suffix
     }
     readonly property string summary: "CPU " + fmt(payload.cpu, "%") + " · " + fmt(payload.temperature, " °C")
         + "\nRAM " + fmt(payload.memory, "%") + (payload.used ? " · " + (payload.used / 1073741824).toFixed(1) + " GB" : "")
-        + (payload.gpu_tooltip ? "\n" + payload.gpu_tooltip : "")
+        + (payload.gpu_tooltip && payload.show_fan !== false ? "\n" + payload.gpu_tooltip : "")
     visible: displayMode !== "hidden"
-    width: !visible ? 0 : compact ? 32 : 174
+    width: !visible ? 0 : compact ? 32 : showFan ? 174 : 144
     height: 40; radius: Theme.r(11)
     color: "transparent"
     Halo { anchors.fill: parent; visible: !root.compact }
@@ -53,6 +55,7 @@ Rectangle {
     Item {
         id: fan
         objectName: "stats-fan"
+        visible: root.showFan
         x: root.compact ? (root.width - width) / 2 : 144
         width: 24; height: 24; anchors.verticalCenter: parent.verticalCenter
         Image {
@@ -61,7 +64,7 @@ Rectangle {
             source: "image://themeIcon/jugoo-fan-symbolic?tint=" + encodeURIComponent(root.thermal(root.payload.gpu_level))
             smooth: true
         }
-        RotationAnimator on rotation { from: 0; to: 360; duration: 2000; loops: Animation.Infinite; running: !!root.payload.fan && bar.state.animations && bar.visible && !bar.away }
+        RotationAnimator on rotation { from: 0; to: 360; duration: 2000; loops: Animation.Infinite; running: !!root.payload.fan && root.showFan && bar.state.animations && bar.visible && !bar.away }
         MouseArea {
             id: fanMouse; anchors.fill: parent; hoverEnabled: true
             // Compact mode: the fan stands in for the hidden memory button.

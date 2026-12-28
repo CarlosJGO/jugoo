@@ -175,6 +175,9 @@ TASK_WATCHER_STALE_AFTER_INTERVALS = 3
 SYSTEM_STATS_UPDATE_INTERVAL = 1
 # How the bar shows stats: detailed (CPU/RAM/fan) | icon (fan only, data on hover) | hidden.
 STATS_DISPLAY_MODE = "detailed"
+# The GPU fan next to CPU/RAM. The settings catalog replaces this default with
+# whether the machine has a dedicated GPU.
+STATS_GPU_FAN_VISIBLE = True
 STATS_CPU_BAR_WIDTH = 52
 STATS_CPU_BAR_TEMP_MIN_C = 30.0
 STATS_CPU_BAR_TEMP_MAX_C = 95.0

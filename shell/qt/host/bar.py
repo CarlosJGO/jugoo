@@ -342,7 +342,8 @@ class QtBarHost:
         bluetooth = shell.bluetooth_service.snapshot
         system_volume = shell.audio_service.snapshot.system_volume
         stats = shell.stats_controller.last
-        stat = {"display_mode": str(getattr(config, "STATS_DISPLAY_MODE", "detailed") or "detailed")}
+        stat = {"display_mode": str(getattr(config, "STATS_DISPLAY_MODE", "detailed") or "detailed"),
+                "show_fan": bool(config.STATS_GPU_FAN_VISIBLE)}
         if stats:
             stat |= {"cpu": _shown(stats.cpu.usage_percent), "temperature": _shown(stats.cpu.temperature_c),
                     "cpu_level": stats.cpu.temperature_level,
