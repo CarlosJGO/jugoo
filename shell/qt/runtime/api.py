@@ -286,11 +286,15 @@ class CenterApi(QObject):
     def dockJson(self):
         return self._dock_json
 
-    @pyqtSlot(QObject, int, int, int)
-    def setInputRegion(self, window, top, width, height):
-        """Solo la franja izquierda de ``window`` recibe ratón; el resto lo deja pasar."""
+    @pyqtSlot(QObject, "QVariantList")
+    def setInputRegion(self, window, rects):
+        """Solo esos rectángulos de ``window`` reciben ratón; el resto lo deja pasar."""
         from PyQt6.QtGui import QRegion
-        window.setMask(QRegion(0, top, max(1, width), max(1, height)))
+        region = QRegion()
+        for rect in rects:
+            region += QRegion(rect.toAlignedRect())
+        # Una máscara vacía sería lo contrario: toda la ventana.
+        window.setMask(QRegion(0, 0, 1, 1) if region.isEmpty() else region)
 
     @pyqtProperty(str, notify=barLiveJsonChanged)
     def barLiveJson(self):

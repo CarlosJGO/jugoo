@@ -125,7 +125,7 @@ def _move(window, x, y=300):
 
 
 def test_opens_on_hover_and_focuses_app(dock_window):
-    from PyQt6.QtCore import QPoint, Qt
+    from PyQt6.QtCore import QObject, QPoint, Qt
     from PyQt6.QtTest import QTest
 
     api, window, requests = dock_window
@@ -136,7 +136,14 @@ def test_opens_on_hover_and_focuses_app(dock_window):
     assert (region.top(), region.bottom() + 1) == (55, window.height())  # ni tapa la barra ni se sale
     _move(window, 1)
     assert _wait(lambda: window.property("progress") == 1)
-    assert window.mask().boundingRect().width() == window.width()
+    # Solo el panel y la franja del borde: encima y debajo, los clics son de las ventanas.
+    panel = window.findChild(QObject, "dock-panel")
+    top, bottom = int(panel.property("y")), int(panel.property("y") + panel.property("height"))
+    mask, middle = window.mask(), window.width() // 2
+    assert top > 55 and bottom < window.height()
+    assert mask.contains(QPoint(middle, top + 1)) and mask.contains(QPoint(4, top + 1))
+    assert not mask.contains(QPoint(middle, top - 2)) and not mask.contains(QPoint(middle, bottom + 2))
+    assert mask.contains(QPoint(1, top - 2)) and mask.contains(QPoint(1, bottom + 2))
     if os.environ.get("JUGOO_GUARDAR_DOCK"):
         QTest.qWait(200)
         window.grabWindow().save(os.environ["JUGOO_GUARDAR_DOCK"] + "-panel.png")
@@ -146,6 +153,23 @@ def test_opens_on_hover_and_focuses_app(dock_window):
     window.left()
     assert _wait(lambda: window.property("progress") == 0)
     assert window.mask().boundingRect().width() == 2
+
+
+def test_the_first_trip_to_the_panel_has_more_time(dock_window):
+    from PyQt6.QtTest import QTest
+
+    api, window, _requests = dock_window
+    _state(api, False)
+    _move(window, 1, 100)
+    assert _wait(lambda: window.property("progress") == 1)
+    window.left()  # cruza la zona libre camino del panel
+    QTest.qWait(500)
+    assert window.property("opened") and not window.property("reached")
+    _move(window, window.width() // 2, window.height() // 2)
+    assert _wait(lambda: window.property("reached"))
+    window.left()  # y ya de vuelta se recoge como siempre
+    QTest.qWait(600)
+    assert not window.property("opened") and not window.property("reached")
 
 
 def test_fullscreen_needs_triple_click(dock_window):
@@ -169,6 +193,7 @@ def test_fullscreen_needs_triple_click(dock_window):
     for _ in range(3):
         QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=edge)
     assert window.property("opened") and not window.property("armed")
+    assert window.mask().contains(QPoint(15, 30))  # la franja sigue ancha hasta llegar al panel
     _state(api, False)  # salir de pantalla completa la recoge
     assert not window.property("opened")
 

@@ -9,7 +9,8 @@ import "components"
 // Barrita de apps abiertas en el borde izquierdo (barra.app_dock_enabled).
 // · Sin pantalla completa: sale al llevar el ratón al borde.
 // · En pantalla completa: el borde se ilumina tenue y sale con triple clic.
-// La capa está siempre montada y transparente; solo recibe ratón en `region`.
+// La capa está siempre montada y transparente; solo recibe ratón en la franja del
+// borde (`strip`) y, abierta, en el panel: lo de encima y lo de debajo es de las ventanas.
 Window {
     id: win
     objectName: "jugoo-qt-app-dock"
@@ -36,17 +37,21 @@ Window {
     property var dock: ({enabled: false, fullscreen: false, apps: []})
     property bool opened: false
     property bool armed: false
+    property bool reached: false         // el ratón ya ha llegado al panel desde que se abrió
     property int clicks: 0
     readonly property real progress: pier.t
     onOpenedChanged: opened ? pier.arrive() : pier.leave()
     // La barra de arriba conserva sus clics; en pantalla completa no está.
     readonly property int topInset: dock.fullscreen ? 0 : dock.top || 0
-    readonly property int region: opened ? width : armed ? armedEdge : edge
+    // En pantalla completa sigue ancha hasta llegar al panel: el triple clic no se sale de ella.
+    readonly property int strip: armed || opened && dock.fullscreen && !reached ? armedEdge : edge
+    readonly property rect strand: Qt.rect(0, topInset, strip, height - topInset)
+    // Desde el borde, para poder ir de la franja al panel sin salirse.
+    readonly property rect berth: opened ? Qt.rect(0, panel.y, panel.x + panel.width, panel.height) : Qt.rect(0, 0, 0, 0)
 
-    function applyRegion() { CenterApi.setInputRegion(win, topInset, region, height - topInset) }
-    onRegionChanged: applyRegion()
-    onTopInsetChanged: applyRegion()
-    onHeightChanged: applyRegion()
+    function applyRegion() { CenterApi.setInputRegion(win, [strand, berth]) }
+    onStrandChanged: applyRegion()
+    onBerthChanged: applyRegion()
     onVisibleChanged: {
         if (visible) applyRegion()
         else reset()
@@ -60,7 +65,7 @@ Window {
     }
     function reset() {
         intent.stop(); leave.stop(); clickGap.stop()
-        opened = false; armed = false; clicks = 0
+        opened = false; armed = false; reached = false; clicks = 0
     }
     function entered() {
         leave.stop()
@@ -81,7 +86,8 @@ Window {
 
     // Pausa mínima: pasar de largo por el borde no la abre.
     Timer { id: intent; interval: 120; onTriggered: win.opened = true }
-    Timer { id: leave; interval: win.opened ? 350 : 150; onTriggered: win.reset() }
+    // Abierta desde lejos hay que cruzar zona libre: ese primer viaje tiene más margen.
+    Timer { id: leave; interval: !win.opened ? 150 : win.reached ? 350 : 900; onTriggered: win.reset() }
     Timer { id: clickGap; interval: 500; onTriggered: win.clicks = 0 }
 
     Connections {
@@ -123,6 +129,7 @@ Window {
             border.width: 1
             border.color: Theme.c("border", "#3a3358")
             ThemeSurface { anchors.fill: parent; radius: parent.radius }
+            HoverHandler { onHoveredChanged: if (hovered && win.opened) win.reached = true }
 
             Text {
                 anchors.centerIn: parent
