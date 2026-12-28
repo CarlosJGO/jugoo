@@ -39,7 +39,7 @@
       "SUPER + Up": "Mover el foco a la ventana de arriba",
       "SUPER + Down": "Mover el foco a la ventana de abajo",
       "ALT + Tab": "Pasar a la siguiente ventana",
-      "SUPER + Tab": "Vista general de los espacios de trabajo (overview)",
+      "SUPER + Tab": "Espacios de trabajo como soles, con sus ventanas en órbita",
       "SUPER + {n}": "Ir al espacio de trabajo {n}",
       "SUPER + CONTROL + {n}": "Ir al espacio {n} de este monitor",
       "SUPER + CONTROL + Right": "Ir al espacio siguiente del monitor",

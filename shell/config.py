@@ -340,6 +340,8 @@ MEDIA_RUSTICA_VOLUME_STEP = 0.05
 PINNED_APPS_VISIBLE_LIMIT = 9
 # Apps per ring of the pinned-apps radial; above it the radial grows outward.
 RADIAL_RING_LIMIT = 8
+# Windows per orbit in the workspaces-as-suns view. "0": as many as fit well.
+ORBIT_RING_LIMIT = "0"
 PINNED_APP_ICON_SIZE = 20
 PINNED_APP_SPACING = 2
 PINNED_OVERFLOW_OFFSET = 4

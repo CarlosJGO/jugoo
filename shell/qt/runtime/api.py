@@ -70,6 +70,7 @@ class CenterApi(QObject):
     # CapsuleWindow.qml: the windows that are minimized or come back, and one that has arrived.
     capsulesMoved = pyqtSignal(str, str)  # monitor, JSON (Espacios.capsules)
     capsuleOpened = pyqtSignal(str)  # address
+    orbitChanged = pyqtSignal(str)  # OrbitWindow.qml: qt/host/orbita.py
     shotChanged = pyqtSignal(str)  # CapturaWindow.qml: qt/host/captura.py
     radialJsonChanged = pyqtSignal()
     notificationPopupHeightChanged = pyqtSignal()
@@ -695,6 +696,15 @@ class CenterApi(QObject):
         if kind in {"copy", "save"}:
             payload["rect"] = [int(value) for value in rect]
         self._safe_request("shot.event", payload)
+
+    @pyqtSlot(int, str, int, str)
+    def orbitEvent(self, session, kind, workspace, address):
+        payload = {"session": session, "kind": kind}
+        if kind in {"workspace", "move"}:
+            payload["id"] = workspace
+        if kind in {"window", "move"}:
+            payload["address"] = address
+        self._safe_request("orbit.event", payload)
 
     @pyqtSlot(str)
     def radialSound(self, name):
@@ -1558,6 +1568,9 @@ class CenterApi(QObject):
         if op == "volume.osd":
             self._volume_osd_json = json.dumps(payload, ensure_ascii=False)
             self.volumeOsdJsonChanged.emit()
+            return
+        if op == "orbit.state":
+            self.orbitChanged.emit(json.dumps(payload))
             return
         if op == "shot.state":
             self.shotChanged.emit(json.dumps(payload))

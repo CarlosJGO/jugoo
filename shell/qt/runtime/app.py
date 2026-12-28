@@ -72,6 +72,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
 
     configure_icon_theme()
     engine.addImageProvider("themeIcon", ThemeIconProvider())
+    from .astros import Astros
+    engine.addImageProvider("astro", Astros())
     # Keep context prop as fallback for Main.qml bindings.
     engine.rootContext().setContextProperty("centerApi", api)
 
@@ -131,10 +133,11 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         engine.load(QUrl.fromLocalFile(str(qml_root / "TrayMenuWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "AppDockWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "CapturaWindow.qml")))
+        engine.load(QUrl.fromLocalFile(str(qml_root / "OrbitWindow.qml")))
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (25 if radial_available else 17):
+    if len(roots) < (26 if radial_available else 17):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,
@@ -184,6 +187,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setTitle("Jugoo Qt Bar")
         elif name == "jugoo-qt-captura":
             obj.setTitle("Jugoo Qt Captura")
+        elif name == "jugoo-qt-orbit":
+            obj.setTitle("Jugoo Qt Orbit")
         elif name == "jugoo-qt-radial":
             obj.setTitle(TITLE_QT_RADIAL)
         elif name == "jugoo-qt-volume-osd":

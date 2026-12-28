@@ -46,6 +46,7 @@ ACTIVE_WINDOW_CHANGED = "active_window_changed"
 WINDOW_OPENED = "window_opened"
 WINDOW_CLOSED = "window_closed"
 WINDOW_FOCUS_REQUESTED = "window_focus_requested"
+WINDOW_MOVE_REQUESTED = "window_move_requested"  # {"address", "workspace": nombre}
 FULLSCREEN_CHANGED = "fullscreen_changed"
 MONITOR_CHANGED = "monitor_changed"
 FLOATING_LAYOUT_CHANGED = "floating_layout_changed"
@@ -110,6 +111,11 @@ class HyprlandService:
         self._event_bus.subscribe(
             WINDOW_FOCUS_REQUESTED,
             self._on_window_focus_requested,
+            on_main=False,
+        )
+        self._event_bus.subscribe(
+            WINDOW_MOVE_REQUESTED,
+            self._on_window_move_requested,
             on_main=False,
         )
 
@@ -221,6 +227,7 @@ class HyprlandService:
             self._on_workspace_reorder_requested,
         )
         self._event_bus.unsubscribe(WINDOW_FOCUS_REQUESTED, self._on_window_focus_requested)
+        self._event_bus.unsubscribe(WINDOW_MOVE_REQUESTED, self._on_window_move_requested)
         with self._socket_lock:
             if self._socket is not None:
                 try:
@@ -287,6 +294,33 @@ class HyprlandService:
         escaped_address = address.replace("\\", "\\\\").replace('"', '\\"')
         self._dispatch_lua(f'hl.dsp.focus({{ window = "address:{escaped_address}" }})')
 
+    def _on_window_move_requested(self, payload: Any) -> None:
+        """Send one window to a workspace, without following it, off GTK's main thread."""
+        if self._stop_event.is_set() or not isinstance(payload, dict):
+            return
+        address, name = payload.get("address"), payload.get("workspace")
+        if not (isinstance(address, str) and address and isinstance(name, str) and name):
+            return
+        named = not (name.isdigit() or self._is_hypr_special_name(name))
+
+        def worker() -> None:
+            try:
+                self._move_window(address, f"name:{name}" if named else name)
+            except HyprlandError as error:
+                print(f"shell: {error}")
+            finally:
+                with self._command_threads_lock:
+                    self._command_threads.discard(threading.current_thread())
+
+        command_thread = threading.Thread(
+            target=worker,
+            name="hyprland-window-move",
+            daemon=True,
+        )
+        with self._command_threads_lock:
+            self._command_threads.add(command_thread)
+        command_thread.start()
+
     def _on_workspace_reorder_requested(self, payload: Any) -> None:
         """Move or swap windows between two normal workspaces off GTK's thread."""
         if self._stop_event.is_set() or not isinstance(payload, dict):
@@ -350,8 +384,9 @@ class HyprlandService:
             and not client.get("pinned")
         )
 
-    def _move_window(self, address: str, workspace: int) -> None:
+    def _move_window(self, address: str, workspace: int | str) -> None:
         escaped_address = address.replace("\\", "\\\\").replace('"', '\\"')
+        workspace = str(workspace).replace("\\", "\\\\").replace('"', '\\"')
         self._dispatch_lua(
             'hl.dsp.window.move({'
             f'window="address:{escaped_address}", '
@@ -742,12 +777,13 @@ class HyprlandService:
             self._dispatch_lua(expression)
             return
 
+        # An open special would stay on top of the one that was asked for.
+        for special_name in self.get_visible_special_workspace_names():
+            self._dispatch_lua(self._special_workspace_expression(special_name))
+
         if workspace_name and not workspace_name.isdigit() and not workspace_name.startswith("special:"):
             self._dispatch_lua(f'hl.dsp.focus({{ workspace = "name:{workspace_name}" }})')
             return
-
-        for special_name in self.get_visible_special_workspace_names():
-            self._dispatch_lua(self._special_workspace_expression(special_name))
 
         self._dispatch_lua(f"hl.dsp.focus({{ workspace = {workspace_id} }})")
 

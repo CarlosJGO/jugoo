@@ -73,6 +73,7 @@ ACTIONS: tuple[ShellAction, ...] = (
     ),
     ShellAction("screenshot", "Freeze the screen and pick an area to copy or save"),
     ShellAction("screenshot-full", "Save and copy the whole focused screen at once"),
+    ShellAction("orbit", "Toggle the workspaces as suns with their windows in orbit"),
     ShellAction("quick-note", "Create a blank floating note, discarded if closed empty"),
     ShellAction("notes", "Toggle the notes board (bottom edge)"),
     ShellAction(
@@ -299,6 +300,7 @@ def dispatch_action(
         "emoji": lambda: shell.toggle_emoji_picker(),
         "screenshot": lambda: shell.screenshot(),
         "screenshot-full": lambda: shell.screenshot_full(),
+        "orbit": lambda: shell.toggle_orbit(),
         "quick-note": lambda: shell.new_quick_note(),
         "notes": lambda: shell.toggle_notes(),
         "steam": lambda: shell.toggle_steam_games(),

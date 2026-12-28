@@ -301,6 +301,8 @@ class ShellApplication:
         self.qt_center.crono = QtCronoWindow(self.qt_center, self.notification_service.post)
         from .qt.host.captura import QtCaptura
         self.qt_center.shot = QtCaptura(self.qt_center, self.notification_service.post)
+        from .qt.host.orbita import QtOrbita
+        self.qt_center.orbit = QtOrbita(self.qt_center, self.event_bus, self.hyprland)
         from .qt.host.bar import QtBarHost
         self.qt_bar = QtBarHost(self, self.qt_center, _gdk_monitor())
         self.qt_center.bar = self.qt_bar
@@ -473,6 +475,13 @@ class ShellApplication:
 
     def screenshot_full(self) -> None:
         self.qt_center.shot.full()
+
+    def toggle_orbit(self) -> None:
+        if not self.qt_center.orbit.visible:
+            self._close_overlays_for_steam()
+            self.steam_controller.close_panel()
+            self.qt_center.hide()
+        self.qt_center.orbit.toggle()
 
     def toggle_radial_launcher(self) -> None:
         self._toggle_radial_launcher(at_cursor=False)

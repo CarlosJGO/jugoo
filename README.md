@@ -213,6 +213,17 @@ En la misma categoría, **Alto de la barra** (30–80 px) la hace más baja o m�
 
 El bloque de la izquierda (ventana activa y música) solo se alarga mientras suena algo, para dejar sitio al visualizador.
 
+### Órbitas: los espacios de trabajo como soles
+
+**SUPER+Tab** (o `jugoo action orbit`) muestra cada espacio de trabajo como un sol, con su número o su logo, y sus ventanas como planetas en órbita. El espacio en el que estás lleva un anillo claro.
+
+- Clic en un sol: ir a ese espacio. Clic en un planeta: ir a esa ventana.
+- Arrastra un planeta a otro sol y la ventana pasa a ese espacio; la vista sigue abierta.
+- Las órbitas se paran en el sistema bajo el puntero, para poder agarrar sus planetas. Al señalar uno sale su nombre y su título.
+- Esc, o SUPER+Tab otra vez: salir.
+
+El sol con más planetas ocupa más sitio, y sus planetas encogen para que quepan todos los soles. Las órbitas se reparten solas; para fijar cuántas ventanas comparten cada una: **Configuración → Barra → Workspaces → Planetas por órbita**.
+
 ### Actualizar el sistema
 
 Clic derecho en la mascota de la barra → «Actualizar» abre una terminal que actualiza el sistema: usa tu función o alias `act` (fish, bash o zsh) si la tienes; si no, `yay -Syu`, `sudo pacman -Syu` o, en Debian, `sudo apt update && sudo apt upgrade`. El progreso se ve en el círculo de descargas, que sale a su lado mientras dura. Si ya hay una actualización abierta, te lleva a ella.

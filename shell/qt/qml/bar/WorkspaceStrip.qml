@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import theme 1.0
 import stage 1.0
+import "../components"
 
 Item {
     id: strip
@@ -184,25 +185,9 @@ Item {
                         visible: cell.ws.name === "gaming" && (!cell.ws.icons || !cell.ws.icons.length)
                         width: visible ? 14 : 0
                         height: 18
-                        Repeater {
-                            model: ["00100000100", "00010001000", "00111111100", "01101110110",
-                                    "11111111111", "10111111101", "10100000101", "00011011000"]
-                            delegate: Item {
-                                required property int index
-                                required property string modelData
-                                property string pixels: modelData
-                                y: 4 + index * 1.25
-                                Repeater {
-                                    model: 11
-                                    delegate: Rectangle {
-                                        required property int index
-                                        x: index * 1.25
-                                        width: 1.25; height: 1.25
-                                        visible: parent.pixels.charAt(index) === "1"
-                                        color: cell.ws.accent || Theme.c("primary")
-                                    }
-                                }
-                            }
+                        PixelInvader {
+                            y: 4
+                            ink: cell.ws.accent || Theme.c("primary")
                         }
                     }
                     Repeater {

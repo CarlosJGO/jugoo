@@ -67,11 +67,11 @@ def limpiar() -> None:
         ruta.unlink(missing_ok=True)
 
 
-def tomar(numero: int, *, correr=subprocess.run) -> Cuadro:
+def tomar(numero: int, *, correr=subprocess.run, prefijo: str = _PREFIJO) -> Cuadro:
     pantalla = pantalla_enfocada()
     carpeta = xdg_runtime_dir()
     carpeta.mkdir(parents=True, exist_ok=True)
-    ruta = carpeta / f"{_PREFIJO}{numero}.ppm"
+    ruta = carpeta / f"{prefijo}{numero}.ppm"
     try:
         hecho = correr(["grim", "-t", "ppm", "-o", pantalla, str(ruta)],
                        capture_output=True, timeout=5.0, check=False)

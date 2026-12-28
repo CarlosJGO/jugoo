@@ -103,6 +103,8 @@ KNOWN_OPS = frozenset(
         "radial.event",
         "shot.state",
         "shot.event",
+        "orbit.state",
+        "orbit.event",
         "notifications.toast_event",
         "notifications.mark_read",
         "notifications.mark_all_read",
@@ -392,6 +394,15 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             if (not isinstance(rect, list) or len(rect) != 4
                     or not all(type(v) is int and 0 <= v <= 100000 for v in rect) or not (rect[2] and rect[3])):
                 raise BridgeError("invalid screenshot area")
+        return
+    if op == "orbit.event":
+        kind = payload.get("kind")
+        if type(payload.get("session")) is not int or kind not in {"close", "workspace", "window", "move"}:
+            raise BridgeError("invalid orbit event")
+        if kind in {"workspace", "move"} and type(payload.get("id")) is not int:
+            raise BridgeError("orbit.event.id must be an int")
+        if kind in {"window", "move"} and not (isinstance(payload.get("address"), str) and payload["address"]):
+            raise BridgeError("orbit.event.address must be a string")
         return
     if op == "radial.event":
         if type(payload.get("session")) is not int:
