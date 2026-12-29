@@ -7,7 +7,7 @@ from dataclasses import replace
 import gi
 
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk
+from gi.repository import Gdk, GLib
 
 from shell.eventbus import EventBus
 from shell.identity import WAYLAND_APP_ID
@@ -1212,6 +1212,185 @@ def test_fullscreen_event_uses_the_active_window() -> None:
     assert service.pause_reasons
 
 
+def _production_service(base: Theme, clock: _Clock, push_borders=None):
+    """The service on the bus of the shell: each event waits its turn in GLib."""
+    bus = EventBus(dispatch_on_main=True)
+    painted: list[Theme] = []
+
+    def apply_colors(colors: ThemeColors) -> None:  # as ThemeManager does
+        painted.append(replace(base, colors=replace(colors)))
+        bus.emit("theme_changed", painted[-1])
+
+    service = AdaptiveColorService(
+        bus,
+        source=_Source(),
+        apply_colors=apply_colors,
+        push_borders=push_borders,
+        schedule_later=clock.later,
+        schedule_cancel=clock.cancel,
+        clock_ms=lambda: clock.now,
+    )
+    service.start()
+    service.set_base_theme(base)
+    service.set_output(HDMI)
+    service.set_mode(ColorMode.MANUAL)
+    return service, bus, painted
+
+
+def _drain() -> None:
+    context = GLib.MainContext.default()
+    while context.iteration(False):
+        pass
+
+
+RED = (Swatch("#202028", 0.7), Swatch("#C02020", 0.3))
+GRAY = (Swatch("#808080", 1.0),)
+
+
+def test_own_colors_never_become_the_base_theme() -> None:
+    base = replace(_space(), animation=ThemeAnimation(enabled=False, duration=160))
+    service, bus, painted = _production_service(base, _Clock())
+    try:
+        service._last_swatches = RED
+        service.set_chroma(85)
+        _drain()
+        assert painted[-1].colors.primary != base.colors.primary
+        assert service._base is base
+        # A gray scene has no tint of its own: the accents of the TOML come back.
+        service._last_swatches = GRAY
+        service.set_chroma(85)
+        _drain()
+        assert service.last_colors == roles(base, GRAY)
+    finally:
+        service.close()
+
+
+def test_a_fade_does_not_rebuild_the_palette_on_each_frame() -> None:
+    clock = _Clock()
+    service, _bus, painted = _production_service(_space(), clock)
+    built: list[Theme] = []
+    try:
+        service._last_swatches = RED
+        service._roles = lambda theme, swatches: built.append(theme) or roles(theme, swatches)
+        service.set_chroma(85)
+        while service.transitioning:
+            clock.now += 16
+            clock.fire()
+            _drain()
+        assert len(painted) > 5
+        assert len(built) == 1
+        assert painted[-1].colors == service.last_colors
+    finally:
+        service.close()
+
+
+def test_another_theme_during_a_fade_becomes_the_base() -> None:
+    clock = _Clock()
+    service, bus, _painted = _production_service(_space(), clock)
+    try:
+        service._last_swatches = RED
+        service.set_chroma(85)
+        clock.now += 48
+        clock.fire()  # one frame of ours is still queued
+        other = replace(_space(), key="other", colors=_recolored(_space().colors, success="#112233"))
+        bus.emit("theme_changed", other)
+        _drain()
+        assert service._base is other
+        assert service.last_colors is not None
+        assert service.last_colors.success == "#112233"
+    finally:
+        service.close()
+
+
+def _reload(theme: Theme, bus: EventBus, painted: list[Theme]) -> None:
+    """Another font or theme: ThemeManager paints the TOML and says so."""
+    painted.append(theme)
+    bus.emit("theme_changed", theme)
+    _drain()
+
+
+def test_a_reloaded_theme_does_not_cover_the_palette() -> None:
+    clock = _Clock()
+    borders: list[ThemeColors] = []
+    base = replace(_space(), animation=ThemeAnimation(enabled=False, duration=160))
+    service, bus, painted = _production_service(base, clock, borders.append)
+    try:
+        service._last_swatches = RED
+        service.set_chroma(85)
+        _drain()
+        palette = service.last_colors
+        _reload(base, bus, painted)
+        assert painted[-1].colors == palette
+        assert borders == [palette, palette]  # the reload of Hyprland took them too
+        frames = len(painted)
+        _drain()
+        assert len(painted) == frames
+        # Other status colors: they come from the new theme.
+        _reload(replace(base, colors=_recolored(base.colors, success="#112233")), bus, painted)
+        assert painted[-1].colors == replace(palette, success="#112233")
+    finally:
+        service.close()
+
+
+def test_a_reload_during_a_fade_ends_on_the_palette() -> None:
+    clock = _Clock()
+    service, bus, painted = _production_service(_space(), clock)
+    try:
+        service._last_swatches = RED
+        service.set_chroma(85)
+        clock.now += 48
+        clock.fire()
+        _reload(_space(), bus, painted)
+        while service.transitioning:
+            clock.now += 16
+            clock.fire()
+            _drain()
+        assert painted[-1].colors == service.last_colors
+        assert not clock.pending
+    finally:
+        service.close()
+
+
+def test_a_reload_keeps_the_manual_colors() -> None:
+    base = replace(_space(), animation=ThemeAnimation(enabled=False, duration=160))
+    service, bus, painted = _production_service(base, _Clock())
+    try:
+        service._last_swatches = RED  # left by a mode used before
+        manual = service.set_manual_colors({"background": "#103020"})
+        _reload(base, bus, painted)
+        assert painted[-1].colors == manual
+    finally:
+        service.close()
+
+
+def test_the_same_palette_comes_back_after_turning_it_off() -> None:
+    base = replace(_space(), animation=ThemeAnimation(enabled=False, duration=160))
+    service, bus, painted = _production_service(base, _Clock())
+    try:
+        manual = service.set_manual_colors({"background": "#103020"})
+        service.set_mode(ColorMode.OFF)
+        _reload(base, bus, painted)
+        assert painted[-1] is base
+        service.set_mode(ColorMode.MANUAL)
+        assert painted[-1].colors == manual
+    finally:
+        service.close()
+
+
+def test_with_the_mode_off_a_theme_is_only_remembered() -> None:
+    service, bus, painted = _production_service(_space(), _Clock())
+    try:
+        service.set_mode(ColorMode.OFF)
+        service._last_swatches = RED
+        other = replace(_space(), key="other")
+        bus.emit("theme_changed", other)
+        _drain()
+        assert service._base is other
+        assert painted == []
+    finally:
+        service.close()
+
+
 def _main() -> None:
     test_work_region_excludes_the_top_bar()
     test_stable_id_is_what_grim_accepts()
@@ -1258,6 +1437,14 @@ def _main() -> None:
     test_a_bad_sample_read_keeps_going()
     test_close_drops_the_inflight_sample()
     test_manual_mode_paints_without_a_capture_and_comes_back()
+    test_own_colors_never_become_the_base_theme()
+    test_a_fade_does_not_rebuild_the_palette_on_each_frame()
+    test_another_theme_during_a_fade_becomes_the_base()
+    test_with_the_mode_off_a_theme_is_only_remembered()
+    test_a_reloaded_theme_does_not_cover_the_palette()
+    test_a_reload_during_a_fade_ends_on_the_palette()
+    test_a_reload_keeps_the_manual_colors()
+    test_the_same_palette_comes_back_after_turning_it_off()
     test_fullscreen_event_uses_the_active_window()
     print("adaptive color tests ok")
 

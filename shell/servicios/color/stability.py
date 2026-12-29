@@ -178,6 +178,12 @@ class PaletteGate:
         self._target = None
         self._deferred = None
 
+    def forget(self) -> None:
+        """Nothing of ours is on screen any more: the next palette is painted, even the same one."""
+        self.stop()
+        self._shown = None
+        self._committed = None
+
     def close(self) -> None:
         self._closed = True
         self.stop()

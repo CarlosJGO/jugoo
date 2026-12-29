@@ -236,7 +236,9 @@ class AdaptiveColorService:
         if self._started:
             return
         self._started = True
-        self._bus.subscribe(THEME_CHANGED, self._on_theme)
+        # On the spot: queued, it would arrive once ``_applying`` is over and our
+        # own palette would pass for the theme of the user.
+        self._bus.subscribe(THEME_CHANGED, self._on_theme, on_main=False)
         self._bus.subscribe(ACTIVE_WINDOW_CHANGED, self._on_active_window)
         self._bus.subscribe(FULLSCREEN_CHANGED, self._on_fullscreen)
         self._bus.subscribe(MONITOR_CHANGED, self._on_monitor)
@@ -331,7 +333,9 @@ class AdaptiveColorService:
 
     def set_base_theme(self, theme: Theme) -> None:
         self._base = theme
-        if self._last_swatches and self._mode is not ColorMode.OFF:
+        if self._mode is ColorMode.MANUAL and self._manual:
+            self.set_manual_colors(self._manual)
+        elif self._last_swatches and self._mode is not ColorMode.OFF:
             self._last_colors = self._palette(theme, self._last_swatches)
             if self._last_colors is not None:
                 self._offer(self._last_colors)
@@ -727,6 +731,16 @@ class AdaptiveColorService:
     def _on_theme(self, theme: Any) -> None:
         if self._applying or not isinstance(theme, Theme):
             return
+        # Later: it may repaint, and this one is still being announced.
+        self._main(lambda: self._adopt(theme))
+
+    def _adopt(self, theme: Theme) -> None:
+        """An outside theme painted its own colors, here and in Hyprland: ours go back on top."""
+        palette = self._gate.committed if self._mode is not ColorMode.OFF else None
+        self._borders = None
+        self._gate.forget()
+        if palette is not None:
+            self._gate.offer(palette, animate=False, duration_ms=0, fallback=None)
         self.set_base_theme(theme)
 
     def _on_active_window(self, window: Any) -> None:
