@@ -47,6 +47,7 @@ RECEIVE_TIMEOUT_MS = 180_000
 # few retries because headsets often wake up a little after the adapter.
 RECONNECT_DELAYS_MS = (2_000, 8_000, 20_000)
 FALLBACK_POLL_SEC = 30
+AUTO_ENABLE_WINDOW_US = 10_000_000
 REFRESH_DEBOUNCE_MS = 150
 PAIRABLE_WHILE_SCANNING_SEC = 90
 
@@ -294,6 +295,7 @@ class BluetoothService:
         self._memory_path = memory_path or bluetooth_memory_path()
         self._memory = load_memory(self._memory_path)
         self._memory_restored = False
+        self._auto_enable_until = 0
         self._reconnect_source_id = 0
         self._reconnect_attempt = 0
         self._snapshot = BluetoothSnapshot.empty(
@@ -530,8 +532,10 @@ class BluetoothService:
         current = self._objects.setdefault(str(path), {})
         for iface, props in interfaces.items():
             current[str(iface)] = _props_dict(props)
-        if ADAPTER_INTERFACE in interfaces and not self._adapter_path:
-            self._adapter_path = str(path)
+        if ADAPTER_INTERFACE in interfaces:
+            self._auto_enable_until = GLib.get_monotonic_time() + AUTO_ENABLE_WINDOW_US
+            if not self._adapter_path:
+                self._adapter_path = str(path)
         self._schedule_refresh()
 
     def _on_interfaces_removed(
@@ -582,6 +586,7 @@ class BluetoothService:
     def _refresh_debounced(self) -> bool:
         self._refresh_source_id = 0
         self._refresh_snapshot(emit=True)
+        self._undo_auto_enable()
         return False
 
     def _cancel_refresh(self) -> None:
@@ -705,6 +710,20 @@ class BluetoothService:
                 self._set_powered_idle(True)
             self._schedule_reconnect()
         elif self._snapshot.powered:
+            self._set_powered_idle(False)
+
+    def _undo_auto_enable(self) -> None:
+        """Keep Bluetooth off when BlueZ powers a new adapter on by itself.
+
+        Waking from suspend resets the adapter, and BlueZ (``AutoEnable``) turns
+        on every one it finds. Only right after it appears: turning it on later
+        from another program is the user's choice.
+        """
+        if (
+            self._memory.powered is False
+            and self._snapshot.powered
+            and GLib.get_monotonic_time() < self._auto_enable_until
+        ):
             self._set_powered_idle(False)
 
     def _schedule_reconnect(self) -> None:

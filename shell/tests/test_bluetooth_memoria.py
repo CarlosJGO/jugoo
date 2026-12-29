@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 
+import pytest
+from gi.repository import GLib
+
 from shell.eventbus import EventBus
 from shell.models import BluetoothDeviceSnapshot, BluetoothSnapshot
 from shell.servicios.bluetooth import bluetooth as bt
@@ -104,3 +107,34 @@ def test_reconnect_tick_skips_when_off_or_already_connected(tmp_path) -> None:
     service._snapshot = _snapshot(powered=True, devices=[_device(paired=False)])
     service._reconnect_tick()
     assert service._bus.calls == []
+
+
+def _adapter_returns(service) -> None:
+    """What BlueZ sends after a suspend: the adapter goes, comes back off, then is powered on."""
+    path, iface = service._adapter_path, bt.ADAPTER_INTERFACE
+    off, on = ({"Powered": GLib.Variant("b", value)} for value in (False, True))
+    service._objects = {path: {iface: {"Powered": False}}}
+    service._on_interfaces_removed(None, None, "", "", "", GLib.Variant("(oas)", (path, [iface])))
+    service._refresh_debounced()
+    service._on_interfaces_added(None, None, "", "", "", GLib.Variant("(oa{sa{sv}})", (path, {iface: off})))
+    service._refresh_debounced()
+    service._on_properties_changed(None, None, path, "", "", GLib.Variant("(sa{sv}as)", (iface, on, [])))
+
+
+@pytest.mark.parametrize("saved, late, expected", [
+    (False, False, [False]),  # BlueZ turned it on: off again
+    (False, True, []),        # turned on later from another program: respected
+    (True, False, []),
+    (None, False, []),
+])
+def test_adapter_back_from_suspend_stays_off(tmp_path, monkeypatch, saved, late, expected) -> None:
+    service = _service(tmp_path, BluetoothMemory(powered=saved))
+    monkeypatch.setattr(service, "_schedule_refresh", lambda: None)
+    sent = []
+    monkeypatch.setattr(service, "_set_adapter_property", lambda name, value: sent.append(value.unpack()) or True)
+    _adapter_returns(service)
+    if late:
+        service._auto_enable_until = 0
+    service._refresh_debounced()
+    service._refresh_debounced()
+    assert sent == expected and service._snapshot.powered is not bool(expected)

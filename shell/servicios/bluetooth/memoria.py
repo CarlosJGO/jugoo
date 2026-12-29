@@ -1,7 +1,8 @@
 """Remember the user's Bluetooth power choice and last connected device.
 
-Jugoo restores both at startup: Bluetooth stays off if the user left it off;
-otherwise it is powered on and the last device is reconnected.
+Jugoo restores both at startup: Bluetooth stays off if the user left it off,
+also when the adapter comes back from suspend; otherwise it is powered on and
+the last device is reconnected.
 """
 
 from __future__ import annotations
