@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from threading import RLock
+import traceback
 from typing import Any, Callable, DefaultDict
 
 try:
@@ -71,9 +72,9 @@ class EventBus:
             callbacks = tuple(self._subscribers.get(event_name, ()))
         for callback in callbacks:
             if self._callback_dispatch.get((event_name, callback), self._dispatch_on_main):
-                self._dispatch_main(callback, payload)
+                self._dispatch_main(event_name, callback, payload)
             else:
-                self._invoke(callback, payload)
+                self._invoke(event_name, callback, payload)
 
     def close(self) -> None:
         """Stop delivery and cancel callbacks queued for the GTK main loop."""
@@ -89,9 +90,9 @@ class EventBus:
             for source_id in source_ids:
                 GLib.source_remove(source_id)
 
-    def _dispatch_main(self, callback: EventCallback, payload: Any) -> None:
+    def _dispatch_main(self, event_name: str, callback: EventCallback, payload: Any) -> None:
         if GLib is None:
-            self._invoke(callback, payload)
+            self._invoke(event_name, callback, payload)
             return
 
         source_id = 0
@@ -101,21 +102,24 @@ class EventBus:
                 self._pending_source_ids.discard(source_id)
                 if self._closed:
                     return False
-            self._invoke(callback, payload)
+            self._invoke(event_name, callback, payload)
             return False
 
-        source_id = GLib.idle_add(run)
+        # GTK may start ``run`` before ``idle_add`` returns here. The lock makes
+        # it wait until its id is noted, so that it always finds it to discard.
         with self._lock:
             if self._closed:
-                GLib.source_remove(source_id)
-            else:
-                self._pending_source_ids.add(source_id)
+                return
+            source_id = GLib.idle_add(run)
+            self._pending_source_ids.add(source_id)
 
     @staticmethod
-    def _invoke(callback: EventCallback, payload: Any) -> None:
+    def _invoke(event_name: str, callback: EventCallback, payload: Any) -> None:
         try:
             callback(payload)
-        except Exception as error:
+        except Exception:
             # One unhealthy optional module must not take down a service thread
             # or GTK's main loop.
-            print(f"shell: event callback failed: {error}")
+            name = getattr(callback, "__qualname__", None)
+            who = f"{getattr(callback, '__module__', None)}.{name}" if name else repr(callback)
+            print(f"shell: event {event_name!r} failed in {who}:\n{traceback.format_exc()}", end="")
