@@ -21,6 +21,7 @@ RAROS = {
     'camaleon': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'CC': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'cthulhu': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
+    'dave': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'diego': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'isaac': lambda m: (m.zarpa(180, 214-SUBE), '', m.COLOR['K']),
     'kira': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
