@@ -130,10 +130,10 @@ class PinnedAppsController:
 
     def _on_applications_changed(self, snapshot: ApplicationsSnapshot) -> None:
         if isinstance(snapshot, ApplicationsSnapshot):
-            GLib.idle_add(self._apply_snapshot, snapshot)
+            self._apply_snapshot(snapshot)
 
     def _on_windows_changed(self, _payload: HyprlandSnapshot | ActiveWindow) -> None:
-        GLib.idle_add(self._apply_runtime)
+        self._apply_runtime()
 
     def _apply_snapshot(self, snapshot: ApplicationsSnapshot) -> bool:
         changed = (self._snapshot.pinned_ids, self._snapshot.pinned_apps()) != (

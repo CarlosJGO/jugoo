@@ -17,6 +17,7 @@ from typing import Callable
 from gi.repository import GLib
 
 from ... import config
+from ...settings.manager import SETTINGS_CHANGED
 from ..escritorio.hyprland import MONITOR_CHANGED, WINDOW_CLOSED, WINDOW_OPENED, WORKSPACE_CHANGED
 from ..sistema.battery import LOW_PERCENT, read_battery
 from .perfil import AHORRO, CPUFREQ, EQUILIBRADO, RENDIMIENTO, PerfilesEnergia
@@ -90,14 +91,14 @@ class PerfilAutomatico:
     def start(self) -> None:
         for event in (WORKSPACE_CHANGED, WINDOW_OPENED, WINDOW_CLOSED, MONITOR_CHANGED):
             self._bus.subscribe(event, self._escritorio_cambio)
-        self._bus.subscribe('settings_changed', self._ajuste_cambio)
+        self._bus.subscribe(SETTINGS_CHANGED, self._ajuste_cambio)
         self._leer_uso()  # punto de partida: la siguiente lectura ya cuenta
         self.revisar()
 
     def close(self) -> None:
         for event in (WORKSPACE_CHANGED, WINDOW_OPENED, WINDOW_CLOSED, MONITOR_CHANGED):
             self._bus.unsubscribe(event, self._escritorio_cambio)
-        self._bus.unsubscribe('settings_changed', self._ajuste_cambio)
+        self._bus.unsubscribe(SETTINGS_CHANGED, self._ajuste_cambio)
         for source in (self._timer, self._espera):
             if source:
                 GLib.source_remove(source)

@@ -26,8 +26,6 @@ from shell.servicios.aplicaciones.applications import (
     APP_PIN_PROMOTE_FROM_OVERFLOW_REQUESTED,
     APP_PIN_REORDER_REQUESTED,
     APP_PIN_SWAP_REQUESTED,
-    APP_SHOW_HIDDEN_TOGGLE_REQUESTED,
-    APP_SHOW_IGNORED_TOGGLE_REQUESTED,
     APPLICATIONS_CHANGED,
     ApplicationsService,
 )
@@ -91,14 +89,14 @@ def test_applications_service_ignore_recovery_survives_restart(tmp_path: Path) -
     restarted.start()
     assert restarted.snapshot.app_by_id("firefox") is None
     assert restarted.snapshot.ignored_ids == ("firefox",)
-    restarted._event_bus.emit(APP_SHOW_IGNORED_TOGGLE_REQUESTED, True)
+    restarted.set_include_ignored(True)
     assert restarted.snapshot.include_ignored is True
     assert restarted.snapshot.is_ignored("firefox")
     assert restarted.snapshot.app_by_id("firefox") is not None
     restarted._event_bus.emit(APP_IGNORE_TOGGLE_REQUESTED, "firefox")
     assert not restarted.snapshot.is_ignored("firefox")
     assert restarted.snapshot.app_by_id("firefox") is not None
-    restarted._event_bus.emit(APP_SHOW_HIDDEN_TOGGLE_REQUESTED, True)
+    restarted.set_include_hidden(True)
     assert restarted.snapshot.app_by_id("hidden") is not None
     restarted.close()
 

@@ -556,20 +556,11 @@ def test_dbus_notify_dismiss_and_action() -> None:
         history_path = Path(tmpdir) / "notifications.json"
         event_bus = EventBus()
         received: list[int] = []
-        dismissed: list[int] = []
-        invoked: list[tuple[int, str]] = []
+        signals: list[tuple[str, tuple]] = []
 
         event_bus.subscribe(
             "notification_received",
             lambda snapshot: received.append(snapshot.id),
-        )
-        event_bus.subscribe(
-            "notification_dismissed",
-            lambda snapshot: dismissed.append(snapshot.id),
-        )
-        event_bus.subscribe(
-            "notification_action_invoked",
-            lambda payload: invoked.append(payload),
         )
 
         service = NotificationService(event_bus, history_path=history_path)
@@ -589,6 +580,12 @@ def test_dbus_notify_dismiss_and_action() -> None:
         bus_name = service.active_bus_name
 
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        # What the application that sent the notification gets to know.
+        subscription = bus.signal_subscribe(
+            None, "org.freedesktop.Notifications", None, "/org/freedesktop/Notifications", None,
+            Gio.DBusSignalFlags.NONE,
+            lambda _bus, _sender, _path, _interface, name, args: signals.append((name, args.unpack())),
+        )
         notify_variant = GLib.Variant(
             "(susssasa{sv}i)",
             (
@@ -639,7 +636,8 @@ def test_dbus_notify_dismiss_and_action() -> None:
 
         _call_dbus_while_pumping(invoke_call)
         _pump_context(20)
-        assert invoked == [(notification_id, "default")]
+        assert signals == [("ActionInvoked", (notification_id, "default"))]
+        signals.clear()
 
         def close_call() -> None:
             bus.call_sync(
@@ -655,7 +653,8 @@ def test_dbus_notify_dismiss_and_action() -> None:
 
         _call_dbus_while_pumping(close_call)
         _pump_context(20)
-        assert dismissed == []
+        assert signals == [("NotificationClosed", (notification_id, 3))]
+        signals.clear()
         assert service.active_snapshots == ()
         assert len(service.history_snapshots) == 1
         assert service.history_snapshots[0].expired is True
@@ -669,9 +668,10 @@ def test_dbus_notify_dismiss_and_action() -> None:
 
         service.dismiss(notification_id)
         _pump_context(20)
-        assert dismissed == [notification_id]
+        assert signals == [("NotificationClosed", (notification_id, 3))]
         assert service.history_snapshots == ()
 
+        bus.signal_unsubscribe(subscription)
         service.close()
 
 

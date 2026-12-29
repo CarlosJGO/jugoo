@@ -54,8 +54,6 @@ from .notification_persistence import (
 
 NOTIFICATIONS_CHANGED = "notifications_changed"
 NOTIFICATION_RECEIVED = "notification_received"
-NOTIFICATION_DISMISSED = "notification_dismissed"
-NOTIFICATION_ACTION_INVOKED = "notification_action_invoked"
 NOTIFICATIONS_PAUSED_CHANGED = "notifications_paused_changed"
 NOTIFICATIONS_SOUND_MUTE_CHANGED = "notifications_sound_mute_changed"
 NOTIFICATIONS_BLOCKED_CHANGED = "notifications_blocked_changed"
@@ -620,7 +618,7 @@ class NotificationService:
             return 0
         self._persist_state()
         for snapshot in dismissed:
-            self._emit_dismissed(snapshot, CLOSE_REASON_CLOSE_CALL, emit_changed=False)
+            self._emit_closed(snapshot, CLOSE_REASON_CLOSE_CALL, emit_changed=False)
         self._emit_changed()
         return len(dismissed)
 
@@ -631,7 +629,7 @@ class NotificationService:
         if dismissed:
             self._persist_state()
             for snapshot in dismissed:
-                self._emit_dismissed(snapshot, CLOSE_REASON_DISMISS, emit_changed=False)
+                self._emit_closed(snapshot, CLOSE_REASON_DISMISS, emit_changed=False)
             self._emit_changed()
         return len(dismissed)
 
@@ -1105,19 +1103,7 @@ class NotificationService:
         if emit_changed:
             self._emit_changed()
 
-    def _emit_dismissed(
-        self,
-        snapshot: NotificationSnapshot,
-        reason: int,
-        *,
-        emit_changed: bool = True,
-    ) -> None:
-        self._event_bus.emit(NOTIFICATION_DISMISSED, snapshot)
-        self._emit_closed(snapshot, reason, emit_changed=emit_changed)
-
     def _emit_action_invoked(self, notification_id: int, action_key: str) -> None:
-        payload = (notification_id, action_key)
-        self._event_bus.emit(NOTIFICATION_ACTION_INVOKED, payload)
         self._emit_signal(
             "ActionInvoked",
             GLib.Variant("(us)", (notification_id, action_key)),

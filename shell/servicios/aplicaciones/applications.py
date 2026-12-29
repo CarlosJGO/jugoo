@@ -36,9 +36,6 @@ APP_PIN_PROMOTE_FROM_OVERFLOW_REQUESTED = "app_pin_promote_from_overflow_request
 APP_PIN_SWAP_REQUESTED = "app_pin_swap_requested"
 APP_FAVORITE_TOGGLE_REQUESTED = "app_favorite_toggle_requested"
 APP_IGNORE_TOGGLE_REQUESTED = "app_ignore_toggle_requested"
-APP_SHOW_HIDDEN_TOGGLE_REQUESTED = "app_show_hidden_toggle_requested"
-APP_SHOW_IGNORED_TOGGLE_REQUESTED = "app_show_ignored_toggle_requested"
-LAUNCHER_TOGGLE_REQUESTED = "launcher_toggle_requested"
 
 LaunchExecutor = Callable[[Sequence[str]], None]
 
@@ -76,8 +73,6 @@ class ApplicationsService:
         self._event_bus.subscribe(APP_PIN_SWAP_REQUESTED, self._on_pin_swap)
         self._event_bus.subscribe(APP_FAVORITE_TOGGLE_REQUESTED, self._on_favorite_toggle)
         self._event_bus.subscribe(APP_IGNORE_TOGGLE_REQUESTED, self._on_ignore_toggle)
-        self._event_bus.subscribe(APP_SHOW_HIDDEN_TOGGLE_REQUESTED, self._on_show_hidden_toggle)
-        self._event_bus.subscribe(APP_SHOW_IGNORED_TOGGLE_REQUESTED, self._on_show_ignored_toggle)
         self._event_bus.subscribe(APP_NEW_INSTANCE_REQUESTED, self._on_new_instance)
 
     @property
@@ -102,8 +97,6 @@ class ApplicationsService:
         self._event_bus.unsubscribe(APP_PIN_SWAP_REQUESTED, self._on_pin_swap)
         self._event_bus.unsubscribe(APP_FAVORITE_TOGGLE_REQUESTED, self._on_favorite_toggle)
         self._event_bus.unsubscribe(APP_IGNORE_TOGGLE_REQUESTED, self._on_ignore_toggle)
-        self._event_bus.unsubscribe(APP_SHOW_HIDDEN_TOGGLE_REQUESTED, self._on_show_hidden_toggle)
-        self._event_bus.unsubscribe(APP_SHOW_IGNORED_TOGGLE_REQUESTED, self._on_show_ignored_toggle)
         self._event_bus.unsubscribe(APP_NEW_INSTANCE_REQUESTED, self._on_new_instance)
 
     def refresh_catalog(self, *, force: bool = False) -> ApplicationsSnapshot:
@@ -278,14 +271,6 @@ class ApplicationsService:
     def _on_ignore_toggle(self, app_id: object) -> None:
         if isinstance(app_id, str):
             self.toggle_ignore(app_id)
-
-    def _on_show_hidden_toggle(self, value: object) -> None:
-        if isinstance(value, bool):
-            self.set_include_hidden(value)
-
-    def _on_show_ignored_toggle(self, value: object) -> None:
-        if isinstance(value, bool):
-            self.set_include_ignored(value)
 
     def _on_new_instance(self, app_id: object) -> None:
         if isinstance(app_id, str):

@@ -8,8 +8,6 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import GLib
-
 from ..eventbus import EventBus
 from ..popup_handle import PopupHandle, PopupOutsideDismiss
 from ..servicios.bluetooth.bluetooth import BLUETOOTH_CHANGED, BluetoothService
@@ -44,8 +42,8 @@ class ControlCenterController:
         )
         self._active_panel: PopupHandle | None = None
 
-        self._event_bus.subscribe(NETWORK_CHANGED, self._on_network_changed)
-        self._event_bus.subscribe(BLUETOOTH_CHANGED, self._on_bluetooth_changed)
+        self._event_bus.subscribe(NETWORK_CHANGED, self._on_state_changed)
+        self._event_bus.subscribe(BLUETOOTH_CHANGED, self._on_state_changed)
 
     def close_popup(self) -> None:
         qt = getattr(self._shell_window, "qt_center", None)
@@ -118,15 +116,8 @@ class ControlCenterController:
             self._event_bus,
         )
 
-    def _on_network_changed(self, _snapshot) -> None:
-        GLib.idle_add(self._handle_state_changed)
-
-    def _on_bluetooth_changed(self, _snapshot) -> None:
-        GLib.idle_add(self._handle_state_changed)
-
-    def _handle_state_changed(self) -> bool:
+    def _on_state_changed(self, _snapshot) -> None:
         for handle in (self._full_center,):
             popup = handle.maybe
             if popup is not None and popup.get_visible():
                 popup.refresh()
-        return False

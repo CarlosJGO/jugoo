@@ -20,9 +20,7 @@ from shell.servicios.steam.library import (
     steam_root_candidates,
 )
 from shell.servicios.steam.service import (
-    STEAM_GAME_IGNORE_TOGGLE_REQUESTED,
     STEAM_GAMES_CHANGED,
-    STEAM_SHOW_IGNORED_TOGGLE_REQUESTED,
     SteamGamesService,
 )
 from shell.servicios.steam.images import (
@@ -301,11 +299,11 @@ def test_service_ignore_persists_and_recovers(tmp_path: Path) -> None:
     service.refresh()
     assert [game.appid for game in service.snapshot.games] == ["40800", "312520"]
 
-    bus.emit(STEAM_GAME_IGNORE_TOGGLE_REQUESTED, "312520")
+    service.toggle_ignore("312520")
     assert [game.appid for game in service.snapshot.games] == ["40800"]
     assert emitted[-1].ignored_appids == ("312520",)
 
-    bus.emit(STEAM_SHOW_IGNORED_TOGGLE_REQUESTED, True)
+    service.set_include_ignored(True)
     assert service.snapshot.game_by_appid("312520") is not None
     assert service.snapshot.is_ignored("312520")
     service.close()

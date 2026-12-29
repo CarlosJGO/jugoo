@@ -13,6 +13,7 @@ from ...servicios.aplicaciones.applications import (
     APPLICATIONS_CHANGED,
     ApplicationsService,
 )
+from ...servicios.bluetooth.bluetooth import BLUETOOTH_CHANGED
 from ...servicios.notificaciones.notifications import (
     NOTIFICATIONS_BLOCKED_CHANGED,
     NOTIFICATIONS_CHANGED,
@@ -21,7 +22,9 @@ from ...servicios.notificaciones.notifications import (
     NotificationService,
 )
 from ...servicios.portapapeles.servicio import CLIPBOARD_CHANGED, ClipboardService
+from ...servicios.red.network import NETWORK_CHANGED
 from ...settings.manager import SETTINGS_CHANGED, SettingsManager
+from ...ui.theme import THEME_CHANGED
 from ..bridge.protocol import Message
 from ..bridge.serialize import (
     serialize_apps_snapshot,
@@ -126,7 +129,7 @@ class QtCenterHost:
         from .network import QtNetworkPanel
         self.network = QtNetworkPanel(self, network)
         if network is not None:
-            self._event_bus.subscribe("network_changed", self.network.changed)
+            self._event_bus.subscribe(NETWORK_CHANGED, self.network.changed)
         from .sddm import QtSddmActions
         self.sddm = QtSddmActions(self, settings_manager)
         from .power import QtPowerMenu
@@ -134,8 +137,8 @@ class QtCenterHost:
         from .bluetooth import QtBluetoothPanel
         self.bluetooth = QtBluetoothPanel(self, bluetooth)
         if bluetooth is not None:
-            self._event_bus.subscribe("bluetooth_changed", self.bluetooth.changed)
-        self._event_bus.subscribe("theme_changed", self._on_theme_changed)
+            self._event_bus.subscribe(BLUETOOTH_CHANGED, self.bluetooth.changed)
+        self._event_bus.subscribe(THEME_CHANGED, self._on_theme_changed)
         self._event_bus.subscribe(APPLICATIONS_CHANGED, self._on_apps_changed)
         self._event_bus.subscribe(SETTINGS_CHANGED, self._on_settings_changed)
         if clipboard is not None:
@@ -189,15 +192,15 @@ class QtCenterHost:
             self.notes.close()
         if getattr(self, "bluetooth", None) is not None:
             self.bluetooth.close()
-            self._event_bus.unsubscribe("bluetooth_changed", self.bluetooth.changed)
+            self._event_bus.unsubscribe(BLUETOOTH_CHANGED, self.bluetooth.changed)
         if getattr(self, "network", None) is not None:
-            self._event_bus.unsubscribe("network_changed", self.network.changed)
+            self._event_bus.unsubscribe(NETWORK_CHANGED, self.network.changed)
         if getattr(self, "radial", None) is not None:
             self.radial.shutdown()
         if getattr(self, "_theme_push_source", 0) and GLib is not None:
             GLib.source_remove(self._theme_push_source)
             self._theme_push_source = 0
-        self._event_bus.unsubscribe("theme_changed", self._on_theme_changed)
+        self._event_bus.unsubscribe(THEME_CHANGED, self._on_theme_changed)
         self._event_bus.unsubscribe(APPLICATIONS_CHANGED, self._on_apps_changed)
         self._event_bus.unsubscribe(SETTINGS_CHANGED, self._on_settings_changed)
         if self._clipboard is not None:

@@ -10,7 +10,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gtk
 
 from ... import config as shell_config
 from ...eventbus import EventBus
@@ -315,12 +315,8 @@ class ClockCalendarPopup(Gtk.Window):
 
     def _on_tasks_changed(self, _snapshot: object) -> None:
         if self.get_visible():
-            GLib.idle_add(self._refresh_from_service)
-
-    def _refresh_from_service(self) -> bool:
-        self._refresh_marks()
-        self._refresh_day_tasks()
-        return False
+            self._refresh_marks()
+            self._refresh_day_tasks()
 
     def _select_today(self) -> None:
         today = date.today()

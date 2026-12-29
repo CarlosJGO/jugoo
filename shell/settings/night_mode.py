@@ -6,7 +6,6 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable
 
 BackendName = str
 
@@ -31,8 +30,7 @@ class NightModeStatus:
 class NightModeService:
     """Drive hyprsunset (preferred) or gammastep/wlsunset/redshift."""
 
-    def __init__(self, *, on_status: Callable[[NightModeStatus], None] | None = None) -> None:
-        self._on_status = on_status
+    def __init__(self) -> None:
         self._enabled = False
         self._temperature = 4500
         self._auto_schedule = False
@@ -67,7 +65,7 @@ class NightModeService:
             ok, message = self._activate()
         else:
             ok, message = self._deactivate()
-        status = NightModeStatus(
+        return NightModeStatus(
             enabled=self._enabled,
             temperature=self._temperature,
             auto_schedule=self._auto_schedule,
@@ -77,9 +75,6 @@ class NightModeService:
             active_now=should and ok,
             message=message,
         )
-        if self._on_status is not None:
-            self._on_status(status)
-        return status
 
     def refresh_schedule(self) -> NightModeStatus:
         """Called periodically when auto schedule is on."""

@@ -22,11 +22,9 @@ from ...models import (
     Window,
     WorkspaceAudioState,
 )
+from ..escritorio.hyprland import WINDOW_CLOSED, WINDOW_OPENED, WORKSPACE_CHANGED
 
 AUDIO_CHANGED = "audio_changed"
-WORKSPACE_CHANGED = "workspace_changed"
-WINDOW_OPENED = "window_opened"
-WINDOW_CLOSED = "window_closed"
 _AUDIO_COMMAND_TIMEOUT_SEC = 2.0
 _QUERY_RETRY_SEC = 0.5
 

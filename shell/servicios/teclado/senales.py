@@ -23,8 +23,7 @@ from gi.repository import Gio, GLib
 
 from ...browser_identity import is_browser
 from ...eventbus import EventBus
-
-ACTIVE_WINDOW_CHANGED = "active_window_changed"
+from ..escritorio.hyprland import ACTIVE_WINDOW_CHANGED
 
 _LOGIN = "org.freedesktop.login1"
 _RUTA = "/org/freedesktop/login1"

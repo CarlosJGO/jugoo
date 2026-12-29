@@ -6,8 +6,6 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import GLib
-
 from ..eventbus import EventBus
 from ..popup_handle import PopupHandle, PopupOutsideDismiss
 from ..servicios.multimedia.media import (
@@ -91,10 +89,6 @@ class MediaController:
         return False
 
     def _on_display_mode_changed(self, _mode: str) -> None:
-        GLib.idle_add(self._refresh_popup_mode)
-
-    def _refresh_popup_mode(self) -> bool:
         popup = self._popup.maybe
         if popup is not None and popup.get_visible():
             popup.refresh(self._service.snapshot)
-        return False

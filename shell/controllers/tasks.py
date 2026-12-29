@@ -49,13 +49,9 @@ class TasksController:
         self._clear_timers()
 
     def _on_panel_requested(self, _payload: object) -> None:
-        GLib.idle_add(self._open_panel)
-
-    def _open_panel(self) -> bool:
         qt = getattr(self._shell_window, "qt_center", None)
         if qt is None or not (qt.is_visible and qt.current_view == "tasks"):
             self._shell_window.control_center_controller.toggle_tasks_panel()
-        return False
 
     def _on_watcher_pulse(self, kind: object) -> None:
         self._presence.note(kind if isinstance(kind, str) else KIND_HEARTBEAT, time.time())

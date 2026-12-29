@@ -8,7 +8,6 @@ from shell.servicios.steam.launch import (
     REPEAT_GUARD_SEC,
     STEAM_GAME_LAUNCH_FAILED,
     STEAM_GAME_LAUNCH_REQUESTED,
-    STEAM_GAME_LAUNCHED,
     SteamGameLauncher,
     SteamLaunchOutcome,
     failure_message,
@@ -43,10 +42,9 @@ def _launcher(bus: EventBus, *, handler: str | None = "steam.desktop", openers=N
     return launcher, calls
 
 
-def _collect(bus: EventBus) -> dict[str, list[SteamLaunchOutcome]]:
-    seen: dict[str, list[SteamLaunchOutcome]] = {STEAM_GAME_LAUNCHED: [], STEAM_GAME_LAUNCH_FAILED: []}
-    for name in seen:
-        bus.subscribe(name, lambda outcome, name=name: seen[name].append(outcome))
+def _failures(bus: EventBus) -> list[SteamLaunchOutcome]:
+    seen: list[SteamLaunchOutcome] = []
+    bus.subscribe(STEAM_GAME_LAUNCH_FAILED, seen.append)
     return seen
 
 
@@ -63,13 +61,12 @@ def test_launch_uri_uses_rungameid() -> None:
 
 def test_launch_request_event_opens_uri_with_the_handler() -> None:
     bus = EventBus()
-    seen = _collect(bus)
+    seen = _failures(bus)
     launcher, calls = _launcher(bus)
     launcher.start()
     bus.emit(STEAM_GAME_LAUNCH_REQUESTED, GAME)
     assert calls == [("steam.desktop", "steam://rungameid/312520")]
-    assert [outcome.ok for outcome in seen[STEAM_GAME_LAUNCHED]] == [True]
-    assert seen[STEAM_GAME_LAUNCH_FAILED] == []
+    assert seen == []
     launcher.close()
     bus.emit(STEAM_GAME_LAUNCH_REQUESTED, GAME)
     assert len(calls) == 1
@@ -77,18 +74,18 @@ def test_launch_request_event_opens_uri_with_the_handler() -> None:
 
 def test_missing_steam_handler_reports_failure_without_opening() -> None:
     bus = EventBus()
-    seen = _collect(bus)
+    seen = _failures(bus)
     launcher, calls = _launcher(bus, handler=None)
     assert launcher.launch(GAME)
     assert calls == []
-    (outcome,) = seen[STEAM_GAME_LAUNCH_FAILED]
+    (outcome,) = seen
     assert outcome.reason == FAILURE_STEAM_MISSING
     assert "Steam no está instalado" in failure_message(outcome)
 
 
 def test_falls_back_to_next_opener_and_reports_last_error() -> None:
     bus = EventBus()
-    seen = _collect(bus)
+    seen = _failures(bus)
     order: list[str] = []
 
     def uwsm(_handler: str, _uri: str) -> str:
@@ -102,7 +99,7 @@ def test_falls_back_to_next_opener_and_reports_last_error() -> None:
     launcher, _calls = _launcher(bus, openers=(uwsm, gio))
     launcher.launch(GAME)
     assert order == ["uwsm", "gio"]
-    assert len(seen[STEAM_GAME_LAUNCHED]) == 1
+    assert seen == []
 
     def broken(_handler: str, _uri: str) -> str:
         return "Operation not supported"
@@ -110,7 +107,7 @@ def test_falls_back_to_next_opener_and_reports_last_error() -> None:
     other = SteamGame(appid="40800", name="Super Meat Boy", library_path="/lib")
     launcher_fail, _ = _launcher(bus, openers=(uwsm, broken))
     launcher_fail.launch(other)
-    (outcome,) = seen[STEAM_GAME_LAUNCH_FAILED]
+    (outcome,) = seen
     assert outcome.reason == FAILURE_LAUNCH_ERROR
     assert failure_message(outcome) == "No se pudo abrir Super Meat Boy (Operation not supported)."
 
@@ -228,11 +225,9 @@ def test_controller_requests_launch_and_notifies_failures() -> None:
         assert requested == ["312520"]
         bus.emit(
             STEAM_GAME_LAUNCH_FAILED,
-            SteamLaunchOutcome(GAME, steam_launch_uri(GAME.appid), ok=False, reason=FAILURE_STEAM_MISSING),
+            SteamLaunchOutcome(GAME, steam_launch_uri(GAME.appid), reason=FAILURE_STEAM_MISSING),
         )
-        assert notes == [("Steam", failure_message(SteamLaunchOutcome(GAME, "", ok=False, reason=FAILURE_STEAM_MISSING)))]
-        bus.emit(STEAM_GAME_LAUNCHED, SteamLaunchOutcome(GAME, "", ok=True))
-        assert len(notes) == 1
+        assert notes == [("Steam", failure_message(SteamLaunchOutcome(GAME, "", reason=FAILURE_STEAM_MISSING)))]
     finally:
         controller.close()
 

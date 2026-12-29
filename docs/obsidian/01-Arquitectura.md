@@ -49,7 +49,22 @@ Un popup sale debajo de su bloque de la barra. QML manda el rectángulo de cada 
 
 ### Estado y eventos
 
-[`shell/eventbus.py`](../../shell/eventbus.py) distribuye eventos internos. Las constantes de eventos suelen vivir junto al servicio que los produce.
+[`shell/eventbus.py`](../../shell/eventbus.py) distribuye eventos internos. Cada nombre de evento es una constante que vive junto al servicio que lo produce; los demás la importan de ahí, sin copiarla ni escribir el texto a mano (lo vigila `shell/tests/test_eventos.py`).
+
+Cada suscripción se entrega de una de estas dos formas:
+
+| | Normal (sin `on_main`) | `on_main=False` |
+|---|---|---|
+| Dónde corre | En el hilo de GTK | En el hilo que llama a `emit` |
+| Cuándo | Después, en orden; `emit` no espera | Dentro de `emit`, que espera a que termine |
+| Tocar GTK | Sí, directamente | No: hay que pasar por `GLib.idle_add` |
+| Trabajo lento | No: congela la interfaz | Tampoco: muchos eventos se emiten desde GTK. Necesita su propio hilo |
+| Varias a la vez | Nunca | Posible: hay que proteger el estado |
+
+- En la entrega normal, otro `GLib.idle_add` dentro del callback solo añade una vuelta de retraso.
+- `EventBus()` sin argumentos (pruebas y servicios sueltos) entrega siempre en directo. El de la aplicación se crea con `dispatch_on_main=True`.
+- No se agrupa nada: diez avisos son diez llamadas.
+- Tras `unsubscribe` aún puede llegar una vez lo que ya estaba en cola; solo `close()` lo cancela.
 
 ### Tema
 

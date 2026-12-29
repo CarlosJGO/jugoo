@@ -19,6 +19,9 @@ from ...settings.widget_sizes import bar_height, widget_scales
 from ...controllers.stats import gpu_tooltip, temperature_fill
 from ...models import ActiveWindow, compose_workspace_blocks
 from ...servicios.audio.audio import audio_output_icon_name
+from ...servicios.escritorio.hyprland import (
+    WINDOW_FOCUS_REQUESTED, WORKSPACE_REORDER_REQUESTED, WORKSPACE_REQUESTED,
+)
 from ...ui.theme import active_theme
 from ...ui.workspace_accents import accent_key_for_workspace, resolve_accent_color, workspace_presentation
 from ...widgets.multimedia.media_format import (
@@ -501,7 +504,7 @@ class QtBarHost:
             snapshot = self.shell.hyprland.snapshot
             address = self.dock.target(snapshot.workspaces, key, self.shell.hyprland.workspace_name_on(self.monitor_name) or None) if snapshot else None
             if address:
-                self.bus.emit("window_focus_requested", address)
+                self.bus.emit(WINDOW_FOCUS_REQUESTED, address)
             return {"ok": True}
         widget = self._anchor(key)
         if widget is not None and payload.get("rect"):
@@ -512,7 +515,7 @@ class QtBarHost:
             ids = {ws.id for ws in shell.hyprland.snapshot.workspaces} if shell.hyprland.snapshot else set()
             source, target = payload.get("source"), payload.get("destination")
             if source in ids and target in ids and source > 0 and target > 0 and source != target:
-                self.bus.emit("workspace_reorder_requested", {"source_workspace": source, "target_workspace": target})
+                self.bus.emit(WORKSPACE_REORDER_REQUESTED, {"source_workspace": source, "target_workspace": target})
             return {"ok": True}
         if kind == "volume":
             shell.audio_service.set_system_volume(float(payload["value"]) / 100.0)
@@ -521,7 +524,7 @@ class QtBarHost:
             if kind == "click" and widget is not None:
                 wid = int(key.split(":", 1)[1])
                 if button == 3: shell.toggle_workspace_panel(wid)
-                else: self.bus.emit("workspace_requested", wid)
+                else: self.bus.emit(WORKSPACE_REQUESTED, wid)
         elif kind == "click":
             if key == "settings": shell.toggle_settings()
             elif key == "radial":

@@ -220,3 +220,37 @@ def test_an_error_in_a_callback_without_a_name_is_told_too(capsys) -> None:
     bus.emit("x")
     said = capsys.readouterr().out
     assert "partial" in said and "ValueError: no such window" in said
+
+
+# —— what the documentation promises ——
+def test_direct_delivery_ends_before_emit_returns_also_on_gtk() -> None:
+    bus = EventBus(dispatch_on_main=True)
+    order: list[object] = []
+    bus.subscribe("x", lambda _value: order.append(threading.current_thread()), on_main=False)
+    bus.subscribe("x", lambda _value: order.append("queued"))
+    bus.emit("x")
+    order.append("returned")
+    _drain()
+    assert order == [threading.main_thread(), "returned", "queued"]
+
+
+def test_subscribing_again_changes_the_delivery() -> None:
+    bus = EventBus(dispatch_on_main=True)
+    seen: list[int] = []
+    bus.subscribe("x", seen.append)
+    bus.subscribe("x", seen.append, on_main=False)
+    bus.emit("x", 1)
+    assert seen == [1]
+    _drain()
+    assert seen == [1]
+
+
+def test_unsubscribing_does_not_cancel_what_is_queued() -> None:
+    bus = EventBus(dispatch_on_main=True)
+    seen: list[int] = []
+    bus.subscribe("x", seen.append)
+    bus.emit("x", 1)
+    bus.unsubscribe("x", seen.append)
+    bus.emit("x", 2)
+    _drain()
+    assert seen == [1]

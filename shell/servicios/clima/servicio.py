@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ...runtime_paths import xdg_cache_dir
+from ...settings.manager import SETTINGS_CHANGED
+from ..red.network import NETWORK_CHANGED
 from . import geocodificacion, geoclue, met, presentacion
 from .http import ErrorRed, Http, obtener
 
@@ -80,16 +82,16 @@ class ServicioClima:
         self._proximo = max((self._estado.get("obtenido") or 0) + INTERVALO, expira)
         lugar = self._estado.get("lugar") or {}
         self._intentado = self._clave(lugar.get("origen"), lugar)
-        self._bus.subscribe("settings_changed", self._ajustes_cambiaron)
-        self._bus.subscribe("network_changed", self._red_cambio)
+        self._bus.subscribe(SETTINGS_CHANGED, self._ajustes_cambiaron)
+        self._bus.subscribe(NETWORK_CHANGED, self._red_cambio)
         self._fuente = self._programar(REVISION, self.revisar)
         self._bus.emit(EVENTO)
         self.revisar()
 
     def close(self) -> None:
         self._cerrado = True
-        self._bus.unsubscribe("settings_changed", self._ajustes_cambiaron)
-        self._bus.unsubscribe("network_changed", self._red_cambio)
+        self._bus.unsubscribe(SETTINGS_CHANGED, self._ajustes_cambiaron)
+        self._bus.unsubscribe(NETWORK_CHANGED, self._red_cambio)
         if self._fuente:
             try:
                 from gi.repository import GLib

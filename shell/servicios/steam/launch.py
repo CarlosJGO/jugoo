@@ -25,8 +25,7 @@ from ...models import SteamGame, normalize_steam_appid
 
 # Payload: the ``SteamGame`` to start (Enter or click in the panel).
 STEAM_GAME_LAUNCH_REQUESTED = "steam_game_launch_requested"
-# Payload: ``SteamLaunchOutcome``.
-STEAM_GAME_LAUNCHED = "steam_game_launched"
+# Payload: ``SteamLaunchOutcome``. Only failures are told: nobody waits for a success.
 STEAM_GAME_LAUNCH_FAILED = "steam_game_launch_failed"
 
 FAILURE_STEAM_MISSING = "steam_missing"
@@ -48,7 +47,6 @@ STEAM_LOG_PATH = Path.home() / ".steam/steam/logs/console_log.txt"
 class SteamLaunchOutcome:
     game: SteamGame
     uri: str
-    ok: bool
     reason: str = ""
     detail: str = ""
 
@@ -164,7 +162,7 @@ def _open_with_gio(uri: str) -> str | None:
 
 
 class SteamGameLauncher:
-    """Listens for launch requests and reports success or failure on the bus."""
+    """Listens for launch requests and reports failures on the bus."""
 
     def __init__(
         self,
@@ -229,25 +227,23 @@ class SteamGameLauncher:
     def _launch_blocking(self, game: SteamGame, uri: str) -> None:
         handler = self._resolve_handler()
         if handler is None:
-            self._report(SteamLaunchOutcome(game, uri, ok=False, reason=FAILURE_STEAM_MISSING))
+            self._report_failure(SteamLaunchOutcome(game, uri, reason=FAILURE_STEAM_MISSING))
             return
         errors: list[str] = []
         for opener in self._openers:
             error = opener(handler, uri)
             if error is None:
                 print(f"shell: steam: launched {game.appid} ({game.name})")
-                self._report(SteamLaunchOutcome(game, uri, ok=True))
                 return
             errors.append(error)
         detail = errors[-1] if errors else ""
         print(f"shell: steam: could not launch {game.appid}: {'; '.join(errors)}")
-        self._report(SteamLaunchOutcome(game, uri, ok=False, reason=FAILURE_LAUNCH_ERROR, detail=detail))
+        self._report_failure(SteamLaunchOutcome(game, uri, reason=FAILURE_LAUNCH_ERROR, detail=detail))
 
-    def _report(self, outcome: SteamLaunchOutcome) -> None:
-        if not outcome.ok:
-            with self._lock:
-                self._last_launch.pop(outcome.game.appid, None)
-        self._event_bus.emit(STEAM_GAME_LAUNCHED if outcome.ok else STEAM_GAME_LAUNCH_FAILED, outcome)
+    def _report_failure(self, outcome: SteamLaunchOutcome) -> None:
+        with self._lock:
+            self._last_launch.pop(outcome.game.appid, None)
+        self._event_bus.emit(STEAM_GAME_LAUNCH_FAILED, outcome)
 
     def _on_launch_requested(self, game: object) -> None:
         if isinstance(game, SteamGame):

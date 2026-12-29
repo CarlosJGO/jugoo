@@ -17,13 +17,32 @@ EventCallback = Callable[[Any], None]
 
 
 class EventBus:
-    """Thread-safe event fan-out.
+    """Thread-safe event fan-out. Each subscription has one of two deliveries.
 
-    ``dispatch_on_main`` is enabled by the GTK application.  Its default is
-    deliberately synchronous so pure service code and tests do not need a
-    running GLib loop.  UI subscribers inherit the main-context dispatch;
-    service subscribers that perform I/O must explicitly opt into direct
-    delivery with ``on_main=False``.
+    **On the main loop** (``on_main=True``, and the default of the application,
+    whose bus is created with ``dispatch_on_main=True``):
+
+    - ``emit`` only queues the callback with ``GLib.idle_add`` and returns, also
+      when it is called from the GTK thread. The callback always runs later, on
+      the GTK thread, and in the order of the emissions.
+    - The callback may touch widgets as it is. Another ``GLib.idle_add`` inside
+      only delays it one more turn.
+    - Nothing is merged: ten emissions are ten calls. Who needs less, groups them.
+    - It must not block: it would freeze the interface.
+
+    **Direct** (``on_main=False``, and the default of a plain ``EventBus()``, so
+    that services and tests need no running loop):
+
+    - The callback runs inside ``emit``, on whichever thread emits. It is *not* a
+      background thread: many events are emitted from GTK, and there a slow
+      callback freezes the interface. Slow work needs a thread of its own.
+    - It holds up the emitter and the subscribers after it until it returns.
+    - Several threads may run it at once: it must protect its own state.
+    - It must not touch GTK. For that it goes through ``GLib.idle_add``, and only
+      here is that call needed.
+
+    In both, the payload is the same object for everybody (do not modify it), and
+    an exception is printed without reaching the emitter or the other subscribers.
     """
 
     def __init__(self, *, dispatch_on_main: bool = False) -> None:
@@ -41,7 +60,12 @@ class EventBus:
         *,
         on_main: bool | None = None,
     ) -> None:
-        """Subscribe a callback, optionally overriding the bus dispatch mode."""
+        """Call ``callback(payload)`` on every ``event_name`` until it is unsubscribed.
+
+        ``on_main`` chooses the delivery (see the class); ``None`` takes the one of
+        the bus. Subscribing the same callback again does not call it twice: it
+        only changes its delivery.
+        """
         if on_main is None:
             on_main = self._dispatch_on_main
         with self._lock:
@@ -52,6 +76,8 @@ class EventBus:
                 self._subscribers[event_name].append(callback)
 
     def unsubscribe(self, event_name: str, callback: EventCallback) -> None:
+        """Stop new deliveries. What was already emitted may still arrive once:
+        only ``close`` cancels what is queued."""
         with self._lock:
             callbacks = self._subscribers.get(event_name)
             if callbacks is None:

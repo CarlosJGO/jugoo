@@ -74,7 +74,7 @@ class NotificationsController:
             on_mark_read=notification_service.mark_read,
         )
         self._subscriptions = (
-            (NOTIFICATION_RECEIVED, self._on_notification_received),
+            (NOTIFICATION_RECEIVED, self._handle_notification_received),
             (NOTIFICATIONS_PAUSED_CHANGED, self._on_paused_changed),
             (FULLSCREEN_CHANGED, self._on_fullscreen_changed),
             (ACTIVE_WINDOW_CHANGED, self._on_active_window_changed),
@@ -109,20 +109,16 @@ class NotificationsController:
         self._assistant.clear()
 
     def _on_paused_changed(self, _paused: object) -> None:
-        GLib.idle_add(self._handle_paused_changed)
-
-    def _handle_paused_changed(self) -> bool:
         if self._service.paused:
             self._clear_presentations()
-        return False
 
     def _on_fullscreen_changed(self, snapshot: object) -> None:
         if isinstance(snapshot, HyprlandSnapshot):
-            GLib.idle_add(self._apply_fullscreen, snapshot.active_window.is_fullscreen)
+            self._apply_fullscreen(snapshot.active_window.is_fullscreen)
 
     def _on_active_window_changed(self, active_window: object) -> None:
         if isinstance(active_window, ActiveWindow):
-            GLib.idle_add(self._apply_fullscreen, active_window.is_fullscreen)
+            self._apply_fullscreen(active_window.is_fullscreen)
 
     def _sync_fullscreen(self) -> bool:
         snapshot = self._hyprland_snapshot()
@@ -130,16 +126,12 @@ class NotificationsController:
             self._apply_fullscreen(snapshot.active_window.is_fullscreen)
         return False
 
-    def _apply_fullscreen(self, active: bool) -> bool:
+    def _apply_fullscreen(self, active: bool) -> None:
         self.toast_manager.set_fullscreen(active)
-        return False
 
     @property
     def _sound_path(self) -> Path:
         return sound_file(NOTIFICATION_SOUND_KEY, shell_config.NOTIFICATIONS_SOUND_CUSTOM_PATH)
-
-    def _on_notification_received(self, snapshot: NotificationSnapshot) -> None:
-        GLib.idle_add(self._handle_notification_received, snapshot)
 
     def _handle_notification_received(self, snapshot: NotificationSnapshot) -> bool:
         if self._service.paused or self._sender_in_view(snapshot):

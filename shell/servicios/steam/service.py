@@ -18,9 +18,6 @@ from .store import load_ignored_appids, save_ignored_appids, unique_appids
 STEAM_GAMES_CHANGED = "steam_games_changed"
 # Payload: the updated ``SteamGame``. Sent per cover so the UI swaps one card.
 STEAM_GAME_ARTWORK_CHANGED = "steam_game_artwork_changed"
-STEAM_GAMES_REFRESH_REQUESTED = "steam_games_refresh_requested"
-STEAM_GAME_IGNORE_TOGGLE_REQUESTED = "steam_game_ignore_toggle_requested"
-STEAM_SHOW_IGNORED_TOGGLE_REQUESTED = "steam_show_ignored_toggle_requested"
 
 ExtraPathsProvider = Callable[[], Iterable[Path]]
 Scanner = Callable[[Iterable[Path] | None, Iterable[Path]], SteamScanResult]
@@ -84,9 +81,6 @@ class SteamGamesService:
         self._scan_pending = False
         # Downloads that finish while a rescan is still building its game list.
         self._ready_artwork: dict[str, SteamArtwork | None] = {}
-        self._event_bus.subscribe(STEAM_GAMES_REFRESH_REQUESTED, self._on_refresh_requested)
-        self._event_bus.subscribe(STEAM_GAME_IGNORE_TOGGLE_REQUESTED, self._on_ignore_toggle)
-        self._event_bus.subscribe(STEAM_SHOW_IGNORED_TOGGLE_REQUESTED, self._on_show_ignored_toggle)
 
     @property
     def snapshot(self) -> SteamCatalogSnapshot:
@@ -99,9 +93,6 @@ class SteamGamesService:
             self._read_settings_locked()
 
     def close(self) -> None:
-        self._event_bus.unsubscribe(STEAM_GAMES_REFRESH_REQUESTED, self._on_refresh_requested)
-        self._event_bus.unsubscribe(STEAM_GAME_IGNORE_TOGGLE_REQUESTED, self._on_ignore_toggle)
-        self._event_bus.unsubscribe(STEAM_SHOW_IGNORED_TOGGLE_REQUESTED, self._on_show_ignored_toggle)
         self._artwork.close()
 
     def refresh(self) -> SteamCatalogSnapshot:
@@ -231,17 +222,6 @@ class SteamGamesService:
             include_ignored=self._include_ignored or self._settings_show_ignored,
             scanned=self._scanned,
         )
-
-    def _on_refresh_requested(self, _payload: object) -> None:
-        self.refresh_async()
-
-    def _on_ignore_toggle(self, appid: object) -> None:
-        if isinstance(appid, (str, int)):
-            self.toggle_ignore(str(appid))
-
-    def _on_show_ignored_toggle(self, value: object) -> None:
-        if isinstance(value, bool):
-            self.set_include_ignored(value)
 
     def _emit(self, snapshot: SteamCatalogSnapshot) -> None:
         self._event_bus.emit(STEAM_GAMES_CHANGED, snapshot)

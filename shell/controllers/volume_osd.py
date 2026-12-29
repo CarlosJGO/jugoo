@@ -37,7 +37,7 @@ class VolumeOsdController:
         self._closed = False
         self._brightness: int | None = None  # percent while the OSD is about brightness
 
-        self._event_bus.subscribe(AUDIO_CHANGED, self._on_audio_changed)
+        self._event_bus.subscribe(AUDIO_CHANGED, self._handle_audio_changed)
 
     @property
     def hide_delay_ms(self) -> int:
@@ -54,13 +54,10 @@ class VolumeOsdController:
 
     def close(self) -> None:
         self._closed = True
-        self._event_bus.unsubscribe(AUDIO_CHANGED, self._on_audio_changed)
+        self._event_bus.unsubscribe(AUDIO_CHANGED, self._handle_audio_changed)
         self._cancel_hide()
         self._visible = False
         self._publish()
-
-    def _on_audio_changed(self, snapshot: AudioSnapshot) -> None:
-        GLib.idle_add(self._handle_audio_changed, snapshot)
 
     def _handle_audio_changed(self, snapshot: AudioSnapshot) -> bool:
         if self._closed:

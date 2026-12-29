@@ -4,12 +4,6 @@ from __future__ import annotations
 
 from typing import Mapping
 
-import gi
-
-gi.require_version("GLib", "2.0")
-
-from gi.repository import GLib
-
 from ..eventbus import EventBus
 from ..models import AudioSnapshot, WorkspaceAudioState
 from ..servicios.audio.audio import AUDIO_CHANGED, AudioService
@@ -44,7 +38,7 @@ class WorkspaceInteractionController:
             )
         )
 
-        self._event_bus.subscribe(AUDIO_CHANGED, self._on_audio_changed)
+        self._event_bus.subscribe(AUDIO_CHANGED, self._sync_panel_audio)
 
     def close_workspace_panel(self) -> None:
         self._panel_outside_click.uninstall()
@@ -85,13 +79,8 @@ class WorkspaceInteractionController:
             self._event_bus,
         )
 
-    def _on_audio_changed(self, snapshot: AudioSnapshot) -> None:
-        GLib.idle_add(self._sync_panel_audio, snapshot)
-
-    def _sync_panel_audio(self, snapshot: AudioSnapshot) -> bool:
+    def _sync_panel_audio(self, snapshot: AudioSnapshot) -> None:
         panel = self._panel.maybe
         if panel is not None and panel.workspace_id is not None and panel.get_visible():
             audio_state = snapshot.get_workspace_audio(panel.workspace_id)
             panel.sync_audio(audio_state, snapshot)
-
-        return False
