@@ -131,6 +131,24 @@ def active_workspace_names(raw_monitors: object) -> dict[str, str]:
     }
 
 
+def focused_workspace_id(raw_monitors: object) -> int | None:
+    """What ``activeworkspace`` would answer (0: it has no number); None if no monitor has the focus."""
+    if not isinstance(raw_monitors, list):
+        return None
+    for item in raw_monitors:
+        if isinstance(item, dict) and item.get("focused"):
+            return int((item.get("activeWorkspace") or {}).get("id") or 0)
+    return None
+
+
+def visible_special_names(raw_monitors: object) -> tuple[str, ...]:
+    """Special workspaces open over some monitor."""
+    if not isinstance(raw_monitors, list):
+        return ()
+    names = ((item.get("specialWorkspace") or {}).get("name") for item in raw_monitors if isinstance(item, dict))
+    return tuple(str(name) for name in names if name)
+
+
 def monitor_workspace_name(monitor_name: str, names: dict[str, str]) -> str:
     """Workspace name on the bar's monitor; a single output needs no monitor name."""
     if not monitor_name and len(names) == 1:

@@ -19,9 +19,11 @@ from ...hypr_socket import hypr_query
 from .bar_retract import (
     WorkspaceKey,
     active_workspace_names,
+    focused_workspace_id,
     fullscreen_workspace_ids,
     monitor_has_fullscreen,
     monitor_workspace_name,
+    visible_special_names,
     visible_workspace_by_monitor,
 )
 from ...icons import DESKTOP_ICON, application_for_window, icon_for_window
@@ -50,6 +52,34 @@ WINDOW_MOVE_REQUESTED = "window_move_requested"  # {"address", "workspace": nomb
 FULLSCREEN_CHANGED = "fullscreen_changed"
 MONITOR_CHANGED = "monitor_changed"
 FLOATING_LAYOUT_CHANGED = "floating_layout_changed"
+
+
+# What Hyprland says -> what the shell is told. Of the pairs it sends together
+# (``movewindow`` and ``movewindowv2``) only the first is here: whatever is asked
+# after it already tells about both.
+_CHANGES = {
+    "activewindow": WORKSPACE_CHANGED,
+    "workspace": WORKSPACE_CHANGED,
+    "focusedmon": WORKSPACE_CHANGED,
+    "activespecial": WORKSPACE_CHANGED,
+    "moveworkspace": WORKSPACE_CHANGED,
+    "movewindow": WORKSPACE_CHANGED,
+    "createworkspace": WORKSPACE_CHANGED,
+    "destroyworkspace": WORKSPACE_CHANGED,
+    "renameworkspace": WORKSPACE_CHANGED,
+    "urgent": WORKSPACE_CHANGED,
+    "changefloatingmode": WORKSPACE_CHANGED,
+    "windowtitlev2": WORKSPACE_CHANGED,
+    "configreloaded": WORKSPACE_CHANGED,  # p. ej. al apagar las funciones de juego
+    "openwindow": WINDOW_OPENED,
+    "closewindow": WINDOW_CLOSED,
+    "fullscreen": FULLSCREEN_CHANGED,
+    "monitoradded": MONITOR_CHANGED,
+    "monitorremoved": MONITOR_CHANGED,
+}
+# These leave every window where it was: no need to read them all again.
+_FOCUS_ONLY = {"activewindow"}
+_SHOWN_ONLY = _FOCUS_ONLY | {"workspace", "focusedmon", "activespecial"}
 
 
 class HyprlandError(RuntimeError):
@@ -92,6 +122,7 @@ class HyprlandService:
         self._fullscreen_workspaces: frozenset[WorkspaceKey] = frozenset()
         self._monitor_workspaces: dict[str, WorkspaceKey] = {}
         self._monitor_workspace_names: dict[str, str] = {}
+        self._visible_specials: frozenset[str] = frozenset()
         self._stop_event = threading.Event()
         self._socket: socket.socket | None = None
         self._socket_lock = threading.Lock()
@@ -161,6 +192,12 @@ class HyprlandService:
         with self._snapshot_lock:
             return frozenset(self._monitor_workspace_names.values())
 
+    @property
+    def visible_special_workspace_names(self) -> frozenset[str]:
+        """Special workspaces on screen, as of the last event: asks Hyprland nothing."""
+        with self._snapshot_lock:
+            return self._visible_specials
+
     def _fast_fullscreen_hint(self, payload: str) -> None:
         """React to ``fullscreen>>0`` before the slow full refresh.
 
@@ -179,32 +216,34 @@ class HyprlandService:
             floating = self._floating_clients
         self._event_bus.emit(FLOATING_LAYOUT_CHANGED, floating)
 
-    def _refresh_monitor_workspaces(self) -> None:
+    def _refresh_monitor_workspaces(self) -> int:
+        """Note what each monitor shows; returns the id of the workspace in use."""
         try:
             monitors = self._json("monitors")
         except HyprlandError:
-            return
-        with self._snapshot_lock:
-            self._monitor_workspaces = visible_workspace_by_monitor(monitors)
-            self._monitor_workspace_names = active_workspace_names(monitors)
+            monitors = None
+        else:
+            with self._snapshot_lock:
+                self._monitor_workspaces = visible_workspace_by_monitor(monitors)
+                self._monitor_workspace_names = active_workspace_names(monitors)
+                self._visible_specials = frozenset(visible_special_names(monitors))
+        focused = focused_workspace_id(monitors)
+        if focused is None:
+            focused = int(self._json("activeworkspace").get("id", 0))
+        return focused
 
     def poll_floating_layout(self) -> tuple[FloatingClient, ...]:
         """Refresh floating client geometry (used while dragging near the bar)."""
         try:
             clients_raw = self._json("clients")
-            active_workspace_id = int(self._json("activeworkspace").get("id", 0))
         except HyprlandError:
             return self.floating_clients
         clients = self._floating_clients_from_raw(clients_raw)
         fullscreen_ids = fullscreen_workspace_ids(clients_raw)
         with self._snapshot_lock:
             self._fullscreen_workspaces = fullscreen_ids
-            changed = (
-                clients != self._floating_clients
-                or active_workspace_id != self._active_workspace_id
-            )
+            changed = clients != self._floating_clients
             self._floating_clients = clients
-            self._active_workspace_id = active_workspace_id
         if changed:
             self._event_bus.emit(FLOATING_LAYOUT_CHANGED, clients)
         return clients
@@ -470,6 +509,7 @@ class HyprlandService:
             pending += chunk
             lines = pending.split(b"\n")
             pending = lines.pop()
+            events: list[str] = []
             for raw_line in lines:
                 event, separator, payload = raw_line.decode("utf-8", errors="replace").partition(">>")
                 if separator:
@@ -484,50 +524,28 @@ class HyprlandService:
                         continue
                     if event == "fullscreen":
                         self._fast_fullscreen_hint(payload)
-                    self._handle_socket_event(event)
+                    events.append(event)
+            if events:
+                self._handle_socket_event(*events)
 
-    def _handle_socket_event(self, event: str) -> None:
+    def _handle_socket_event(self, *events: str) -> None:
+        """One round for all that was already waiting: Hyprland answers how it all ended."""
+        seen = {event for event in events if event in _CHANGES}
+        if not seen:
+            return
         try:
-            if event in {"workspace", "workspacev2", "focusedmon", "activespecial"}:
-                snapshot = self._refresh_active_workspace()
-                self._emit(WORKSPACE_CHANGED, snapshot)
-                self._emit_active_window(snapshot)
-            elif event == "activewindow":
+            if seen <= _FOCUS_ONLY:
                 snapshot = self._refresh_active_window()
-                self._emit_active_window(snapshot)
-                self._emit(WORKSPACE_CHANGED, snapshot)
-            elif event == "openwindow":
+            elif seen <= _SHOWN_ONLY:
+                snapshot = self._refresh_active_workspace()
+            else:
                 snapshot = self._refresh_full()
-                self._emit(WINDOW_OPENED, snapshot)
-                self._emit_active_window(snapshot)
-            elif event == "closewindow":
-                snapshot = self._refresh_full()
-                self._emit(WINDOW_CLOSED, snapshot)
-                self._emit_active_window(snapshot)
-            elif event in {
-                "movewindow",
-                "movewindowv2",
-                "createworkspace",
-                "destroyworkspace",
-                "renameworkspace",
-                "urgent",
-                "changefloatingmode",
-                "windowtitlev2",
-                "configreloaded",  # p. ej. al apagar las funciones de juego
-            }:
-                snapshot = self._refresh_full()
-                self._emit(WORKSPACE_CHANGED, snapshot)
-                self._emit_active_window(snapshot)
-            elif event == "fullscreen":
-                snapshot = self._refresh_full()
-                self._emit(FULLSCREEN_CHANGED, snapshot)
-                self._emit_active_window(snapshot)
-            elif event in {"monitoradded", "monitoraddedv2", "monitorremoved", "monitorremovedv2"}:
-                snapshot = self._refresh_full()
-                self._emit(MONITOR_CHANGED, snapshot)
-                self._emit_active_window(snapshot)
         except HyprlandError as error:
             print(f"shell: {error}")
+            return
+        for change in dict.fromkeys(_CHANGES[event] for event in events if event in seen):
+            self._emit(change, snapshot)
+        self._emit_active_window(snapshot)
 
     def _refresh_full(self) -> HyprlandSnapshot:
         clients_raw = self._json("clients")
@@ -548,11 +566,10 @@ class HyprlandService:
                 )
             )
         windows = tuple(self._window(item) for item in clients_raw)
-        active_workspace_id = int(self._json("activeworkspace").get("id", 0))
+        active_workspace_id = self._refresh_monitor_workspaces()
         active_window = self._active_window(self._json("activewindow"))
         floating = self._floating_clients_from_raw(clients_raw)
         fullscreen_ids = fullscreen_workspace_ids(clients_raw)
-        self._refresh_monitor_workspaces()
         snapshot = HyprlandSnapshot(
             workspaces=compose_workspaces(
                 records,
@@ -578,12 +595,13 @@ class HyprlandService:
         return replaced
 
     def _refresh_active_workspace(self) -> HyprlandSnapshot:
-        active_workspace_id = int(self._json("activeworkspace").get("id", 0))
-        active_window = self._active_window(self._json("activewindow"))
         snapshot = self.snapshot
+        active_workspace_id = self._refresh_monitor_workspaces()
         if snapshot is None or not any(workspace.id == active_workspace_id for workspace in snapshot.workspaces):
             return self._refresh_full()
-        self._refresh_monitor_workspaces()
+        active_window = self._active_window(self._json("activewindow"))
+        with self._snapshot_lock:
+            self._active_workspace_id = active_workspace_id
         return self._replace_snapshot(
             replace(
                 snapshot,
@@ -797,18 +815,11 @@ class HyprlandService:
         return f'hl.dsp.focus({{ workspace = "{workspace_name}" }})'
 
     def get_visible_special_workspace_names(self) -> tuple[str, ...]:
+        """Asks Hyprland now, for a command about to depend on it; to paint, use the property."""
         try:
-            monitors = self._json("monitors")
+            return visible_special_names(self._json("monitors"))
         except HyprlandError:
             return ()
-        if not isinstance(monitors, list):
-            return ()
-        names: list[str] = []
-        for monitor in monitors:
-            special = (monitor.get("specialWorkspace") or {}).get("name")
-            if special:
-                names.append(str(special))
-        return tuple(names)
 
     def _special_workspace_is_visible(self, workspace_name: str) -> bool:
         return workspace_name in self.get_visible_special_workspace_names()

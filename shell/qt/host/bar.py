@@ -115,12 +115,8 @@ class QtBarHost:
             self._tray_order = []
         self._pixbuf_cache = {}
         self._anchors = {}
-        self._visible_special_workspaces = set()
         self._spectrum = {"visible": False, "bars": []}
-        self._subscriptions = [
-            (event, self._workspace_state_changed if event in {"workspace_changed", "monitor_changed"} else self.changed)
-            for event in _EVENTS
-        ]
+        self._subscriptions = [(event, self.changed) for event in _EVENTS]
         self._subscriptions.append(("audio_visualizer_changed", self.spectrum_changed))
         self._subscriptions.append(("keyboard_cat_frame", self.cat_changed))
         self._subscriptions.append(("keyboard_cat_paws", self.paws_changed))
@@ -129,21 +125,8 @@ class QtBarHost:
         popup_spawn.on_bar_popup = self.popup_opens
 
     def start(self):
-        self._refresh_visible_special_workspaces()
         self._timer = GLib.timeout_add_seconds(1, self.tick)
         self.changed()
-
-    def _workspace_state_changed(self, *_args):
-        GLib.idle_add(self._refresh_visible_special_workspaces)
-
-    def _refresh_visible_special_workspaces(self):
-        if self._closed:
-            return False
-        self._visible_special_workspaces = set(
-            self.shell.hyprland.get_visible_special_workspace_names()
-        )
-        self.changed()
-        return False
 
     def close(self):
         self._closed = True
@@ -342,7 +325,7 @@ class QtBarHost:
             label, empty_icon = workspace_presentation(ws.name)
             key = accent_key_for_workspace(ws.name)
             audio = shell.audio_service.snapshot.get_workspace_audio(ws.id)
-            special_active = ws.is_special and ws.name in self._visible_special_workspaces
+            special_active = ws.is_special and ws.name in self.shell.hyprland.visible_special_workspace_names
             rows.append({"id": ws.id, "name": ws.name, "label": label, "active": ws.active,
                          "special_active": special_active,
                          "block": (ws.id - 1) // config.WORKSPACES_PER_BLOCK if ws.id > 0 else -1,

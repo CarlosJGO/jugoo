@@ -26,7 +26,7 @@ def bar(monkeypatch):
     active = ActiveWindow("0x1", "terminal", "Terminal", "Prueba", "utilities-terminal")
     shell = NS(event_bus=EventBus(), bar_anchors=defaultdict(BarAnchor),
                media_service=Mock(display_mode="window", snapshot=MediaSnapshot.empty(), transport_busy=False),
-               hyprland=Mock(monitor_has_fullscreen=Mock(return_value=False), snapshot=HyprlandSnapshot((Workspace(1,"1",True,(),(),None), Workspace(-3,"special:scratch",False,(),(),None)),active)),
+               hyprland=Mock(monitor_has_fullscreen=Mock(return_value=False), visible_special_workspace_names=frozenset(), snapshot=HyprlandSnapshot((Workspace(1,"1",True,(),(),None), Workspace(-3,"special:scratch",False,(),(),None)),active)),
                audio_service=Mock(snapshot=AudioSnapshot(())),audio_visualizer=Mock(),
                network_service=Mock(snapshot=NetworkSnapshot.empty()),
                bluetooth_service=Mock(snapshot=BluetoothSnapshot.empty()),
@@ -45,6 +45,17 @@ def bar(monkeypatch):
     instance=QtBarHost(shell,center)
     yield instance
     instance.close()
+
+
+def test_an_open_special_is_painted_without_asking_hyprland(bar):
+    snapshot = bar.shell.hyprland.snapshot
+    bar.shell.hyprland.snapshot = HyprlandSnapshot(
+        (snapshot.workspaces[0], Workspace(-3, "special:scratch", False, (), (), None, is_special=True)), snapshot.active_window)
+    assert not bar.snapshot()["workspaces"][1]["special_active"]
+    bar.shell.hyprland.visible_special_workspace_names = frozenset({"special:scratch"})
+    bar.bus.emit("workspace_changed", None)
+    assert bar.snapshot()["workspaces"][1]["special_active"]
+    bar.shell.hyprland.get_visible_special_workspace_names.assert_not_called()
 
 
 def test_snapshot_uses_existing_services_and_keeps_empty_special_workspaces(bar):
