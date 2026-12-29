@@ -17,6 +17,7 @@ SUBE = 640
 RAROS = {
     'alien_svg': lambda m: (m.abierta(180, 214-SUBE, 0, SUBE+40), m.DEFS, m.K),
     'explorador': lambda m: (m.alta(180, 214-SUBE, 0, SUBE+40), m.DEFS, m.K),
+    'atropos': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'blanco': lambda m: (m.Blanco().pata(0, None, SUBE, .1), m.Blanco.defs, m.K),
     'bills': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'camaleon': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
@@ -24,6 +25,7 @@ RAROS = {
     'cthulhu': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'dave': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'diego': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
+    'garou': lambda m: (m.zarpa(180, 214-SUBE+60), m.DEFS, m.K),
     'isaac': lambda m: (m.zarpa(180, 214-SUBE), '', m.COLOR['K']),
     'kira': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'kobeni': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
@@ -33,7 +35,7 @@ RAROS = {
 }
 # (centro de la muñeca, color, medio ancho): la palma original acaba en un borde; aquí sigue el brazo
 MANGAS = {'morado': (289, '#A04BEA', 21), 'mutante': (52, '#C74C8C', 21), 'serafin': (310, '#EDB3B4', 21)}
-SIN_UNAS = {'CC', 'isaac', 'kobeni'}     # CC no es una pata, sino un chorro que ya acaba en cuatro puntas; la de Isaac trae las suyas; la de Kobeni es una mano normal
+SIN_UNAS = {'CC', 'garou', 'isaac', 'kobeni'}               # CC no es una pata, sino un chorro que ya acaba en cuatro puntas; las de Garou e Isaac traen las suyas; la de Kobeni es una mano normal
 def palma(nombre):
     m = importlib.import_module(nombre.removesuffix('_svg').lower())
     if nombre in RAROS: return RAROS[nombre](m)
