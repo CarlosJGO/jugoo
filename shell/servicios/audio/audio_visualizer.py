@@ -71,6 +71,7 @@ class AudioVisualizerService:
         self._pcm_buffer = bytearray()
         self._pcm_stream = PcmStream()
         self._monitor_target = ""
+        self._target_stale = True  # look for the device again before listening
         self._stop_event = threading.Event()
         self._sampler_enabled = False
         # The dancing cat needs levels when the spectrum has nothing to show
@@ -79,7 +80,6 @@ class AudioVisualizerService:
         self._levels_only = False
         self._closed = False
         self._paused = False
-        self._pause_lock = threading.Lock()
         self._ritmo = Ritmo(AUDIO_VISUALIZER_PCM_RATE)  # only fed while the cat dances
         self._playing_titles: tuple[str, ...] = ()
         self._sampler_thread: threading.Thread | None = None
@@ -106,36 +106,20 @@ class AudioVisualizerService:
         if wanted == self._levels_requested:
             return
         self._levels_requested = wanted
-        # Stopping pw-cat waits for it: never on the caller's (GTK) thread.
-        threading.Thread(
-            target=self._sync_sampling,
-            kwargs={"force": True},
-            name="audio-visualizer-request",
-            daemon=True,
-        ).start()
+        self._sync_sampling(force=True)
 
     def pause(self, paused: bool) -> None:
         """Nobody sees the bar: no capture. The last frame stays, so that the
         spectrum goes on from there instead of folding and unfolding."""
-        if paused == self._paused:
-            return
-        self._paused = paused
-        threading.Thread(target=self._apply_pause, name="audio-visualizer-pause", daemon=True).start()
-
-    def _apply_pause(self) -> None:
-        with self._pause_lock:  # in and out quickly: one at a time, the last one wins
-            if not self._paused:
-                self._sync_sampling(force=True)
+        with self._state_lock:
+            if paused == self._paused:
                 return
-            with self._state_lock:
+            self._paused = paused
+            if paused:
                 self._sampler_enabled = False
                 self._stop_event.set()
-                thread = self._sampler_thread
-            if thread is not None and thread.is_alive():
-                thread.join(timeout=1.0)
-            with self._state_lock:
-                self._stop_pwcat_locked()
-                self._pcm_buffer.clear()
+                return
+        self._sync_sampling(force=True)
 
     def close(self) -> None:
         with self._state_lock:
@@ -143,7 +127,10 @@ class AudioVisualizerService:
         self._event_bus.unsubscribe(MEDIA_CHANGED, self._on_media_changed)
         self._event_bus.unsubscribe(AUDIO_CHANGED, self._on_audio_changed)
         self._event_bus.unsubscribe(THEME_CHANGED, self._on_theme_changed)
+        thread = self._sampler_thread
         self._stop_sampling()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=1.0)  # pw-cat must not outlive the shell
 
     def _on_theme_changed(self, theme: Theme) -> None:
         palette = tuple(color_to_rgb(color) for color in theme.spectrum_palette)
@@ -161,23 +148,11 @@ class AudioVisualizerService:
     def _on_audio_changed(self, _audio_snapshot: AudioSnapshot) -> None:
         self._handle_target_or_sampling_changed()
 
-    def _handle_target_or_sampling_changed(self) -> bool:
-        self._refresh_monitor_target()
+    def _handle_target_or_sampling_changed(self) -> None:
+        # On the emitting thread, often GTK's: finding the device and ending
+        # pw-cat wait for other processes, so they are left to the sampler.
+        self._target_stale = True
         self._sync_sampling(force=True)
-        return False
-
-    def _refresh_monitor_target(self) -> None:
-        target = resolve_monitor_target(
-            self._media_service.snapshot,
-            self._audio_service.snapshot,
-        )
-        with self._state_lock:
-            if target == self._monitor_target:
-                return
-            self._monitor_target = target
-            self._stop_pwcat_locked()
-            self._pcm_buffer.clear()
-        _logger.debug("Visualizer monitor target -> %s", target)
 
     def _sync_sampling(self, *, force: bool) -> None:
         from ... import config as shell_config
@@ -194,60 +169,57 @@ class AudioVisualizerService:
             # Neither wanted: keep it, so the fade-out belongs to whoever played.
             if spectrum_wanted or self._levels_requested:
                 self._levels_only = not spectrum_wanted
-                if not self._monitor_target:
-                    self._monitor_target = resolve_monitor_target(
-                        self._media_service.snapshot,
-                        self._audio_service.snapshot,
-                    )
-                if self._sampler_thread is None or not self._sampler_thread.is_alive():
-                    self._stop_event.clear()
-                    self._sampler_thread = threading.Thread(
-                        target=self._sampler_loop,
-                        name="audio-visualizer-sampler",
-                        daemon=True,
-                    )
-                    self._sampler_thread.start()
                 self._sampler_enabled = True
+                self._wake_sampler_locked()
             elif self._sampler_enabled or force:
                 self._sampler_enabled = False
-                self._stop_pwcat_locked()
-                self._pcm_buffer.clear()
-                if self._sampler_thread is None or not self._sampler_thread.is_alive():
-                    if bars_have_energy(self._bars):
-                        self._stop_event.clear()
-                        self._sampler_thread = threading.Thread(
-                            target=self._sampler_loop,
-                            name="audio-visualizer-sampler",
-                            daemon=True,
-                        )
-                        self._sampler_thread.start()
-                    else:
-                        self._bars = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
-                        self._peaks = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
-                        self._colors = empty_colors(AUDIO_VISUALIZER_BAR_COUNT)
-                self._publish_snapshot(force=True)
+                if bars_have_energy(self._bars):
+                    self._wake_sampler_locked()  # to fade them out
+                else:
+                    self._clear_bars_locked()
+                self._publish_snapshot()
+
+    def _wake_sampler_locked(self) -> None:
+        """One on its way out goes on; it only leaves under the lock (``_leaving``)."""
+        self._stop_event.clear()
+        if self._sampler_thread is None or not self._sampler_thread.is_alive():
+            self._sampler_thread = threading.Thread(
+                target=self._sampler_loop,
+                name="audio-visualizer-sampler",
+                daemon=True,
+            )
+            self._sampler_thread.start()
+
+    def _clear_bars_locked(self) -> None:
+        self._bars = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
+        self._peaks = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
+        self._colors = empty_colors(AUDIO_VISUALIZER_BAR_COUNT)
 
     def _stop_sampling(self) -> None:
         with self._state_lock:
             self._sampler_enabled = False
             self._stop_event.set()
-            self._stop_pwcat_locked()
-        thread = self._sampler_thread
-        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
-            thread.join(timeout=1.0)
-        self._sampler_thread = None
-        self._levels_only = False
-        self._bars = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
-        self._peaks = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
-        self._colors = empty_colors(AUDIO_VISUALIZER_BAR_COUNT)
-        self._publish_snapshot(force=True)
+            self._levels_only = False
+            self._clear_bars_locked()
+            self._publish_snapshot()
+
+    def _leaving(self) -> bool:
+        with self._state_lock:
+            if not self._stop_event.is_set():
+                return False
+            self._sampler_thread = None
+            process = self._take_pwcat_locked()
+        self._end_process(process)
+        return True
 
     def _sampler_loop(self) -> None:
         interval_sec = AUDIO_VISUALIZER_INTERVAL_MS / 1000.0
-        while not self._stop_event.is_set():
+        while not self._leaving():
             with self._state_lock:
                 enabled = self._sampler_enabled
+                process = None if enabled else self._take_pwcat_locked()
             if not enabled:
+                self._end_process(process)
                 time.sleep(interval_sec)
                 self._emit_decayed()
                 continue
@@ -261,15 +233,13 @@ class AudioVisualizerService:
 
             chunk = self._read_pcm_chunk(process)
             if not chunk:
-                if process.poll() is not None:
-                    self._restart_pwcat_process()
-                time.sleep(interval_sec * 0.5)
+                time.sleep(interval_sec * 0.5)  # if it died, the next round starts another
                 self._emit_decayed()
                 continue
 
             with self._state_lock:
-                if process is not self._pwcat_process:
-                    continue  # replaced meanwhile: these bytes are the old one's
+                if not self._sampler_enabled:
+                    continue  # stopped meanwhile: these bytes come late
                 chunk = self._pcm_stream.decode(chunk)
                 self._pcm_buffer.extend(chunk)
                 if len(self._pcm_buffer) > _PCM_BUFFER_BYTES:
@@ -293,7 +263,7 @@ class AudioVisualizerService:
             now = time.monotonic()
             if now - self._last_emit_monotonic >= interval_sec:
                 self._last_emit_monotonic = now
-                self._publish_snapshot(force=False)
+                self._publish_snapshot()
 
             time.sleep(max(0.0, interval_sec * 0.25))
 
@@ -338,6 +308,8 @@ class AudioVisualizerService:
 
     def _emit_decayed(self) -> None:
         with self._state_lock:
+            if self._stop_event.is_set():
+                return  # off, or the last frame has to stay
             self._bars, self._peaks, self._colors = compute_spectrum_frame(
                 b"",
                 bar_count=AUDIO_VISUALIZER_BAR_COUNT,
@@ -348,25 +320,31 @@ class AudioVisualizerService:
             )
             exhausted = not self._sampler_enabled and not bars_have_energy(self._bars)
             if exhausted:
-                self._bars = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
-                self._peaks = empty_bars(AUDIO_VISUALIZER_BAR_COUNT)
-                self._colors = empty_colors(AUDIO_VISUALIZER_BAR_COUNT)
+                self._clear_bars_locked()
                 self._stop_event.set()
         now = time.monotonic()
         if now - self._last_emit_monotonic >= AUDIO_VISUALIZER_INTERVAL_MS / 1000.0 or exhausted:
             self._last_emit_monotonic = now
-            self._publish_snapshot(force=exhausted)
+            self._publish_snapshot()
 
     def _ensure_pwcat_process(self) -> None:
-        if self._pwcat_process is not None and self._pwcat_process.poll() is None:
-            return
-        self._stop_pwcat_locked()
-        target = self._monitor_target or resolve_monitor_target(
-            self._media_service.snapshot,
-            self._audio_service.snapshot,
-        )
+        """Only on the sampler's thread, which alone starts pw-cat and waits for it."""
         with self._state_lock:
+            stale, self._target_stale = self._target_stale, False
+            target = self._monitor_target
+        if stale or not target:
+            target = resolve_monitor_target(
+                self._media_service.snapshot,
+                self._audio_service.snapshot,
+            )
+        process = self._pwcat_process
+        if process is not None and process.poll() is None and target == self._monitor_target:
+            return
+        with self._state_lock:
+            self._take_pwcat_locked()
             self._monitor_target = target
+        self._end_process(process)
+        _logger.debug("Visualizer monitor target -> %s", target)
         command = pwcat_record_command(
             target,
             rate=AUDIO_VISUALIZER_PCM_RATE,
@@ -385,51 +363,56 @@ class AudioVisualizerService:
             _logger.debug("Could not start pw-cat visualizer: %s", exc)
             self._pwcat_process = None
 
-    def _restart_pwcat_process(self) -> None:
-        with self._state_lock:
-            self._stop_pwcat_locked()
-        self._ensure_pwcat_process()
+    def _take_pwcat_locked(self) -> subprocess.Popen[bytes] | None:
+        process, self._pwcat_process = self._pwcat_process, None
+        if process is not None:
+            self._pcm_buffer.clear()
+            self._ritmo.reset()
+        return process
 
-    def _stop_pwcat_locked(self) -> None:
-        process = self._pwcat_process
-        self._pwcat_process = None
-        self._ritmo.reset()
+    @staticmethod
+    def _end_process(process: subprocess.Popen[bytes] | None) -> None:
+        """Ask it to end and collect it, by force if it does not obey."""
         if process is None:
             return
         try:
             process.terminate()
-            process.wait(timeout=0.2)
-        except Exception:
             try:
+                process.wait(timeout=0.2)
+            except subprocess.TimeoutExpired:
                 process.kill()
-            except Exception:
-                pass
+                process.wait(timeout=1.0)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            _logger.debug("Could not end pw-cat: %s", exc)
+        if process.stdout is not None:
+            process.stdout.close()
 
-    def _publish_snapshot(self, *, force: bool) -> None:
-        visible, bars, peaks, colors = merge_visualizer_snapshot(
-            self._media_service.snapshot,
-            self._bars,
-            bar_count=AUDIO_VISUALIZER_BAR_COUNT,
-            colors=self._colors,
-            peaks=self._peaks,
-        )
-        pulso = self._ritmo.pulso if self._levels_requested else None
-        beat = (round(pulso.at, 3), round(pulso.period, 4)) if pulso is not None else ()
-        if self._levels_only:
-            next_snapshot = replace(
-                AudioVisualizerSnapshot.hidden(AUDIO_VISUALIZER_BAR_COUNT),
-                levels=bars,
-                beat=beat,
+    def _publish_snapshot(self) -> None:
+        with self._state_lock:  # nothing computed before stopping may be told after it
+            visible, bars, peaks, colors = merge_visualizer_snapshot(
+                self._media_service.snapshot,
+                self._bars,
+                bar_count=AUDIO_VISUALIZER_BAR_COUNT,
+                colors=self._colors,
+                peaks=self._peaks,
             )
-        else:
-            next_snapshot = AudioVisualizerSnapshot(
-                visible=visible,
-                bars=bars,
-                peaks=peaks,
-                colors=colors,
-                beat=beat,
-            )
-        if not force and next_snapshot == self._snapshot:
-            return
-        self._snapshot = next_snapshot
-        self._event_bus.emit(AUDIO_VISUALIZER_CHANGED, next_snapshot)
+            pulso = self._ritmo.pulso if self._levels_requested else None
+            beat = (round(pulso.at, 3), round(pulso.period, 4)) if pulso is not None else ()
+            if self._levels_only:
+                next_snapshot = replace(
+                    AudioVisualizerSnapshot.hidden(AUDIO_VISUALIZER_BAR_COUNT),
+                    levels=bars,
+                    beat=beat,
+                )
+            else:
+                next_snapshot = AudioVisualizerSnapshot(
+                    visible=visible,
+                    bars=bars,
+                    peaks=peaks,
+                    colors=colors,
+                    beat=beat,
+                )
+            if next_snapshot == self._snapshot:
+                return
+            self._snapshot = next_snapshot
+            self._event_bus.emit(AUDIO_VISUALIZER_CHANGED, next_snapshot)

@@ -87,11 +87,11 @@ def test_otra_cancion_no_deja_al_gato_sin_pulso():
     suena("A")
     _oir(servicio._ritmo, _bombo(100))
     suena("A")  # solo avanzó la posición
-    servicio._publish_snapshot(force=True)
+    servicio._publish_snapshot()
     at, periodo = servicio.snapshot.beat
     assert periodo == pytest.approx(0.6, abs=0.01) and at > RELOJ
     suena("B")
     # Escucha de cero, pero el gato sigue con lo que llevaba mientras tanto.
     assert len(servicio._ritmo._onsets) == 0
-    servicio._publish_snapshot(force=True)
+    servicio._publish_snapshot()
     assert servicio.snapshot.beat[1] == periodo

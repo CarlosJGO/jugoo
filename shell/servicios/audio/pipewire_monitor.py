@@ -84,9 +84,11 @@ def resolve_monitor_target(
     audio_snapshot: AudioSnapshot,
 ) -> str:
     """Pick the PipeWire sink node for the active MPRIS player, or the default sink."""
+    volume = audio_snapshot.system_volume
+    default = sink_node_name(volume.sink_name) if volume is not None else ""
     player = media_snapshot.active
     if player is None:
-        return query_default_sink()
+        return default or query_default_sink()
 
     tokens = _player_tokens(player)
     matches: list[tuple[int, str]] = []
@@ -108,7 +110,7 @@ def resolve_monitor_target(
             matches.append((score, sink))
 
     if not matches:
-        return query_default_sink()
+        return default or query_default_sink()
 
     return max(matches, key=lambda item: item[0])[1]
 

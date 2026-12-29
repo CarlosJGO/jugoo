@@ -438,7 +438,7 @@ def test_visualizer_service_emits_updated_bars() -> None:
 
     visualizer._bars = bars
     visualizer._peaks = bars
-    visualizer._publish_snapshot(force=True)
+    visualizer._publish_snapshot()
 
     assert seen
     assert seen[-1].visible is True

@@ -141,7 +141,7 @@ def test_el_espectro_deja_de_capturar_y_sigue_por_donde_iba(monkeypatch):
     visual.start()
     assert _esperar(lambda: procesos)
     visual.pause(True)
-    assert _esperar(lambda: not visual._sampler_thread.is_alive() and visual._pwcat_process is None)
+    assert _esperar(lambda: visual._sampler_thread is None and visual._pwcat_process is None)
     procesos[0].terminate.assert_called()
     foto = visual.snapshot
     visual._sync_sampling(force=True)  # cambia la canción sin que nadie la vea

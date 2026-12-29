@@ -133,7 +133,7 @@ def test_niveles_para_el_gato_sin_ensenar_el_espectro(visualizador, monkeypatch,
     visualizador.pedir(True)
     assert visualizador._sampler_enabled
     visualizador._bars = (0.5,) * 14
-    visualizador._publish_snapshot(force=True)
+    visualizador._publish_snapshot()
     assert visualizador.snapshot.levels == (0.5,) * 14
     assert not visualizador.snapshot.visible and not any(visualizador.snapshot.bars)
     visualizador.pedir(False)
@@ -147,7 +147,7 @@ def test_con_reproductor_activo_manda_el_espectro(visualizador):
     visualizador._media_service.snapshot = MediaSnapshot(media.players, media.players[0].bus_name)
     visualizador.pedir(True)
     visualizador._bars = (0.5,) * 14
-    visualizador._publish_snapshot(force=True)
+    visualizador._publish_snapshot()
     assert visualizador.snapshot.visible and visualizador.snapshot.bars == (0.5,) * 14
 
 
