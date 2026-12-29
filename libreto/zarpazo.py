@@ -18,6 +18,7 @@ RAROS = {
     'alien_svg': lambda m: (m.abierta(180, 214-SUBE, 0, SUBE+40), m.DEFS, m.K),
     'explorador': lambda m: (m.alta(180, 214-SUBE, 0, SUBE+40), m.DEFS, m.K),
     'blanco': lambda m: (m.Blanco().pata(0, None, SUBE, .1), m.Blanco.defs, m.K),
+    'bills': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'camaleon': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'CC': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'cthulhu': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
