@@ -26,12 +26,13 @@ RAROS = {
     'diego': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'isaac': lambda m: (m.zarpa(180, 214-SUBE), '', m.COLOR['K']),
     'kira': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
+    'kobeni': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'mago': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'simio': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
 }
 # (centro de la muñeca, color, medio ancho): la palma original acaba en un borde; aquí sigue el brazo
 MANGAS = {'morado': (289, '#A04BEA', 21), 'mutante': (52, '#C74C8C', 21), 'serafin': (310, '#EDB3B4', 21)}
-SIN_UNAS = {'CC', 'isaac'}               # CC no es una pata, sino un chorro que ya acaba en cuatro puntas; la de Isaac trae las suyas
+SIN_UNAS = {'CC', 'isaac', 'kobeni'}     # CC no es una pata, sino un chorro que ya acaba en cuatro puntas; la de Isaac trae las suyas; la de Kobeni es una mano normal
 def palma(nombre):
     m = importlib.import_module(nombre.removesuffix('_svg').lower())
     if nombre in RAROS: return RAROS[nombre](m)
