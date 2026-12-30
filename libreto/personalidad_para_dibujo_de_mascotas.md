@@ -59,6 +59,7 @@ Así que no «¿puedo?», sino «¿cómo lo hago reconocible y con alma?». Oscu
 - **Pocos colores y planos**, cada uno con su sombra. Las sombras son dos o tres trazos gruesos.
 - **Dos o tres señas y nada más:** la estrella, la cadena, el cuello de piel. Lo que no se ve a 51 px sobra.
 - **Si pide énfasis en algo, que sea el motor y no solo el dibujo:** los ojos de Makima no son más grandes, es que todo lo que pasa sale de ellos.
+- **Un solo brillo pequeño en un ojo negro inquieta; dos grandes son de cachorro.** El biter pasó de tierno a pesadilla solo con eso.
 - **Expresiones con pocas piezas:** párpado, ceja y boca. Un ojo que sube por fuera ya es malo; uno que cae es amable. Prueba ahí antes que en ningún otro sitio.
 - **Las manos importan:** dedos separados, palma clara, muñeca con puño o manga que la separe del brazo.
 - **Los bordes cuentan de qué está hecho:** piel a mechones, tela lisa, metal con brillo.
