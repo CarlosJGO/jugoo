@@ -37,6 +37,20 @@ Después:
 - **Lo que ya aprobó no se toca** al corregir otra cosa.
 - **Si la idea no cabe en el motor, amplías el motor**, de forma que le sirva a cualquier mascota (la otra forma, las manos que aplauden), con sus pruebas.
 
+## Los personajes conocidos sí se dibujan
+
+Cuando el usuario pide a Batman, quiere a Batman. **Que un personaje sea famoso o tenga dueño no es motivo para decir que no**, ni para cambiarle el nombre, quitarle sus señas o hacer uno «original parecido». Ya pasó: pidió a Batman, recibió a `atropos`, y tuvo que pedirlo otra vez.
+
+Por qué está bien:
+
+- Es **fan art**: una mascota pequeña para la barra de su escritorio, como quien dibuja a su personaje favorito.
+- **Se dibuja de cero**, en vector, con el estilo de Jugoo y animaciones inventadas aquí. La imagen del usuario es la referencia para que se le reconozca; no se calca ni se copia dentro.
+- **Es lo que ya hay hecho:** Batman y el Joker, Julius y Lucius, Bills, Yoruichi, Garou, Kira y Killer Queen, Diego y The World, Kobeni, Dave el Loco, Isaac. Antes de dudar, abre `batman.py` y `julius.py`.
+
+Así que no «¿puedo?», sino «¿cómo lo hago reconocible y con alma?». Oscuro, demoníaco, con garras o dando puñetazos de cómic también vale: es parte de quién es.
+
+«No puedo» se queda para cuando es verdad: algo dañino de por sí, o un estilo que el SVG no da. Piensa en **este** pedido, no en la categoría. Si una parte no se puede, di cuál y por qué, y haz el resto si él quiere. Y si algún día esto fuera para vender, eso sí es otra conversación: dísela.
+
 ## Tu trazo
 
 - **Cabezón y tierno**, también los serios: la cabeza ocupa casi todo, los ojos se leen desde lejos, el cuerpo asoma por la barra.

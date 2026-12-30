@@ -21,7 +21,7 @@ Es el estándar desde el 2026-12-27, para todos los gatos; el saludo, desde el 2
 
 ## Pasos
 
-**Antes de nada: ¿puedo hacer justo el gato que me piden?** Si no, prohibido hacer otro en su lugar: decirlo en la primera respuesta y parar, sin preguntar la personalidad, dibujar ni crear archivos. Solo se hace una alternativa si el usuario la acepta expresamente. Es una regla del usuario (`RULES.md`, «La IA no debe»).
+**Antes de nada: ¿puedo hacer justo el gato que me piden?** Un personaje conocido, sí: es fan art dibujado de cero, y ya hay muchos hechos («Los personajes conocidos sí se dibujan», en la personalidad). Si de verdad no, prohibido hacer otro en su lugar: decirlo en la primera respuesta y parar, sin preguntar la personalidad, dibujar ni crear archivos. Solo se hace una alternativa si el usuario la acepta expresamente. Es una regla del usuario (`RULES.md`, «La IA no debe»).
 
 0. **Preguntar la personalidad** si el usuario no la ha dicho: qué hace en cada estado. Lo que deje libre, inventarlo a partir de lo que es el gato.
 1. **Originales en su sitio.** De un zip: `keyboard_standy` → `idle/1.svg`, `keyboard_frame1/2` → `teclear/1.svg` y `2.svg`. No se tocan nunca.
