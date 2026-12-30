@@ -4,10 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import gi
 
-gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib
+from gi.repository import GLib
 
 from shell.eventbus import EventBus
 from shell.identity import WAYLAND_APP_ID
@@ -900,15 +898,12 @@ def test_runtime_colors_skip_hyprland_reload() -> None:
     manager = ThemeManager(
         bus,
         themes_dir=project_root() / "themes",
-        structural_css_path=project_root() / "shell" / "style.css",
         active_name="space",
         hypr_export_path=None,
         reload_hyprland=lambda: reloads.append(1),
     )
     base = _space().colors
     assert manager.apply_runtime_colors(base) is False
-    if Gdk.Screen.get_default() is None:
-        return
     manager.start()
     assert reloads == []
     seen: list[Theme] = []

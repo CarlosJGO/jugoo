@@ -92,8 +92,7 @@ class QtBarHost:
         self.monitor_name = ""
         self.monitor_origin = None
         if monitor is not None:
-            geo = monitor.get_geometry()
-            self.monitor_origin = (geo.x + geo.width // 2, geo.y + geo.height // 2)
+            self.monitor_origin = (monitor.x + monitor.width // 2, monitor.y + monitor.height // 2)
         self.retract = 0
         self.retract_keep_zone = False
         self.retract_ms = 0

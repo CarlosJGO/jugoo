@@ -56,7 +56,7 @@ Rectangle {
             ThemedButton {
                 objectName: definition.key + "-pick"
                 text: "Elegir sonido…"
-                onClicked: CenterApi.pickSound(definition.key, definition.label || "Elegir sonido")
+                onClicked: CenterApi.chooseFile(definition.label || "Elegir sonido", "audio", function(path) { CenterApi.setSettingJson(definition.key, JSON.stringify(path)) })
             }
             ThemedButton {
                 objectName: definition.key + "-preview"

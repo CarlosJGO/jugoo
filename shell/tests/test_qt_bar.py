@@ -147,16 +147,15 @@ def test_native_geometry_drives_the_popup_anchors(bar):
     anchor=bar.shell.bar_anchors["power"]
     payload=dict(kind="layout", monitor="DP-1",geometry=[-1920,0,1920,55],anchors={"power":[-40,8,30,40]})
     bar.handle(payload)
-    from shell.window_identity import anchor_button_geometry, shell_window_bottom
+    from shell.window_identity import anchor_button_geometry
     geometry=anchor_button_geometry(anchor)
     assert (geometry.left,geometry.bottom)==(-40,48)
-    assert shell_window_bottom(anchor)==48
     assert bar.ready
     bar.shell.color_service.set_bar_inset.assert_called_once_with(55)
     bar.center._server.client_count=0
     bar.publish=Mock()
     bar.tick()
-    assert anchor_button_geometry(anchor) is None and shell_window_bottom(anchor) is None
+    assert anchor_button_geometry(anchor) is None
     assert not bar.ready
 
 

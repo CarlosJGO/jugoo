@@ -40,7 +40,7 @@ class QtNotesPanel:
         self.host._server.broadcast(Message(op='notes.changed', payload=self.snapshot()))
 
     def changed(self, _state=None):
-        # Use the event's creation id: several shortcut presses can queue before GTK dispatches.
+        # Use the event's creation id: several shortcut presses can queue before the main loop dispatches.
         if isinstance(_state, dict) and _state.get('created_id'):
             created = next((note for note in _state['notes'] if note['id'] == _state['created_id'] and note.get('ephemeral')), None)
             if created and created['id'] not in self.detached:

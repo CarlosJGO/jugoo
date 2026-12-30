@@ -1,7 +1,8 @@
-"""GTK-side controller: socket server + process lifecycle + service handlers."""
+"""Host-side controller: socket server + process lifecycle + service handlers."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Callable
 
 from ...eventbus import EventBus
@@ -393,13 +394,13 @@ class QtCenterHost:
                         and anchor.get("y", 0) <= point[1] < anchor.get("y", 0) + anchor.get("height", 0)):
                     return
                 from ...identity import qt_compositor_title
-                from ...ui.disintegrate_hide import _client_global_rect
+                from ...window_identity import client_rect
                 panel = getattr(self, view, None) if view in PANEL_VIEWS else None
                 if panel is not None and panel.geometry:
                     rects = [tuple(panel.geometry[key] for key in ("x", "y", "width", "height"))]
                 else:
-                    rects = [_client_global_rect(qt_compositor_title(title))
-                             or _client_global_rect(title) for title in titles]
+                    rects = [client_rect(qt_compositor_title(title))
+                             or client_rect(title) for title in titles]
                 # Missing geometry during map/unmap is not an outside click.
                 if not rects or any(rect is None for rect in rects):
                     return
@@ -567,6 +568,7 @@ class QtCenterHost:
             return self.radial.handle(payload)
 
         if op == "hello":
+            self._native_dialog_open = False  # the chooser went with the process that had it
             if getattr(self, "shot", None) is not None:
                 self.shot.reset()
             if getattr(self, "orbit", None) is not None:
@@ -678,11 +680,15 @@ class QtCenterHost:
         if op == "settings.keyboard_access":
             return self._grant_keyboard_access()
 
-        if op == "settings.pick_image":
-            return self._pick_image(str(payload["key"]), str(payload.get("title") or ""))
+        if op == "chooser.open":
+            self._chooser_open(payload["open"])
+            return {"ok": True}
 
-        if op == "settings.pick_sound":
-            return self._pick_sound(str(payload["key"]), str(payload.get("title") or ""))
+        if op in {"settings.pick_image", "settings.pick_file"} and not Path(payload["path"]).is_file():
+            return {"ok": False, "error": "Ese archivo ya no está"}
+
+        if op == "settings.pick_image":
+            return self._pick_image(str(payload["key"]), Path(payload["path"]))
 
         if op == "settings.preview_sound":
             return self._preview_sound(str(payload["key"]))
@@ -695,7 +701,7 @@ class QtCenterHost:
             return self.sddm.run(str(payload["kind"]))
 
         if op == "settings.pick_file":
-            return self._pick_file(str(payload.get("title") or ""))
+            return self._pick_file(Path(payload["path"]))
 
         if op == "shortcuts.snapshot":
             from ...servicios.atajos.manager import list_user_app_shortcuts
@@ -1018,7 +1024,7 @@ class QtCenterHost:
     def _place_notifications_popup(self, anchor: object = None) -> None:
         """Pin the Qt notifications window under the bell.
 
-        Same path as GTK bar popups: write ``popup-spawn.json`` with the
+        Write ``popup-spawn.json`` with the
         **exact** Hyprland title (including `` — Jugoo Qt Center``) *before*
         map, then retry move by address after map. Does not change Hyprland Lua.
         """
@@ -1295,36 +1301,17 @@ class QtCenterHost:
         except (UserAppShortcutError, OSError, ValueError) as error:
             return {"ok": False, "error": str(error)}
 
-    def _pick_file(self, title: str) -> dict[str, Any]:
-        """Any file (scripts, binaries…); returns its path and a command that runs it."""
+    def _chooser_open(self, is_open: bool) -> None:
+        """Clicks in the file chooser do not close the window that asked for it."""
+        self._native_dialog_open = is_open
+        self._outside_dismiss_epoch += 1
+
+    @staticmethod
+    def _pick_file(path: Path) -> dict[str, Any]:
+        """Any file (scripts, binaries…): a command that runs it."""
         from ...servicios.sesion.aplicaciones_inicio import command_for_file
-        from ...ui.image_files import choose_file_path
 
-        self._outside_dismiss_epoch = getattr(self, "_outside_dismiss_epoch", 0) + 1
-        self._native_dialog_open = True
-        try:
-            chosen = choose_file_path(None, title=title or "Seleccionar archivo")
-        finally:
-            self._native_dialog_open = False
-            self._outside_dismiss_epoch += 1
-        if chosen is None:
-            return {"ok": False, "cancelled": True}
-        return {"ok": True, "path": str(chosen), "name": chosen.name, "command": command_for_file(chosen)}
-
-    def _pick_sound(self, key: str, title: str) -> dict[str, Any]:
-        from ...ui.image_files import choose_audio_path
-
-        self._outside_dismiss_epoch = getattr(self, "_outside_dismiss_epoch", 0) + 1
-        self._native_dialog_open = True
-        try:
-            chosen = choose_audio_path(None, title=title or "Seleccionar sonido")
-        finally:
-            self._native_dialog_open = False
-            self._outside_dismiss_epoch += 1
-        if chosen is None:
-            return {"ok": False, "cancelled": True}
-        changed = self._settings.set(key, str(chosen))
-        return {"ok": True, "changed": changed, "path": str(chosen)}
+        return {"ok": True, "path": str(path), "name": path.name, "command": command_for_file(path)}
 
     def _preview_sound(self, key: str) -> dict[str, Any]:
         from ...servicios.audio.sonidos import SoundPreview
@@ -1364,19 +1351,9 @@ class QtCenterHost:
         threading.Thread(target=run, name="jugoo-keyboard-access", daemon=True).start()
         return {"ok": True}
 
-    def _pick_image(self, key: str, title: str) -> dict[str, Any]:
-        from ...ui.image_files import choose_image_path
+    def _pick_image(self, key: str, chosen: Path) -> dict[str, Any]:
         from ...ui.profile_images import install_profile_image, is_profile_image_setting
 
-        self._outside_dismiss_epoch = getattr(self, "_outside_dismiss_epoch", 0) + 1
-        self._native_dialog_open = True
-        try:
-            chosen = choose_image_path(None, title=title or "Seleccionar imagen")
-        finally:
-            self._native_dialog_open = False
-            self._outside_dismiss_epoch += 1
-        if chosen is None:
-            return {"ok": False, "cancelled": True}
         value_path = chosen
         if is_profile_image_setting(key):
             try:

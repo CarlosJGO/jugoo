@@ -1,4 +1,4 @@
-"""Qt/QML central menu process and GTK host bridge (Task 12).
+"""Qt/QML central menu process and host bridge (Task 12).
 
 Toolkit-agnostic protocol lives in ``shell.qt.bridge``. The GTK shell hosts the
 socket server; the Qt process is a separate UI that never owns services.

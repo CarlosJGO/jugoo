@@ -1,4 +1,4 @@
-"""Shared Cairo scenery for GTK and Qt; contains no toolkit state or I/O.
+"""Shared Cairo scenery; contains no toolkit state or I/O.
 
 The animated scenes live in ``escenas``, one per file.
 """

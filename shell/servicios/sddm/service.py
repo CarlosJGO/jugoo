@@ -27,7 +27,7 @@ DROPIN_NAME = "10-jugoo.conf"
 
 PkexecRunner = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
-# Serialize privileged ops; never run pkexec on the GTK main thread.
+# Serialize privileged ops; never run pkexec on the main thread.
 _operation_lock = threading.Lock()
 
 

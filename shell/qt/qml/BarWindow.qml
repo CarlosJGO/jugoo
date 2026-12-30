@@ -35,7 +35,7 @@ Window {
     property var live: ({cat: {}, downloads: {}, stats: {}})
     property var spectrum: ({visible: false, bars: []})
     // The host sends retract targets; the slide runs here on Qt's render loop
-    // so it stays smooth even while the shell's GTK thread is busy.
+    // so it stays smooth even while the shell's main thread is busy.
     property real retractShown: 0
     property real retractTarget: 0
     NumberAnimation {

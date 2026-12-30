@@ -30,7 +30,7 @@ _IMAGE_SIGNATURES = (
 
 
 class MediaArtworkCache:
-    """Downloads and caches album art without blocking the GTK thread."""
+    """Downloads and caches album art without blocking the main thread."""
 
     def __init__(self, cache_root: Path | None = None) -> None:
         self._cache_root = cache_root or media_artwork_dir()

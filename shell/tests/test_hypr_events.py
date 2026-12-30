@@ -253,3 +253,28 @@ def test_a_named_workspace_has_no_number_in_either_answer(desk, monkeypatch):
     happens("workspace>>gaming", "workspacev2>>gaming,gaming")
     assert service.active_workspace_id == 0 and service.workspace_name_on("eDP-1") == "gaming"
     assert "activeworkspace" not in hypr.queries
+
+
+def test_the_end_of_hyprland_is_told_once_and_only_after_having_seen_it(monkeypatch, tmp_path):
+    path = tmp_path / "socket2"
+    monkeypatch.setattr(HyprlandService, "_event_socket_path", staticmethod(lambda: path))
+    monkeypatch.setattr(HyprlandService, "_refresh_full", lambda self: (_ for _ in ()).throw(hyprland.HyprlandError("x")))
+    bus, gone = EventBus(), threading.Event()
+    bus.subscribe(hyprland.HYPRLAND_GONE, lambda _payload: gone.set())
+    service = HyprlandService(bus, ())
+    reader = threading.Thread(target=service._event_loop, daemon=True)
+    reader.start()
+    try:
+        assert not gone.wait(1.3)  # it has not started yet: keep trying
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(str(path))
+            server.listen()
+            server.settimeout(3)
+            connection, _ = server.accept()
+            connection.close()
+        path.unlink()
+        assert gone.wait(4)
+        reader.join(2)
+        assert not reader.is_alive()
+    finally:
+        service._stop_event.set()

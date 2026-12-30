@@ -90,23 +90,17 @@ def test_hidden_obsolete_or_missing_device_actions_are_rejected(panel):
     assert not panel.service.mock_calls
 
 
-@pytest.mark.parametrize('change', ['none','cancel','reopen','device_gone'])
-def test_file_chooser_replies_before_open_and_revalidates_destination(panel, monkeypatch, change):
-    def choose(*args, **kwargs):
-        assert panel.host._native_dialog_open
-        if change=='reopen':panel.host._show_generation+=1
-        if change=='device_gone':panel.service.snapshot=replace(snapshot(),devices=())
-        return None if change=='cancel' else Path('/tmp/example.txt')
-    monkeypatch.setattr('shell.ui.image_files.choose_file_path',choose)
-    reply=panel.handle(dict(kind='send',address='AA:BB:CC:DD:EE:01',session=9))
-    assert reply=={'ok':True,'choosing':True}
-    panel.service.send_file.assert_not_called()
-    assert len(panel.queued)==1
-    panel.queued.pop()()
-    assert not panel.host._native_dialog_open and not panel._choosing
-    assert panel.host._outside_dismiss_epoch==2
-    if change=='none':panel.service.send_file.assert_called_once_with('AA:BB:CC:DD:EE:01','/tmp/example.txt')
-    else:panel.service.send_file.assert_not_called()
+def test_send_needs_the_file_and_the_device_that_were_chosen(panel, tmp_path):
+    archivo=tmp_path/'example.txt'
+    enviar=dict(kind='send',address='AA:BB:CC:DD:EE:01',path=str(archivo),session=9)
+    assert not panel.handle(enviar)['ok']
+    archivo.write_text('hola')
+    assert panel.handle(enviar)=={'ok':True}
+    panel.service.send_file.assert_called_once_with('AA:BB:CC:DD:EE:01',str(archivo))
+    assert not panel.handle(dict(enviar,session=8))['ok']
+    panel.service.snapshot=replace(snapshot(),devices=())
+    assert not panel.handle(enviar)['ok']
+    panel.service.send_file.assert_called_once()
 
 
 @pytest.mark.parametrize('payload', [
@@ -115,7 +109,7 @@ def test_file_chooser_replies_before_open_and_revalidates_destination(panel, mon
     dict(kind='accept_pairing',token='test',passkey=-1,session=9),
     dict(kind='accept_pairing',token='test',passkey=True,session=9),
     dict(kind='accept_pairing',token='test',pin='',session=9),
-    dict(kind='execute',session=9),
+    dict(kind='execute',session=9), dict(kind='send',address='AA:BB:CC:DD:EE:01',path='example.txt',session=9),
 ])
 def test_protocol_rejects_bad_bluetooth_requests(payload):
     with pytest.raises(BridgeError):encode_message(Message(op='bluetooth.action',payload=payload))
@@ -174,14 +168,3 @@ def test_prompt_buttons_route_once(panel,kind,field,method):
     assert panel.handle(payload)['ok']
     getattr(panel.service,method).assert_called_once_with()
     assert not panel.handle(payload)['ok']
-
-
-def test_file_chooser_releases_dismiss_guard_after_error(panel,monkeypatch):
-    def fail(*args,**kwargs):raise OSError('unavailable')
-    monkeypatch.setattr('shell.ui.image_files.choose_file_path',fail)
-    panel.handle(dict(kind='send',address='AA:BB:CC:DD:EE:01',session=9))
-    panel.queued.pop()()
-    assert not panel.host._native_dialog_open
-    assert not panel._choosing
-    assert panel.snapshot()['feedback']
-    panel.service.send_file.assert_not_called()

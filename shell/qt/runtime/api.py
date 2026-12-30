@@ -1,12 +1,14 @@
-"""QObject façade exposed to QML. Talks to the GTK host via BridgeClient."""
+"""QObject façade exposed to QML. Talks to the host via BridgeClient."""
 
 from __future__ import annotations
 
 import json
+import sys
 import time
 from typing import Any
 
 from PyQt6.QtCore import QObject, QTimer, QMargins, pyqtProperty, pyqtSignal, pyqtSlot
+from PyQt6.QtQml import QJSValue
 
 from ..bridge.protocol import PANEL_VIEWS, POPUP_VIEWS, Message
 from ..host.process import write_pid
@@ -64,6 +66,7 @@ class CenterApi(QObject):
     # Right click on the clock: open or close the timer/stopwatch window.
     cronoToggled = pyqtSignal(int, int)
     cronoChanged = pyqtSignal()
+    fileChooserAsked = pyqtSignal(str, str)  # title, kind
     cronoOutside = pyqtSignal()  # a click outside its window, while it is watched
     spaceChanged = pyqtSignal(str, str, bool)  # name, monitor, open (runtime/espacios.py)
     # SpaceWindow.qml: it draws those changes; it is all dark, Hyprland can change now.
@@ -146,6 +149,7 @@ class CenterApi(QObject):
         self._include_hidden = False
         self._include_ignored = False
         self._connected = False
+        self._file_chosen: QJSValue | None = None
         self._status = "starting"
         self._client = BridgeClient(on_push=self._on_push)
         self._pushReceived.connect(self._handle_push)
@@ -1046,21 +1050,48 @@ class CenterApi(QObject):
             for entry in theme_catalog(project_root() / "themes")
         ], ensure_ascii=False)
 
+    # ---- The file chooser (FilePicker.qml). The answer comes later: nobody waits for it.
+    @pyqtSlot(str, str, QJSValue)
+    def chooseFile(self, title: str, kind: str, done: QJSValue) -> None:
+        """``kind``: "image", "audio" or "" for any; ``done(path)`` only runs if one is chosen."""
+        self._file_chosen = QJSValue(done)  # PyQt only lends it for this call
+        self._safe_request("chooser.open", {"open": True})
+        self.fileChooserAsked.emit(title, kind)
+
+    @pyqtSlot(str)
+    def fileChosen(self, path: str) -> None:
+        done, self._file_chosen = self._file_chosen, None
+        self._safe_request("chooser.open", {"open": False})
+        if path and done is not None:
+            result = done.call([QJSValue(path)])
+            if result.isError():
+                print(f"jugoo --qt-center: file chooser: {result.toString()}", file=sys.stderr)
+
+    @pyqtSlot(result=str)
+    def filePlaces(self) -> str:
+        from .archivos import places
+        return json.dumps(places())
+
     @pyqtSlot(str, result=str)
-    def pickFile(self, title: str) -> str:
-        """Host file chooser; JSON {path, name, command} or "" if cancelled."""
-        data = self._safe_request("settings.pick_file", {"title": title or "Seleccionar archivo"})
+    def fileStart(self, kind: str) -> str:
+        from .archivos import start_folder
+        return start_folder(kind)
+
+    @pyqtSlot(str, str, bool, result=str)
+    def listFolder(self, path: str, kind: str, hidden: bool) -> str:
+        from .archivos import list_folder
+        return json.dumps(list_folder(path, kind, hidden))
+
+    @pyqtSlot(str, result=str)
+    def pickFile(self, path: str) -> str:
+        """How to run a chosen file: JSON {path, name, command}, or "" if it cannot be."""
+        data = self._safe_request("settings.pick_file", {"path": path})
         if not data or not data.get("ok"):
             return ""
         return json.dumps(
             {"path": data.get("path", ""), "name": data.get("name", ""), "command": data.get("command", "")},
             ensure_ascii=False,
         )
-
-    @pyqtSlot(str, str)
-    def pickSound(self, key: str, title: str) -> None:
-        """Host audio chooser; the host saves it and ``settings.changed`` updates the page."""
-        self._safe_request("settings.pick_sound", {"key": key, "title": title or "Seleccionar sonido"})
 
     @pyqtSlot(str)
     def previewSound(self, key: str) -> None:
@@ -1124,11 +1155,11 @@ class CenterApi(QObject):
         return json.dumps((data or {}).get("apps") or [], ensure_ascii=False)
 
     @pyqtSlot(str, str, result=str)
-    def pickImage(self, key: str, title: str) -> str:
-        """Open GTK image chooser on the host; returns new path or empty if cancelled."""
+    def pickImage(self, key: str, path: str) -> str:
+        """Save a chosen image in a setting; returns where it is now, or "" if it could not be."""
         data = self._safe_request(
             "settings.pick_image",
-            {"key": key, "title": title or "Seleccionar imagen"},
+            {"key": key, "path": path},
         )
         if not data or not data.get("ok"):
             return ""

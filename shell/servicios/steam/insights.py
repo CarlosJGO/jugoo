@@ -1,7 +1,7 @@
 """«Para ti»: sugerencias sobre toda la biblioteca de Steam, no solo lo instalado.
 
 Se abre con lo guardado en disco y la biblioteca se vuelve a exportar una vez por
-semana (o con «Actualizar»). Todo el trabajo va fuera del hilo de GTK.
+semana (o con «Actualizar»). Todo el trabajo va fuera del hilo principal.
 """
 from __future__ import annotations
 

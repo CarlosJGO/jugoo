@@ -97,7 +97,7 @@ if [ "$DISTRO" = arch ]; then
     REQUIRED=(
         hyprland hyprcursor hyprlock hypridle hyprpaper hyprpolkitagent polkit
         python python-gobject python-cairo python-numpy
-        gtk3 gtk-layer-shell libdbusmenu-gtk3 glib2 desktop-file-utils gtk-update-icon-cache
+        gtk3 libdbusmenu-glib glib2 desktop-file-utils gtk-update-icon-cache
         python-pyqt6 qt6-declarative qt6-wayland qt6-svg layer-shell-qt
         adwaita-icon-theme librsvg
         pipewire pipewire-audio pipewire-pulse wireplumber libpulse
@@ -115,7 +115,7 @@ else
     REQUIRED=(
         hyprland hyprlock hypridle hyprpaper hyprpolkitagent polkitd pkexec
         python3 python3-gi python3-gi-cairo python3-cairo python3-numpy
-        gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-dbusmenu-gtk3-0.4
+        gir1.2-gtk-3.0 gir1.2-dbusmenu-glib-0.4
         libglib2.0-bin libgtk-3-bin desktop-file-utils
         python3-pyqt6 qt6-wayland qml6-module-qtquick qml6-module-qtquick-controls
         qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-window

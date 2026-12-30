@@ -20,10 +20,8 @@
 ## Qué no hacer
 
 - No leas `/sys` directamente desde el widget.
-- No pongas comandos de sistema dentro del CSS.
-- No confundas tooltip con `Gtk.Window`.
 - No uses el hot spot para cambiar el estado del ventilador sin cambiar explícitamente el contrato térmico.
-- No pongas colores literales en `shell/style.css` o widgets: usa un rol de tema.
+- No pongas colores literales en QML: usa un rol de tema.
 
 ## Cambiar el tema
 
@@ -55,7 +53,7 @@ El entry point Python está en [`shell/__main__.py`](../../shell/__main__.py). E
 python3 -m shell
 ```
 
-La sesión debe tener GTK 3, PyGObject, Cairo, GTK Layer Shell y los servicios del escritorio disponibles.
+La sesión debe tener PyGObject, Cairo, PyQt6, Layer Shell Qt y los servicios del escritorio disponibles.
 
 ## Identidad de aplicación
 

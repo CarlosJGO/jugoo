@@ -16,7 +16,7 @@ PushHandler = Callable[[Message], None]
 
 
 class BridgeClient:
-    """Connects to the GTK host socket and multiplexes request/response + pushes."""
+    """Connects to the host socket and multiplexes request/response + pushes."""
 
     def __init__(
         self,

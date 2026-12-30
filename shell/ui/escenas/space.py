@@ -1,6 +1,6 @@
 """Escena espacial del tema Space: vacío, nebulosas, estrellas, planetas errantes y asteroides.
 
-La comparten GTK y Qt (solo Cairo, sin temporizadores ni estado de ventana). Lo que
+La usa Qt (solo Cairo, sin temporizadores ni estado de ventana). Lo que
 no se mueve se dibuja una vez en un lienzo guardado y cada planeta o asteroide es
 una imagen ya hecha que se desplaza: por cuadro solo se pintan las estrellas que
 titilan y esas pocas imágenes. Todo sale del tamaño y del tiempo, así que el mismo

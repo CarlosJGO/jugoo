@@ -96,6 +96,8 @@ AnchoredPanelWindow {
         feedback = CenterApi.bluetoothAction(kind, JSON.stringify(data || {}))
         return !feedback
     }
+    // Not in the device's card: the list may be another one when the file is chosen.
+    function sendFile(address) { CenterApi.chooseFile("Enviar por Bluetooth", "", function(path) { win.action("send", {address: address, path: path}) }) }
     function answerPairing() {
         var data = {token: pairingToken}
         if (pairing.kind === "pin") {
@@ -274,7 +276,7 @@ AnchoredPanelWindow {
                                 Layout.fillWidth: true
                                 spacing: 6
                                 NetworkButton { text: deviceCard.connected ? "Desconectar" : deviceCard.paired ? "Conectar" : "Emparejar y conectar"; primary: true; onClicked: win.action(deviceCard.connected ? "disconnect" : deviceCard.paired ? "connect" : "pair", {address: deviceCard.address}) }
-                                NetworkButton { text: win.state.choosing_file ? "Seleccionando…" : "Enviar archivo"; visible: deviceCard.paired; enabled: !!win.state.obex_available && !win.state.choosing_file; onClicked: win.action("send", {address: deviceCard.address}) }
+                                NetworkButton { text: "Enviar archivo"; visible: deviceCard.paired; enabled: !!win.state.obex_available; onClicked: win.sendFile(deviceCard.address) }
                                 NetworkButton { text: "Olvidar"; visible: deviceCard.paired || deviceCard.connected; onClicked: win.action("remove", {address: deviceCard.address}) }
                             }
                         }

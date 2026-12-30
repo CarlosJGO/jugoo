@@ -489,7 +489,7 @@ def read_applications_bytes() -> int | None:
     """Sum process PSS so shared pages are charged proportionally once.
 
     Slow (~0.1 s: the kernel walks every process' mappings); call it off the
-    GTK thread.
+    main thread.
     """
     total = 0
     found = False

@@ -9,10 +9,8 @@ import threading
 from types import SimpleNamespace
 from unittest import mock
 
-import gi
 import pytest
 
-gi.require_version("Gtk", "3.0")
 from gi.repository import GLib
 
 from shell.eventbus import EventBus

@@ -74,24 +74,10 @@ def test_long_files_are_cut_instead_of_restarted(monkeypatch, tmp_path):
     assert calls == ["pw-play", "pw-play"]
 
 
-def test_host_saves_the_pick_and_keeps_it_on_cancel(monkeypatch, tmp_path):
-    from shell.qt.host.controller import QtCenterHost
-
-    saved = {}
-    host = QtCenterHost.__new__(QtCenterHost)
-    host._settings = SimpleNamespace(set=lambda k, v: saved.update({k: v}) or True, get=saved.get)
-    monkeypatch.setattr("shell.ui.image_files.choose_audio_path", lambda *a, **k: None)
-    assert host._pick_sound(KEYS[0], "") == {"ok": False, "cancelled": True} and not saved
-    monkeypatch.setattr("shell.ui.image_files.choose_audio_path", lambda *a, **k: tmp_path / "a.ogg")
-    assert host._pick_sound(KEYS[0], "")["ok"] and saved == {KEYS[0]: str(tmp_path / "a.ogg")}
-    assert not host._native_dialog_open
-
-
-@pytest.mark.parametrize("op", ["settings.pick_sound", "settings.preview_sound"])
-def test_bridge_only_accepts_sound_settings(op):
-    encode_message(Message(op=op, payload={"key": KEYS[0]}))
+def test_bridge_only_previews_sound_settings():
+    encode_message(Message(op="settings.preview_sound", payload={"key": KEYS[0]}))
     with pytest.raises(BridgeError):
-        encode_message(Message(op=op, payload={"key": "general.avatar_path"}))
+        encode_message(Message(op="settings.preview_sound", payload={"key": "general.avatar_path"}))
 
 
 def _items(item):
@@ -137,7 +123,7 @@ Window { width: 640; height: 700; visible: true
         assert not items[KEYS[0] + "-reset"].property("visible")
         for suffix in ("-pick", "-preview", "-reset"):
             items[KEYS[1] + suffix].clicked.emit()
-        assert [op for op, _ in requests] == ["settings.pick_sound", "settings.preview_sound", "settings.set"]
+        assert [op for op, _ in requests] == ["chooser.open", "settings.preview_sound", "settings.set"]
         assert requests[2][1] == {"key": KEYS[1], "value": ""}
         shot = os.environ.get("JUGOO_SOUND_SHOT")
         if shot:

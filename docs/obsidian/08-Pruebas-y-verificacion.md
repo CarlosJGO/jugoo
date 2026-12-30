@@ -26,11 +26,10 @@ python3 -m pytest shell/tests
 
 ## Tema
 
-La prueba focalizada valida el contrato TOML, ausencia de paletas en el CSS
-estructural, parseo GTK3 y exportación Lua:
+La prueba focalizada valida el contrato TOML y la exportación Lua:
 
 ```sh
-PYTHONPATH=. python3 shell/tests/test_theme.py
+python3 -m pytest shell/tests/test_theme.py
 ```
 
 Después de editar el tema:
@@ -57,7 +56,7 @@ mostrar un error en la salida de Jugoo y conservar el último tema válido.
 - `-- °C`: sensor no descubierto o lectura inválida.
 - Tooltip `GPU: sin datos`: no existe temperatura `edge`.
 - Icono quieto: temperatura por debajo de `STATS_GPU_FAN_START_C` o dato ausente.
-- Icono con color inesperado: revisa los umbrales de Estadísticas y las clases en `shell/style.css`.
+- Icono con color inesperado: revisa los umbrales de Estadísticas.
 
 ## Identidad en Hyprland
 
@@ -68,7 +67,7 @@ hyprctl clients
 hyprctl clients -j
 ```
 
-Las superficies de Jugoo deben usar `class: com.jugoo.Shell`. Si aparece `__main__.py`, el proceso no pasó por `init_window_identity()` o la ventana no está asociada al `Gtk.Application`.
+Las superficies de Jugoo deben usar `class: com.jugoo.Shell`. Si aparece `__main__.py`, el proceso no pasó por `init_window_identity()`.
 
 ## Aqui se guardan las tareas que pongo
 ~/.local/share/waybar-shell/tasks.json.

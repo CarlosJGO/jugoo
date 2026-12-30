@@ -253,7 +253,7 @@ def test_host_solo_un_clic_fuera_de_la_ventana_y_de_la_hora(monkeypatch, punto, 
     monkeypatch.setattr("threading.Thread", lambda **k: SimpleNamespace(start=k["target"]))
     cursor = Mock(return_value=punto)
     monkeypatch.setattr("shell.window_identity.hyprland_cursor_position", cursor)
-    monkeypatch.setattr("shell.ui.disintegrate_hide._client_global_rect", lambda titulo: (100, 60, 320, 424))
+    monkeypatch.setattr("shell.window_identity.client_rect", lambda titulo: (100, 60, 320, 424))
     server = Mock()
     crono = QtCronoWindow(SimpleNamespace(_server=server, _dispatch_main=lambda f: f(),
                                           _bar_button=lambda vista: (900, 5, 95, 40)), Mock())

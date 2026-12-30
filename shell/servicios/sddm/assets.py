@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import math
 import shutil
@@ -54,9 +55,8 @@ def render_avatar(source: Path, crop: object, dest: Path, *, size: int = 384) ->
     import cairo
     import gi
 
-    gi.require_version("Gdk", "3.0")
     gi.require_version("GdkPixbuf", "2.0")
-    from gi.repository import Gdk, GdkPixbuf
+    from gi.repository import GdkPixbuf
 
     try:
         data = json.loads(str(crop)) if crop else {}
@@ -83,8 +83,9 @@ def render_avatar(source: Path, crop: object, dest: Path, *, size: int = 384) ->
     context = cairo.Context(surface)
     context.arc(size / 2, size / 2, size / 2, 0, 2 * math.pi)
     context.clip()
-    Gdk.cairo_set_source_pixbuf(
-        context, pixbuf, (size - width) * number("x", 0.5, 0, 1), (size - height) * number("y", 0.5, 0, 1)
+    _saved, png = pixbuf.save_to_bufferv("png", [], [])
+    context.set_source_surface(
+        cairo.ImageSurface.create_from_png(io.BytesIO(png)), (size - width) * number("x", 0.5, 0, 1), (size - height) * number("y", 0.5, 0, 1)
     )
     context.paint()
     surface.write_to_png(str(dest))

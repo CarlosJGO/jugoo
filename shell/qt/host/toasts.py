@@ -1,7 +1,7 @@
 """Qt presentation adapters for the existing host-owned toast FIFO manager.
 
-Timers and notification actions stay in GTK's main context; QML only renders
-serialized cards and forwards interactions. No GTK toast windows are created.
+Timers and notification actions stay in the main context; QML only renders
+serialized cards and forwards interactions.
 """
 from __future__ import annotations
 

@@ -34,7 +34,7 @@ from ..servicios.escritorio.hyprland import (
 
 _FULLSCREEN_EXIT_GRACE_S = 0.6
 # The Qt bar animates retract changes itself (QML, on its render loop), so the
-# slide stays smooth even when this GTK thread is busy polling Hyprland.
+# slide stays smooth even when this main thread is busy polling Hyprland.
 _QT_FLOAT_SLIDE_MS = 120
 _QT_FULLSCREEN_SLIDE_MS = 260
 
@@ -89,7 +89,7 @@ class BarRetractController:
 
     def _on_layout_hint(self, _payload: object) -> None:
         # Delivered on the emitting thread; schedule the evaluation ahead of the
-        # float poll so a busy GTK loop cannot hold the bar back (an idle source
+        # float poll so a busy main loop cannot hold the bar back (an idle source
         # starves while the poll keeps firing during window animations).
         GLib.idle_add(self._evaluate, priority=GLib.PRIORITY_HIGH)
 

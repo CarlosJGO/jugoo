@@ -362,18 +362,6 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
             tier="A",
             section="Animaciones y efectos",
         ),
-        SettingDef(
-            key="apariencia.disintegrate_close_enabled",
-            category=CategoryId.APARIENCIA,
-            label="Cierre con desintegración",
-            description="Efecto Hyprland al cerrar paneles. Opcional; si molesta, apágalo.",
-            value_type="bool",
-            default=shell_config.DISINTEGRATE_CLOSE_ENABLED,
-            config_attr="DISINTEGRATE_CLOSE_ENABLED",
-            apply=APPLY_LIVE,
-            tier="B",
-            section="Animaciones y efectos",
-        ),
         # —— Pantalla (el editor de monitores no tiene SettingDef) ——
         SettingDef(
             key="pantalla.desktop_wallpaper_path",

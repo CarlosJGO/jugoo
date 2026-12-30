@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from ...runtime_paths import gtk_emoji_cache_path
+
 GTK_EMOJI_RESOURCE = "/org/gtk/libgtk/emoji/en.data"
+_TAKE_OUT = """
+import sys, gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gio, Gtk
+sys.stdout.buffer.write(Gio.resources_lookup_data(sys.argv[1], Gio.ResourceLookupFlags.NONE).get_data())
+"""
 GTK_EMOJI_VARIANT = "a(auss)"
 GTK_EMOJI_LOCALE_DIR = Path("/usr/share/gtk-3.0/emoji")
 GTK_EMOJI_TEST_CANDIDATES = (
@@ -78,7 +89,7 @@ def load_emojis() -> tuple[EmojiRecord, ...]:
     """Load the local GTK emoji catalog, then fill gaps from Unicode names."""
     by_glyph: dict[str, EmojiRecord] = {}
     _merge(by_glyph, _load_gtk_file(GTK_EMOJI_LOCALE_DIR / "es.gresource", "es"))
-    _merge(by_glyph, _load_gtk_locale("en"))
+    _merge(by_glyph, _load_gtk_english())
     _merge(by_glyph, _load_emoji_test_files())
     if len(by_glyph) < 200:
         _merge(by_glyph, _load_unicodedata_fallback())
@@ -105,22 +116,25 @@ def _merge(by_glyph: dict[str, EmojiRecord], incoming: tuple[EmojiRecord, ...]) 
         by_glyph[record.glyph] = EmojiRecord(glyph=record.glyph, name=current.name, aliases=tuple(aliases))
 
 
-def _load_gtk_locale(locale: str) -> tuple[EmojiRecord, ...]:
+def _load_gtk_english() -> tuple[EmojiRecord, ...]:
+    """They are inside libgtk: another process takes them out, once per version of GTK."""
     try:
-        import gi
+        from gi.repository import GLib
 
-        gi.require_version("Gtk", "3.0")
-        gi.require_version("Gio", "2.0")
-        gi.require_version("GLib", "2.0")
-        from gi.repository import Gio, GLib, Gtk  # noqa: F401
-    except (ImportError, ValueError):
+        cache = gtk_emoji_cache_path()
+        version = int(GTK_EMOJI_LOCALE_DIR.stat().st_mtime)
+        if not cache.is_file() or int(cache.stat().st_mtime) != version:
+            data = subprocess.run([sys.executable, "-c", _TAKE_OUT, GTK_EMOJI_RESOURCE], stdin=subprocess.DEVNULL,
+                                  capture_output=True, timeout=10, check=True).stdout
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            new = cache.with_suffix(".tmp")
+            new.write_bytes(data)
+            os.utime(new, (version, version))
+            new.replace(cache)
+        return _records_from_variant_bytes(GLib.Bytes.new(cache.read_bytes()))
+    except (ImportError, OSError, subprocess.SubprocessError) as error:
+        print(f"shell: emojis: no English names: {error}", flush=True)
         return ()
-    path = GTK_EMOJI_RESOURCE if locale == "en" else f"/org/gtk/libgtk/emoji/{locale}.data"
-    try:
-        payload = Gio.resources_lookup_data(path, Gio.ResourceLookupFlags.NONE)
-    except Exception:
-        return ()
-    return _records_from_variant_bytes(payload)
 
 
 def _load_gtk_file(path: Path, locale: str) -> tuple[EmojiRecord, ...]:

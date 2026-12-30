@@ -912,7 +912,7 @@ class MediaService:
         method: str,
         on_done: Callable[[bool], None],
     ) -> None:
-        """Send an MPRIS method without blocking the GTK thread."""
+        """Send an MPRIS method without blocking the main thread."""
 
         def _finish(source: Gio.DBusProxy, result: Gio.AsyncResult, _data: object) -> None:
             try:

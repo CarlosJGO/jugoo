@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import gi
 
-gi.require_version("Gtk", "3.0")
 gi.require_version("GLib", "2.0")
 
-from gi.repository import GLib, Gtk
+from gi.repository import GLib
 
 from ..config import VOLUME_OSD_HIDE_DELAY_MS
 from ..eventbus import EventBus
@@ -22,7 +21,7 @@ class VolumeOsdController:
         self,
         event_bus: EventBus,
         audio_service: AudioService,
-        shell_window: Gtk.Window,
+        shell_window: object,
         *,
         hide_delay_ms: int = VOLUME_OSD_HIDE_DELAY_MS,
     ) -> None:

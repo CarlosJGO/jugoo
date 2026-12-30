@@ -77,7 +77,7 @@ def estado_ppd(properties: dict) -> EstadoPerfil:
 
 
 class _Demonio:
-    """power-profiles-daemon por D-Bus. Llamadas bloqueantes: nunca en el hilo de GTK."""
+    """power-profiles-daemon por D-Bus. Llamadas bloqueantes: nunca en el hilo principal."""
 
     def __init__(self) -> None:
         self._target: tuple[str, str] | None = None

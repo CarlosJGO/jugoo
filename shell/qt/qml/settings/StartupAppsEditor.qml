@@ -170,12 +170,11 @@ Rectangle {
                 text: "Añadir archivo"
                 enabled: root.entries.length < root.maxEntries
                 onClicked: {
-                    var raw = CenterApi.pickFile("Archivo para abrir al iniciar sesión")
-                    if (!raw)
-                        return
-                    var picked = JSON.parse(raw)
-                    if (picked.command)
-                        root.add({ type: "command", command: picked.command, name: picked.name || picked.path, enabled: true })
+                    CenterApi.chooseFile("Archivo para abrir al iniciar sesión", "", function(path) {
+                        var picked = JSON.parse(CenterApi.pickFile(path) || "{}")
+                        if (picked.command)
+                            root.add({ type: "command", command: picked.command, name: picked.name || picked.path, enabled: true })
+                    })
                 }
             }
             ThemedButton {

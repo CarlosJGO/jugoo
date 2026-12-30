@@ -149,7 +149,7 @@ class AudioVisualizerService:
         self._handle_target_or_sampling_changed()
 
     def _handle_target_or_sampling_changed(self) -> None:
-        # On the emitting thread, often GTK's: finding the device and ending
+        # On the emitting thread, often the main one: finding the device and ending
         # pw-cat wait for other processes, so they are left to the sampler.
         self._target_stale = True
         self._sync_sampling(force=True)

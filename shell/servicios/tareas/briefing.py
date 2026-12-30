@@ -495,7 +495,7 @@ def _safe_command_preview(argv: list[str] | None) -> str:
 
 
 class StartupTaskBriefing:
-    """Runs once per Jugoo instance, off the GTK thread."""
+    """Runs once per Jugoo instance, off the main thread."""
 
     def __init__(
         self,

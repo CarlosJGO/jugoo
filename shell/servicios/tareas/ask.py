@@ -356,7 +356,7 @@ def _post_assistant(
 
 
 def _schedule_on_gtk(callback: Callable[[], bool]) -> None:
-    """Run ``callback`` on the GTK main context (or immediately in unit tests)."""
+    """Run ``callback`` on the main context (or immediately in unit tests)."""
     import threading
 
     try:

@@ -49,7 +49,7 @@ def detach_color_service(service: AdaptiveColorService) -> None:
 
 
 def _push_runtime_borders(colors: ThemeColors) -> None:
-    """Hyprland keywords off the GTK thread. A failure leaves the CSS in place."""
+    """Hyprland keywords off the main thread. A failure leaves the CSS in place."""
 
     def run() -> None:
         if not push_hypr_borders(colors):

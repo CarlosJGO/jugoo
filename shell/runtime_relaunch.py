@@ -24,7 +24,7 @@ def relaunch_shell() -> None:
 def collect_inherited_children() -> None:
     """Let GLib reap the children kept from before ``relaunch_shell``.
 
-    ``execv`` keeps the PID, so the old Qt and GTK's image loaders are still
+    ``execv`` keeps the PID, so the old Qt and the image loaders are still
     children of this process, but the objects that would have waited for them
     are gone. Call before starting any process of our own.
     """

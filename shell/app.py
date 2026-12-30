@@ -11,11 +11,9 @@ from pathlib import Path
 
 import gi
 
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
 gi.require_version("Gio", "2.0")
 
-from gi.repository import Gdk, Gio, GLib, Gtk
+from gi.repository import Gio, GLib
 
 from .config import (
     ACTIVE_THEME,
@@ -39,7 +37,7 @@ from .controllers.tasks import TasksController
 from .controllers.volume_osd import VolumeOsdController
 from .controllers.workspace_interaction import WorkspaceInteractionController
 from .eventbus import EventBus
-from .identity import project_root
+from .identity import APPLICATION_ID, project_root
 from .runtime_relaunch import collect_inherited_children
 from .runtime_paths import settings_path
 from .servicios.aplicaciones.applications import APPLICATIONS_CHANGED, ApplicationsService
@@ -57,6 +55,7 @@ from .servicios.sesion.aplicaciones_inicio import launch_startup_apps_once
 from .servicios.sesion.sonido_inicio import play_login_sound_once
 from .servicios.color.modes import color_mode, parse_manual_colors
 from .servicios.escritorio.hyprland import (
+    HYPRLAND_GONE,
     ACTIVE_WINDOW_CHANGED,
     WINDOW_CLOSED,
     WINDOW_FOCUS_REQUESTED,
@@ -88,7 +87,6 @@ from .servicios.teclado.permiso import AvisoPermiso
 from .settings.manager import SettingsManager
 from .ui.theme import ThemeManager
 from .window_identity import (
-    APPLICATION_ID,
     BarAnchor,
     hyprland_cursor_position,
     init_window_identity,
@@ -96,28 +94,15 @@ from .window_identity import (
 )
 
 
-def _gdk_monitor() -> Gdk.Monitor | None:
-    """GDK often leaves the only output unmarked as primary on wlroots."""
-    display = Gdk.Display.get_default()
-    if display is None:
-        return None
-    monitor = display.get_primary_monitor()
-    if monitor is None and display.get_n_monitors() > 0:
-        monitor = display.get_monitor(0)
-    return monitor
-
-
 class ShellApplication:
     """Wires services to controllers. It draws nothing: the bar and most windows are Qt."""
 
-    def __init__(self, application: Gtk.Application) -> None:
-        self._application = application
+    def __init__(self) -> None:
         self.event_bus = EventBus(dispatch_on_main=True)
         root = project_root()
         self.theme_manager = ThemeManager(
             self.event_bus,
             themes_dir=root / "themes",
-            structural_css_path=Path(__file__).with_name("style.css"),
             active_name=ACTIVE_THEME,
             hypr_export_path=Path(HYPRLAND_THEME_EXPORT_PATH).expanduser(),
         )
@@ -126,11 +111,12 @@ class ShellApplication:
             path=settings_path(),
             theme_setter=self.theme_manager.set_theme,
             theme_choices=self._theme_choices,
-            font_setter=self.theme_manager.set_ui_font,
             font_choices=self._font_choices,
             animation_refresh=self.theme_manager.refresh_animation_gate,
         )
         self.hyprland = HyprlandService(self.event_bus, PERSISTENT_WORKSPACES)
+        # The end of the session: a Jugoo left behind would answer for the next one.
+        self.event_bus.subscribe(HYPRLAND_GONE, lambda _payload: os.kill(os.getpid(), signal.SIGTERM))
         self.applications = ApplicationsService(self.event_bus)
         self.steam_games = SteamGamesService(self.event_bus)
         self.steam_launcher = SteamGameLauncher(self.event_bus)
@@ -308,7 +294,7 @@ class ShellApplication:
         from .qt.host.orbita import QtOrbita
         self.qt_center.orbit = QtOrbita(self.qt_center, self.event_bus, self.hyprland)
         from .qt.host.bar import QtBarHost
-        self.qt_bar = QtBarHost(self, self.qt_center, _gdk_monitor())
+        self.qt_bar = QtBarHost(self, self.qt_center, next(iter(query_hyprland_monitors()), None))
         self.qt_center.bar = self.qt_bar
         self.tray_service.set_listener(self._on_tray_changed)
         self.tray_service.start()
@@ -369,10 +355,6 @@ class ShellApplication:
         GLib.timeout_add(3000, self._sync_aidyc_tasks_at_startup)
         GLib.timeout_add(120, self.pickers_controller.warm)
 
-    def get_application(self) -> Gtk.Application:
-        """The popups join it, so that Hyprland sees them as Jugoo."""
-        return self._application
-
     def _on_tray_changed(self, items: tuple) -> None:
         self.qt_bar.menu.sync(items)
         self.qt_bar.changed()
@@ -431,9 +413,6 @@ class ShellApplication:
 
     def dismiss_popups_outside(self) -> None:
         """Hyprland mouse-release hook: close popups if the pointer is outside."""
-        from .popup_handle import dismiss_open_popups_if_pointer_outside
-
-        dismiss_open_popups_if_pointer_outside()
         self.qt_center.dismiss_outside()
         self.qt_center.crono.dismiss_outside()
         self.qt_bar.menu.dismiss_outside()
@@ -486,25 +465,15 @@ class ShellApplication:
         self._toggle_radial_launcher(at_cursor=True)
 
     def toggle_radial_launcher_from_bar(self) -> None:
-        display = Gdk.Display.get_default()
-        monitor = None
         bar = getattr(self, "qt_bar", None)
-        if bar is not None and bar.ready and bar.geometry and display is not None:
+        point = None
+        if bar is not None and bar.ready and bar.geometry:
             x, y, width, _height = bar.geometry
-            monitor = display.get_monitor_at_point(x + width // 2, y + bar.retract)
-        if monitor is None:
-            monitor = _gdk_monitor()
-        if monitor is None:
-            print("shell: radial launcher: bar monitor is unavailable", flush=True)
-            return
-        self._toggle_radial_launcher(at_cursor=False, monitor=monitor)
+            point = (x + width // 2, y + bar.retract)
+        self._toggle_radial_launcher(at_cursor=False, point=point)
 
-    def _toggle_radial_launcher(
-        self,
-        *,
-        at_cursor: bool,
-        monitor: Gdk.Monitor | None = None,
-    ) -> None:
+    def _toggle_radial_launcher(self, *, at_cursor: bool, point: tuple[int, int] | None = None) -> None:
+        """On the monitor of ``point``, or of the pointer and next to it, or else on the focused one."""
         if self.applications_controller.radial_launcher_visible:
             self.applications_controller.close_radial_launcher()
             return
@@ -515,50 +484,15 @@ class ShellApplication:
         self.control_center_controller.close_popup()
         self.settings_controller.close()
 
-        display = Gdk.Display.get_default()
-        if display is None:
-            print("shell: radial launcher: no GDK display is available", flush=True)
-            return
-
+        monitors = query_hyprland_monitors()
         cursor = hyprland_cursor_position() if at_cursor else None
-        origin = None
-        if monitor is None and cursor is not None:
-            monitor = display.get_monitor_at_point(*cursor)
-            if monitor is not None:
-                geometry = monitor.get_geometry()
-                origin = (cursor[0] - geometry.x, cursor[1] - geometry.y)
-            else:
-                print(
-                    "shell: radial launcher: pointer did not match a GDK monitor; "
-                    "opening centered on the focused monitor",
-                    flush=True,
-                )
-        elif at_cursor:
-            print(
-                "shell: radial launcher: pointer position unavailable; "
-                "opening at the focused monitor center",
-                flush=True,
-            )
-
-        if monitor is None:
-            focused = next(
-                (item for item in query_hyprland_monitors() if item.focused),
-                None,
-            )
-            if focused is not None:
-                monitor = display.get_monitor_at_point(
-                    focused.x + focused.width // 2,
-                    focused.y + focused.height // 2,
-                )
-            if monitor is None:
-                print(
-                    "shell: radial launcher: focused monitor unavailable; "
-                    "falling back to the GDK primary monitor",
-                    flush=True,
-                )
-            if monitor is None:
-                monitor = _gdk_monitor()
-
+        point = cursor or point
+        monitor = next((item for item in monitors if point and item.contains(*point)), None)
+        origin = (cursor[0] - monitor.x, cursor[1] - monitor.y) if cursor and monitor else None
+        if at_cursor and origin is None:
+            print("shell: radial launcher: pointer position unavailable; "
+                  "opening at the focused monitor center", flush=True)
+        monitor = monitor or next((item for item in monitors if item.focused), None) or next(iter(monitors), None)
         if monitor is None:
             print("shell: radial launcher: no monitor is available", flush=True)
             return
@@ -576,9 +510,8 @@ class ShellApplication:
     def new_quick_note(self) -> None:
         self._close_overlays_for_steam()
         self.steam_controller.close_panel()
-        monitor = _gdk_monitor()
-        if monitor is not None:
-            rect = monitor.get_geometry()
+        rect = next(iter(query_hyprland_monitors()), None)
+        if rect is not None:
             x = rect.x + max(0, (rect.width - 340) // 2)
             y = rect.y + max(55, (rect.height - 380) // 2)
         else:
@@ -681,7 +614,7 @@ class ShellApplication:
         self.theme_manager.reload_current()
 
     def apply_sddm_theme(self) -> None:
-        """Runs off the GTK thread (Polkit must not freeze the shell)."""
+        """Runs off the main thread (Polkit must not freeze the shell)."""
         self.qt_center.sddm.run("apply")
 
     def restore_sddm_theme(self) -> None:
@@ -844,8 +777,8 @@ class ShellApplication:
         self.hyprland.close()
 
 
-class ShellGtkApplication(Gtk.Application):
-    """Owns the GTK main loop and keeps ShellApplication alive for GApplication."""
+class JugooApplication(Gio.Application):
+    """Owns the GLib main loop and keeps ShellApplication alive for GApplication."""
 
     def __init__(self) -> None:
         super().__init__(
@@ -855,7 +788,7 @@ class ShellGtkApplication(Gtk.Application):
         self._shell_window: ShellApplication | None = None
 
     def do_startup(self) -> None:
-        Gtk.Application.do_startup(self)
+        Gio.Application.do_startup(self)
         GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, self._on_sigterm)
         from .actions import ACTIONS
 
@@ -883,13 +816,13 @@ class ShellGtkApplication(Gtk.Application):
     def do_shutdown(self) -> None:
         if self._shell_window is not None:
             self._shell_window.close()
-        Gtk.Application.do_shutdown(self)
+        Gio.Application.do_shutdown(self)
 
     def do_activate(self) -> None:
         if self._shell_window is None:
-            # No GTK window lives all the time: without this it would quit.
+            # It has no windows: without this it would quit.
             self.hold()
-            self._shell_window = ShellApplication(self)
+            self._shell_window = ShellApplication()
 
     def do_command_line(self, command_line: Gio.ApplicationCommandLine) -> int:
         from .actions import (
@@ -968,7 +901,7 @@ def main() -> None:
         print(format_actions_help())
         raise SystemExit(0)
 
-    # SDDM Polkit must run in this process (not forwarded to the GTK primary),
+    # SDDM Polkit must run in this process (not forwarded to the running one),
     # otherwise the shell freezes and the CLI hangs waiting for it.
     # Compare argv[2] as a str — sys.argv[2:3] is a list and never equals a tuple.
     if len(sys.argv) >= 3 and sys.argv[1] == "action" and sys.argv[2] in {
@@ -981,5 +914,5 @@ def main() -> None:
 
     collect_inherited_children()
     init_window_identity()
-    app = ShellGtkApplication()
+    app = JugooApplication()
     raise SystemExit(app.run(sys.argv))

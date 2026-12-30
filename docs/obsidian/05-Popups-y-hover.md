@@ -2,19 +2,13 @@
 
 ## No todos los tooltips son popups
 
-- Tooltip GTK: texto nativo asignado con `set_tooltip_text`, como el de la Radeon.
-- Popup GTK: una clase `Gtk.Window` separada, normalmente en `shell/widgets/**`.
-- Controller: decide cuándo abrir o cerrar el popup.
-- `PopupHandle`: crea ventanas bajo demanda y limpia la referencia cuando reciben `destroy`.
+- Tooltip: un texto que sale al dejar el puntero encima, como el de la Radeon.
+- Popup: una ventana QML que sale de su bloque de la barra. Los de la barra comparten canal (`POPUP_VIEWS`): su clase en [`shell/qt/host/popups.py`](../../shell/qt/host/popups.py) y su QML, basado en [`BarPopup.qml`](../../shell/qt/qml/components/BarPopup.qml).
+- Se cierran con Esc o con un clic fuera (`jugoo action dismiss-popups-outside`, un bind de Hyprland al *press*, non-consuming). No se cierran por foco ni al sacar el puntero.
 
-## Utilidades comunes
+## Elegir un archivo
 
-[`shell/popup_handle.py`](../../shell/popup_handle.py) contiene:
-
-- `present_popup()` y `hide_popup()` para fades de opacidad.
-- `PopupHandle` para creación lazy.
-- `PopupOutsideDismiss` cierra con click en la barra o con `gapplication action com.jugoo.Shell dismiss-popups-outside` (Hyprland bind al *press*, non-consuming). No cierra por foco ni al sacar el puntero.
-- `pointer_inside_widget()` para comprobar la posición real del puntero.
+`CenterApi.chooseFile(título, clase, función)` abre [`FilePicker.qml`](../../shell/qt/qml/FilePicker.qml) encima de la ventana que lo pide; `clase` es `"image"`, `"audio"` o `""`. La función recibe la ruta después, y solo si se elige algo: nadie espera. Mientras está abierto, un clic fuera no cierra la ventana de debajo.
 
 ## Puertas (pickers centrados)
 
@@ -24,7 +18,7 @@ Hyprland no debe animar estas layers (`layers` → `slide` las hace “caer” d
 
 ## Salida desde la barra
 
-Los popups anclados a un bloque de la barra son ventanas normales. Jugoo publica su sitio (centrado en el bloque si cabe, y por debajo de la barra) y Hyprland las coloca y, si son GTK, anima la entrada y la salida (`jugoo_popup_place.lua`, `popin`). Las puertas centradas no entran aquí. Las notificaciones agrupadas salen en una carta aparte, detrás del popup, que nunca se mueve ni cambia de tamaño. Detalle en [10-Ventana-de-grupo-tipo-mazo](10-Ventana-de-grupo-tipo-mazo.md).
+Los popups anclados a un bloque de la barra son ventanas normales. Jugoo publica su sitio (centrado en el bloque si cabe, y por debajo de la barra) y Hyprland las coloca (`jugoo_popup_place.lua`). Las puertas centradas no entran aquí. Las notificaciones agrupadas salen en una carta aparte, detrás del popup, que nunca se mueve ni cambia de tamaño. Detalle en [10-Ventana-de-grupo-tipo-mazo](10-Ventana-de-grupo-tipo-mazo.md).
 
 - **Hover**: el popup y la carta forman una sola región, comprobada con la posición del cursor que da Hyprland. Los huecos entre tarjetas no la cortan; salir de ella devuelve la carta tras un margen corto.
 - **Foco**: la carta recibe el puntero (rueda incluida) pero no el foco de teclado (`no_follow_mouse`), así que el borde del popup no cambia al cruzar.
@@ -58,11 +52,12 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
 | Barrita de apps | `stage/Pier.qml`: es un muelle: sus tablas salen del borde, antes las de junto al ratón, y cada app atraca balanceándose |
 | Notas flotantes | `stage/Pinned.qml`: se clavan con su alfiler y se balancean; al cerrar se desclavan y caen, o acaban en una bola de papel si estaban vacías |
 | Quitar un monitor | `stage/Unplug.qml`: un enchufe se suelta y la pregunta sale entre los dos cabos; si se vuelve a activar, se enchufa con su chispa; si no, los cables caen |
-| Audio de un workspace (GTK) | `Deck`: sus ventanas salen en abanico, con sus iconos, y caen en el panel |
+| Audio de un workspace | `Deck`: sus ventanas salen en abanico, con sus iconos, y caen en el panel |
 | Workspace scratch | `stage/Claw.qml`: la pata del gato de la barra araña la pantalla y las rajas se abren hasta ser el espacio; al cerrar se cosen |
 | Workspace gaming | `stage/Invaders.qml`: una manada de invasores con orejas de gato cruza la pantalla y arrastra la oscuridad; el juego aparece por bloques. Al salir, una nave los revienta |
 | Workspace Música | `stage/Chord.qml`: una púa arrastra una cuerda de guitarra por la pantalla y la suelta; su vibración, al calmarse, deja ver la música. Al salir, la cuerda se rompe |
 | Minimizados | `CapsuleWindow.qml` y `stage/Capsule.qml`: cada ventana viaja en una cápsula de máquina de bolas, con su icono dentro, entre su sitio y la barra; también al minimizar o restaurar una sola |
+| Elegir un archivo | `FilePicker.qml`: una carpeta cerrada cuya tapa cae hacia ti; al irse se cierra |
 | Radial | el cohete llega al eje de un revólver; las apps son sus balas, en `RadialLauncherWindow.qml` |
 
 - [`Stage.qml`](../../shell/qt/qml/stage/Stage.qml): la tabla `acts` (duraciones; `out`: el icono falta de la barra mientras la ventana está abierta; `disguise`: icono que se pone) y un único reloj, `clock`, que va hacia delante o hacia atrás. Se puede dar la vuelta a mitad.
@@ -87,7 +82,7 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
 - **Sin esperas**: el icono sale en cuanto su capa está en pantalla; solo si llega antes que la ventana la espera. El teclado es de la ventana desde el principio. Si algo falla, la ventana se abre igual.
 - **Hyprland**: capas y ventanas llevan `no_anim`. Una ventana normal vacía se difumina entera, por eso nacen con `no_blur` (`SHELL-QT-EMERGE`) y `CenterApi.glass` lo cambia al terminar y al cerrar. Las notas flotantes, igual con la sombra (`CenterApi.shade`).
 - Hyprland compara el título entero, y Qt le añade « — Jugoo Qt Center»: las reglas terminan en `.*$`.
-- Las ventanas Qt ya no se desintegran al cerrar; ese ajuste queda solo para los popups GTK. Con las animaciones apagadas o la barra escondida, abren y cierran como siempre.
+- Con las animaciones apagadas o la barra escondida, abren y cierran como siempre.
 
 ## Cronómetro, temporizador y alarmas: una ventana que no se cierra sola
 

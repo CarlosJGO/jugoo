@@ -10,11 +10,10 @@ flowchart TD
     C --> F[QtBarHost y QtCenterHost]
     C --> G[ThemeManager]
     G --> K[themes/space.toml]
-    G --> L[shell/style.css]
     G --> M[Hyprland theme export]
     D --> H[EventBus]
     H --> I[Controllers]
-    I --> E[Popups GTK, al abrirlos]
+    I --> F
     F <--> J[puente: proceso shell.qt, barra y ventanas QML]
 ```
 
@@ -23,7 +22,7 @@ flowchart TD
 ### Entrada y composición
 
 - [`shell/__main__.py`](../../shell/__main__.py) llama a `main`.
-- [`shell/app.py`](../../shell/app.py) crea servicios, controllers, CSS y los adaptadores de Qt. No tiene ventana: la barra la dibuja Qt. `--install` registra la identidad XDG sin arrancar la barra.
+- [`shell/app.py`](../../shell/app.py) crea servicios, controllers, el tema y los adaptadores de Qt. No tiene ventanas ni usa GTK: es una `Gio.Application`, y todo lo dibuja Qt. Cuando Hyprland desaparece (`HYPRLAND_GONE`), se cierra: si se quedara, ocuparía el sitio del siguiente. `--install` registra la identidad XDG sin arrancar la barra.
 - [`shell/identity.py`](../../shell/identity.py) define `com.jugoo.Shell` y los títulos de superficie.
 - [`shell/qt/qml/BarWindow.qml`](../../shell/qt/qml/BarWindow.qml) coloca los bloques de la barra.
 
@@ -33,7 +32,7 @@ Los servicios leen Linux, D-Bus, PipeWire o Hyprland. No deberían construir wid
 
 ### Widgets
 
-Lo que se ve es QML ([`shell/qt/qml/`](../../shell/qt/qml/)), salvo unos popups que siguen en GTK y se crean al abrirlos (multimedia y audio de un workspace). Esos están agrupados por zona o función en [`shell/widgets/`](../../shell/widgets/).
+Todo lo que se ve es QML ([`shell/qt/qml/`](../../shell/qt/qml/)). En [`shell/widgets/`](../../shell/widgets/) quedan los textos y la lógica de presentación, agrupados por zona o función.
 
 ### Controllers
 
@@ -55,10 +54,10 @@ Cada suscripción se entrega de una de estas dos formas:
 
 | | Normal (sin `on_main`) | `on_main=False` |
 |---|---|---|
-| Dónde corre | En el hilo de GTK | En el hilo que llama a `emit` |
+| Dónde corre | En el hilo principal | En el hilo que llama a `emit` |
 | Cuándo | Después, en orden; `emit` no espera | Dentro de `emit`, que espera a que termine |
-| Tocar GTK | Sí, directamente | No: hay que pasar por `GLib.idle_add` |
-| Trabajo lento | No: congela la interfaz | Tampoco: muchos eventos se emiten desde GTK. Necesita su propio hilo |
+| Tocar lo que vive en el hilo principal | Sí, directamente | No: hay que pasar por `GLib.idle_add` |
+| Trabajo lento | No: congela la interfaz | Tampoco: muchos eventos se emiten desde el hilo principal. Necesita su propio hilo |
 | Varias a la vez | Nunca | Posible: hay que proteger el estado |
 
 - En la entrega normal, otro `GLib.idle_add` dentro del callback solo añade una vuelta de retraso.
@@ -68,14 +67,12 @@ Cada suscripción se entrega de una de estas dos formas:
 
 ### Tema
 
-[`shell/ui/theme.py`](../../shell/ui/theme.py) valida el TOML activo, compila
-los roles semánticos junto con la hoja estructural y conserva el
-`Gtk.CssProvider` global. El evento `theme_changed` actualiza componentes
-programáticos como el espectro. Un cambio inválido se rechaza sin sustituir el
+[`shell/ui/theme.py`](../../shell/ui/theme.py) valida el TOML activo y emite
+`theme_changed`, con el que el puente lo manda a QML. Un cambio inválido se rechaza sin sustituir el
 último tema válido.
 
-GTK3 recibe color, opacidad y radios. El blur se exporta a Hyprland, porque GTK3
-no puede desenfocar por sí mismo el fondo del compositor.
+QML recibe color, opacidad y radios. El blur se exporta a Hyprland, porque una
+ventana no puede desenfocar por sí misma el fondo del compositor.
 
 ## Ciclo de un dato
 

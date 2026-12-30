@@ -3,34 +3,13 @@ from __future__ import annotations
 from pathlib import Path
 from unittest import mock
 
-import gi
-
-gi.require_version("Gdk", "3.0")
-gi.require_version("Gtk", "3.0")
-
-from shell.identity import APPLICATION_NAME
-from shell.window_identity import monitors_from_hyprland_payload
+from shell.window_identity import MonitorRect, monitors_from_hyprland_payload
 from shell.popup_spawn import (
-    SpawnMonitor,
     SpawnPlacement,
-    monitors_from_hyprctl_payload,
-    placement_for_anchor,
+    publish_absolute_spawn,
     read_spawn_payload,
     write_spawn_payload,
 )
-
-
-def test_monitors_from_hyprctl_payload_skips_invalid_entries() -> None:
-    monitors = monitors_from_hyprctl_payload(
-        [
-            {"name": "DP-1", "x": 0, "y": 0, "width": 1920, "height": 1080},
-            {"name": "broken"},
-            {"name": "HDMI-A-1", "x": 1920, "y": 0, "width": 2560, "height": 1440},
-        ]
-    )
-    assert len(monitors) == 2
-    assert monitors[0].name == "DP-1"
-    assert monitors[1].x == 1920
 
 
 def test_hyprland_monitor_parser_identifies_focused_output() -> None:
@@ -54,82 +33,23 @@ def test_hyprland_monitor_parser_identifies_focused_output() -> None:
     assert (monitors[1].x, monitors[1].width) == (1920, 2560)
 
 
-def test_bar_origin_unites_block_and_popup() -> None:
-    monitors = (SpawnMonitor(name="DP-1", x=0, y=0, width=1920, height=1080),)
-    placement = placement_for_anchor(
-        title="Jugoo Notifications",
-        button_center_x=1020,
-        button_bottom=32,
-        popup_width=360,
-        popup_height=500,
-        offset=8,
-        monitors=monitors,
-        origin=(1000, 4, 40, 28),
-    )
-    assert placement is not None
-    assert placement.x == 840
-    assert placement.y == 40
-    assert placement.union_x == 840
-    assert placement.union_y == 4
-    assert placement.union_w == 360
-    assert placement.union_h == 536
-    assert placement.union_local_x == 840
-    assert placement.union_local_y == 4
-    assert placement.origin_local_x == 1000
-    assert placement.origin_local_y == 4
-    assert placement.emerges_from_bar
-    from shell.ui.bar_popup_motion import motion_rect
-
-    start = motion_rect(
-        (placement.origin_x, placement.origin_y, placement.origin_w, placement.origin_h),
-        (placement.x, placement.y, placement.width, placement.height),
-        (placement.union_x, placement.union_y, placement.union_w, placement.union_h),
-        0,
-    )
-    end = motion_rect(
-        (placement.origin_x, placement.origin_y, placement.origin_w, placement.origin_h),
-        (placement.x, placement.y, placement.width, placement.height),
-        (placement.union_x, placement.union_y, placement.union_w, placement.union_h),
-        1,
-    )
-    assert start == (160.0, 0.0, 40.0, 28.0)
-    assert end == (0.0, 36.0, 360.0, 500.0)
+def test_monitor_sizes_are_the_ones_windows_see() -> None:
+    mode = {"x": 0, "y": 0, "width": 2880, "height": 1800}
+    scaled, turned = monitors_from_hyprland_payload([dict(mode, scale=1.5), dict(mode, scale=2.0, transform=1)])
+    assert (scaled.width, scaled.height) == (1920, 1200)
+    assert (turned.width, turned.height) == (900, 1440)
 
 
-def test_placement_without_origin_stays_on_the_popup() -> None:
-    placement = placement_for_anchor(
-        title="Jugoo Clock Calendar",
-        button_center_x=200,
-        button_bottom=40,
-        popup_width=320,
-        popup_height=400,
-        offset=8,
-        monitors=(),
-    )
-    assert placement is not None
-    assert placement.emerges_from_bar is False
-    assert placement.union_w == 0
-
-
-def test_placement_for_anchor_is_monitor_local() -> None:
-    monitors = (
-        SpawnMonitor(name="HDMI-A-1", x=1920, y=0, width=2560, height=1440),
-    )
-    placement = placement_for_anchor(
-        title=f"{APPLICATION_NAME} Clock Calendar",
-        button_center_x=1920 + 200,
-        button_bottom=40,
-        popup_width=320,
-        popup_height=400,
-        offset=8,
-        monitors=monitors,
-    )
-    assert placement is not None
-    assert placement.x == 1920 + 200 - 160
-    assert placement.y == 48
-    assert placement.local_x == 200 - 160
-    assert placement.local_y == 48
-    assert placement.monitor == "HDMI-A-1"
+def test_published_place_is_local_to_its_monitor() -> None:
+    monitor = MonitorRect(x=1920, y=0, width=2560, height=1440, name="HDMI-A-1")
+    with (
+        mock.patch("shell.popup_spawn.monitor_containing_point", return_value=monitor),
+        mock.patch("shell.popup_spawn.write_spawn_payload") as write,
+        mock.patch("shell.popup_spawn.notify_hyprland_spawn_reload"),
+    ):
+        publish_absolute_spawn(title="Jugoo Qt Notes", x=1960, y=48, width=320, height=400)
+    placed = write.call_args.args[0]
+    assert (placed.x, placed.local_x, placed.local_y, placed.monitor) == (1960, 40, 48, "HDMI-A-1")
 
 
 def test_write_spawn_payload_merges_titles(tmp_path: Path) -> None:
@@ -202,44 +122,6 @@ def test_popup_top_stays_below_the_bar() -> None:
     assert top == 48
 
 
-def test_center_move_retries_until_the_window_exists() -> None:
-    from gi.repository import GLib
-
-    from shell import window_identity
-
-    title = "Jugoo Notification Group"
-    with mock.patch("shell.window_identity.subprocess.run") as run:
-        window_identity.schedule_hyprland_popup_move(title, 120, 80)
-        deadline = GLib.get_monotonic_time() + 200_000
-        while GLib.get_monotonic_time() < deadline:
-            GLib.main_context_default().iteration(False)
-    assert run.call_count >= 2
-
-
-def test_popup_moves_are_off_thread_and_replaced_requests_are_discarded() -> None:
-    from shell import window_identity
-
-    title = "Jugoo Test Position"
-    jobs = []
-    with (
-        mock.patch.object(window_identity._popup_move_executor, "submit", side_effect=jobs.append),
-        mock.patch.object(window_identity, "_hyprland_move_popup") as move,
-    ):
-        window_identity.schedule_hyprland_popup_move(title, 10, 20)
-        old_sources = tuple(window_identity._popup_move_sources[title])
-        window_identity.schedule_hyprland_popup_move(title, 30, 40)
-        move.assert_not_called()
-        for source_id in old_sources:
-            assert window_identity.GLib.MainContext.default().find_source_by_id(source_id) is None
-        jobs[0]()
-        move.assert_not_called()
-        jobs[1]()
-        move.assert_called_once_with(title, 30, 40)
-        window_identity.cancel_hyprland_popup_move(title)
-        jobs[1]()
-        assert move.call_count == 1
-
-
 def test_popup_box_lua_disables_compositor_animation() -> None:
     from shell.window_identity import popup_box_lua
 
@@ -278,25 +160,6 @@ def test_notify_hyprland_spawn_reload_is_eval_not_move() -> None:
     assert "jugoo_reload_popup_spawns()" in args
     joined = " ".join(args)
     assert "window.move" not in joined
-
-
-def _run() -> None:
-    import inspect
-    import tempfile
-
-    namespace = {name: value for name, value in globals().items() if name.startswith("test_")}
-    for name, test in sorted(namespace.items()):
-        parameters = inspect.signature(test).parameters
-        if "tmp_path" in parameters:
-            with tempfile.TemporaryDirectory() as folder:
-                test(Path(folder))
-        else:
-            test()
-        print(f"ok {name}")
-
-
-if __name__ == "__main__":
-    _run()
 
 
 def test_qt_spawn_animation_gate_survives_other_window_mapping(tmp_path: Path):

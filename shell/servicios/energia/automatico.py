@@ -68,7 +68,7 @@ class UsoCpu:
 
 
 class PerfilAutomatico:
-    """Todo ocurre en el hilo de GTK salvo el cambio de perfil en sí."""
+    """Todo ocurre en el hilo principal salvo el cambio de perfil en sí."""
 
     def __init__(self, bus, perfiles: PerfilesEnergia, hyprland, ajustar: Callable[[str, bool], object], *,
                  on_change: Callable[[], object] = lambda: None, leer_uso=None, leer_bateria=read_battery,

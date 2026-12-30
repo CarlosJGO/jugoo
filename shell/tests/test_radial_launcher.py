@@ -205,22 +205,11 @@ class RadialLayoutTests(unittest.TestCase):
 
 
     def test_shell_routes_focused_and_cursor_monitors_to_shared_controller(self) -> None:
-        import gi
-
-        gi.require_version("Gdk", "3.0")
-        gi.require_version("Gtk", "3.0")
-        from gi.repository import Gdk, Gtk
-
-        if not Gtk.init_check()[0]:
-            self.skipTest("GTK display unavailable")
-        display = Gdk.Display.get_default()
-        if display is None or display.get_n_monitors() == 0:
-            self.skipTest("GDK monitor unavailable")
         from shell import app as shell_app
         from shell.window_identity import MonitorRect
 
-        monitor = display.get_monitor(0)
-        geometry = monitor.get_geometry()
+        focused = MonitorRect(x=0, y=0, width=1920, height=1080, focused=True)
+        other = MonitorRect(x=1920, y=0, width=1280, height=1024)
         calls: list[tuple[object, tuple[float, float] | None]] = []
 
         class ApplicationsController:
@@ -250,36 +239,18 @@ class RadialLayoutTests(unittest.TestCase):
             control_center_controller=OverlayController(),
             settings_controller=OverlayController(),
         )
-        cursor = (geometry.x + 37, geometry.y + 79)
-        with mock.patch.object(
-            shell_app,
-            "hyprland_cursor_position",
-            return_value=cursor,
+        for cursor, at_cursor, expected in (
+            ((1957, 79), True, (other, (37, 79))),
+            ((1957, 79), False, (focused, None)),
+            (None, True, (focused, None)),
         ):
-            shell_app.ShellApplication._toggle_radial_launcher(
-                shell,
-                at_cursor=True,
-            )
-        self.assertEqual(calls, [(monitor, (37, 79))])
-
-        calls.clear()
-        focused_monitor = MonitorRect(
-            x=geometry.x,
-            y=geometry.y,
-            width=geometry.width,
-            height=geometry.height,
-            focused=True,
-        )
-        with mock.patch.object(
-            shell_app,
-            "query_hyprland_monitors",
-            return_value=(focused_monitor,),
-        ):
-            shell_app.ShellApplication._toggle_radial_launcher(
-                shell,
-                at_cursor=False,
-            )
-        self.assertEqual(calls, [(monitor, None)])
+            calls.clear()
+            with (
+                mock.patch.object(shell_app, "hyprland_cursor_position", return_value=cursor),
+                mock.patch.object(shell_app, "query_hyprland_monitors", return_value=(focused, other)),
+            ):
+                shell_app.ShellApplication._toggle_radial_launcher(shell, at_cursor=at_cursor)
+            self.assertEqual(calls, [expected])
 
 
 if __name__ == "__main__":

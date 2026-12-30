@@ -2,7 +2,7 @@
 
 ## Configuración oficial
 
-[`shell/config.py`](../../shell/config.py) contiene la configuración editable del shell GTK. La implementación clásica de Waybar fue retirada para mantener una única barra.
+[`shell/config.py`](../../shell/config.py) contiene la configuración editable de Jugoo. La implementación clásica de Waybar fue retirada para mantener una única barra.
 
 ## Valores útiles del shell
 

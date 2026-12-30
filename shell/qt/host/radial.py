@@ -21,6 +21,16 @@ def animation_duration_ms() -> int:
     return max(140, min(240, int(theme.animation.duration)))
 
 
+def _icon_theme() -> str:
+    """The one the desktop has chosen. Asking for a schema that is not installed would abort."""
+    from gi.repository import Gio
+    source = Gio.SettingsSchemaSource.get_default()
+    schema = "org.gnome.desktop.interface"
+    if source is not None and source.lookup(schema, True) is not None:
+        return Gio.Settings.new(schema).get_string("icon-theme")
+    return ""
+
+
 class QtRadialLauncher:
     def __init__(self, host):
         self._host = host
@@ -56,10 +66,8 @@ class QtRadialLauncher:
             "apps": [{"id": app.id, "name": app.name, "icon": app.icon} for app in apps],
             "duration": animation_duration_ms(),
         }
-        from gi.repository import Gtk
-        settings = Gtk.Settings.get_default()
-        if settings is not None:
-            self._payload["icon_theme"] = settings.get_property("gtk-icon-theme-name")
+        if name := _icon_theme():
+            self._payload["icon_theme"] = name
         self._publish()
         return True
 

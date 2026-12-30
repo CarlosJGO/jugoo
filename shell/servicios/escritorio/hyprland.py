@@ -41,6 +41,7 @@ from ...models import (
 )
 
 
+HYPRLAND_GONE = "hyprland_gone"
 WORKSPACE_CHANGED = "workspace_changed"
 WORKSPACE_REQUESTED = "workspace_requested"
 WORKSPACE_REORDER_REQUESTED = "workspace_reorder_requested"
@@ -286,7 +287,7 @@ class HyprlandService:
                 command_thread.join(timeout=2.0)
 
     def _on_workspace_requested(self, workspace_id: Any) -> None:
-        """Run compositor commands off GTK's main thread."""
+        """Run compositor commands off the main thread."""
         if self._stop_event.is_set():
             return
 
@@ -307,7 +308,7 @@ class HyprlandService:
         command_thread.start()
 
     def _on_window_focus_requested(self, address: Any) -> None:
-        """Focus a mapped client off GTK's main thread."""
+        """Focus a mapped client off the main thread."""
         if self._stop_event.is_set() or not isinstance(address, str) or not address.strip():
             return
 
@@ -334,7 +335,7 @@ class HyprlandService:
         self._dispatch_lua(f'hl.dsp.focus({{ window = "address:{escaped_address}" }})')
 
     def _on_window_move_requested(self, payload: Any) -> None:
-        """Send one window to a workspace, without following it, off GTK's main thread."""
+        """Send one window to a workspace, without following it, off the main thread."""
         if self._stop_event.is_set() or not isinstance(payload, dict):
             return
         address, name = payload.get("address"), payload.get("workspace")
@@ -361,7 +362,7 @@ class HyprlandService:
         command_thread.start()
 
     def _on_workspace_reorder_requested(self, payload: Any) -> None:
-        """Move or swap windows between two normal workspaces off GTK's thread."""
+        """Move or swap windows between two normal workspaces off the main thread."""
         if self._stop_event.is_set() or not isinstance(payload, dict):
             return
         try:
@@ -468,12 +469,20 @@ class HyprlandService:
             print(f"shell: {error}")
 
     def _event_loop(self) -> None:
-        """Reconnect after restarts while retaining exactly one active socket reader."""
+        """Reconnect while retaining exactly one active socket reader, until Hyprland is no more."""
+        found = False
         while not self._stop_event.is_set():
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as event_socket:
                     event_socket.settimeout(1.0)
-                    event_socket.connect(str(self._event_socket_path()))
+                    try:
+                        event_socket.connect(str(self._event_socket_path()))
+                    except (FileNotFoundError, ConnectionRefusedError):
+                        if found:
+                            self._emit(HYPRLAND_GONE, None)
+                            return
+                        raise
+                    found = True
                     with self._socket_lock:
                         self._socket = event_socket
                     try:

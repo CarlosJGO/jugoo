@@ -1,4 +1,4 @@
-"""Thread-safe event delivery with an optional GTK-main-context dispatcher."""
+"""Thread-safe event delivery with an optional main-context dispatcher."""
 
 from __future__ import annotations
 
@@ -23,8 +23,8 @@ class EventBus:
     whose bus is created with ``dispatch_on_main=True``):
 
     - ``emit`` only queues the callback with ``GLib.idle_add`` and returns, also
-      when it is called from the GTK thread. The callback always runs later, on
-      the GTK thread, and in the order of the emissions.
+      when it is called from the main thread. The callback always runs later, on
+      the main thread, and in the order of the emissions.
     - The callback may touch widgets as it is. Another ``GLib.idle_add`` inside
       only delays it one more turn.
     - Nothing is merged: ten emissions are ten calls. Who needs less, groups them.
@@ -34,11 +34,11 @@ class EventBus:
     that services and tests need no running loop):
 
     - The callback runs inside ``emit``, on whichever thread emits. It is *not* a
-      background thread: many events are emitted from GTK, and there a slow
+      background thread: many events are emitted from the main thread, and there a slow
       callback freezes the interface. Slow work needs a thread of its own.
     - It holds up the emitter and the subscribers after it until it returns.
     - Several threads may run it at once: it must protect its own state.
-    - It must not touch GTK. For that it goes through ``GLib.idle_add``, and only
+    - It must not touch what lives in the main thread. For that it goes through ``GLib.idle_add``, and only
       here is that call needed.
 
     In both, the payload is the same object for everybody (do not modify it), and
@@ -103,7 +103,7 @@ class EventBus:
                 self._invoke(event_name, callback, payload)
 
     def close(self) -> None:
-        """Stop delivery and cancel callbacks queued for the GTK main loop."""
+        """Stop delivery and cancel callbacks queued for the main loop."""
         with self._lock:
             if self._closed:
                 return
@@ -131,7 +131,7 @@ class EventBus:
             self._invoke(event_name, callback, payload)
             return False
 
-        # GTK may start ``run`` before ``idle_add`` returns here. The lock makes
+        # The main loop may start ``run`` before ``idle_add`` returns here. The lock makes
         # it wait until its id is noted, so that it always finds it to discard.
         with self._lock:
             if self._closed:
@@ -145,7 +145,7 @@ class EventBus:
             callback(payload)
         except Exception:
             # One unhealthy optional module must not take down a service thread
-            # or GTK's main loop.
+            # or the main loop.
             name = getattr(callback, "__qualname__", None)
             who = f"{getattr(callback, '__module__', None)}.{name}" if name else repr(callback)
             print(f"shell: event {event_name!r} failed in {who}:\n{traceback.format_exc()}", end="")

@@ -16,11 +16,11 @@ hypridle                                  | hypridle                       — i
 hyprpaper                                 | hyprpaper                      — fondo de escritorio
 hyprpolkitagent polkit                    | hyprpolkitagent polkitd pkexec — pkexec (tema SDDM); sin agente falla «Not authorized»
 
-# Runtime GTK / Python (barra y servicios)
+# Runtime Python (servicios)
 python python-gobject python-cairo        | python3 python3-gi python3-gi-cairo python3-cairo
 python-numpy                              | python3-numpy                  — color adaptativo
-gtk3 gtk-layer-shell                      | gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1
-libdbusmenu-gtk3                          | gir1.2-dbusmenu-gtk3-0.4       — menús de la bandeja del sistema
+gtk3                                      | gir1.2-gtk-3.0                 — Jugoo no lo usa para dibujar: trae gdk-pixbuf, pango, gtk-launch y los nombres de los emojis
+libdbusmenu-glib                          | gir1.2-dbusmenu-glib-0.4       — menús de la bandeja del sistema
 glib2 (gapplication), gtk3 (gtk-launch)   | libglib2.0-bin libgtk-3-bin    — acciones desde Hyprland y lanzar apps
 desktop-file-utils gtk-update-icon-cache  | desktop-file-utils             — instalar .desktop e iconos
 
@@ -28,7 +28,7 @@ desktop-file-utils gtk-update-icon-cache  | desktop-file-utils             — i
 python-pyqt6 qt6-declarative qt6-wayland  | python3-pyqt6 qt6-wayland qml6-module-qtquick{,-controls,-layouts,-shapes,-window,-templates} qml6-module-qtqml-workerscript
 layer-shell-qt                            | layer-shell-qt qml6-module-org-kde-layershell — capa overlay y teclado exclusivo
 qt6-svg                                   | qt6-svg-plugins                — iconos SVG en Qt: sin él los iconos simbólicos de la barra salen como rombos de color
-adwaita-icon-theme librsvg                | adwaita-icon-theme librsvg2-common — tema de iconos base (fallback) y SVG en GTK
+adwaita-icon-theme librsvg                | adwaita-icon-theme librsvg2-common — tema de iconos base (fallback) y SVG en gdk-pixbuf
 # Sin sudo (solo Arch): uv pip install --python /usr/bin/python3 --target .vendor 'PyQt6>=6.6'
 
 # Audio

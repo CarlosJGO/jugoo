@@ -19,7 +19,7 @@ python3 -m shell --install
 
 ## Resumen del estado
 
-- Jugoo son dos procesos: `shell` (servicios, lógica y algunos popups GTK 3) y `shell.qt` (la barra y las ventanas, en QML).
+- Jugoo son dos procesos: `shell` (servicios y lógica, sin ventanas) y `shell.qt` (la barra y las ventanas, en QML).
 - El shell propio arranca desde `shell/__main__.py` y monta servicios y controllers desde `shell/app.py`.
 - La identidad Linux oficial es `com.jugoo.Shell`. En desarrollo: `python3 -m shell`. Integración de escritorio: `python3 -m shell --install`.
 - El icono de la Radeon está en `shell/qt/qml/bar/StatsBlock.qml` y su tooltip en `shell/controllers/stats.py`.
@@ -39,4 +39,4 @@ Para cambiar el texto del tooltip, edita `gpu_tooltip()`. Para añadir otro dato
 
 ## Regla mental
 
-**Servicio = obtiene datos. QML (o popup GTK) = presenta datos. Config = ajusta constantes. CSS = apariencia. Controller = coordina interacción.**
+**Servicio = obtiene datos. QML = presenta datos. Config = ajusta constantes. Tema = apariencia. Controller = coordina interacción.**

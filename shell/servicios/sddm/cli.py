@@ -1,6 +1,6 @@
 """CLI entry for SDDM apply/restore — runs in this process, not via Gio primary.
 
-Privileged Polkit prompts must not block the GTK shell main loop. Terminal
+Privileged Polkit prompts must not block the main loop. Terminal
 invocations therefore bypass the running ``com.jugoo.Shell`` instance.
 """
 

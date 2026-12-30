@@ -33,6 +33,75 @@ from ..host.process import clear_pid, write_pid
 from .api import CenterApi
 
 
+def title_windows(roots) -> None:
+    # Reinforce titles for Hyprland window rules (Wayland app_id alone is not enough).
+    from PyQt6.QtQuick import QQuickWindow
+
+    for obj in roots:
+        if not isinstance(obj, QQuickWindow):
+            continue
+        title = obj.title() or ""
+        name = obj.objectName() or ""
+        if name == "jugoo-qt-floating-notes":
+            obj.setTitle("Jugoo Qt Floating Notes")
+        elif name == "jugoo-qt-app-dock":
+            obj.setTitle("Jugoo Qt App Dock")
+        elif name == "jugoo-qt-monitor-confirm":
+            obj.setTitle("Jugoo Qt Monitor Confirm")
+        elif name == "jugoo-qt-notes":
+            obj.setTitle("Jugoo Qt Notes")
+        elif name == "jugoo-qt-steam":
+            obj.setTitle("Jugoo Qt Steam")
+        elif name == "jugoo-qt-power":
+            obj.setTitle(TITLE_QT_POWER)
+        elif name == "jugoo-qt-tasks":
+            obj.setTitle(TITLE_QT_TASKS)
+        elif name == "jugoo-qt-weather":
+            obj.setTitle(TITLE_QT_WEATHER)
+        elif name.removeprefix("jugoo-qt-") in POPUP_VIEWS:
+            pass  # titled by their own QML
+        elif name == "jugoo-qt-crono":
+            obj.setTitle(TITLE_QT_CRONO)
+        elif name == "jugoo-qt-bluetooth":
+            obj.setTitle(TITLE_QT_BLUETOOTH)
+        elif name == "jugoo-qt-network":
+            obj.setTitle(TITLE_QT_NETWORK)
+        elif name == "jugoo-qt-tray-menu":
+            obj.setTitle("Jugoo Qt Tray Menu")
+        elif name == "jugoo-qt-stage":
+            obj.setTitle("Jugoo Qt Stage")
+        elif name == "jugoo-qt-space":
+            obj.setTitle("Jugoo Qt Space")
+        elif name == "jugoo-qt-capsules":
+            obj.setTitle("Jugoo Qt Capsules")
+        elif name == "jugoo-qt-bar":
+            obj.setTitle("Jugoo Qt Bar")
+        elif name == "jugoo-qt-captura":
+            obj.setTitle("Jugoo Qt Captura")
+        elif name == "jugoo-qt-orbit":
+            obj.setTitle("Jugoo Qt Orbit")
+        elif name == "jugoo-qt-radial":
+            obj.setTitle(TITLE_QT_RADIAL)
+        elif name == "jugoo-qt-volume-osd":
+            obj.setTitle(TITLE_QT_VOLUME_OSD)
+        elif name == "jugoo-qt-clipboard" or "Clipboard" in title:
+            obj.setObjectName("jugoo-qt-clipboard")
+            obj.setTitle(TITLE_QT_CLIPBOARD)
+        elif name == "jugoo-qt-emoji" or "Emoji" in title:
+            obj.setObjectName("jugoo-qt-emoji")
+            obj.setTitle(TITLE_QT_EMOJI)
+        elif name == "jugoo-qt-notification-toast":
+            obj.setTitle(TITLE_QT_NOTIFICATION_TOAST)
+        elif name == "jugoo-qt-notification-deck" or "Notification Deck" in title:
+            obj.setObjectName("jugoo-qt-notification-deck")
+            obj.setTitle(TITLE_QT_NOTIFICATION_DECK)
+        elif name == "jugoo-qt-notifications" or "Notifications" in title:
+            obj.setObjectName("jugoo-qt-notifications")
+            obj.setTitle(TITLE_QT_NOTIFICATIONS)
+        elif name == "jugoo-qt-center":
+            obj.setTitle(TITLE_QT_CENTER)
+
+
 def run_qt_center(argv: list[str] | None = None) -> int:
     args = list(argv if argv is not None else sys.argv)
     os.environ.setdefault("QT_QPA_PLATFORM", "wayland")
@@ -109,6 +178,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         qml_root / "FloatingNotes.qml",
         qml_root / "MonitorConfirmWindow.qml",
         qml_root / "CronoWindow.qml",
+        qml_root / "FilePicker.qml",
     ):
         if not path.is_file():
             print(f"jugoo --qt-center: missing {path}", file=sys.stderr)
@@ -137,6 +207,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     engine.load(QUrl.fromLocalFile(str(qml_root / "FloatingNotes.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "MonitorConfirmWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "CronoWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "FilePicker.qml")))
     if radial_available:
         engine.load(QUrl.fromLocalFile(str(qml_root / "RadialLauncherWindow.qml")))
         engine.load(QUrl.fromLocalFile(str(qml_root / "BarWindow.qml")))
@@ -150,7 +221,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (32 if radial_available else 23):
+    if len(roots) < (33 if radial_available else 24):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,
@@ -158,74 +229,9 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         clear_pid()
         return 1
 
-    # Reinforce titles for Hyprland window rules (Wayland app_id alone is not enough).
+    title_windows(roots)
+
     from PyQt6.QtQuick import QQuickWindow
-
-    for obj in roots:
-        if not isinstance(obj, QQuickWindow):
-            continue
-        title = obj.title() or ""
-        name = obj.objectName() or ""
-        if name == "jugoo-qt-floating-notes":
-            obj.setTitle("Jugoo Qt Floating Notes")
-        elif name == "jugoo-qt-app-dock":
-            obj.setTitle("Jugoo Qt App Dock")
-        elif name == "jugoo-qt-monitor-confirm":
-            obj.setTitle("Jugoo Qt Monitor Confirm")
-        elif name == "jugoo-qt-notes":
-            obj.setTitle("Jugoo Qt Notes")
-        elif name == "jugoo-qt-steam":
-            obj.setTitle("Jugoo Qt Steam")
-        elif name == "jugoo-qt-power":
-            obj.setTitle(TITLE_QT_POWER)
-        elif name == "jugoo-qt-tasks":
-            obj.setTitle(TITLE_QT_TASKS)
-        elif name == "jugoo-qt-weather":
-            obj.setTitle(TITLE_QT_WEATHER)
-        elif name.removeprefix("jugoo-qt-") in POPUP_VIEWS:
-            pass  # titled by their own QML
-        elif name == "jugoo-qt-crono":
-            obj.setTitle(TITLE_QT_CRONO)
-        elif name == "jugoo-qt-bluetooth":
-            obj.setTitle(TITLE_QT_BLUETOOTH)
-        elif name == "jugoo-qt-network":
-            obj.setTitle(TITLE_QT_NETWORK)
-        elif name == "jugoo-qt-tray-menu":
-            obj.setTitle("Jugoo Qt Tray Menu")
-        elif name == "jugoo-qt-stage":
-            obj.setTitle("Jugoo Qt Stage")
-        elif name == "jugoo-qt-space":
-            obj.setTitle("Jugoo Qt Space")
-        elif name == "jugoo-qt-capsules":
-            obj.setTitle("Jugoo Qt Capsules")
-        elif name == "jugoo-qt-bar":
-            obj.setTitle("Jugoo Qt Bar")
-        elif name == "jugoo-qt-captura":
-            obj.setTitle("Jugoo Qt Captura")
-        elif name == "jugoo-qt-orbit":
-            obj.setTitle("Jugoo Qt Orbit")
-        elif name == "jugoo-qt-radial":
-            obj.setTitle(TITLE_QT_RADIAL)
-        elif name == "jugoo-qt-volume-osd":
-            obj.setTitle(TITLE_QT_VOLUME_OSD)
-        elif name == "jugoo-qt-clipboard" or "Clipboard" in title:
-            obj.setObjectName("jugoo-qt-clipboard")
-            obj.setTitle(TITLE_QT_CLIPBOARD)
-        elif name == "jugoo-qt-emoji" or "Emoji" in title:
-            obj.setObjectName("jugoo-qt-emoji")
-            obj.setTitle(TITLE_QT_EMOJI)
-        elif name == "jugoo-qt-notification-toast":
-            obj.setTitle(TITLE_QT_NOTIFICATION_TOAST)
-        elif name == "jugoo-qt-notification-deck" or "Notification Deck" in title:
-            obj.setObjectName("jugoo-qt-notification-deck")
-            obj.setTitle(TITLE_QT_NOTIFICATION_DECK)
-        elif name == "jugoo-qt-notifications" or "Notifications" in title:
-            obj.setObjectName("jugoo-qt-notifications")
-            obj.setTitle(TITLE_QT_NOTIFICATIONS)
-        else:
-            obj.setObjectName("jugoo-qt-center")
-            obj.setTitle(TITLE_QT_CENTER)
-
     from .memoria import LiberadorDeVentanas
     liberador = LiberadorDeVentanas([obj for obj in roots if isinstance(obj, QQuickWindow)], parent=app)  # noqa: F841
     espacios.start()

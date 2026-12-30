@@ -1,6 +1,6 @@
 """Unix-socket JSON bridge server for the Qt central menu.
 
-Accept/read loops run on daemon threads. Handlers run on the GTK main loop via
+Accept/read loops run on daemon threads. Handlers run on the main loop via
 ``on_main`` and the client thread waits for the reply (timeout). Socket mode
 ``0o600``.
 """

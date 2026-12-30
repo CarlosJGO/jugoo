@@ -4,12 +4,6 @@ from __future__ import annotations
 
 from typing import Any, Callable, Literal
 
-import gi
-
-gi.require_version("Gtk", "3.0")
-
-from gi.repository import Gtk
-
 from ...config import (
     NOTIFICATIONS_MAX_VISIBLE_TOASTS,
     NOTIFICATIONS_WHISPER_MAX_VISIBLE,
@@ -35,9 +29,9 @@ class NotificationToastManager:
 
     def __init__(
         self,
-        shell_window: Gtk.Window,
+        shell_window: object,
         notification_service: NotificationService,
-        anchor_button: Gtk.Widget,
+        anchor_button: object,
         *,
         on_invoke_action: Callable[[int, str], None],
         on_mark_read: Callable[[int], None],

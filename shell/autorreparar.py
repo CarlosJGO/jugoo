@@ -6,7 +6,7 @@ opción (monitores, funciones de juego, atajos, tema), los snippets que copia
 ``acomodador.py`` o un paquete nuevo. Aquí se comprueba todo eso:
 
 1. ``faltan_python``: módulos sin los que la barra no carga (antes de importar
-   GTK/Qt). Si falta alguno, Jugoo abre ``instalar.sh`` en una terminal y sale.
+   GObject/Qt). Si falta alguno, Jugoo abre ``instalar.sh`` en una terminal y sale.
 2. ``faltan_comandos``: programas obligatorios. Jugoo arranca igual y abre
    ``instalar.sh`` para que los instales.
 3. ``reparar_hypr``: crea lo que falte en ``~/.config/hypr`` sin pisar nada que
@@ -15,7 +15,7 @@ opción (monitores, funciones de juego, atajos, tema), los snippets que copia
 El instalador se abre como mucho una vez por arranque del equipo. A mano:
 ``jugoo --reparar``.
 
-Solo usa la biblioteca estándar arriba: tiene que funcionar aunque falte GTK.
+Solo usa la biblioteca estándar arriba: tiene que funcionar aunque falte todo lo demás.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ PYTHON_MODULES = (
     ("numpy", "python-numpy", "python3-numpy"),
     ("PyQt6", "python-pyqt6", "python3-pyqt6"),
 )
-GI_NAMESPACES = (("Gtk", "3.0"), ("GtkLayerShell", "0.1"))
+GI_NAMESPACES = (("GdkPixbuf", "2.0"), ("PangoCairo", "1.0"), ("Dbusmenu", "0.4"))
 
 # Programas de REQUIRED en instalar.sh que Jugoo llama directamente.
 COMMANDS = (
@@ -318,7 +318,7 @@ def reparar_hypr(
 
 
 def comprobar_antes_de_cargar() -> None:
-    """Desde __main__, antes de importar GTK/Qt: sin módulos no hay Jugoo."""
+    """Desde __main__, antes de importar GObject/Qt: sin módulos no hay Jugoo."""
     missing = faltan_python()
     if not missing:
         return

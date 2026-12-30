@@ -2,7 +2,7 @@
 
 Para añadir uno, crea ``escenas/<nombre>.py`` con una clase ``Escena`` que herede
 de ``base.EscenaBase``; un tema lo usa con ``[effects] background = "<nombre>"``.
-No hay que registrarlo en ningún sitio. Qt y GTK dibujan la misma escena.
+No hay que registrarlo en ningún sitio. Qt dibuja la escena.
 """
 from __future__ import annotations
 

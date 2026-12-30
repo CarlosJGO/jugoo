@@ -36,7 +36,7 @@ _WEEKLY_CHECK_SEC = 6 * 3600
 
 
 class SteamController:
-    """Opening the panel closes other overlays and rescans libraries off the GTK thread.
+    """Opening the panel closes other overlays and rescans libraries off the main thread.
 
     Also owns the "Funciones de juego" switch: off, the panel does not open, the
     weekly refresh skips and Hyprland drops the gaming workspace rules.
@@ -123,7 +123,7 @@ class SteamController:
 
     @staticmethod
     def _sync_hyprland() -> None:
-        # hyprctl reload can take a moment: off the GTK thread.
+        # hyprctl reload can take a moment: off the main thread.
         enabled = bool(config.GAMING_FEATURES_ENABLED)
         threading.Thread(target=juegos_hypr.sync, args=(enabled,), name="jugoo-juegos-hypr", daemon=True).start()
 

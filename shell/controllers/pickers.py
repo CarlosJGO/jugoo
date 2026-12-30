@@ -5,11 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 import threading
 
-import gi
-
-gi.require_version("Gtk", "3.0")
-
-from gi.repository import GLib, Gtk
+from gi.repository import GLib
 
 from ..eventbus import EventBus
 from ..servicios.emojis.catalogo import load_emojis
@@ -31,7 +27,7 @@ class PickersController:
         self,
         event_bus: EventBus,
         clipboard: ClipboardService,
-        shell_window: Gtk.Window,
+        shell_window: object,
         *,
         close_launcher: Callable[[], None],
         hyprland: HyprlandService,

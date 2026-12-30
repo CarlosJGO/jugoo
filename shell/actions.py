@@ -2,7 +2,7 @@
 
 Hyprland (or any client) invokes the unique Gio.Application ``com.jugoo.Shell``.
 The primary instance dispatches into existing ``ShellApplication`` methods — no
-second GTK shell, no parallel EventBus.
+second shell, no parallel EventBus.
 
 Preferred CLI::
 

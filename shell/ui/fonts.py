@@ -45,11 +45,3 @@ def ui_font_choices() -> tuple[tuple[str, str], ...]:
     for name in list_system_font_families():
         choices.append((name, name))
     return tuple(choices)
-
-
-def css_font_family(family: str) -> str:
-    """Quote a font family for GTK CSS ``font-family``."""
-    cleaned = family.strip().replace("\\", "").replace('"', "")
-    if not cleaned:
-        return "sans-serif"
-    return f'"{cleaned}"'

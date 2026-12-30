@@ -49,7 +49,7 @@ class PowerController:
         self._run_handler(action, handler)
 
     def _suspend(self, handler: Callable[[], None]) -> bool:
-        # Suspend waits for hyprlock; keep the GTK loop responsive.
+        # Suspend waits for hyprlock; keep the main loop responsive.
         threading.Thread(
             target=self._run_handler,
             args=(ACTION_SUSPEND, handler),

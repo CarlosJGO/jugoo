@@ -5,13 +5,6 @@ The unified central menu (search + settings) is owned by ``QtCenterHost``.
 
 from __future__ import annotations
 
-import gi
-
-gi.require_version("Gdk", "3.0")
-gi.require_version("Gtk", "3.0")
-
-from gi.repository import Gdk, Gtk
-
 from ..eventbus import EventBus
 from ..models import (
     next_window_to_focus,
@@ -24,6 +17,7 @@ from ..servicios.aplicaciones.applications import (
     ApplicationsService,
 )
 from ..servicios.escritorio.hyprland import WINDOW_FOCUS_REQUESTED, HyprlandService
+from ..window_identity import MonitorRect
 
 
 class ApplicationsController:
@@ -34,7 +28,7 @@ class ApplicationsController:
         event_bus: EventBus,
         applications: ApplicationsService,
         hyprland: HyprlandService,
-        shell_window: Gtk.Window,
+        shell_window: object,
         settings_manager=None,
         system_stats=None,
     ) -> None:
@@ -61,7 +55,7 @@ class ApplicationsController:
 
     def toggle_radial_launcher(
         self,
-        monitor: Gdk.Monitor,
+        monitor: MonitorRect,
         *,
         origin: tuple[float, float] | None = None,
     ) -> None:
@@ -73,9 +67,7 @@ class ApplicationsController:
             return
         host.hide(animate=False)
         host.start_if_needed()
-        geometry = monitor.get_geometry()
-        host.radial.show(dict(x=geometry.x, y=geometry.y,
-                             width=geometry.width, height=geometry.height), origin=origin)
+        host.radial.show(dict(x=monitor.x, y=monitor.y, width=monitor.width, height=monitor.height), origin=origin)
 
     def close(self) -> None:
         host = getattr(self._shell_window, "qt_center", None)

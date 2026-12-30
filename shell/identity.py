@@ -1,4 +1,4 @@
-"""Stable Linux identity for Jugoo. No GTK imports so installers can use it headless."""
+"""Stable Linux identity for Jugoo. Imports nothing so installers can use it headless."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def qt_compositor_title(base_title: str) -> str:
 
     QGuiApplication.setApplicationDisplayName(TITLE_QT_CENTER) makes Wayland
     report ``"{base} — Jugoo Qt Center"``. Spawn rules and hyprctl selectors
-    must use this full string (exact match), same as GTK popup titles.
+    must use this full string (exact match).
     """
     return f"{base_title} — {TITLE_QT_CENTER}"
 TITLE_RADIAL_LAUNCHER = f"{APPLICATION_NAME} Radial Launcher"

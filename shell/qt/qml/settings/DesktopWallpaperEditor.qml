@@ -132,12 +132,13 @@ Rectangle {
                         text: "Elegir imagen"
                         iconName: "image-x-generic-symbolic"
                         onClicked: {
-                            var selected = CenterApi.pickImage("pantalla.desktop_wallpaper_path", "Elegir fondo de escritorio")
-                            if (selected) {
+                            CenterApi.chooseFile("Elegir fondo de escritorio", "image", function(path) {
+                                var selected = CenterApi.pickImage("pantalla.desktop_wallpaper_path", path)
+                                if (!selected) return
                                 pathField.text = selected
                                 root.applyState = ""
                                 root.statusText = ""
-                            }
+                            })
                         }
                     }
                     ThemedButton {

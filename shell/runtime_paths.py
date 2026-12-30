@@ -143,6 +143,10 @@ def steam_artwork_dir() -> Path:
     return xdg_cache_dir() / "steam-artwork"
 
 
+def gtk_emoji_cache_path() -> Path:
+    return xdg_cache_dir() / "gtk-emoji-en.data"
+
+
 def media_artwork_dir() -> Path:
     return xdg_cache_dir() / "media-artwork"
 

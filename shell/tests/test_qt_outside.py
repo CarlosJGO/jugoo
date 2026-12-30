@@ -4,6 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from shell.qt.bridge.protocol import Message
 from shell.qt.host.controller import QtCenterHost
 
 
@@ -23,7 +24,7 @@ def probe(monkeypatch):
     point = Mock(return_value=(100, 100))
     rect = Mock(return_value=(50, 50, 500, 300))
     monkeypatch.setattr("shell.window_identity.hyprland_cursor_position", point)
-    monkeypatch.setattr("shell.ui.disintegrate_hide._client_global_rect", rect)
+    monkeypatch.setattr("shell.window_identity.client_rect", rect)
     return host, point, rect, pending
 
 
@@ -81,19 +82,14 @@ def test_old_click_cannot_close_a_new_view_or_owned_dialog(probe, change):
     host.hide.assert_not_called()
 
 
-def test_file_chooser_suspends_outside_dismissal_and_restores_it(probe, monkeypatch):
+def test_file_chooser_suspends_outside_dismissal_and_restores_it(probe):
     host, point, rect, pending = probe
     point.return_value = (700, 400)
-
-    def choose(*args, **kw):
-        assert host._native_dialog_open
-        host.dismiss_outside()
-        assert not pending
-        return None
-
-    monkeypatch.setattr("shell.ui.image_files.choose_image_path", choose)
-    assert host._pick_image("general.avatar_path", "Imagen") == {"ok": False, "cancelled": True}
-    assert not host._native_dialog_open
+    host._outside_dismiss_epoch = 0
+    host._handle(Message(op="chooser.open", payload={"open": True}))
+    host.dismiss_outside()
+    assert not pending
+    host._handle(Message(op="chooser.open", payload={"open": False}))
     host.dismiss_outside()
     pending.pop()()
     host.hide.assert_called_once_with()

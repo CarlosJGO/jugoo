@@ -6,10 +6,8 @@ from pathlib import Path
 from unittest.mock import Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-import gi
 import pytest
 
-gi.require_version("Gtk", "3.0")
 from gi.repository import GLib
 
 from shell.eventbus import EventBus

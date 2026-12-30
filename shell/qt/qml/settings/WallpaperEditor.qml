@@ -98,9 +98,10 @@ Rectangle {
                 text: "…"
                 enabled: root.mode === "fixed"
                 onClicked: {
-                    var picked = CenterApi.pickImage(root.pathKey, "Seleccionar — " + root.title)
-                    if (picked)
-                        pathField.text = picked
+                    CenterApi.chooseFile("Seleccionar — " + root.title, "image", function(path) {
+                        var picked = CenterApi.pickImage(root.pathKey, path)
+                        if (picked) pathField.text = picked
+                    })
                 }
                 contentItem: Text {
                     text: parent.text

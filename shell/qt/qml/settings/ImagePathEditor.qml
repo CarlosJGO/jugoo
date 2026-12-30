@@ -181,12 +181,12 @@ Rectangle {
                     ThemedButton {
                         text: "Elegir imagen…"
                         onClicked: {
-                            var picked = CenterApi.pickImage(definition.key, definition.label || "Seleccionar imagen")
-                            if (picked) {
+                            CenterApi.chooseFile(definition.label || "Seleccionar imagen", "image", function(path) {
+                                if (!CenterApi.pickImage(definition.key, path)) return
                                 // A new picture starts centred.
                                 root.setDraft(0.5, 0.5, 1)
                                 root.commit()
-                            }
+                            })
                         }
                     }
                     ThemedButton {

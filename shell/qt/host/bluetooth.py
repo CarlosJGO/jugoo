@@ -1,5 +1,6 @@
 """Qt presentation adapter for the existing BlueZ/OBEX service."""
 from dataclasses import asdict
+from pathlib import Path
 from uuid import uuid4
 
 from ...models import BluetoothSnapshot
@@ -22,7 +23,6 @@ class QtBluetoothPanel:
         self.geometry = None
         self._signatures = {}
         self._tokens = {}
-        self._choosing = False
         self._feedback = ""
         self._closed = False
 
@@ -40,7 +40,7 @@ class QtBluetoothPanel:
     def snapshot(self):
         snapshot = self._sync_requests()
         return dict(bluetooth_payload(snapshot), session=self.host._show_generation,
-            tokens=dict(self._tokens), choosing_file=self._choosing, feedback=self._feedback,
+            tokens=dict(self._tokens), feedback=self._feedback,
             card_geometry=self.geometry, max_height=getattr(self, "max_height", None))
 
     def changed(self, _snapshot=None):
@@ -78,7 +78,10 @@ class QtBluetoothPanel:
             if kind == "send":
                 if not device.paired or not snapshot.obex_available:
                     return {"ok": False, "error": "Empareja el dispositivo y comprueba que OBEX esté disponible"}
-                return self._choose_and_send(address, payload["session"])
+                if not Path(payload["path"]).is_file():
+                    return {"ok": False, "error": "Ese archivo ya no está"}
+                service.send_file(device.address, payload["path"])
+                return {"ok": True}
             getattr(service, {"connect": "connect_device", "disconnect": "disconnect_device",
                 "pair": "pair_device", "remove": "remove_device"}[kind])(device.address)
         elif kind == "power":
@@ -107,39 +110,3 @@ class QtBluetoothPanel:
         else:
             return {"ok": False, "error": "Acción Bluetooth desconocida"}
         return {"ok": True}
-
-    def _choose_and_send(self, address, session):
-        if self._choosing:
-            return {"ok": False, "error": "Ya hay un selector de archivos abierto"}
-        self._choosing = True
-        self.changed()
-
-        def choose():
-            from ...ui.image_files import choose_file_path
-            host = self.host
-            if not self._active(session):
-                self._choosing = False
-                return False
-            host._outside_dismiss_epoch += 1
-            host._native_dialog_open = True
-            try:
-                path = choose_file_path(None, title="Enviar por Bluetooth")
-                current = self.service.snapshot
-                device = next((d for d in current.devices if d.address.upper() == address), None)
-                if path is not None and self._active(session):
-                    if current.available and current.powered and current.obex_available and device and device.paired:
-                        self.service.send_file(device.address, str(path))
-                    else:
-                        self._feedback = "El dispositivo o el servicio de archivos ya no está disponible"
-            except Exception:
-                self._feedback = "No se pudo abrir el selector de archivos"
-            finally:
-                host._native_dialog_open = False
-                host._outside_dismiss_epoch += 1
-                self._choosing = False
-                self.changed()
-            return False
-
-        # Reply to IPC first; the chooser's nested GTK loop may stay open minutes.
-        self.host._dispatch_main(choose)
-        return {"ok": True, "choosing": True}

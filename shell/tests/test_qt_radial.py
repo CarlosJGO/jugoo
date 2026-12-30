@@ -121,8 +121,7 @@ def test_controller_delegates_monitor_and_origin_to_the_shared_qt_host():
     from shell.controllers.applications import ApplicationsController
     host = SimpleNamespace(radial=Mock(visible=False), hide=Mock(), start_if_needed=Mock())
     controller = ApplicationsController(EventBus(), Mock(), Mock(), SimpleNamespace(qt_center=host))
-    monitor = Mock()
-    monitor.get_geometry.return_value = SimpleNamespace(x=-1920, y=0, width=1920, height=1080)
+    monitor = SimpleNamespace(x=-1920, y=0, width=1920, height=1080)
     controller.toggle_radial_launcher(monitor, origin=(20, 30))
     host.hide.assert_called_once_with(animate=False)
     host.radial.show.assert_called_once_with(dict(x=-1920, y=0, width=1920, height=1080), origin=(20, 30))

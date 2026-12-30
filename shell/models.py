@@ -651,7 +651,7 @@ def compose_workspaces(
     icon_for_window: Callable[[Window], str],
     focused_window_address: str | None,
 ) -> tuple[Workspace, ...]:
-    """Build the view model once, keeping GTK independent of Hyprland data."""
+    """Build the view model once, keeping the views independent of Hyprland data."""
     known = {record.id: record for record in records}
     windows_by_workspace: dict[int, list[Window]] = {}
     for window in windows:

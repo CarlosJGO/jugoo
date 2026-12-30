@@ -74,7 +74,7 @@ class StatsController:
             self._refresh_applications()
 
     def _refresh_applications(self) -> None:
-        """Recount "Apps" off the GTK thread; only the open popup needs it."""
+        """Recount "Apps" off the main thread; only the open popup needs it."""
         if (
             self._applications_running
             or time.monotonic() - self._applications_read_at < APPLICATIONS_REFRESH_SEC

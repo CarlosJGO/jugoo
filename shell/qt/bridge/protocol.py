@@ -40,7 +40,7 @@ KNOWN_OPS = frozenset(
         "settings.keyboard_access",
         "settings.pick_image",
         "settings.pick_file",
-        "settings.pick_sound",
+        "chooser.open",
         "settings.preview_sound",
         "night_mode.status",
         "sddm.action",
@@ -221,6 +221,12 @@ def validate_message(data: Mapping[str, Any]) -> None:
     _validate_payload(op, payload)
 
 
+def _check_file_path(op: str, payload: Mapping[str, Any]) -> None:
+    path = payload.get("path")
+    if not isinstance(path, str) or not path.startswith("/") or len(path) > 4096:
+        raise BridgeError(f"{op}.path must be an absolute path")
+
+
 def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
     if op == "notes.action":
         if type(payload.get("session")) is not int or payload.get("kind") not in {"create", "save", "delete", "detach", "float_close", "float_save"}:
@@ -295,6 +301,8 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             address = payload.get("address")
             if not isinstance(address, str) or len(address) != 17 or any(len(part) != 2 or any(c not in "0123456789abcdefABCDEF" for c in part) for part in address.split(":")) or len(address.split(":")) != 6:
                 raise BridgeError("invalid bluetooth address")
+        if kind == "send":
+            _check_file_path(op, payload)
         if kind in {"accept_pairing", "reject_pairing", "accept_incoming", "reject_incoming", "cancel_transfer"}:
             if not isinstance(payload.get("token"), str) or not 1 <= len(payload["token"]) <= 64:
                 raise BridgeError("bluetooth request token is required")
@@ -556,27 +564,26 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("settings.veto_cat.name must be a non-empty string")
         return
 
-    if op == "settings.pick_image":
+    if op in {"settings.pick_image", "settings.pick_file"}:
         key = payload.get("key")
-        if not isinstance(key, str) or not key.strip():
+        if op == "settings.pick_image" and (not isinstance(key, str) or not key.strip()):
             raise BridgeError("settings.pick_image.key must be a non-empty string")
+        _check_file_path(op, payload)
         return
 
-    if op in {"settings.pick_sound", "settings.preview_sound"}:
+    if op == "chooser.open":
+        if type(payload.get("open")) is not bool:
+            raise BridgeError("chooser.open.open must be a bool")
+        return
+
+    if op == "settings.preview_sound":
         if payload.get("key") not in {"multimedia.notification_sound_path", "multimedia.startup_sound_path"}:
             raise BridgeError(f"{op}.key must be a sound setting")
-        if not isinstance(payload.get("title", ""), str):
-            raise BridgeError(f"{op}.title must be a string")
         return
 
     if op == "sddm.action":
         if payload.get("kind") not in {"status", "apply", "restore"}:
             raise BridgeError("sddm.action.kind must be status, apply or restore")
-        return
-
-    if op == "settings.pick_file":
-        if not isinstance(payload.get("title", ""), str):
-            raise BridgeError("settings.pick_file.title must be a string")
         return
 
     if op in {"shortcuts.add", "shortcuts.update", "shortcuts.remove"}:

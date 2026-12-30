@@ -41,10 +41,9 @@ class QtCronoWindow:
 
         def probe():
             from ...identity import TITLE_QT_CRONO, qt_compositor_title
-            from ...ui.disintegrate_hide import _client_global_rect
-            from ...window_identity import hyprland_cursor_position
+            from ...window_identity import client_rect, hyprland_cursor_position
             point = hyprland_cursor_position()
-            window = _client_global_rect(qt_compositor_title(TITLE_QT_CRONO))
+            window = client_rect(qt_compositor_title(TITLE_QT_CRONO))
             # The clock of the bar opens and closes it by itself.
             areas = [window, self.host._bar_button("clock")]
             if point is None or window is None or any(

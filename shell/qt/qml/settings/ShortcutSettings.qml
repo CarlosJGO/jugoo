@@ -254,16 +254,14 @@ Rectangle {
                     text: "Archivo"
                     primary: root.kind === "file"
                     onClicked: {
-                        var raw = CenterApi.pickFile("Archivo para el atajo")
-                        if (!raw)
-                            return
-                        var picked = JSON.parse(raw)
-                        if (!picked.command)
-                            return
-                        root.kind = "file"
-                        root.command = picked.command
-                        root.appName = picked.name || picked.path
-                        root.appId = ""
+                        CenterApi.chooseFile("Archivo para el atajo", "", function(path) {
+                            var picked = JSON.parse(CenterApi.pickFile(path) || "{}")
+                            if (!picked.command) return
+                            root.kind = "file"
+                            root.command = picked.command
+                            root.appName = picked.name || picked.path
+                            root.appId = ""
+                        })
                     }
                 }
                 ThemedButton {

@@ -1,4 +1,4 @@
-"""Start Steam games through the ``steam://`` URI handler, off the GTK thread.
+"""Start Steam games through the ``steam://`` URI handler, off the main thread.
 
 Kept apart from the panel: anything that emits ``STEAM_GAME_LAUNCH_REQUESTED``
 can launch a game, and the outcome comes back as events.
