@@ -183,6 +183,12 @@ def test_each_block_and_button_opens_its_own_thing(bar):
     bar.shell.toggle_workspace_panel.assert_called_once_with(1)
 
 
+def test_a_reroll_is_saved_as_the_chosen_cat(bar):
+    bar.shell.keyboard_cat.rotar=Mock(return_value="blanco")
+    bar.handle(dict(kind="click",target="cat_reroll",button=1))
+    bar.shell.settings_manager.set.assert_called_once_with("barra.keyboard_cat_style","blanco")
+
+
 def test_workspace_click_and_validated_reordering(bar):
     events=[]
     bar.bus.subscribe("workspace_reorder_requested",events.append)
@@ -502,11 +508,13 @@ def test_right_click_on_the_cat_opens_its_menu(bar):
     assert menu.isVisible() and menu.property("opened") and not sent("walk") and not sent("click")
     # Under the cat, small, and without the keyboard.
     cat=q.stroll.property("at")+51/2
-    assert abs(menu.property("left")+menu.width()/2-cat)<=1 and menu.width()<150 and menu.height()<80
+    assert abs(menu.property("left")+menu.width()/2-cat)<=1 and menu.width()<150 and menu.height()<110
     assert menu.flags()&Qt.WindowType.WindowDoesNotAcceptFocus
     right();q.wait(250);assert not menu.isVisible()  # the same click puts it away
     right();q.wait(300);pick("update");q.wait(250)
     assert len(sent("click"))==1 and not menu.isVisible() and not sent("walk")
+    right();q.wait(300);pick("reroll");q.wait(250)
+    assert len(sent("click","cat_reroll"))==1 and not menu.isVisible()
     right();q.wait(300);pick("walk");q.wait(30)
     assert len(sent("walk"))==1 and len(sent("click"))==1
     # On its way there is no menu.

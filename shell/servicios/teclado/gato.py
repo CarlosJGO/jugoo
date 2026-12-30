@@ -325,11 +325,14 @@ class GatoTeclado:
         self.rotar()
         return True
 
-    def rotar(self) -> None:
-        """Otro gato al azar, nunca el que se está viendo."""
+    def rotar(self) -> str:
+        """Otro gato al azar, nunca el que se está viendo. Devuelve cuál."""
         otros = [nombre for nombre in available_cats() if nombre != self.gato.carpeta.name]
-        if otros:
-            self._mostrar(cat_dir(random.choice(otros)))
+        if not otros:
+            return self.gato.carpeta.name
+        nombre = random.choice(otros)
+        self._mostrar(cat_dir(nombre))
+        return nombre
 
     def _contar_pulsacion(self) -> None:
         if self._rotacion[0] != ROTATION_PRESSES:

@@ -520,10 +520,12 @@ Window {
         allowed: win.visible && win.onDuty && catSlot.catEnabled && !stroll.walking && !stroll.moving
         options: [
             {key: "walk", icon: "jugoo-paw-symbolic", label: "Pasear"},
+            {key: "reroll", icon: "jugoo-dice-symbolic", label: "ReRoll"},
             {key: "update", icon: "view-refresh-symbolic", label: "Actualizar"}
         ]
         onChosen: key => {
             if (key === "walk") stroll.call()
+            else if (key === "reroll") win.send("click", "cat_reroll", 1, null, {})
             else if (key === "update") win.send("click", "cat", 1, null, {})
         }
     }

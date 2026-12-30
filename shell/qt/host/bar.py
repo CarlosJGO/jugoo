@@ -535,6 +535,8 @@ class QtBarHost:
                 else: shell.toggle_session()
             elif key == "cat": shell.actualizador.lanzar()
             elif key == "cat_pet": shell.keyboard_cat.caricia()
+            # Saved as the chosen one: Settings shows it and it is still there after a restart.
+            elif key == "cat_reroll": shell.settings_manager.set("barra.keyboard_cat_style", shell.keyboard_cat.rotar())
             elif key == "network":
                 if button == 1: shell.control_center_controller.toggle_network_panel()
                 elif button == 3: shell.network_service.toggle_ethernet()

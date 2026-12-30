@@ -475,6 +475,15 @@ def test_a_walk_needs_someone_watching_and_a_cat_that_knows(control, tmp_path):
     assert not Animador(cargar_gato(tmp_path / "simple")).viajar(100, 0)
 
 
+def test_a_reroll_shows_another_cat_and_says_which(control, monkeypatch):
+    gato = control.gato
+    assert gato.rotar() == "simple" == gato.gato.carpeta.name
+    gato.set_style("simple")  # saved as the chosen one: nothing else moves
+    assert gato.gato.carpeta.name == "simple"
+    monkeypatch.setattr(modulo_gato, "available_cats", lambda: ("simple",))
+    assert gato.rotar() == "simple"
+
+
 def test_the_cat_only_changes_when_it_arrives(control, monkeypatch):
     gato, reloj = control.gato, [0]
     monkeypatch.setattr(modulo_gato, "_ahora", lambda: reloj[0])
