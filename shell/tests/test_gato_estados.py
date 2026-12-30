@@ -18,7 +18,7 @@ from shell.servicios.teclado.animacion import DESPEDIDA_HASTA, TECLEO_SIGUE, TRA
 from shell.servicios.teclado.gato import GatoTeclado
 from shell.servicios.teclado.gatos import (
     BAILAR, CAMINAR, CARICIA, DESPEDIR, ESTADOS, IDLE, PENSAR, SALUDAR, TECLEAR,
-    available_cats, cargar_gato, cat_choices, cat_dir, cat_label, cats_root, idle_uri,
+    available_cats, cargar_gato, cat_choices, cat_dir, cat_label, cats_root, idle_uri, truco,
 )
 from shell.servicios.teclado.senales import AvisoDesbloqueo, AvisoSesion, CargaPagina
 from shell.servicios.teclado.vigia_ia import VigiaIA, carpetas_de_conversaciones, es_motor_local
@@ -635,6 +635,14 @@ def test_it_turns_around_once_it_no_longer_looks_like_resting(control, completo,
 def test_every_shipped_cat_changes_shape_to_walk():
     for nombre in available_cats():
         assert len(cargar_gato(cats_root() / nombre).estados[CAMINAR]) >= TRANSICION + 4, nombre
+
+
+def test_every_shipped_cat_has_a_trick_to_be_relieved_with(tmp_path):
+    for nombre in available_cats():
+        carpeta = cats_root() / nombre
+        lista, ultimo = cargar_gato(carpeta).estados[CAMINAR], cargar_gato(carpeta).transicion - 2
+        assert truco(carpeta.as_uri()) == [lista[0].as_uri(), lista[ultimo].as_uri()], nombre
+    assert truco(_crear(tmp_path / "ajeno", idle=1, caminar=8).as_uri()) == []  # only from the cats' own folder
 
 
 def test_a_walk_needs_someone_watching_and_a_cat_that_knows(control, tmp_path):

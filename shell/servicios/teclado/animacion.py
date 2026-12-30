@@ -192,7 +192,7 @@ class Animador:
 
     @property
     def pose(self) -> int:
-        """Los ms que pasa sin moverse del sitio al empezar un paseo, y al acabarlo."""
+        """Los ms que tarda en transformarse al empezar un paseo, y al acabarlo."""
         return len(self._marcha()[0]) * PASO_VIAJE
 
     def _paso(self, pasado: int, total: int, ms: int) -> int:

@@ -61,27 +61,43 @@ Window { width: 51; height: 55; color: "transparent"; visible: true
         assert any(frame.pixelColor(x,y).alpha()>0 for x in range(51) for y in (53,54))
 
 
-def test_another_cat_fades_in_but_a_new_frame_does_not(visual):
+def test_another_cat_takes_over_with_its_trick_but_a_new_frame_does_not(visual):
     _app,_api,engine,_warnings=visual
     engine.loadData(b'''
 import QtQuick
+import Jugoo.Center 1.0
 import "bar"
 Window { width: 51; height: 55; color: "transparent"; visible: true
-    KeyboardCat { objectName: "cat"; anchors.fill: parent }
+    KeyboardCat { objectName: "cat"; anchors.fill: parent; trickOf: folder => CenterApi.catTrick(folder) }
 }
 ''',QUrl.fromLocalFile(str(QML/'CatSwapProbe.qml')))
     window=engine.rootObjects()[0];cat=window.findChild(QObject,'cat')
-    picture=window.findChild(QObject,'keyboard-cat-picture');leaving=window.findChild(QObject,'keyboard-cat-leaving')
+    picture=window.findChild(QObject,'keyboard-cat-picture');swap=window.findChild(QObject,'keyboard-cat-swap')
     url=lambda folder,name:QUrl.fromLocalFile(str(ROOT/'shell/assets/cat/keyboard'/folder/name))
+    def frames(which):
+        rows=swap.property(which);rows=rows.toVariant() if hasattr(rows,'toVariant') else rows
+        return ['/'.join(str(row.toString() if hasattr(row,'toString') else row).split('/')[-3:]) for row in rows]
     cat.setProperty('source',url('morado','idle/1.svg'));QTest.qWait(20)
-    assert not leaving.property('visible') and picture.property('opacity')==1
+    assert not swap.property('running') and picture.property('visible')
     cat.setProperty('typing',True);cat.setProperty('source',url('morado','teclear/1.svg'));QTest.qWait(20)
-    assert not leaving.property('visible')  # same cat, new pose: instant
+    assert not swap.property('running')  # same cat, new pose: instant
     cat.setProperty('source',url('serafin','teclear/1.svg'));QTest.qWait(60)
-    assert leaving.property('visible') and leaving.property('source').toString().endswith('/morado/teclear/1.svg')
-    assert 0<picture.property('opacity')<1 and picture.property('scale')<1
-    QTest.qWait(700)
-    assert not leaving.property('visible') and picture.property('opacity')==1 and picture.property('scale')==1
+    assert swap.property('running') and not picture.property('visible') and not cat.property('clip')
+    assert frames('leaves')==['morado/caminar/1.svg','morado/caminar/2.svg']
+    assert frames('arrives')==['serafin/caminar/2.svg','serafin/caminar/1.svg']
+    QTest.qWait(900)
+    assert not swap.property('running') and picture.property('visible') and swap.property('landing')==1 and cat.property('clip')
+    # Out of its other self it leaves with the trick alone: the first frame is the usual one.
+    cat.setProperty('source',url('julius','otra/1.svg'));QTest.qWait(900)
+    cat.setProperty('source',url('morado','idle/1.svg'));QTest.qWait(20)
+    assert frames('leaves')==['julius/caminar/2.svg']
+    # A cat without a trick leaves as it is, and shows up straight out of the smoke.
+    cat.setProperty('trickOf',engine.evaluate('(function(folder) { return [] })'))
+    cat.setProperty('source',url('blanco','idle/1.svg'));QTest.qWait(20)
+    assert frames('leaves')==['morado/idle/1.svg'] and frames('arrives')==[]
+    QTest.qWait(400)
+    assert picture.property('visible')
+    QTest.qWait(500)
 
 
 def test_a_tall_cat_shrinks_to_fit_a_short_bar(visual):

@@ -14,6 +14,8 @@ Item {
     // and how long a lap is. The frames of that state are not used.
     property url rig
     property var sceneOf: folder => ""
+    // Frames of the trick a cat changes shape with, from its folder (CatSwap).
+    property var trickOf: folder => []
     property int rigMs: 0
     property bool rigSmooth: false
     readonly property bool resting: /\/(idle|otra)\//.test(String(source))
@@ -58,7 +60,7 @@ Item {
     property real danceAverage: 0
     property real lastBeatMs: -100000
     width: imageSize
-    clip: true
+    clip: !swap.running     // the smoke spreads a little further
 
     // Bass weighs double: the beat lives there.
     function energy(bars) {
@@ -145,19 +147,24 @@ Item {
         objectName: "keyboard-cat-bounce"
         origin.x: root.width / 2
         origin.y: root.height
-        xScale: 1 + 0.05 * root.bounce
-        yScale: 1 - 0.1 * root.bounce
+        xScale: 1 + 0.05 * root.bounce * swap.dance
+        yScale: 1 - 0.1 * root.bounce * swap.dance
     }, Rotation {
         id: sway
         objectName: "keyboard-cat-sway"
         // Pivot well below the cat: a few degrees draw a very flat arc.
         origin.x: root.width / 2
         origin.y: root.height * root.pivot
-        angle: root.danceAngle
+        angle: root.danceAngle * swap.dance
+    }, Scale {
+        origin.x: root.width / 2
+        origin.y: root.height
+        xScale: 2 - swap.landing
+        yScale: swap.landing
     }]
 
-    // A sprite from another cat folder is another cat: the old one fades and
-    // shrinks away while the new one grows in, instead of a sudden swap.
+    // A sprite from another cat folder is another cat: one takes over from the
+    // other (CatSwap), instead of a sudden swap.
     property url shownSource: ""
     property real shownFactor: 1
     function catOf(url) {  // <cat>/<state>/<frame>, or <cat>/fluido/<state>
@@ -165,11 +172,8 @@ Item {
     }
     onSourceChanged: {
         var old = String(shownSource)
-        if (old !== "" && catOf(source) !== catOf(old) && Theme.animations) {
-            leaving.factor = shownFactor
-            leaving.source = old
-            swap.restart()
-        }
+        if (old !== "" && String(source) !== "" && catOf(source) !== catOf(old) && Theme.animations)
+            swap.play(old, shownFactor, trickOf(catOf(old)), trickOf(catOf(source)))
         shownSource = source
         leaveRig()
         shownFactor = typing ? floor : 1
@@ -179,7 +183,7 @@ Item {
     Image {
         id: picture
         objectName: "keyboard-cat-picture"
-        visible: !root.layered && !root.rigged
+        visible: !root.layered && !root.rigged && !swap.covering
         width: root.drawnSize; height: root.drawnSize
         anchors.horizontalCenter: parent.horizontalCenter
         // The files preserve their original panoramic proportions. Account
@@ -212,7 +216,7 @@ Item {
         id: rigging
         objectName: "keyboard-cat-rig"
         anchors.fill: parent
-        visible: root.rigged
+        visible: root.rigged && !swap.covering
         asynchronous: root.asynchronous
         drawnSize: root.drawnSize
         lap: root.rigMs
@@ -226,6 +230,7 @@ Item {
         id: paws
         objectName: "keyboard-cat-paws"
         anchors.fill: parent
+        visible: !swap.covering
         active: String(root.layers) !== ""
         sourceComponent: CatPaws {
             folder: root.layers
@@ -239,25 +244,10 @@ Item {
             reach: root.reach
         }
     }
-    Image {
-        id: leaving
-        objectName: "keyboard-cat-leaving"
-        property real factor: 1
-        visible: String(source) !== "" && swap.running
-        width: root.drawnSize; height: root.drawnSize
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: root.height - (height - paintedHeight) / 2 - paintedHeight * factor
-        transformOrigin: Item.Bottom
-        sourceSize.width: root.imageSize * 2
-        sourceSize.height: root.imageSize * 2
-        fillMode: Image.PreserveAspectFit
-    }
-    ParallelAnimation {
+    CatSwap {
         id: swap
-        NumberAnimation { target: leaving; property: "opacity"; from: 1; to: 0; duration: Theme.duration(320); easing.type: Easing.InCubic }
-        NumberAnimation { target: leaving; property: "scale"; from: 1; to: 0.6; duration: Theme.duration(320); easing.type: Easing.InCubic }
-        NumberAnimation { target: picture; property: "opacity"; from: 0; to: 1; duration: Theme.duration(420); easing.type: Easing.OutCubic }
-        NumberAnimation { target: picture; property: "scale"; from: 0.6; to: 1; duration: Theme.duration(480); easing.type: Easing.OutBack }
-        onFinished: leaving.source = ""
+        objectName: "keyboard-cat-swap"
+        anchors.fill: parent
+        size: root.drawnSize
     }
 }

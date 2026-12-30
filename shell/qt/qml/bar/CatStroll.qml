@@ -11,7 +11,7 @@ Item {
     // {name: x of the cat there}. They move with the bar, so they are followed.
     property var spots: ({})
     property int walk: 0        // ms of the walk under way, 0 when there is none
-    // ms it stands still at each end, changing shape. Asked for when the walk
+    // ms it takes to change shape, at each end. Asked for when the walk
     // starts: a binding could still hold the value of the message before.
     property var pose: () => 0
     // Between walks it waits a random time from `minutes` to `minutesMax`.
@@ -77,8 +77,12 @@ Item {
         progress = 0
         leftward = spots[name] < from
         moving = true
-        travel.duration = Math.max(1, ms - 2 * still)
-        before.duration = after.duration = still
+        // The first third of changing back still looks like walking: it arrives
+        // with it, or it would seem to walk without moving.
+        var gliding = still / 3
+        travel.duration = Math.max(1, ms - 2 * still + gliding)
+        before.duration = still
+        after.duration = still - gliding
         trip.restart()
     }
     function settle() {
@@ -96,7 +100,7 @@ Item {
             again.stop()
             rest()              // the wait counts from here
             if (target === "" || target === place) return   // the bar was restarted halfway
-            go(target, walk - 60, pose())
+            go(target, walk - 20, pose())
         } else if (trip.running && progress < 0.95) {
             // Cut short (it says goodbye): to the nearest place.
             var names = Object.keys(spots)

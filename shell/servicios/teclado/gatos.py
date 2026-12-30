@@ -279,6 +279,17 @@ def escena(uri: str) -> str:
         return ""
 
 
+def truco(uri: str) -> list[str]:
+    """Los dos cuadros con los que un gato deja de parecerse a sí mismo al ir a caminar: el que
+    parte del reposo y el del truco. Con ellos se va y llega al cambiarlo por otro (``CatSwap.qml``)."""
+    carpeta = Path(unquote(urlsplit(uri).path)).resolve()
+    if not carpeta.is_relative_to(cats_root().resolve()):
+        return []
+    lista = cuadros(carpeta, CAMINAR)
+    transicion = int(_ajuste(carpeta / CAMINAR, "transicion", TRANSICION, 1, 20))
+    return [lista[0].as_uri(), lista[transicion - 2].as_uri()] if len(lista) > transicion > 1 else []
+
+
 def cargar_gato(carpeta: Path) -> Gato:
     patas = carpeta / PATAS
     estados = {estado: lista for estado in ESTADOS + FORMA if (lista := cuadros(carpeta, estado))}

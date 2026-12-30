@@ -585,6 +585,7 @@ Window {
                 rigMs: win.live.cat ? win.live.cat.rig_ms || 0 : 0
                 rigSmooth: stroll.walking
                 sceneOf: folder => CenterApi.catScene(String(folder))
+                trickOf: folder => CenterApi.catTrick(folder)
                 layers: win.live.cat ? win.live.cat.layers || "" : ""
                 clap: win.live.cat ? win.live.cat.clap || [] : []
                 lean: win.live.cat && win.live.cat.lean !== undefined ? win.live.cat.lean : 3.5

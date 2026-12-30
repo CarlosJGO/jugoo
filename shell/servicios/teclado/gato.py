@@ -92,7 +92,7 @@ class GatoTeclado:
 
     @property
     def pose(self) -> int:
-        """Los ms que tarda en transformarse, quieto, al empezar y al acabar el paseo."""
+        """Los ms que tarda en transformarse al empezar y al acabar el paseo."""
         return self.animador.pose
 
     @property

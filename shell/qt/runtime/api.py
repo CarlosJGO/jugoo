@@ -1005,6 +1005,13 @@ class CenterApi(QObject):
 
         return escena(folder)
 
+    @pyqtSlot(str, result="QVariantList")
+    def catTrick(self, folder: str) -> list[str]:
+        """The frames a cat changes shape with, read straight from its folder."""
+        from ...servicios.teclado.gatos import truco
+
+        return truco(folder)
+
     @pyqtSlot(str, result=str)
     def cursorPreviews(self, name: str) -> str:
         """JSON list of images of a mouse cursor, read straight from the files."""

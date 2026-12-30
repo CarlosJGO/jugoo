@@ -425,13 +425,14 @@ def test_the_cat_walks_to_another_place_and_does_not_listen_on_the_way(bar):
     q.cat(walk_turned=True);q.wait(30);assert picture.property("mirror")
     q.cat(walk=0,walk_turned=False);q.wait(1000)
     assert q.stroll.property("place")=="status" and not picture.property("mirror")
-    # It stands still while it changes shape, at both ends, with its place still open.
+    # It stands still while it changes shape, with its place still open; at the end, only
+    # once it no longer looks like walking (the last two thirds).
     q.wait(520);far=middle().x()
     q.stroll.setProperty("target","after");q.cat(walk=1500,walk_pose=400);q.wait(250)
     assert middle().x()==far and q.stroll.property("room")=="status"
     q.wait(350);assert at()<far
-    q.wait(520);there=q.stroll.property("at");q.wait(200)
-    assert q.stroll.property("moving") and abs(q.stroll.property("at")-there)<=1
+    q.wait(500);gliding=q.stroll.property("at");q.wait(140);there=q.stroll.property("at");q.wait(120)
+    assert gliding-there>5 and q.stroll.property("moving") and abs(q.stroll.property("at")-there)<=1
     q.wait(300);q.cat(walk=0,walk_pose=0);q.wait(550)
     assert q.stroll.property("place")=="after"
     # Turned off, it goes back to its usual place.
@@ -464,16 +465,25 @@ def test_nothing_the_cat_does_paints_the_bar_again(bar):
 
 @pytest.mark.parametrize("height,scale",[(40,1),(55,1.3)])
 def test_no_cat_is_cut_by_the_edges_of_its_layer_when_it_dances(bar,height,scale):
+    from PyQt6.QtCore import QMetaObject
     from shell.servicios.teclado.gatos import available_cats
     q=_cat_bar(bar,1366,{"cat":scale},height=height);layer=q.find("jugoo-qt-bar-cat");cat=q.find("bar-keyboard-cat")
     assert layer.property("across")+layer.property("spare")==round(q.stroll.property("at"))
+    def edges():
+        image=layer.grabWindow();return image.width(),max(image.pixelColor(x,y).alpha() for x in (0,image.width()-1) for y in range(image.height()))
+    # Nor the smoke, when one takes over from another in the middle of a dance.
+    q.cat(source=cat_dir("kira").as_uri()+"/idle/1.svg");swap=q.find("keyboard-cat-swap");clock=q.find("cat-swap-clock")
+    clock.setProperty("paused",True)
+    for angle in (-5,5):
+        cat.setProperty("danceAngle",angle);cat.setProperty("bounce",1)
+        for t in range(150,720,30):
+            swap.setProperty("t",t);assert edges()[1]==0,(t,angle)
     for name in available_cats():
         own=cargar_gato(cat_dir(name));moves,ms=own.fluidos.get("bailar",(None,0))
-        q.cat(source=own.estados["bailar"][0].as_uri(),rig=moves.as_uri() if moves else "",rig_ms=ms);q.wait(500 if name==available_cats()[0] else 30)
+        q.cat(source=own.estados["bailar"][0].as_uri(),rig=moves.as_uri() if moves else "",rig_ms=ms);QMetaObject.invokeMethod(clock,"complete");q.wait(500 if name==available_cats()[0] else 30)
         for angle in (-5,5):
             cat.setProperty("danceAngle",angle);cat.setProperty("bounce",1);q.wait(20)
-            image=layer.grabWindow();side=[image.pixelColor(x,y).alpha() for x in (0,image.width()-1) for y in range(image.height())]
-            assert image.width()>51*scale+10 and max(side)==0,(name,angle)
+            width,side=edges();assert not swap.property("running") and width>51*scale+10 and side==0,(name,angle)
     q.close()
 
 
