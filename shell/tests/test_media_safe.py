@@ -1061,6 +1061,39 @@ def test_artwork_cache_uses_existing_file_without_download() -> None:
         assert resolved == str(target)
 
 
+def test_cached_artwork_refreshes_once_after_track_change() -> None:
+    service = _window_media_service()
+    player = replace(_player(bus_name=RUSTICA, identity="Rustica"), artwork_path="/old.jpg")
+    with mock.patch.object(
+        service._artwork_cache, "resolve", return_value="/new.jpg"
+    ), mock.patch("shell.servicios.multimedia.media.GLib.idle_add") as idle:
+        service._resolve_artwork(player)
+        idle.assert_called_once_with(service._refresh_after_artwork)
+        # The refreshed snapshot already carries the cover: it must not loop.
+        service._resolve_artwork(replace(player, artwork_path="/new.jpg"))
+        idle.assert_called_once()
+    assert service._artwork_paths[player.art_url] == "/new.jpg"
+
+
+def test_track_without_cover_drops_the_previous_one() -> None:
+    service = _window_media_service()
+    metadata: dict[str, str] = {}
+    state = mock.Mock(bus_name=RUSTICA, artwork_path="/old.jpg")
+    with mock.patch(
+        "shell.servicios.multimedia.media._cached_property",
+        side_effect=lambda _proxy, name, default=None: metadata if name == "Metadata" else default,
+    ), mock.patch(
+        "shell.servicios.multimedia.media._fresh_player_property_int", return_value=0
+    ):
+        # A cover still downloading keeps the old one so the bar does not flicker.
+        metadata["mpris:artUrl"] = "https://example.com/pending.jpg"
+        pending = service._read_player_snapshot(state, position_only=False)
+        metadata.clear()
+        bare = service._read_player_snapshot(state, position_only=False)
+    assert pending is not None and pending.artwork_path == "/old.jpg"
+    assert bare is not None and bare.artwork_path == ""
+
+
 def test_parse_metadata_variant_from_glib_variant() -> None:
     metadata = GLib.Variant(
         "a{sv}",
@@ -1292,6 +1325,8 @@ if __name__ == "__main__":
     test_media_status_helpers()
     test_compact_bar_labels()
     test_artwork_cache_uses_existing_file_without_download()
+    test_cached_artwork_refreshes_once_after_track_change()
+    test_track_without_cover_drops_the_previous_one()
     test_parse_metadata_variant_from_glib_variant()
     test_pause_arms_rustica_idle_kill_and_stops_pending_play()
     test_pending_play_poll_uses_rustica_status_not_window_active()
