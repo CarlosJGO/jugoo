@@ -11,7 +11,6 @@ opción (monitores, funciones de juego, atajos, tema), los snippets que copia
    ``instalar.sh`` para que los instales.
 3. ``reparar_hypr``: crea lo que falte en ``~/.config/hypr`` sin pisar nada que
    exista (los snippets de hyprConfig no se ensucian en git) y recarga Hyprland.
-4. ``generar_mascotas``: dibuja las que falten o hayan cambiado (no están en git).
 
 El instalador se abre como mucho una vez por arranque del equipo. A mano:
 ``jugoo --reparar``.
@@ -344,25 +343,6 @@ def revisar_en_segundo_plano(juegos_activos: Callable[[], bool]) -> threading.Th
             _log(f"error inesperado: {error}")
 
     thread = threading.Thread(target=run, name="jugoo-autorreparar", daemon=True)
-    thread.start()
-    return thread
-
-
-def generar_mascotas(primera: str, lista: Callable[[str], None]) -> threading.Thread:
-    """Las que falten, en otro proceso; ``lista`` recibe cada una al acabarla, desde este hilo."""
-
-    def run() -> None:
-        try:
-            with subprocess.Popen(
-                [sys.executable, str(ROOT / "libreto" / "generar.py"), primera],
-                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True,
-            ) as proceso:
-                for linea in proceso.stdout:
-                    lista(linea.strip())
-        except OSError as error:
-            _log(f"no pude generar las mascotas: {error}")
-
-    thread = threading.Thread(target=run, name="jugoo-mascotas", daemon=True)
     thread.start()
     return thread
 

@@ -331,11 +331,6 @@ class ShellApplication:
         self.qt_center.start()
         self.qt_bar.start()
         self._sync_keyboard_cat()
-        from .autorreparar import generar_mascotas
-        generar_mascotas(
-            str(self.settings_manager.get("barra.keyboard_cat_style") or ""),
-            lambda nombre: GLib.idle_add(self.keyboard_cat.recargar, nombre),
-        )
 
         self.applications.start()
         self.steam_games.start()

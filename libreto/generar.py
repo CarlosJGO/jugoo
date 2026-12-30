@@ -1,11 +1,10 @@
-"""Genera las mascotas que falten en este equipo, o las que tengan su script cambiado.
+"""Genera las mascotas que falten, o las que tengan su script cambiado (también si cambia ``gatolib.py``: entonces, todas).
 
     python3 libreto/generar.py [mascota que va primero]
 
-Jugoo lo lanza al arrancar, en segundo plano. Las mascotas con script no se suben a git:
-cada carpeta generada lleva un ``.gitignore`` que la oculta y dice de qué versión salió.
-Se suben los originales (``idle/1`` y ``teclear`` de las que parten de un dibujo) y las
-que no se pueden generar en otro equipo: el pollito y el explorador.
+Lo lanza quien crea o cambia una mascota, y sube a git el script y la carpeta entera: los
+demás equipos la reciben hecha. Cada carpeta dice en su ``.gitignore`` de qué versión salió,
+y ``test_generar_mascotas.py`` avisa si no es la del script.
 
 Escribe el nombre de cada una al terminarla.
 """
@@ -34,7 +33,8 @@ def version(script):
         cola += [LIBRETO/f'{n.decode()}.py' for n in re.findall(rb'^(?:from|import) (\w+)', vistos[f], re.M)]
     return hashlib.sha256(b''.join(vistos[f] for f in sorted(vistos))).hexdigest()
 
-def marca(script): return f'# Generada por libreto/generar.py, no editar: {version(script)}\n*\n'
+# En un ``.gitignore`` sin reglas: así, al actualizar, pisa el de los equipos que aún las generaban, que ocultaba la carpeta.
+def marca(script): return f'# Generada por libreto/generar.py, no editar: {version(script)}\n'
 
 def al_dia(carpeta, script):
     try: return (carpeta/'.gitignore').read_text(encoding='utf-8') == marca(script)

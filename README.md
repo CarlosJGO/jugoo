@@ -251,7 +251,7 @@ En **Configuración → Cursores** se elige el cursor y su tamaño. «Hyprland»
 
 Cada carpeta de `shell/assets/cat/keyboard/` es una mascota. Dentro va una carpeta por estado y, en ella, los cuadros de la animación con un número como nombre: `1.svg`, `2.svg`, `3.svg`… en el orden en que se ven (SVG, PNG o WebP).
 
-Las que tienen script en `libreto/` no están en git: Jugoo las genera en cada equipo al arrancar, la elegida primero, y las repite si cambia su script. La primera vez tarda unos minutos, en segundo plano; mientras, se ve otra. A mano: `python3 libreto/generar.py`. Las que hagas tú sin script son una carpeta normal y Jugoo no las toca.
+Las que tienen script en `libreto/` ya vienen dibujadas. Para cambiar una no se tocan sus cuadros: se cambia su script, se pasa `python3 libreto/generar.py` y se suben los dos. Las que hagas tú sin script son una carpeta normal.
 
 | Carpeta | Cuándo se ve |
 | --- | --- |

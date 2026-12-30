@@ -960,15 +960,3 @@ def test_a_local_model_counts_only_while_it_uses_cpu(tmp_path):
     assert not usar(100)  # first reading: only the reference
     assert not usar(100 + vigia._hz * 3 // 10)  # 10 %
     assert usar(100 + vigia._hz * 3 // 10 + vigia._hz * 3)  # 100 %
-
-
-def test_a_cat_generated_after_starting_shows_up_whole(control, tmp_path):
-    gato = control.gato
-    gato.set_style("nuevo")  # still being drawn: another one meanwhile
-    assert gato.gato.carpeta.name == "completo"
-    _crear(tmp_path / "nuevo", idle=1)
-    gato.recargar("nuevo")
-    assert gato.gato.carpeta.name == "nuevo" and not gato.gato.tiene("pensar")
-    _crear(tmp_path / "nuevo", pensar=2)
-    gato.recargar("nuevo")
-    assert gato.gato.tiene("pensar")

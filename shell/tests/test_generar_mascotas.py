@@ -1,4 +1,4 @@
-"""Las mascotas con script no están en git: ``libreto/generar.py`` las dibuja en cada equipo."""
+"""Las mascotas con script se suben a git ya dibujadas con ``libreto/generar.py``."""
 import subprocess
 import sys
 from pathlib import Path
@@ -63,3 +63,8 @@ def test_every_pet_is_in_git_or_has_a_recipe():
     subidos = subprocess.run(["git", "ls-files", "shell/assets/cat/keyboard/*/idle/1.*"], cwd=LIBRETO.parent, capture_output=True, text=True, check=True).stdout
     for carpeta in gatos.cats_root().iterdir():
         assert carpeta.name in recetas or f"/{carpeta.name}/" in subidos
+
+
+def test_every_pet_matches_its_script():
+    viejas = [n for n, s in generar.recetas().items() if not generar.al_dia(generar.CAT / "keyboard" / n, s)]
+    assert not viejas, "python3 libreto/generar.py"
