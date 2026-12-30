@@ -158,20 +158,6 @@ def test_media_mode_acts_in_the_callback(bus, capsys) -> None:
     popup.refresh.assert_called_once_with(service.snapshot)
 
 
-def test_network_and_bluetooth_act_in_the_callback(bus, capsys) -> None:
-    from shell.controllers.control_center import ControlCenterController
-    from shell.servicios.bluetooth.bluetooth import BLUETOOTH_CHANGED
-    from shell.servicios.red.network import NETWORK_CHANGED
-
-    controller = ControlCenterController.__new__(ControlCenterController)
-    popup = mock.Mock()
-    controller._full_center = SimpleNamespace(maybe=popup)
-    for event in (NETWORK_CHANGED, BLUETOOTH_CHANGED):
-        bus.subscribe(event, controller._on_state_changed)
-        _emit(bus, capsys, event)
-    assert popup.refresh.call_count == 2
-
-
 def test_the_tasks_panel_opens_in_the_callback(bus, capsys) -> None:
     from shell.controllers.tasks import TasksController
     from shell.servicios.tareas.tasks import TASKS_PANEL_REQUESTED

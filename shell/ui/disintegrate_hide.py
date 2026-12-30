@@ -30,7 +30,6 @@ _DISINTEGRATE_SCRIPT = (
 # Interactive Jugoo popups that are NOT door-layers (puertas keep door close).
 _NAME_HINTS = (
     "settings",
-    "control",
     "network-panel",
     "audio-panel",
     "media-panel",
@@ -46,7 +45,6 @@ _CARD_STYLE_CLASSES = (
     "launcher-card-host",
     "launcher-card",
     "settings-card",
-    "control-center-popup-content",
     "tasks-popup-content",
 )
 

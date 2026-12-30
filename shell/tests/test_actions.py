@@ -38,7 +38,6 @@ def test_radial_launcher_actions_dispatch_to_the_shared_shell_entrypoints() -> N
 
 def test_resolve_legacy_flags() -> None:
     assert resolve_actions_from_argv(["--toggle-launcher"]) == ("launcher",)
-    assert resolve_actions_from_argv(["--toggle-control-center"]) == ("control-center",)
     assert resolve_actions_from_argv(["--toggle-notifications"]) == ("notifications",)
     assert resolve_actions_from_argv(["--toggle-session"]) == ("session",)
     assert resolve_actions_from_argv(["--open-tasks"]) == ("tasks",)

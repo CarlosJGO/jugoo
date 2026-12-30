@@ -530,8 +530,7 @@ class QtBarHost:
                 if button == 3: shell.pinned_apps_controller.toggle_popup()
                 else: shell.toggle_radial_launcher_from_bar()
             elif key == "power":
-                if button == 3: shell.toggle_control_center()
-                else: shell.toggle_session()
+                if button == 1: shell.toggle_session()
             elif key == "cat": shell.actualizador.lanzar()
             elif key == "cat_pet": shell.keyboard_cat.caricia()
             # Saved as the chosen one: Settings shows it and it is still there after a restart.

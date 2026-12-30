@@ -41,7 +41,7 @@ hyprctl getoption general:col:active_border
 ```
 
 Comprueba barra normal y compacta, launcher, clipboard, emoji, media, tareas,
-RAM, notificaciones, centro de control, power menu y OSD. Un TOML inválido debe
+RAM, notificaciones, power menu y OSD. Un TOML inválido debe
 mostrar un error en la salida de Jugoo y conservar el último tema válido.
 
 ## Antes y después de tocar GPU

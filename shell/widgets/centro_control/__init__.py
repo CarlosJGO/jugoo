@@ -1,1 +1,0 @@
-"""Control center section widgets."""

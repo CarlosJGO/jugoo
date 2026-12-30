@@ -116,7 +116,6 @@ Calendario, memoria y apps ancladas comparten un canal (`popup.changed`, `popup.
 
 | Popup | Widget | Controller o dueño |
 | --- | --- | --- |
-| Centro de control | [`shell/widgets/centro_control/popup.py`](../../shell/widgets/centro_control/popup.py) | `control_center.py` |
 | Multimedia | [`shell/widgets/multimedia/media_popup.py`](../../shell/widgets/multimedia/media_popup.py) | `media.py` |
 
 El popup multimedia es un reproductor vertical (portada, transporte, loop, volumen).

@@ -3,9 +3,9 @@
 
 def place_control_panel(host, anchor, title, *, preferred_width=460, preferred_height=620, offset=None):
     from ...window_identity import compute_popup_top_left, monitor_containing_point
-    from ...config import CONTROL_CENTER_POPUP_OFFSET
+    from ...config import PANEL_OFFSET
 
-    offset = CONTROL_CENTER_POPUP_OFFSET if offset is None else offset
+    offset = PANEL_OFFSET if offset is None else offset
     anchor = anchor or {}
     cx = int(anchor.get("x", 0)) + int(anchor.get("width", 0)) // 2
     bottom = int(anchor.get("y", 0)) + int(anchor.get("height", 0))

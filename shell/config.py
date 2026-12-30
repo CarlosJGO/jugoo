@@ -20,25 +20,6 @@ HYPRLAND_THEME_EXPORT_PATH = "~/.config/hypr/config/jugoo_theme_generated.lua"
 # Settings Center overlay (same layer-shell family as Search/Clipboard/Emoji).
 SETTINGS_CARD_WIDTH = 780
 SETTINGS_CARD_HEIGHT = 560
-# Unified control center: three sibling panels, shared height, flexible center width.
-CONTROL_CENTER_LEFT_WIDTH = 200
-CONTROL_CENTER_RIGHT_WIDTH = 220
-CONTROL_CENTER_CENTER_MIN_WIDTH = 440
-CONTROL_CENTER_CENTER_SETTINGS_WIDTH = 560
-CONTROL_CENTER_GAP = 0
-CONTROL_CENTER_CHROME = 24  # shell padding
-CONTROL_CENTER_WIDTH = (
-    CONTROL_CENTER_LEFT_WIDTH
-    + CONTROL_CENTER_CENTER_MIN_WIDTH
-    + CONTROL_CENTER_RIGHT_WIDTH
-    + CONTROL_CENTER_CHROME
-)
-CONTROL_CENTER_SETTINGS_WIDTH = (
-    CONTROL_CENTER_LEFT_WIDTH
-    + CONTROL_CENTER_CENTER_SETTINGS_WIDTH
-    + CONTROL_CENTER_RIGHT_WIDTH
-    + CONTROL_CENTER_CHROME
-)
 
 # ``None`` mirrors Hyprland exactly. Set an integer to retain empty targets 1..N.
 PERSISTENT_WORKSPACES: int | None = None
@@ -203,10 +184,8 @@ CLIMA_MOSTRAR = True
 CLIMA_AUTOMATICA = True
 CLIMA_UNIDAD = "c"
 
-# Control center popup.
-CONTROL_CENTER_POPUP_OFFSET = 6
-CONTROL_CENTER_POPUP_WIDTH = 400
-CONTROL_CENTER_POPUP_MAX_HEIGHT = 560
+# Panels below the bar (network, bluetooth, tasks...).
+PANEL_OFFSET = 6
 
 # Power menu module.
 POWER_MENU_OFFSET = 6

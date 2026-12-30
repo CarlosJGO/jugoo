@@ -4,7 +4,6 @@
    by shell/ui/theme.py and prepended to this stylesheet at runtime.
    ========================================================================== */
 
-
 /* ==========================================================================
    2. Shell base
    ========================================================================== */
@@ -84,7 +83,6 @@ box#shell-right {
     margin-bottom: 4px;
 }
 
-
 /* ==========================================================================
    3. UI Foundation — shared module surfaces & typography
    ========================================================================== */
@@ -161,7 +159,6 @@ label.shell-text-muted {
 .shell-temp-hot {
     color: @shell_temp_hot;
 }
-
 
 /* ==========================================================================
    4. Widgets — Workspaces
@@ -312,7 +309,6 @@ button.workspace-button.active.audio-has-stream,
 button.workspace-button.active.audio-playing {
     background-color: @shell_accent_soft;
 }
-
 
 /* ==========================================================================
    5. Widgets — Active window
@@ -490,96 +486,6 @@ box.launcher-card {
 /* One shared shell; three sibling columns (not floating cards).
    Keep translucent so StarfieldBackground (estrellas) shows through —
    opaque panel bg would beat box.shell-starfield-glass by specificity. */
-box.launcher-card.control-center-shell {
-    background-image: none;
-    background-color: alpha(@shell_surface_bg_elevated, 0.55);
-    border: 1px solid @shell_border_strong;
-    border-radius: 0;
-    padding: 0;
-    box-shadow: 0 12px 32px @shell_shadow;
-}
-
-box.control-center-body {
-    background-color: transparent;
-}
-
-box.control-center-left,
-box.control-center-center,
-box.control-center-right {
-    background-color: transparent;
-    border: 0;
-    border-radius: 0;
-    padding: 14px;
-    box-shadow: none;
-}
-
-box.control-center-left {
-    border-right: 1px solid @shell_border_subtle;
-}
-
-box.control-center-right {
-    border-left: 1px solid @shell_border_subtle;
-}
-
-box.control-center-user-pane {
-    background-color: transparent;
-    border: 0;
-    padding: 0;
-}
-
-scrolledwindow.control-center-user-scroll {
-    background-color: transparent;
-}
-
-scrolledwindow.control-center-user-scroll > viewport {
-    background-color: transparent;
-}
-
-box.control-center-user-body {
-    padding: 4px 2px 8px 2px;
-}
-
-eventbox.control-center-user-avatar-frame,
-eventbox.control-center-machine-image-frame {
-    border-radius: 999px;
-    background-color: @shell_hover_bg_faint;
-}
-
-eventbox.control-center-machine-image-frame {
-    border-radius: 14px;
-}
-
-label.control-center-user-name,
-label.control-center-machine-name {
-    color: @shell_text_primary;
-    font-size: 14px;
-    font-weight: 700;
-}
-
-label.control-center-user-meta {
-    color: @shell_text_secondary;
-    font-size: 11.5px;
-}
-
-separator.control-center-user-separator {
-    background-color: @shell_border_subtle;
-    min-height: 1px;
-    margin: 6px 8px;
-}
-
-label.control-center-user-field-title,
-label.control-center-hw-key {
-    color: @shell_text_secondary;
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-}
-
-label.control-center-user-field-value,
-label.control-center-hw-value {
-    color: @shell_text_primary;
-    font-size: 12px;
-}
 
 box.settings-profile-field-row {
     background-color: @shell_hover_bg_faint;
@@ -614,7 +520,6 @@ filechooserwidget.shell-file-chooser-widget {
     background-color: transparent;
     color: @shell_text_primary;
 }
-
 
 box.launcher-search-row {
     background-image: none;
@@ -908,7 +813,6 @@ window#shell-media-popup {
 box.media-popup-content,
 box.notification-popup-content,
 box.notification-toast-content,
-box.control-center-popup-content,
 box.power-menu-content,
 box.power-confirm-content,
 box.workspace-audio-popup-content,
@@ -1238,7 +1142,6 @@ button.media-popup-loop-active {
     background-color: alpha(@shell_accent, 0.16);
 }
 
-
 /* ==========================================================================
    6. Widgets — Clock
    ========================================================================== */
@@ -1259,7 +1162,6 @@ label.clock-date {
     font-weight: 500;
     margin-top: 1px;
 }
-
 
 /* ==========================================================================
    6b. Widgets — Tasks
@@ -1464,7 +1366,6 @@ box.settings-task-taxonomy-row {
     margin: 0;
 }
 
-
 /* ==========================================================================
    7. Widgets — System stats
    ========================================================================== */
@@ -1543,7 +1444,6 @@ label.stats-memory-value {
 .stats-gpu-fan.shell-temp-hot {
     color: @shell_temp_hot;
 }
-
 
 /* ==========================================================================
    8. Widgets — Audio popups & panels
@@ -1666,7 +1566,6 @@ box.panel-audio-item {
     padding: 4px 8px;
 }
 
-
 /* ==========================================================================
    9. Widgets — Ethernet
    ========================================================================== */
@@ -1743,7 +1642,6 @@ button.wifi-button.wifi-state-unavailable image.wifi-icon {
     color: @shell_warning;
 }
 
-
 /* ==========================================================================
    9b. Widgets — Bluetooth
    ========================================================================== */
@@ -1787,7 +1685,6 @@ button.bluetooth-button.bluetooth-state-disconnected image.bluetooth-icon {
 button.bluetooth-button.bluetooth-state-discovering image.bluetooth-icon {
     color: @shell_accent;
 }
-
 
 /* ==========================================================================
    10. Widgets — Power menu
@@ -2617,81 +2514,9 @@ button.power-confirm-action-destructive:hover {
     background-color: alpha(@shell_danger, 0.28);
 }
 
-
 /* ==========================================================================
-   10. Widgets — Control center
+   10. Widgets — Switches
    ========================================================================== */
-
-window#shell-control-center {
-    background-color: transparent;
-}
-
-box.control-center-popup-content {
-    background-color: @shell_surface_bg_elevated;
-    padding: 12px;
-    min-width: 360px;
-}
-
-box.control-center-popup-header {
-    padding-bottom: 8px;
-}
-
-label.control-center-popup-title {
-    font-size: 14px;
-    font-weight: 700;
-    color: @shell_text_primary;
-}
-
-box.control-center-popup-body {
-    padding-top: 4px;
-}
-
-box.control-center-section,
-box.control-center-subsection {
-    padding: 8px;
-    background-color: @shell_hover_bg_faint;
-    border: 1px solid @shell_border_subtle;
-    border-radius: 12px;
-}
-
-box.control-center-subsection {
-    padding: 8px 6px;
-    background-color: transparent;
-    border: 0;
-}
-
-label.control-center-section-title,
-label.control-center-subsection-title {
-    color: @shell_text_primary;
-    font-weight: 600;
-}
-
-label.control-center-detail {
-    color: @shell_text_primary;
-    font-size: 12px;
-}
-
-label.control-center-detail-muted,
-label.control-center-placeholder {
-    color: alpha(@shell_text_primary, 0.62);
-    font-size: 12px;
-}
-
-button.control-center-action {
-    background: @shell_hover_bg_faint;
-    border: 1px solid @shell_border_medium;
-    border-radius: 8px;
-    color: @shell_text_primary;
-    padding: 4px 10px;
-}
-
-button.control-center-action:hover {
-    background-color: @shell_hover_bg;
-}
-
-button.control-center-action:active {
-    background-color: @shell_accent_soft;
-}
 
 switch {
     background-color: @shell_border_medium;
@@ -2710,46 +2535,6 @@ switch slider {
     min-width: 18px;
     min-height: 18px;
 }
-
-listbox.control-center-wifi-list {
-    background: transparent;
-}
-
-row.control-center-wifi-row {
-    border-radius: 8px;
-    margin: 2px 0;
-}
-
-row.control-center-wifi-row-active {
-    background-color: @shell_hover_bg_faint;
-}
-
-label.control-center-wifi-ssid {
-    color: @shell_text_primary;
-}
-
-listbox.control-center-bluetooth-list {
-    background: transparent;
-}
-
-row.control-center-bluetooth-row {
-    border-radius: 8px;
-    margin: 2px 0;
-}
-
-row.control-center-bluetooth-row-active {
-    background-color: @shell_hover_bg_faint;
-}
-
-label.control-center-bluetooth-name {
-    color: @shell_text_primary;
-}
-
-label.control-center-hotspot-sharing {
-    color: @shell_text_primary;
-    font-size: 12px;
-}
-
 
 /* ==========================================================================
    11. Widgets — System tray
@@ -3134,7 +2919,6 @@ drawingarea.settings-black-hole {
 box.shell-starfield-glass,
 flowbox.shell-starfield-glass,
 box.launcher-card.shell-starfield-glass,
-box.launcher-card.control-center-shell.shell-starfield-glass,
 box.ai-prompt-card.shell-starfield-glass {
     background-image: none;
     background-color: alpha(@shell_surface_bg_elevated, 0.55);

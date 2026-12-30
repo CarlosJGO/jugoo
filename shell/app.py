@@ -184,13 +184,7 @@ class ShellApplication:
         self.calendar_controller = CalendarController(self)
         self.pinned_apps_controller = PinnedAppsController(self.applications, self)
         self.power_controller = PowerController(self.power_service, self)
-        self.control_center_controller = ControlCenterController(
-            self.event_bus,
-            self.network_service,
-            self.bluetooth_service,
-            anchors,
-            self,
-        )
+        self.control_center_controller = ControlCenterController(anchors, self)
 
         self.workspace_controller = WorkspaceInteractionController(
             self.event_bus,
@@ -415,11 +409,6 @@ class ShellApplication:
 
     def close_control_center(self) -> None:
         self.control_center_controller.close_popup()
-
-    def toggle_control_center(self) -> None:
-        self.steam_controller.close_panel()
-        self.applications_controller.close_launcher()
-        self.control_center_controller.toggle_full_control_center()
 
     def toggle_bluetooth_panel(self) -> None:
         self.control_center_controller.toggle_bluetooth_panel()

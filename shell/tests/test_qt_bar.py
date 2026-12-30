@@ -39,7 +39,7 @@ def bar(monkeypatch):
                tasks_controller=Mock(watcher_status="active"),
                calendar_controller=Mock(), pinned_apps_controller=Mock(), media_controller=Mock(),
                control_center_controller=Mock(), toggle_workspace_panel=Mock(), color_service=Mock(),
-               toggle_settings=Mock(),toggle_radial_launcher_from_bar=Mock(),toggle_session=Mock(),toggle_control_center=Mock(),toggle_notifications=Mock())
+               toggle_settings=Mock(),toggle_radial_launcher_from_bar=Mock(),toggle_session=Mock(),toggle_notifications=Mock())
     shell.settings_manager.get.return_value=""
     center=NS(_theme_payload=lambda: {},_server=Mock(client_count=1),_dispatch_main=lambda f:f(),start_if_needed=Mock())
     instance=QtBarHost(shell,center)
@@ -168,7 +168,6 @@ def test_each_block_and_button_opens_its_own_thing(bar):
     bar.shell.toggle_radial_launcher_from_bar.assert_called_once()
     bar.shell.pinned_apps_controller.toggle_popup.assert_called_once()
     bar.shell.toggle_session.assert_called_once()
-    bar.shell.toggle_control_center.assert_called_once()
     bar.shell.toggle_settings.assert_called_once()
     bar.shell.calendar_controller.toggle_popup.assert_called_once()
     bar.shell.stats_controller.toggle_popup.assert_called_once()

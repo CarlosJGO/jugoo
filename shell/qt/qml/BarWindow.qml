@@ -388,7 +388,7 @@ Window {
                 icon: gauged ? "" : "system-shutdown-symbolic"
                 width: gauged ? powerRow.width + 8 : 30
                 actor: gauged ? powerRow : defaultActor
-                tooltip: (gauged && info.tooltip ? info.tooltip + " · " : "") + "Sesión · clic derecho: centro de control"
+                tooltip: (gauged && info.tooltip ? info.tooltip + " · " : "") + "Sesión"
                 Row {
                     id: powerRow
                     anchors.centerIn: parent; spacing: 2

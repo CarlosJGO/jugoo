@@ -436,7 +436,7 @@ def test_una_nota_suelta_se_clava_y_vacia_acaba_en_una_bola(jugoo, texto):
     assert esperar(lambda: not notas(), 2000)
 
 
-@pytest.mark.parametrize("bloque", ["power", "media", "workspace:3"])
+@pytest.mark.parametrize("bloque", ["media", "workspace:3"])
 def test_un_popup_gtk_solo_mueve_su_icono(jugoo, bloque):
     _barra(jugoo)
     jugoo.api._handle_push(Message(op="stage.fall", payload={"target": bloque, "x": 500, "y": 62}))
@@ -445,7 +445,6 @@ def test_un_popup_gtk_solo_mueve_su_icono(jugoo, bloque):
         QTest.qWait(25)
         _capturar(jugoo.StageWindow, f"gtk-{bloque.split(':')[0]}-{cuadro:02}")
     assert esperar(lambda: not jugoo.StageWindow.isVisible(), 3000)
-    assert bloque.startswith(("media", "workspace")) or _icono(jugoo, bloque).scale() == 1
 
 
 def _radial(jugoo, sesion, visible, **extra):

@@ -43,7 +43,7 @@ Window {
         target: CenterApi
         // A GTK popup: Hyprland opens it, here is only what its icon does.
         function onStageFall(name, x, y) {
-            var target = name === "power" ? "control" : name, desk = name.split(":")
+            var target = name, desk = name.split(":")
             if (desk[0] === "workspace") {     // which one of them
                 target = desk[0]
                 if (Stage.actors.workspace) Stage.actors.workspace.called = parseInt(desk[1])

@@ -33,7 +33,7 @@ Los servicios leen Linux, D-Bus, PipeWire o Hyprland. No deberían construir wid
 
 ### Widgets
 
-Lo que se ve es QML ([`shell/qt/qml/`](../../shell/qt/qml/)), salvo unos popups que siguen en GTK y se crean al abrirlos (calendario, memoria, multimedia, centro de control, apps ancladas). Esos están agrupados por zona o función en [`shell/widgets/`](../../shell/widgets/).
+Lo que se ve es QML ([`shell/qt/qml/`](../../shell/qt/qml/)), salvo unos popups que siguen en GTK y se crean al abrirlos (multimedia y audio de un workspace). Esos están agrupados por zona o función en [`shell/widgets/`](../../shell/widgets/).
 
 ### Controllers
 
