@@ -290,7 +290,9 @@ class ShellApplication:
         )
         for event in (TASKS_CHANGED, AIDYC_TASKS_CHANGED):
             self.event_bus.subscribe(event, self._on_tasks_panel_data_changed)
-        from .qt.host.popups import QtClockPopup, QtMemoryPopup, QtPinnedPopup
+        from .qt.host.popups import QtAskPopup, QtClockPopup, QtMemoryPopup, QtPinnedPopup
+        self.qt_center.ask = QtAskPopup(self.qt_center, self.ai_prompt_controller.ask)
+        self.qt_center.assistant = self.notifications_controller.assistant
         self.qt_center.memory = self.stats_controller.popup = QtMemoryPopup(self.qt_center)
         self.qt_center.clock = QtClockPopup(self.qt_center, self.tasks_service)
         self.event_bus.subscribe(TASKS_CHANGED, self.qt_center.clock.changed)

@@ -105,7 +105,7 @@ def test_notifications_act_in_the_callback(monkeypatch, capsys) -> None:
     )
     toasts, assistant = mock.Mock(), mock.Mock()
     monkeypatch.setattr(notifications, "NotificationToastManager", lambda *_a, **_k: toasts)
-    monkeypatch.setattr(notifications, "AssistantPresenter", lambda *_a, **_k: assistant)
+    monkeypatch.setattr(notifications, "QtAssistant", lambda *_a, **_k: assistant)
     monkeypatch.setattr(GLib, "idle_add", lambda *_a: 0)  # the constructor looks once at the desktop
     real_bus, service = EventBus(), mock.Mock(paused=False)
     controller = notifications.NotificationsController(real_bus, service, mock.Mock(), mock.Mock())

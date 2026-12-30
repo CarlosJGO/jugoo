@@ -15,7 +15,11 @@ Window {
     readonly property int marginLeft: Math.max(0, (panelPlacement.popup_x || 0) - (screen ? screen.virtualX : 0))
     readonly property int marginTop: Math.max(0, (panelPlacement.popup_y || 0) - (screen ? screen.virtualY : 0))
     // Before mapping it. An open window that is asked again stays as it is.
-    function emerge() { if (!visible || emergence.leaving) emergence.open(marginLeft, marginTop, width) }
+    function emerge() {
+        if (visible && !emergence.leaving) return
+        if (Stage.acts[panelView].alone) emergence.appear()
+        else emergence.open(marginLeft, marginTop, width)
+    }
     // Back to the bar. False: it cannot, fade out as always.
     function submerge() { return emergence.leave() }
     transientParent: null

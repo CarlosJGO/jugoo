@@ -57,6 +57,7 @@ class CenterApi(QObject):
     weatherJsonChanged = pyqtSignal()
     weatherAnchorJsonChanged = pyqtSignal()
     popupJsonChanged = pyqtSignal()
+    assistantJsonChanged = pyqtSignal()
     popupAnchorJsonChanged = pyqtSignal()
     # Answer of weatherSearch(), from its thread: {"query", "results", "error"}.
     weatherSearchDone = pyqtSignal(str)
@@ -132,6 +133,7 @@ class CenterApi(QObject):
         self._weather_json = "{}"
         self._weather_anchor_json = "{}"
         self._popup_json = "{}"
+        self._assistant_json = "{}"
         self._popup_anchor_json = "{}"
         self._radial_json = '{"visible":false}'
         self._revolver = None  # its sounds, made the first time it opens
@@ -595,6 +597,14 @@ class CenterApi(QObject):
         return "" if reply and reply.get("ok") else (reply or {}).get("error", "Sin conexión con Jugoo")
 
     # Of whichever popup of the bar is open: both say their ``view``.
+    @pyqtProperty(str, notify=assistantJsonChanged)
+    def assistantJson(self):
+        return self._assistant_json
+
+    def _apply_assistant(self, payload):
+        self._assistant_json = json.dumps(payload, ensure_ascii=False)
+        self.assistantJsonChanged.emit()
+
     @pyqtProperty(str, notify=popupJsonChanged)
     def popupJson(self):
         return self._popup_json
@@ -1614,6 +1624,9 @@ class CenterApi(QObject):
             self._bar_spectrum_json = json.dumps(payload, ensure_ascii=False)
             self.barSpectrumJsonChanged.emit()
             return
+        if op == "assistant.changed":
+            self._apply_assistant(payload)
+            return
         if op == "volume.osd":
             self._volume_osd_json = json.dumps(payload, ensure_ascii=False)
             self.volumeOsdJsonChanged.emit()
@@ -1697,6 +1710,7 @@ class CenterApi(QObject):
         self._apply_clipboard_payload(clipboard)
         self._toasts_json = json.dumps(hello.get("toasts") or {}, ensure_ascii=False)
         self.toastsJsonChanged.emit()
+        self._apply_assistant(hello.get("assistant") or {})
         self._volume_osd_json = json.dumps(hello.get("volume_osd") or {"visible": False}, ensure_ascii=False)
         self.volumeOsdJsonChanged.emit()
         self._radial_json = json.dumps(hello.get("radial") or {"visible": False}, ensure_ascii=False)

@@ -1,0 +1,208 @@
+"""Preguntar a la IA y Jugoo hablando, en Qt."""
+import os
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import pytest
+from PyQt6.QtCore import QObject, QPoint, Qt, QUrl
+from PyQt6.QtQuick import QQuickItem
+from PyQt6.QtTest import QTest
+
+from shell.controllers.ai_prompt import AiPromptController
+from shell.models import ASSISTANT_SOURCE_AI, NOTIFICATION_KIND_ASSISTANT, NotificationSnapshot
+from shell.qt.bridge.protocol import Message, decode_line, encode_message
+from shell.qt.host import toasts
+from shell.qt.host.assistant import QtAssistant
+from shell.qt.host.popups import QtAskPopup
+from shell.qt.runtime.api import CenterApi
+from shell.tests.test_qt_weather import _engine
+
+
+@pytest.fixture
+def host():
+    host = SimpleNamespace(_show_generation=4, view="ask", bar=SimpleNamespace(monitor_geometry=(1920, 0, 1000, 800)))
+    host.showing = lambda view: host.view == view
+    host.hide = Mock(side_effect=lambda: setattr(host, "view", ""))
+    host.toggle = Mock(side_effect=lambda view: setattr(host, "view", view))
+    return host
+
+
+@pytest.fixture
+def ia(host, monkeypatch):
+    """El controlador sin hilos: la pregunta se queda «pensando» hasta que se diga."""
+    hilo = Mock()
+    monkeypatch.setattr("shell.controllers.ai_prompt.threading.Thread", hilo)
+    control = AiPromptController(SimpleNamespace(qt_center=host), Mock(), close_other_overlays=Mock())
+    control.hilo = hilo
+    return control
+
+
+def _enviar(popup, texto):
+    mensaje = Message(op="popup.action", payload={"view": "ask", "kind": "send", "session": 4, "text": texto})
+    return popup.handle(dict(decode_line(encode_message(mensaje)).payload))
+
+
+def test_ask_sends_once_and_says_when_it_is_still_thinking(host, ia):
+    popup = QtAskPopup(host, ia.ask)
+    assert not _enviar(popup, "   ")["ok"]
+    assert _enviar(popup, " ¿Qué hora es? ")["ok"]
+    host.hide.assert_called_once()
+    assert ia.hilo.call_args.kwargs["args"] == ("¿Qué hora es?",)
+    host.view = "ask"
+    respuesta = _enviar(popup, "¿Y mañana?")
+    assert not respuesta["ok"] and "pensando" in respuesta["error"]  # y no se cierra: no se pierde lo escrito
+    host.hide.assert_called_once()
+    ia._clear_busy()
+    assert _enviar(popup, "¿Y mañana?")["ok"]
+
+
+def test_the_action_opens_and_closes_it(host, ia):
+    host.view = ""
+    ia.toggle()
+    ia._close_other_overlays.assert_called_once()
+    host.toggle.assert_called_once_with(view="ask")
+    ia.close()
+    ia.close()
+    host.hide.assert_called_once()
+
+
+def test_ask_goes_centered_under_the_bar(host, monkeypatch):
+    from shell import config
+    monkeypatch.setattr("shell.window_identity.monitor_containing_point", lambda *_a: None)
+    sitio = QtAskPopup(host, Mock()).place(None)
+    assert sitio["popup_x"] + sitio["popup_width"] / 2 == 1920 + 500 and sitio["popup_y"] == config.AI_PROMPT_TOP_MARGIN
+
+
+def _aviso(numero, texto="Hola", **mas):
+    return NotificationSnapshot(**{**dict(id=numero, app_name="Jugoo", app_icon="", summary="Jugoo", body=texto,
+                                          actions=(), urgency=1, timestamp=0.0, expire_timeout_ms=-1,
+                                          kind=NOTIFICATION_KIND_ASSISTANT, source=ASSISTANT_SOURCE_AI), **mas})
+
+
+@pytest.fixture
+def habla(monkeypatch):
+    relojes = {}
+    monkeypatch.setattr(toasts.GLib, "timeout_add", lambda ms, f: relojes.setdefault(len(relojes) + 1, f) and len(relojes))
+    monkeypatch.setattr(toasts.GLib, "source_remove", lambda n: relojes.__setitem__(n, None))
+    servicio = Mock(resolve_display_timeout_ms=Mock(return_value=5000))
+    servicio.get = lambda numero: _aviso(numero)
+    centro = SimpleNamespace(publish_assistant=Mock())
+    return SimpleNamespace(a=QtAssistant(SimpleNamespace(qt_center=centro), servicio), servicio=servicio, centro=centro,
+                           vivos=lambda: [f for f in relojes.values() if f])
+
+
+def test_assistant_waits_while_the_pointer_is_over_it(habla):
+    habla.a.present(_aviso(1, "Hola", meta="te responde"))
+    datos = habla.a.payload()
+    assert datos["visible"] and datos["text"] == "Hola" and datos["subtitle"] == "te está hablando" and datos["origin"]
+    assert len(habla.vivos()) == 1
+    assert habla.a.handle_event({"id": 1, "kind": "hover", "inside": True}) and not habla.vivos()
+    habla.a.handle_event({"id": 1, "kind": "hover", "inside": False})
+    habla.vivos()[0]()
+    habla.servicio.expire.assert_called_once_with(1)
+    assert habla.centro.publish_assistant.call_args.args[0] == {"visible": False}
+    assert not habla.a.handle_event({"id": 1, "kind": "close"})  # es de los avisos normales
+
+
+def test_assistant_shows_one_at_a_time_and_a_click_reads_it(habla):
+    habla.a.present(_aviso(1))
+    habla.a.present(_aviso(2, meta="Buenos días"))
+    habla.servicio.expire.assert_called_once_with(1)
+    assert habla.a.payload()["id"] == 2 and habla.a.payload()["subtitle"] == "Buenos días"
+    habla.a.handle_event({"id": 2, "kind": "close"})
+    habla.servicio.mark_read.assert_called_once_with(2)
+    habla.a.present(_aviso(3))
+    habla.a.clear()  # al abrir el historial: se oculta sin darlo por leído
+    habla.servicio.mark_read.assert_called_once()
+    habla.servicio.expire.assert_called_once()
+    assert habla.a.payload() == {"visible": False} and not habla.vivos()
+
+
+@pytest.fixture
+def ventana(tmp_path):
+    from shell.qt.runtime.icons_provider import ThemeIconProvider, configure_icon_theme
+    from shell.tests.qt_support import gui_application
+    app = gui_application()
+    configure_icon_theme()
+    api = CenterApi()
+    api.pedidos = []
+    api._safe_request = lambda op, payload: api.pedidos.append((op, payload)) or {"ok": True}
+    engine, avisos, root = _engine(api, tmp_path)
+    if engine.imageProvider("themeIcon") is None:
+        engine.addImageProvider("themeIcon", ThemeIconProvider())
+
+    def abrir(nombre):
+        engine.load(QUrl.fromLocalFile(str(root / f"{nombre}.qml")))
+        return api, engine.rootObjects()[-1]
+    yield abrir
+    assert not avisos, avisos
+    engine.deleteLater()
+    api.deleteLater()
+    app.processEvents()
+
+
+def _foto(win, nombre):
+    if carpeta := os.environ.get("JUGOO_CAPTURAS"):
+        win.grabWindow().save(f"{carpeta}/{nombre}.png")
+
+
+def test_ask_window_writes_at_once_and_keeps_the_text_if_it_fails(ventana):
+    api, win = ventana("AskWindow")
+    api._apply_popup({"view": "ask", "session": 4})
+    abrir = Message(op="show", payload={"view": "ask", "anchor": {"popup_width": 520, "popup_height": 160, "popup_max_height": 160}})
+    api._handle_push(abrir)
+    for cuadro in range(12):
+        _foto(win, f"ask-{cuadro:02}")
+        QTest.qWait(20)
+    QTest.qWait(400)
+    entrada = win.findChild(QQuickItem, "ask-entry")
+    assert entrada.hasActiveFocus()
+    for letra in "hola":
+        QTest.keyClick(win, letra)
+    _foto(win, "pregunta")
+    normal = api._safe_request
+    api._safe_request = lambda op, payload: normal(op, payload) and {"ok": False, "error": "Todavía estoy pensando"}
+    QTest.keyClick(win, Qt.Key.Key_Return)
+    assert api.pedidos[-1] == ("popup.action", {"text": "hola", "view": "ask", "kind": "send", "session": 4})
+    assert entrada.property("text") == "hola" and win.findChild(QQuickItem, "ask-hint").property("text") == "Todavía estoy pensando"
+    _foto(win, "pregunta-ocupada")
+    QTest.keyClick(win, Qt.Key.Key_Escape)
+    assert api.pedidos[-1] == ("hide", {})
+    api._handle_push(Message(op="hide", payload={}))
+    QTest.qWait(900)
+    assert not win.isVisible()
+    api._handle_push(abrir)
+    QTest.qWait(700)
+    assert entrada.property("text") == "" and entrada.hasActiveFocus()
+
+
+def test_assistant_window_grows_with_the_message_and_then_scrolls(ventana, habla):
+    api, win = ventana("AssistantWindow")
+    assert not win.isVisible()
+
+    def dice(numero, texto):
+        habla.a.present(_aviso(numero, texto))
+        api._handle_push(Message(op="assistant.changed", payload=habla.a.payload()))
+
+    dice(1, "Son las tres y cuarto.")
+    for cuadro in range(14):
+        _foto(win, f"dice-{cuadro:02}")
+        QTest.qWait(25)
+    QTest.qWait(500)
+    corta = win.height()
+    assert win.isVisible() and corta < 200
+    _foto(win, "respuesta")
+    dice(2, "Una respuesta larga, con sus <b>razones</b> y sus pasos. " * 40)
+    QTest.qWait(900)
+    rollo = win.findChild(QQuickItem, "assistant-scroll")
+    assert corta < win.height() <= 420 and rollo.property("contentHeight") > rollo.height() > 200
+    _foto(win, "respuesta-larga")
+    QTest.mouseMove(win, QPoint(200, 20))
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(200, 20))
+    eventos = [(payload["id"], payload["kind"]) for op, payload in api.pedidos if op == "notifications.toast_event"]
+    assert (2, "hover") in eventos and eventos[-1] == (2, "close")
+    api._handle_push(Message(op="assistant.changed", payload={"visible": False}))
+    assert win.isVisible() and win.findChild(QObject, "say").property("leaving")
+    QTest.qWait(900)
+    assert not win.isVisible()

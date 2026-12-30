@@ -114,7 +114,8 @@ class QtCenterHost:
         self.shot = None  # QtCaptura, bound by the shell (needs notifications)
         self.weather = None  # QtWeatherPanel, bound by the shell (needs ServicioClima)
         # The popups (host/popups.py), bound by the shell.
-        self.clock = self.memory = self.pinned = None
+        self.clock = self.memory = self.pinned = self.ask = None
+        self.assistant = None  # QtAssistant, bound by the shell (needs notifications)
         self._native_dialog_open = False
         self._outside_dismiss_epoch = 0
         self._volume_osd_payload: dict[str, Any] = {"visible": False}
@@ -794,6 +795,8 @@ class QtCenterHost:
             return {"ok": True}
 
         if op == "notifications.toast_event":
+            if self.assistant is not None and self.assistant.handle_event(payload):
+                return {"ok": True}
             if self._toast_manager is not None:
                 self._toast_manager.handle_event(payload)
             return {"ok": True}
@@ -939,6 +942,11 @@ class QtCenterHost:
         if payload.get("visible"):
             self.start_if_needed()
         self._server.broadcast(Message(op="volume.osd", payload=self._volume_osd_payload))
+
+    def publish_assistant(self, payload: dict[str, Any]) -> None:
+        if payload["visible"]:
+            self.start_if_needed()
+        self._server.broadcast(Message(op="assistant.changed", payload=payload))
 
     def publish_toasts(self, payload: dict[str, Any]) -> None:
         if not self._enabled:
@@ -1197,6 +1205,7 @@ class QtCenterHost:
             "notes": self.notes.snapshot() if getattr(self, "notes", None) else {},
             "steam": self.steam.snapshot() if getattr(self, "steam", None) else {},
             "network": self.network.snapshot() if getattr(self, "network", None) else {},
+            "assistant": self.assistant.payload() if getattr(self, "assistant", None) else {"visible": False},
             "volume_osd": getattr(self, "_volume_osd_payload", {"visible": False}),
             "bar": self.bar.snapshot() if getattr(self, "bar", None) else {"enabled": False},
             "bar_menu": self.bar.menu.snapshot() if getattr(self, "bar", None) else {"visible": False},

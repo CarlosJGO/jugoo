@@ -830,34 +830,6 @@ box.volume-osd-content {
    AI prompt (under-bar ask entry)
    ========================================================================== */
 
-window#shell-ai-prompt {
-    background-color: transparent;
-}
-
-box.ai-prompt-card {
-    padding: 10px 14px;
-    min-height: 40px;
-}
-
-image.ai-prompt-icon {
-    color: @shell_accent;
-    opacity: 0.9;
-}
-
-entry.ai-prompt-entry,
-entry.ai-prompt-entry:focus {
-    background: transparent;
-    border: 0;
-    box-shadow: none;
-    color: @shell_text_primary;
-    font-size: 14px;
-    padding: 4px 0;
-}
-
-entry.ai-prompt-entry placeholder {
-    color: @shell_text_muted;
-}
-
 box.media-popup-content {
     padding: 18px;
     min-width: 288px;
@@ -2347,97 +2319,6 @@ label.notification-whisper-message {
    Assistant card (Jugoo speaking — distinct from toast notifications)
    ========================================================================== */
 
-window#shell-assistant-layer {
-    background-color: transparent;
-}
-
-eventbox#shell-assistant-card {
-    background-color: transparent;
-}
-
-box.assistant-card-layer {
-    background-color: transparent;
-    padding: 0;
-}
-
-.assistant-card,
-.assistant-card-content,
-box.assistant-card-content {
-    background-color: @shell_surface_bg_panel;
-    border: 1px solid @shell_border_strong;
-    /* Square — Hyprland owns window rounding. */
-    border-radius: 0;
-    padding: 16px 18px 14px 18px;
-    min-width: 360px;
-    box-shadow:
-        inset 0 1px 0 @shell_glass_highlight,
-        0 12px 32px alpha(@shell_shadow, 0.55);
-}
-
-box.assistant-card-header {
-    min-height: 36px;
-}
-
-image.assistant-card-icon {
-    min-width: 32px;
-    min-height: 32px;
-}
-
-label.assistant-card-title {
-    color: @shell_text_primary;
-    font-size: 13.5px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-}
-
-label.assistant-card-subtitle {
-    color: @shell_text_muted;
-    font-size: 11px;
-    font-weight: 500;
-    opacity: 0.88;
-}
-
-box.assistant-card-bubble {
-    background-color: alpha(@shell_text_primary, 0.05);
-    border: 1px solid alpha(@shell_border_strong, 0.55);
-    border-radius: 14px;
-    padding: 10px 12px;
-}
-
-textview.assistant-card-message,
-textview.assistant-card-message text {
-    background-color: transparent;
-    color: @shell_text_primary;
-    font-size: 14.5px;
-    font-weight: 500;
-    caret-color: transparent;
-}
-
-textview.assistant-card-message {
-    padding: 0;
-}
-
-label.assistant-card-meta {
-    color: @shell_text_muted;
-    font-size: 11px;
-    font-weight: 500;
-    padding-top: 4px;
-    opacity: 0.85;
-}
-
-box.assistant-card-footer {
-    padding-top: 2px;
-    min-height: 0;
-}
-
-label.assistant-card-origin {
-    color: @shell_text_muted;
-    font-size: 10.5px;
-    font-weight: 500;
-    padding-top: 4px;
-    opacity: 0.80;
-}
-
 window#shell-power-menu,
 window#shell-power-confirm {
     background-color: transparent;
@@ -2918,8 +2799,7 @@ drawingarea.settings-black-hole {
 /* Translucent glass so StarfieldBackground shows through popup/layer cards. */
 box.shell-starfield-glass,
 flowbox.shell-starfield-glass,
-box.launcher-card.shell-starfield-glass,
-box.ai-prompt-card.shell-starfield-glass {
+box.launcher-card.shell-starfield-glass {
     background-image: none;
     background-color: alpha(@shell_surface_bg_elevated, 0.55);
 }

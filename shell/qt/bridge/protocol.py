@@ -12,7 +12,7 @@ from typing import Any, Mapping
 PROTOCOL_VERSION = 1
 
 # Windows under a block of the bar. The popups share one channel (host/popups.py).
-POPUP_VIEWS = frozenset({"clock", "memory", "pinned"})
+POPUP_VIEWS = frozenset({"clock", "memory", "pinned", "ask"})
 PANEL_VIEWS = POPUP_VIEWS | {"network", "bluetooth", "power", "tasks", "weather"}
 
 # Client → server (or bidirectional control).
@@ -69,6 +69,7 @@ KNOWN_OPS = frozenset(
         "notifications.resize",
         "notifications.toasts",
         "volume.osd",
+        "assistant.changed",
         "panel.resize",
         "power.snapshot",
         "power.event",
@@ -306,7 +307,7 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
     if op == "popup.action":
         if type(payload.get("session")) is not int or payload.get("view") not in POPUP_VIEWS:
             raise BridgeError("invalid popup action")
-        for key, limit in (("kind", 32), ("id", 200), ("other", 200), ("date", 10)):
+        for key, limit in (("kind", 32), ("id", 200), ("other", 200), ("date", 10), ("text", 4000)):
             if key in payload and (not isinstance(payload[key], str) or len(payload[key]) > limit):
                 raise BridgeError(f"invalid popup {key}")
         return

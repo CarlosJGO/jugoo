@@ -24,6 +24,7 @@ from ..models import (
     NotificationSnapshot,
     normalize_desktop_id,
 )
+from ..qt.host.assistant import QtAssistant
 from ..servicios.aplicaciones.applications import APP_ACTIVATE_REQUESTED
 from ..servicios.audio.sonidos import NOTIFICATION_SOUND_KEY, sound_file
 from ..servicios.escritorio.hyprland import (
@@ -37,7 +38,6 @@ from ..servicios.notificaciones.notifications import (
     NOTIFICATIONS_PAUSED_CHANGED,
     NotificationService,
 )
-from ..widgets.notificaciones.assistant_presenter import AssistantPresenter
 from ..widgets.notificaciones.notification_activate import (
     activate_notification_sender,
     sender_on_active_workspace,
@@ -68,11 +68,7 @@ class NotificationsController:
             on_mark_read=notification_service.mark_read,
             on_open_app=self.open_app,
         )
-        self._assistant = AssistantPresenter(
-            shell_window,
-            notification_service,
-            on_mark_read=notification_service.mark_read,
-        )
+        self.assistant = QtAssistant(shell_window, notification_service)
         self._subscriptions = (
             (NOTIFICATION_RECEIVED, self._handle_notification_received),
             (NOTIFICATIONS_PAUSED_CHANGED, self._on_paused_changed),
@@ -87,7 +83,7 @@ class NotificationsController:
         for event, callback in self._subscriptions:
             self._event_bus.unsubscribe(event, callback)
         self.toast_manager.destroy()
-        self._assistant.destroy()
+        self.assistant.clear()
 
     def toggle_popup(self) -> None:
         """Click on the bell, or the ``notifications`` action."""
@@ -106,7 +102,7 @@ class NotificationsController:
 
     def _clear_presentations(self) -> None:
         self.toast_manager.clear_presentations()
-        self._assistant.clear()
+        self.assistant.clear()
 
     def _on_paused_changed(self, _paused: object) -> None:
         if self._service.paused:
@@ -140,7 +136,7 @@ class NotificationsController:
             play_notification_sound(self._sound_path, enabled=True)
         if snapshot.kind == NOTIFICATION_KIND_ASSISTANT:
             try:
-                self._assistant.present(snapshot)
+                self.assistant.present(snapshot)
             except Exception as error:
                 print(f"shell: assistant toast failed: {error}", flush=True)
         elif shell_config.NOTIFICATIONS_TOAST_ENABLED:

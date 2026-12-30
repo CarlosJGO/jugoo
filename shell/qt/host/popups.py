@@ -242,3 +242,34 @@ class QtPinnedPopup(QtPopup):
 
     def on_reorder(self, payload) -> None:
         self.bus.emit(APP_PIN_REORDER_REQUESTED, {"source_id": payload["id"], "target_id": payload.get("other", "")})
+
+
+class QtAskPopup(QtPopup):
+    """The question to the AI, centered under the bar; ``QtAssistant`` shows the answer."""
+
+    view = "ask"
+    width = config.AI_PROMPT_WIDTH
+    height = 160
+    offset = 0
+
+    def __init__(self, host, on_ask) -> None:
+        super().__init__(host)
+        self.on_ask = on_ask
+
+    def state(self) -> dict[str, Any]:
+        return {}
+
+    def place(self, _anchor):
+        rect = getattr(getattr(self.host, "bar", None), "monitor_geometry", None)
+        if rect is None:
+            from ...window_identity import query_hyprland_monitors
+            monitors = query_hyprland_monitors()
+            rect = (monitors[0].x, monitors[0].y, monitors[0].width) if monitors else (0, 0, self.width)
+        return super().place({"x": int(rect[0] + rect[2] / 2), "y": int(rect[1] + config.AI_PROMPT_TOP_MARGIN),
+                              "width": 0, "height": 0})
+
+    def on_send(self, payload) -> str | None:
+        error = self.on_ask(payload.get("text", ""))
+        if not error:
+            self.host.hide()
+        return error

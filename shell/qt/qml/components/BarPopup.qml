@@ -12,6 +12,7 @@ AnchoredPanelWindow {
     property int margin: 12
     default property alias content: outer.data
     signal opened()
+    property Item focusItem: panel      // who gets the keyboard on opening
     // Something is unfolded inside: Escape folds it before closing the window.
     property bool unfolded: false
     signal fold()
@@ -55,7 +56,7 @@ AnchoredPanelWindow {
         visible = true
         raise()
         requestActivate()
-        Qt.callLater(function() { panel.forceActiveFocus() })
+        Qt.callLater(function() { focusItem.forceActiveFocus() })
     }
     function dismiss() {
         var animated = CenterApi.animateClose && CenterApi.view === panelView

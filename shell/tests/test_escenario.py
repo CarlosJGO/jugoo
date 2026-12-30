@@ -20,7 +20,7 @@ from shell.tests.test_entrada_barra import ESTADO, QML
 from shell.tests.test_qt_bar import bar  # noqa: F401  (fixture)
 from shell.widgets.aplicaciones.radial_layout import radial_layout
 
-VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow", "ClockWindow", "MemoryWindow", "PinnedWindow",
+VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow", "ClockWindow", "MemoryWindow", "PinnedWindow", "AskWindow",
             "NetworkWindow", "BluetoothWindow", "RadialLauncherWindow", "Main",
             "ClipboardWindow", "EmojiWindow", "SteamWindow", "NotesWindow", "TrayMenuWindow", "NotificationToastWindow",
             "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes", "SpaceWindow", "CapsuleWindow")
@@ -148,7 +148,7 @@ def test_la_foto_del_icono_sigue_viva_al_cerrar(jugoo):
     assert esperar(lambda: not jugoo.Main.isVisible(), 3000)
 
 
-SIN_ICONO = [("search", "Main"), ("clipboard", "ClipboardWindow"), ("emoji", "EmojiWindow"), ("steam", "SteamWindow"), ("notes", "NotesWindow")]
+SIN_ICONO = [("search", "Main"), ("clipboard", "ClipboardWindow"), ("emoji", "EmojiWindow"), ("steam", "SteamWindow"), ("notes", "NotesWindow"), ("ask", "AskWindow")]
 
 
 @pytest.mark.parametrize("vista,ventana", SIN_ICONO)

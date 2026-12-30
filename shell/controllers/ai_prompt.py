@@ -1,59 +1,43 @@
-"""Toggle the AI prompt layer and run asks off the GTK thread."""
+"""Toggle the question to the AI and ask it off the main thread."""
 
 from __future__ import annotations
 
 import threading
-from typing import Any
+from typing import Any, Callable
 
 from gi.repository import GLib
 
-from ..widgets.ia.prompt_overlay import AiPromptOverlay
-
 
 class AiPromptController:
-    """Owns the under-bar prompt entry and background llama calls."""
+    """Its window is ``QtAskPopup``; the answer arrives as a notification."""
 
-    def __init__(
-        self,
-        shell_window,
-        notifications: Any,
-        *,
-        close_other_overlays: Any | None = None,
-    ) -> None:
+    def __init__(self, shell_window, notifications: Any, *, close_other_overlays: Callable[[], None]) -> None:
+        self._shell_window = shell_window
         self._notifications = notifications
         self._close_other_overlays = close_other_overlays
         self._busy = False
-        self._overlay = AiPromptOverlay(
-            shell_window,
-            on_submit=self._on_submit,
-        )
 
     def toggle(self) -> None:
-        if self._overlay.is_open():
-            self._overlay.close_prompt()
-            return
-        if self._close_other_overlays is not None:
-            try:
-                self._close_other_overlays()
-            except Exception as error:  # noqa: BLE001
-                print(f"shell: ai prompt close others: {error}", flush=True)
-        self._overlay.open_prompt()
+        qt = self._shell_window.qt_center
+        if not qt.showing("ask"):
+            self._close_other_overlays()
+        qt.toggle(view="ask")
 
     def close(self) -> None:
-        self._overlay.close_prompt()
+        qt = getattr(self._shell_window, "qt_center", None)
+        if qt is not None and qt.showing("ask"):
+            qt.hide()
 
-    def _on_submit(self, text: str) -> None:
+    def ask(self, text: str) -> str | None:
+        """Why it cannot be asked now, or nothing."""
         cleaned = text.strip()
-        if not cleaned or self._busy:
-            return
+        if not cleaned:
+            return "Escribe algo primero"
+        if self._busy:
+            return "Todavía estoy pensando la respuesta anterior"
         self._busy = True
-        thread = threading.Thread(
-            target=self._run_ask,
-            args=(cleaned,),
-            name="jugoo-ai-ask",
-            daemon=True,
-        )
-        thread.start()
+        threading.Thread(target=self._run_ask, args=(cleaned,), name="jugoo-ai-ask", daemon=True).start()
+        return None
 
     def _run_ask(self, text: str) -> None:
         from ..servicios.tareas.ask import run_user_ask
