@@ -282,7 +282,7 @@ class ShellApplication:
         power_panel.auto = self.power_auto
         self.actualizador = Actualizador(self._focus_process, self._notify_update)
         # Crea lo que falte en ~/.config/hypr y abre instalar.sh si falta un paquete.
-        from .autorreparar import revisar_en_segundo_plano
+        from .autorreparar import generar_mascotas, revisar_en_segundo_plano
         revisar_en_segundo_plano(lambda: self.settings_manager.get("juegos.funciones") is not False)
         self.battery_alerts = AvisosBateria(self.notification_service.post, self.notification_service.dismiss)
         from .qt.host.tasks import QtTasksPanel
@@ -331,6 +331,10 @@ class ShellApplication:
         self.qt_center.start()
         self.qt_bar.start()
         self._sync_keyboard_cat()
+        generar_mascotas(
+            str(self.settings_manager.get("barra.keyboard_cat_style") or ""),
+            lambda nombre: GLib.idle_add(self.keyboard_cat.recargar, nombre),
+        )
 
         self.applications.start()
         self.steam_games.start()

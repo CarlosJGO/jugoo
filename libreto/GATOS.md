@@ -32,7 +32,8 @@ Es el estándar desde el 2026-12-27, para todos los gatos; el saludo, desde el 2
    `python3 libreto/<gato>.py <copia> && python3 libreto/gatolib.py revisar <copia> && python3 libreto/gatolib.py vista <copia> /tmp/hoja.png [estado…]`
    Con las piezas hechas ya salen todos los estados que faltan. Decidir entonces en cuáles merece la pena algo propio.
    Y el movimiento: `python3 libreto/<gato>.py <copia> fluido && python3 libreto/gatolib.py fluido <copia> /tmp/fluido.png`
-5. **Generar en `shell/assets/cat/keyboard/<gato>`**, comprobar que git no marca los originales como cambiados y pasar `test_gato_estados.py` y `test_gato_fluido.py`. Jugoo lee los cuadros al elegir el gato: reiniciarlo o cambiar de gato y volver.
+5. **Subir solo el script y los originales** (`idle/1`, `teclear`), antes de generar: lo generado no va a git, cada equipo lo dibuja con `generar.py`. La primera línea del script tiene que ser la de los demás (`python3 libreto/<gato>.py shell/assets/cat/keyboard/<gato> [estado…]`): de ahí sale su carpeta.
+   **Generar con `python3 libreto/generar.py <gato>`** (también su zarpa), comprobar que git no marca los originales como cambiados y pasar `test_gato_estados.py` y `test_gato_fluido.py`. Jugoo lee los cuadros al elegir el gato: reiniciarlo o cambiar de gato y volver.
 6. **Sus patas al teclear** (`patas/`, obligatorio: hay un test que lo exige a cada gato). Ver «Teclear» más abajo.
    `python3 libreto/<gato>.py <copia> patas && python3 libreto/gatolib.py patas <copia> /tmp/patas.png` (la copia necesita su `idle/1.svg`).
 7. **Su zarpa** (`zarpazo/1.svg`, la que abre el workspace scratch): `python3 libreto/zarpazo.py shell/assets/cat/keyboard <gato>`. Sale de su `palma` con el brazo largo y las uñas; si se nota la muñeca, añadirlo a `MANGAS`. Sin ella sale la del explorador.

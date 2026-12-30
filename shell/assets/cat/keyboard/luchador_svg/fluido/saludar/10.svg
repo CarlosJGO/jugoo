@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="74" height="164" viewBox="24 62 74 164"><defs>
-<radialGradient id="h" gradientUnits="userSpaceOnUse" cx="125" cy="75" r="175"><stop offset="0" stop-color="#5FF0D0" /><stop offset=".5" stop-color="#16B59E" /><stop offset="1" stop-color="#0B6B78" /></radialGradient>
-<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF4E2" /><stop offset=".6" stop-color="#EBCDB0" /><stop offset="1" stop-color="#B98A7C" /></linearGradient>
-<linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4FA0" /><stop offset="1" stop-color="#8E1C78" /></linearGradient>
-</defs><g transform="translate(180 207) scale(.93) translate(-178 -207)" stroke-linejoin="round" stroke-linecap="round"><path d="M30 218 V112 C6 86 24 58 50 60 C76 58 94 86 70 112 V218 Z" fill="url(#p)" stroke="#1B0B26" stroke-width="8"/><ellipse cx="50" cy="96" rx="12" ry="9" fill="#FF8FA8"/><ellipse cx="34" cy="82" rx="5.5" ry="6" fill="#FF8FA8"/><ellipse cx="50" cy="75" rx="5.5" ry="6" fill="#FF8FA8"/><ellipse cx="66" cy="82" rx="5.5" ry="6" fill="#FF8FA8"/></g></svg>

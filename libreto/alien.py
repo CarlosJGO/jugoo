@@ -1,4 +1,4 @@
-"""Dibuja los estados del gato alien: python3 alien.py <carpeta de salida>
+"""Dibuja los estados del gato alien: python3 libreto/alien.py shell/assets/cat/keyboard/alien_svg [estado…]
 
 No genera idle/1 ni teclear/1-2: son los dibujos originales, y de ellos salen
 las piezas (cabeza, anillo, planeta, manos) que se reutilizan aquí."""
@@ -154,3 +154,4 @@ if __name__=='__main__':
     for e,l in F.items():
         (out/e).mkdir(parents=True,exist_ok=True)
         for i,s in (l.items() if isinstance(l,dict) else enumerate(l,1)): (out/e/f'{i}.svg').write_text(s)
+    import subprocess; subprocess.run([sys.executable,__file__,out,'fluido'],check=True)     # aparte: G() dibuja distinto

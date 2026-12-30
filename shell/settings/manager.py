@@ -201,7 +201,7 @@ class SettingsManager:
             return False
         style = "barra.keyboard_cat_style"
         cats = available_cats()
-        if self.get(style) not in cats:
+        if self.get(style) == name:  # not "missing": it may still be being generated
             self.set(style, cats[0])
         if self._keyboard_cat_sync is not None:  # the rotation may be showing it
             self._keyboard_cat_sync()

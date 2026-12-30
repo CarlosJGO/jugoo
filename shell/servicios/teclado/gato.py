@@ -18,7 +18,7 @@ from ... import config as shell_config
 from ...eventbus import EventBus
 from .actividad import KEY_PRESS, KEY_RELEASE, KEY_RESET, KEYBOARD_ACTIVITY, KEYBOARD_LISTENER_STATUS, lado
 from .animacion import Animador
-from .gatos import CAMINAR, CARICIA, DESPEDIR, IDLE, PENSAR, SALUDAR, TECLEAR, VOLVER, available_cats, cargar_gato, cat_dir
+from .gatos import CAMINAR, CARICIA, DESPEDIR, IDLE, PENSAR, SALUDAR, TECLEAR, VOLVER, available_cats, cargar_gato, cat_dir, zarpa
 from .senales import AvisoDesbloqueo, AvisoSesion, CargaPagina
 from .vigia_ia import VigiaIA
 
@@ -315,6 +315,12 @@ class GatoTeclado:
         self._faltan = self._rotacion[2]
         self._mostrar(cat_dir(nombre))
 
+    def recargar(self, nombre: str) -> None:
+        """Se acaba de generar este gato: si es el de base o el que se ve, sale ya entero."""
+        zarpa.cache_clear()
+        if nombre in (self._base, self.gato.carpeta.name):
+            self._mostrar(cat_dir(nombre))
+
     def configure_rotation(self, modo: object, minutos: object, pulsaciones: object) -> None:
         """Cambia de gato al azar cada ``minutos`` o cada ``pulsaciones``
         (teclas y clics); ``off`` vuelve al de base."""
@@ -357,9 +363,10 @@ class GatoTeclado:
         if self.viaje:  # de paseo no se cambia: espera a que llegue
             self._siguiente_gato = carpeta
             return
-        if carpeta == self.gato.carpeta:
+        gato = cargar_gato(carpeta)
+        if gato == self.gato:
             return
-        self.animador.cambiar_gato(cargar_gato(carpeta))
+        self.animador.cambiar_gato(gato)
         self._descansar()
         self._ajustar_senales()
         self.actualizar()
