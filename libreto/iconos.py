@@ -67,6 +67,8 @@ def wifi(n, extra='', apagado=.28):
     return s + extra
 for n, nombre in enumerate(('none', 'weak', 'ok', 'good', 'excellent')): I[f'network-wireless-signal-{nombre}'] = wifi(n, apagado=.28 if n else .6)
 I['network-wireless-offline'] = wifi(0, apagado=.4) + L('M4 3.500l16 17', 1.900)
+# Punto de acceso: una antena que emite a los dos lados.
+I['network-wireless-hotspot'] = F(circ(12, 9.500, 2.100)) + L('M12 12v8.500M8.500 20.700h7', 1.900) + ''.join(L(arco(r, a - 42, a + 42, 12, 9.500), 1.900) for r in (5.200, 9.200) for a in (0, 180))
 cable = lambda o=.28: T(rect(3, 4, 18, 12.500, 3), o=o) + L('M12 16.500v4M7.500 20.500h9')
 pines = L('M8.300 8.300v3.200M12 8.300v3.200M15.700 8.300v3.200')
 I['network-wired'] = cable() + pines

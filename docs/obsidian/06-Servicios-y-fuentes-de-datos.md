@@ -30,6 +30,12 @@
 - Si había otra red conectada, se vuelve a ella (`_return_to_wifi`), salvo que ya
   haya otra conexión en marcha. Nunca se vuelve al punto de acceso, ni se deshace
   que el usuario desconecte o apague el Wi-Fi a mitad.
+- «Ver contraseña»: Jugoo no guarda ninguna copia. `pc_password_ok` comprueba la
+  clave de sesión con `unix_chkpwd` (PAM) y solo entonces `wifi_password` pide a
+  NetworkManager la que ya tiene (`GetSecrets`). Es un candado del panel:
+  cualquier programa del usuario puede pedírsela a NetworkManager sin clave.
+- `network_view` dice qué conexión está en uso (punto de acceso, cable o Wi-Fi):
+  de ahí salen el icono de la barra y la pestaña con que se abre el panel.
 - `test_wifi_connect.py` lo prueba con un NetworkManager falso en un bus D-Bus
   privado, sin tocar la conexión del equipo.
 

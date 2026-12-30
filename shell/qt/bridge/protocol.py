@@ -318,7 +318,7 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
         return
     if op == "network.action":
         kind = payload.get("kind")
-        if kind not in {"ethernet", "wireless", "scan", "connect", "disconnect", "hotspot", "hotspot_apply"}:
+        if kind not in {"ethernet", "wireless", "scan", "connect", "disconnect", "reveal", "hotspot", "hotspot_apply"}:
             raise BridgeError("invalid network action")
         if type(payload.get("session")) is not int:
             raise BridgeError("network session must be an int")
@@ -326,6 +326,8 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("network enabled must be a bool")
         if kind == "connect" and (not isinstance(payload.get("path"), str) or not payload["path"]):
             raise BridgeError("network path is required")
+        if kind == "reveal" and not payload.get("password"):
+            raise BridgeError("network password is required")
         for key, limit in (("password", 256), ("ssid", 128)):
             if key in payload and (not isinstance(payload[key], str) or len(payload[key]) > limit):
                 raise BridgeError("invalid network credential")

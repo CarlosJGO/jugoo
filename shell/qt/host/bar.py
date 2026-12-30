@@ -29,7 +29,7 @@ from ...widgets.multimedia.media_format import (
 )
 from ...servicios.multimedia.media import MEDIA_DISPLAY_PLAYER, MEDIA_DISPLAY_WINDOW, is_rustica_player
 from ...servicios.multimedia.musica import suena_musica
-from ...servicios.red.network import wifi_icon_name, wifi_visual_state, build_wifi_tooltip
+from ...servicios.red.network import network_bar_state
 from ...servicios.bluetooth.bluetooth import bluetooth_icon_name, bluetooth_visual_state, build_bluetooth_tooltip
 from ...servicios.teclado.gatos import zarpa
 from ...servicios.sistema.battery import battery_icon_name, battery_visual_state, build_battery_tooltip, read_battery
@@ -389,8 +389,7 @@ class QtBarHost:
                 "downloads": self._downloads_payload(),
                 "dock": self._dock_payload(workspaces, active.address),
                 "tray": tray, "tray_stacked": bool(config.TRAY_STACKED), "stats": stat,
-                "network": {"icon": wifi_icon_name(network), "tooltip": build_wifi_tooltip(network),
-                            "state": wifi_visual_state(network)},
+                "network": network_bar_state(network),
                 "bluetooth": {"icon": bluetooth_icon_name(bluetooth), "tooltip": build_bluetooth_tooltip(bluetooth),
                               "state": bluetooth_visual_state(bluetooth) or ""},
                 "battery": self._battery_payload(),

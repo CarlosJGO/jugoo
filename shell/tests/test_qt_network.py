@@ -17,6 +17,7 @@ from shell.models import (NetworkSnapshot, NetworkInterfaceSnapshot, NetworkConn
 from shell.qt.bridge.protocol import Message, BridgeError, encode_message
 from shell.qt.host.network import QtNetworkPanel, network_payload
 from shell.qt.runtime.api import CenterApi
+from shell.servicios.red.network import network_bar_state, network_view
 
 
 def snapshot():
@@ -71,7 +72,36 @@ def test_obsolete_sessions_and_missing_access_points_are_rejected(panel):
     assert not panel.service.mock_calls
 
 
+def test_reveal_needs_the_pc_password(panel, monkeypatch):
+    monkeypatch.setattr("shell.qt.host.network.pc_password_ok", lambda password: password == "pc")
+    panel.service.wifi_password.return_value = "clave-wifi"
+    ask = lambda password: panel.handle(dict(kind="reveal", password=password, session=7))
+    assert not ask("pc")["ok"]  # Sin Wi-Fi conectado.
+    base = snapshot()
+    panel.service.snapshot = replace(base, wifi=replace(base.wifi, state="connected"))
+    assert "clave-wifi" not in str(ask("otra"))
+    panel.service.wifi_password.assert_not_called()
+    assert ask("pc") == {"ok": True, "password": "clave-wifi"}
+
+
+def test_icon_and_tab_follow_the_connection_in_use():
+    base = snapshot()
+    wifi_on = replace(base.wifi, state="connected")
+    cable_off = replace(base.ethernet, state="unavailable")
+    on_wifi = replace(base, ethernet=cable_off, wifi=wifi_on, primary=wifi_on)
+    sharing = replace(base, hotspot=replace(base.hotspot, active=True, shared_connection=True))
+    assert network_view(base) == "ethernet"
+    assert network_bar_state(base)["icon"] == "network-wired-symbolic"
+    assert network_view(on_wifi) == "wifi"
+    assert network_bar_state(on_wifi)["icon"].startswith("network-wireless-signal")
+    assert network_view(sharing) == "hotspot"
+    assert network_bar_state(sharing) == {"icon": "network-wireless-hotspot-symbolic", "state": "connected",
+                                          "tooltip": "Punto de acceso\nJugoo\nCompartiendo Internet"}
+    assert network_view(NetworkSnapshot.empty()) == "wifi"
+
+
 @pytest.mark.parametrize("payload", [
+    dict(kind="reveal", session=1), dict(kind="reveal", session=1, password=""),
     dict(kind="shell", session=1), dict(kind="scan", session="1"),
     dict(kind="wireless", session=1, enabled=1), dict(kind="connect", session=1),
     dict(kind="hotspot", session=1, enabled=True, band="6"),
@@ -149,6 +179,28 @@ def test_qml_panel_actions_drafts_and_lifecycle(tmp_path):
     api._handle_push(Message(op="hide", payload={"immediate": True}))
     assert not win.isVisible()
     assert field.property("text") == ""
+    # Ver la contraseña de la red conectada, con la del PC, y que no quede al cerrar.
+    base = snapshot()
+    online = dict(network_payload(replace(base, wifi=replace(base.wifi, state="connected"),
+        wifi_access_points=(replace(base.wifi_access_points[0], active=True),))), session=7)
+    api._safe_request = lambda op, payload: online if op == "network.snapshot" else (
+        {"ok": True, "password": "clave-wifi"} if payload.get("password") == "pc" else {"ok": False, "error": "no"})
+    api._handle_push(Message(op="show", payload={"view": "network", "anchor": {"popup_width": 460, "popup_height": 620, "tab": 1}}))
+    QTest.qWait(60)
+    assert win.isVisible() and win.property("tab") == 1
+    pc = win.findChild(QObject, "network-pc-password")
+    win.findChild(QObject, "network-reveal").click()
+    pc.setProperty("text", "otra")
+    win.submitReveal()
+    assert win.property("feedback") == "no" and not win.property("revealed")
+    pc.setProperty("text", "pc")
+    win.submitReveal()
+    assert win.property("revealed") == "clave-wifi" and pc.property("text") == ""
+    assert "clave-wifi" not in api.networkJson
+    QTest.qWait(200)
+    assert win.grabWindow().save(str(tmp_path / "network-reveal.png"))
+    api._handle_push(Message(op="hide", payload={"immediate": True}))
+    assert win.property("revealed") == ""
     api._handle_push(Message(op="show", payload={"view": "network"}))
     QTest.qWait(20)
     assert win.isVisible()

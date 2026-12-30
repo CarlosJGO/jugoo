@@ -42,6 +42,12 @@ AnchoredPanelWindow {
     readonly property bool hotspotAvailable: !!hotspot.available && !!hotspot.supports_ap
     readonly property bool connecting: !!state.wifi_connection_target && !state.wifi_connection_error
     property var attemptedAp: null
+    readonly property bool canReveal: wifi.state === "connected" && !hotspot.active
+        && (state.wifi_access_points || []).some(function(ap) { return ap.active && ap.secured })
+    property bool revealing: false
+    property string revealed: ""
+    onCanRevealChanged: if (!canReveal) clearReveal()
+    onTabChanged: clearReveal()
 
     function statusLabel(value) {
         return ({connected: "Conectado", disconnected: "Desconectado", connecting: "Conectando…",
@@ -50,7 +56,9 @@ AnchoredPanelWindow {
     }
     function reload() {
         var previousError = state.wifi_connection_error || ""
+        var previousNetwork = wifi.connection_name
         state = JSON.parse(CenterApi.networkJson || "{}")
+        if (wifi.connection_name !== previousNetwork) clearReveal()
         if (!hotspotDirty) {
             ssid.text = hotspot.ssid || ""
             band.currentIndex = hotspot.band === "2.4" ? 1 : hotspot.band === "5" ? 2 : 0
@@ -77,6 +85,15 @@ AnchoredPanelWindow {
         return !feedback
     }
     function clearWifi() { selectedAp = null; wifiPassword.clear(); wifiPassword.echoMode = TextInput.Password }
+    function clearReveal() { revealing = false; revealed = ""; pcPassword.clear() }
+    function submitReveal() {
+        if (!pcPassword.text) return
+        var reply = JSON.parse(CenterApi.revealWifiPassword(pcPassword.text))
+        pcPassword.clear()
+        feedback = reply.error || ""
+        revealed = reply.password || ""
+        if (!revealed) pcPassword.forceActiveFocus()
+    }
     function askPassword(ap) {
         selectedAp = ap
         wifiPassword.clear()
@@ -115,9 +132,11 @@ AnchoredPanelWindow {
         feedback = ""
         attemptedAp = null
         clearWifi()
+        clearReveal()
         hotspotPassword.clear()
         hotspotPassword.echoMode = TextInput.Password
         placement = JSON.parse(CenterApi.networkAnchorJson || "{}")
+        tab = placement.tab ?? tab
         reload()
         emerge()
         visible = true
@@ -127,6 +146,7 @@ AnchoredPanelWindow {
     }
     function dismiss() {
         clearWifi()
+        clearReveal()
         hotspotPassword.clear()
         if (CenterApi.animateClose && CenterApi.view === "network" && visible && submerge()) return
         if (CenterApi.animateClose && CenterApi.view === "network") {
@@ -278,9 +298,32 @@ AnchoredPanelWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             BusyIndicator { running: win.connecting; visible: running; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
+                            NetworkButton {
+                                objectName: "network-reveal"
+                                visible: win.canReveal
+                                text: win.revealing ? "Ocultar contraseña" : "Ver contraseña"
+                                onClicked: {
+                                    var open = !win.revealing
+                                    win.clearReveal()
+                                    win.feedback = ""
+                                    win.revealing = open
+                                    if (open) pcPassword.forceActiveFocus()
+                                }
+                            }
                             Item { Layout.fillWidth: true }
                             NetworkButton { text: "Desconectar"; enabled: win.wifi.state === "connected" && !win.hotspot.active; onClicked: win.action("disconnect") }
                             NetworkButton { objectName: "network-scan"; text: scanCooldown.running ? "Búsqueda solicitada" : "Buscar redes"; primary: true; enabled: !!win.state.scan_allowed && !scanCooldown.running; onClicked: { if (win.action("scan")) scanCooldown.start() } }
+                        }
+                    }
+                    NetworkCard {
+                        Layout.fillWidth: true
+                        visible: win.tab === 1 && win.revealing
+                        Label { Layout.fillWidth: true; text: win.revealed ? "Contraseña de " + win.wifi.connection_name : "Escribe la contraseña del PC para verla"; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; color: Theme.c("text") }
+                        ThemedField { objectName: "network-revealed"; Layout.fillWidth: true; visible: !!win.revealed; text: win.revealed; readOnly: true; selectByMouse: true; Accessible.name: "Contraseña de la red" }
+                        RowLayout {
+                            visible: !win.revealed
+                            ThemedField { id: pcPassword; objectName: "network-pc-password"; Layout.fillWidth: true; maximumLength: 256; placeholderText: "Contraseña del PC"; echoMode: TextInput.Password; Accessible.name: "Contraseña del PC"; onAccepted: win.submitReveal() }
+                            NetworkButton { text: "Ver"; primary: true; enabled: !!pcPassword.text; onClicked: win.submitReveal() }
                         }
                     }
                     NetworkCard {

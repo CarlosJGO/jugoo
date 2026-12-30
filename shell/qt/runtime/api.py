@@ -663,6 +663,14 @@ class CenterApi(QObject):
         reply = self._safe_request("network.action", data)
         return "" if reply and reply.get("ok") else (reply or {}).get("error", "Sin conexión con Jugoo")
 
+    @pyqtSlot(str, result=str)
+    def revealWifiPassword(self, pc_password):
+        """JSON con ``password`` o ``error``: la clave no pasa por networkJson."""
+        session = json.loads(self._network_json).get("session", -1)
+        reply = self._safe_request("network.action", {
+            "kind": "reveal", "password": pc_password, "session": session})
+        return json.dumps(reply or {"error": "Sin conexión con Jugoo"}, ensure_ascii=False)
+
     @pyqtProperty(str, notify=volumeOsdJsonChanged)
     def volumeOsdJson(self) -> str:
         return self._volume_osd_json

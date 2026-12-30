@@ -47,6 +47,7 @@ XML = f"""<node>
 </interface>
 <interface name="{NM}.Settings.Connection">
   <method name="GetSettings"><arg type="a{{sa{{sv}}}}" direction="out"/></method>
+  <method name="GetSecrets"><arg type="s" direction="in"/><arg type="a{{sa{{sv}}}}" direction="out"/></method>
   <method name="Update"><arg type="a{{sa{{sv}}}}" direction="in"/></method>
   <method name="Delete"/>
 </interface></node>"""
@@ -82,6 +83,8 @@ def fake_network_manager(address, saved, reason, after):
                 "connection": {"id": GLib.Variant("s", "Casa"), "timestamp": GLib.Variant("t", 7),
                                "permissions": GLib.Variant("as", [])},
                 "802-11-wireless": {"ssid": GLib.Variant("ay", b"Casa")}},))
+        elif method == "GetSecrets":
+            reply = GLib.Variant("(a{sa{sv}})", ({args.unpack()[0]: {"psk": GLib.Variant("s", "de " + path)}},))
         elif method == "Delete":
             log(method, path)
             reply = None
@@ -109,6 +112,7 @@ def fake_network_manager(address, saved, reason, after):
                 "RsnFlags": GLib.Variant("u", int(path.rsplit("/", 1)[1]) if "AccessPoint" in path else 0)}[name]
 
     for path, iface in ((ROOT, NM), (DEVICE, NM + ".Device"), (OLD_ACTIVE, NM + ".Connection.Active"),
+                        (OLD_PROFILE, NM + ".Settings.Connection"),
                         (PROFILE, NM + ".Settings.Connection"), (NEW_PROFILE, NM + ".Settings.Connection"),
                         *((f"{ROOT}/AccessPoint/{rsn}", NM + ".AccessPoint") for rsn in (0x100, 0x200, 0x400))):
         bus.register_object(path, info[iface], call, prop, None)
@@ -251,6 +255,25 @@ def test_impossible_attempts_explain_why(connect, password, rsn, text):
     run = connect(password, rsn=rsn)
     assert text in run.service._wifi_connection_error
     assert run.calls() == []
+
+
+def test_saved_password_is_the_one_of_the_connected_network(connect):
+    assert connect("corta", saved=True).service.wifi_password() == "de " + OLD_PROFILE
+
+
+def test_pc_password_is_checked_by_pam_helper(monkeypatch):
+    runs = []
+
+    def run(command, **options):
+        runs.append((command, options["input"]))
+        return SimpleNamespace(returncode=0 if options["input"] == b"buena\0" else 7)
+    monkeypatch.setattr(network.shutil, "which", lambda *_, **__: "/usr/bin/unix_chkpwd")
+    monkeypatch.setattr(network.subprocess, "run", run)
+    assert network.pc_password_ok("buena")
+    assert not network.pc_password_ok("mala")
+    assert all("buena" not in part for part in runs[0][0])  # Nunca en los argumentos: se ven en ps.
+    monkeypatch.setattr(network.shutil, "which", lambda *_, **__: None)
+    assert not network.pc_password_ok("buena")
 
 
 def test_wpa3_only_network_uses_sae(connect):

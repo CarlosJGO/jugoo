@@ -4,7 +4,8 @@ from dataclasses import asdict
 from ..bridge.protocol import Message
 
 from ...models import NetworkSnapshot
-from ...servicios.red.network import ethernet_icon_name, format_link_speed, wifi_scan_allowed
+from ...servicios.red.network import (ethernet_icon_name, format_link_speed, network_view,
+                                      pc_password_ok, wifi_scan_allowed)
 from ...servicios.red.network_hotspot import hotspot_status_label
 
 
@@ -40,7 +41,9 @@ class QtNetworkPanel:
         from .panel_geometry import place_control_panel
         placement, self.geometry = place_control_panel(self.host, anchor, TITLE_QT_NETWORK)
         self.max_height = self.geometry["height"]
-        return dict(placement, popup_max_height=self.max_height)
+        snapshot = self.service.snapshot if self.service else NetworkSnapshot.empty()
+        return dict(placement, popup_max_height=self.max_height,
+                    tab=("ethernet", "wifi", "hotspot").index(network_view(snapshot)))
 
     def handle(self, payload):
         host, service = self.host, self.service
@@ -68,6 +71,15 @@ class QtNetworkPanel:
             if snapshot.hotspot.active:
                 return {"ok": False, "error": "Desactiva primero el punto de acceso"}
             service.disconnect_wifi()
+        elif kind == "reveal":
+            if snapshot.hotspot.active or snapshot.wifi is None or not snapshot.wifi.connected:
+                return {"ok": False, "error": "No hay ninguna red Wi-Fi conectada"}
+            if not pc_password_ok(payload["password"]):
+                return {"ok": False, "error": "La contraseña del PC no es correcta"}
+            password = service.wifi_password()
+            if not password:
+                return {"ok": False, "error": "No se pudo leer la contraseña de esta red"}
+            return {"ok": True, "password": password}
         elif kind == "hotspot":
             service.set_hotspot_enabled(payload["enabled"], ssid=payload.get("ssid", ""),
                 password=payload.get("password", ""), band=payload.get("band", "auto"))
