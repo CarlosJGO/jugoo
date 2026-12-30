@@ -883,6 +883,8 @@ class NetworkService:
         # Intento en curso: ruta de la conexión activa y perfil creado para él.
         self._wifi_attempt_path = ""
         self._wifi_attempt_created_profile = ""
+        # Perfil de la red que funcionaba antes del intento, para volver a ella.
+        self._wifi_attempt_previous_profile = ""
         self._wifi_attempt_reason = 0
         self._wifi_attempt_subscriptions: list[int] = []
         self._wifi_failure_source_id = 0
@@ -997,6 +999,8 @@ class NetworkService:
                 self._schedule_wifi_scan_when_ready()
             else:
                 self._cancel_wifi_scan_followup()
+                # Apagar el Wi-Fi a mitad de un intento no se deshace.
+                self._wifi_attempt_previous_profile = ""
             self._schedule_refresh()
         except GLib.Error as exc:
             _logger.warning("Failed to set WirelessEnabled=%s: %s", enabled, exc.message)
@@ -1092,6 +1096,12 @@ class NetworkService:
             connection_path, settings = self._find_wifi_profile(device_path, ap.ssid)
             if not connection_path and ap.secured and not password:
                 return "Escribe la contraseña de la red"
+            wifi = self._snapshot.wifi
+            # El punto de acceso no cuenta: volver a él dejaría el equipo sin Internet.
+            if wifi is not None and wifi.connected and not self._snapshot.hotspot.active:
+                previous = self._connection_path_for_active(self._device_active_connection(device_path))
+                if previous not in {"/", connection_path}:
+                    self._wifi_attempt_previous_profile = previous
             # Antes de activar: un rechazo inmediato no puede perderse.
             self._watch_wifi_attempt(device_path)
             if connection_path:
@@ -1222,6 +1232,8 @@ class NetworkService:
         self._wifi_failure_source_id = 0
         reason = self._wifi_attempt_reason
         created = self._wifi_attempt_created_profile
+        previous = self._wifi_attempt_previous_profile
+        attempt = self._wifi_attempt_path
         _logger.warning("Wi-Fi activation failed (device reason %s)", reason)
         self._fail_wifi_attempt(
             _WIFI_FAILURE_REASONS.get(reason, "La conexión se interrumpió"),
@@ -1229,7 +1241,28 @@ class NetworkService:
         if created:
             # Si no, quedaría guardada una red con la contraseña equivocada.
             self._delete_connection(created)
+        if previous:
+            self._return_to_wifi(previous, attempt)
         return False
+
+    def _return_to_wifi(self, connection_path: str, failed_active_path: str) -> None:
+        """Volver a la red de antes, salvo que ya haya otra conexión en marcha."""
+        device_path = self._wifi_device_path()
+        if self._nm_proxy is None or device_path is None:
+            return
+        # NetworkManager suele reconectar solo, pero no si el perfil no es automático.
+        if self._device_active_connection(device_path) not in {"", failed_active_path}:
+            return
+        try:
+            self._nm_proxy.call_sync(
+                "ActivateConnection",
+                GLib.Variant("(ooo)", (connection_path, device_path, "/")),
+                Gio.DBusCallFlags.NONE,
+                NETWORK_DBUS_TIMEOUT_MS,
+                None,
+            )
+        except GLib.Error as exc:
+            _logger.warning("Could not return to the previous Wi-Fi: %s", exc.message)
 
     def _fail_wifi_attempt(self, message: str) -> None:
         self._end_wifi_attempt()
@@ -1249,6 +1282,7 @@ class NetworkService:
         self._wifi_attempt_subscriptions.clear()
         self._wifi_attempt_path = ""
         self._wifi_attempt_created_profile = ""
+        self._wifi_attempt_previous_profile = ""
         self._wifi_attempt_reason = 0
 
     def _delete_connection(self, connection_path: str) -> None:
@@ -1539,9 +1573,8 @@ class NetworkService:
         except GLib.Error as exc:
             self._store_hotspot_dbus_error(exc)
 
-    def _hotspot_active_connection_path(self) -> str:
-        wifi = self._snapshot.wifi
-        if self._bus is None or wifi is None or not wifi.device_path:
+    def _device_active_connection(self, device_path: str) -> str:
+        if self._bus is None:
             return ""
         try:
             device_proxy = Gio.DBusProxy.new_sync(
@@ -1549,14 +1582,21 @@ class NetworkService:
                 Gio.DBusProxyFlags.NONE,
                 None,
                 NM_BUS_NAME,
-                wifi.device_path,
+                device_path,
                 NM_DEVICE_INTERFACE,
                 None,
             )
             active = str(_cached_property(device_proxy, "ActiveConnection", "/") or "/")
         except GLib.Error:
             return ""
-        if active in {"", "/"}:
+        return "" if active == "/" else active
+
+    def _hotspot_active_connection_path(self) -> str:
+        wifi = self._snapshot.wifi
+        if self._bus is None or wifi is None or not wifi.device_path:
+            return ""
+        active = self._device_active_connection(wifi.device_path)
+        if not active:
             return ""
         if self._read_wifi_mode(wifi.device_path) == NM_802_11_MODE_AP:
             return active

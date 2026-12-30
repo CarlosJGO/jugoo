@@ -27,6 +27,9 @@
   un refresco no es fiable. Los motivos están en `_WIFI_FAILURE_REASONS`.
 - Si falla, se borra el perfil creado por ese intento (no los que ya existían) y
   el panel vuelve a pedir la contraseña.
+- Si había otra red conectada, se vuelve a ella (`_return_to_wifi`), salvo que ya
+  haya otra conexión en marcha. Nunca se vuelve al punto de acceso, ni se deshace
+  que el usuario desconecte o apague el Wi-Fi a mitad.
 - `test_wifi_connect.py` lo prueba con un NetworkManager falso en un bus D-Bus
   privado, sin tocar la conexión del equipo.
 

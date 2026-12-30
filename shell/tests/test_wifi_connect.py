@@ -21,6 +21,8 @@ DEVICE = ROOT + "/Devices/2"
 PROFILE = ROOT + "/Settings/1"
 NEW_PROFILE = ROOT + "/Settings/2"
 ACTIVE = ROOT + "/ActiveConnection/5"
+OLD_PROFILE = ROOT + "/Settings/9"
+OLD_ACTIVE = ROOT + "/ActiveConnection/1"
 GOOD = "clave-buena"
 
 XML = f"""<node>
@@ -33,6 +35,10 @@ XML = f"""<node>
 </interface>
 <interface name="{NM}.Device">
   <property name="AvailableConnections" type="ao" access="read"/>
+  <property name="ActiveConnection" type="o" access="read"/>
+</interface>
+<interface name="{NM}.Connection.Active">
+  <property name="Connection" type="o" access="read"/>
 </interface>
 <interface name="{NM}.AccessPoint">
   <property name="Ssid" type="ay" access="read"/><property name="Strength" type="y" access="read"/>
@@ -46,19 +52,23 @@ XML = f"""<node>
 </interface></node>"""
 
 
-def fake_network_manager(address, saved, reason):
-    """Servidor: anota en stdout lo recibido y emite los estados como el real."""
+def fake_network_manager(address, saved, reason, after):
+    """Servidor: anota en stdout lo recibido y emite los estados como el real.
+
+    `after` es la conexión activa que queda en el dispositivo tras un fallo.
+    """
     flags = Gio.DBusConnectionFlags
     bus = Gio.DBusConnection.new_for_address_sync(
         address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
     info = {item.name: item for item in Gio.DBusNodeInfo.new_for_xml(XML).interfaces}
-    profile = {"psk": ""}
+    profile = {"psk": "", "active": OLD_ACTIVE}
 
     def log(name, value=None, signature=""):
         print(json.dumps([name, value, signature]), flush=True)
 
     def settle():
         ok = profile["psk"] == GOOD
+        profile["active"] = ACTIVE if ok else after
         if not ok:
             bus.emit_signal(None, DEVICE, NM + ".Device", "StateChanged",
                             GLib.Variant("(uuu)", (120, 60, reason)))
@@ -91,12 +101,14 @@ def fake_network_manager(address, saved, reason):
         invocation.return_value(reply)
 
     def prop(_bus, _sender, path, _iface, name):
-        return {"AvailableConnections": GLib.Variant("ao", [PROFILE] if saved else []),
+        return {"ActiveConnection": GLib.Variant("o", profile["active"]),
+                "Connection": GLib.Variant("o", OLD_PROFILE),
+                "AvailableConnections": GLib.Variant("ao", [PROFILE] if saved else []),
                 "Ssid": GLib.Variant("ay", b"Casa"), "Strength": GLib.Variant("y", 64),
                 "Frequency": GLib.Variant("u", 5200), "WpaFlags": GLib.Variant("u", 0),
-                "RsnFlags": GLib.Variant("u", int(path.rsplit("/", 1)[1]))}[name]
+                "RsnFlags": GLib.Variant("u", int(path.rsplit("/", 1)[1]) if "AccessPoint" in path else 0)}[name]
 
-    for path, iface in ((ROOT, NM), (DEVICE, NM + ".Device"),
+    for path, iface in ((ROOT, NM), (DEVICE, NM + ".Device"), (OLD_ACTIVE, NM + ".Connection.Active"),
                         (PROFILE, NM + ".Settings.Connection"), (NEW_PROFILE, NM + ".Settings.Connection"),
                         *((f"{ROOT}/AccessPoint/{rsn}", NM + ".AccessPoint") for rsn in (0x100, 0x200, 0x400))):
         bus.register_object(path, info[iface], call, prop, None)
@@ -106,7 +118,7 @@ def fake_network_manager(address, saved, reason):
 
 
 if __name__ == "__main__":
-    fake_network_manager(sys.argv[1], sys.argv[2] == "saved", int(sys.argv[3]))
+    fake_network_manager(sys.argv[1], sys.argv[2] == "saved", int(sys.argv[3]), sys.argv[4])
     sys.exit()
 
 from shell.eventbus import EventBus
@@ -125,13 +137,13 @@ def pump(condition, seconds=3):
 def connect(monkeypatch):
     processes, services, buses = [], [], []
 
-    def start(password, *, saved=False, rsn=0x100, reason=7):
+    def start(password, *, saved=False, rsn=0x100, reason=7, previous=False, hotspot=False, after="/"):
         daemon = subprocess.Popen(
             ["dbus-daemon", "--session", "--nofork", "--print-address"], stdout=subprocess.PIPE, text=True)
         processes.append(daemon)
         address = daemon.stdout.readline().strip()
         server = subprocess.Popen(
-            [sys.executable, str(Path(__file__)), address, "saved" if saved else "new", str(reason)],
+            [sys.executable, str(Path(__file__)), address, "saved" if saved else "new", str(reason), after],
             stdout=subprocess.PIPE, text=True)
         processes.append(server)
         assert json.loads(server.stdout.readline())[0] == "ready"
@@ -142,6 +154,9 @@ def connect(monkeypatch):
         buses.append(bus)
         service = network.NetworkService(EventBus())
         services.append(service)
+        if previous:
+            service._snapshot = SimpleNamespace(
+                wifi=SimpleNamespace(connected=True), hotspot=SimpleNamespace(active=hotspot))
         service._bus = bus
         service._nm_proxy = Gio.DBusProxy.new_sync(
             bus, Gio.DBusProxyFlags.NONE, None, NM, ROOT, NM, None)
@@ -189,6 +204,36 @@ def test_wrong_password_is_reported_and_not_kept(connect, saved):
     deleted = [path for name, path, _ in run.calls() if name == "Delete"]
     # Solo se borra el perfil creado por el intento, nunca uno que ya existía.
     assert deleted == ([] if saved else [NEW_PROFILE])
+
+
+def _activations(run):
+    """Lo que se pide activar una vez fallado el intento."""
+    pump(lambda: run.service._wifi_connection_error)
+    return [args for name, args, _ in run.calls() if name == "ActivateConnection"]
+
+
+def test_failed_switch_returns_to_the_previous_network(connect):
+    run = connect("clave-mala", previous=True)
+    assert _activations(run) == [[OLD_PROFILE, DEVICE, "/"]]
+    assert "Contraseña incorrecta" in run.service._wifi_connection_error
+
+
+@pytest.mark.parametrize("options", [
+    {},  # No había red antes.
+    {"previous": True, "hotspot": True},
+    {"previous": True, "after": OLD_ACTIVE},  # NetworkManager ya ha reconectado solo.
+])
+def test_failed_switch_leaves_the_rest_alone(connect, options):
+    assert _activations(connect("clave-mala", **options)) == []
+
+
+def test_turning_wifi_off_during_the_attempt_is_not_undone(connect):
+    run = connect("clave-mala", previous=True)
+    assert run.service._wifi_attempt_previous_profile == OLD_PROFILE
+    run.service._bus, bus = SimpleNamespace(call_sync=lambda *_: None), run.service._bus
+    run.service._set_wireless_enabled_idle(False)
+    run.service._bus = bus
+    assert _activations(run) == []
 
 
 def test_other_failures_do_not_blame_the_password(connect):
