@@ -114,7 +114,7 @@ class QtCenterHost:
         self.shot = None  # QtCaptura, bound by the shell (needs notifications)
         self.weather = None  # QtWeatherPanel, bound by the shell (needs ServicioClima)
         # The popups (host/popups.py), bound by the shell.
-        self.clock = self.memory = None
+        self.clock = self.memory = self.pinned = None
         self._native_dialog_open = False
         self._outside_dismiss_epoch = 0
         self._volume_osd_payload: dict[str, Any] = {"visible": False}

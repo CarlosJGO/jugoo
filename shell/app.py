@@ -42,7 +42,7 @@ from .eventbus import EventBus
 from .identity import project_root
 from .runtime_relaunch import collect_inherited_children
 from .runtime_paths import settings_path
-from .servicios.aplicaciones.applications import ApplicationsService
+from .servicios.aplicaciones.applications import APPLICATIONS_CHANGED, ApplicationsService
 from .servicios.steam.launch import SteamGameLauncher
 from .servicios.steam.service import SteamGamesService
 from .servicios.portapapeles.servicio import ClipboardService
@@ -56,7 +56,14 @@ from .servicios.color.attach import attach_color_service, detach_color_service
 from .servicios.sesion.aplicaciones_inicio import launch_startup_apps_once
 from .servicios.sesion.sonido_inicio import play_login_sound_once
 from .servicios.color.modes import color_mode, parse_manual_colors
-from .servicios.escritorio.hyprland import WINDOW_FOCUS_REQUESTED, HyprlandService
+from .servicios.escritorio.hyprland import (
+    ACTIVE_WINDOW_CHANGED,
+    WINDOW_CLOSED,
+    WINDOW_FOCUS_REQUESTED,
+    WINDOW_OPENED,
+    WORKSPACE_CHANGED,
+    HyprlandService,
+)
 from .servicios.multimedia.media import MediaService
 from .servicios.red.network import NetworkService
 from .servicios.notificaciones.notifications import NotificationService
@@ -175,8 +182,7 @@ class ShellApplication:
         self.stats_controller = StatsController(self.system_stats, self)
         self.tasks_controller = TasksController(self.event_bus, self)
         self.calendar_controller = CalendarController(self)
-        self.pinned_apps_controller = PinnedAppsController(
-            self.event_bus, self.applications, self.hyprland, anchors["radial"], self)
+        self.pinned_apps_controller = PinnedAppsController(self.applications, self)
         self.power_controller = PowerController(self.power_service, self)
         self.control_center_controller = ControlCenterController(
             self.event_bus,
@@ -290,10 +296,13 @@ class ShellApplication:
         )
         for event in (TASKS_CHANGED, AIDYC_TASKS_CHANGED):
             self.event_bus.subscribe(event, self._on_tasks_panel_data_changed)
-        from .qt.host.popups import QtClockPopup, QtMemoryPopup
+        from .qt.host.popups import QtClockPopup, QtMemoryPopup, QtPinnedPopup
         self.qt_center.memory = self.stats_controller.popup = QtMemoryPopup(self.qt_center)
         self.qt_center.clock = QtClockPopup(self.qt_center, self.tasks_service)
         self.event_bus.subscribe(TASKS_CHANGED, self.qt_center.clock.changed)
+        self.qt_center.pinned = QtPinnedPopup(self.qt_center, self.event_bus, self.applications, self.hyprland)
+        for event in (APPLICATIONS_CHANGED, WORKSPACE_CHANGED, WINDOW_OPENED, WINDOW_CLOSED, ACTIVE_WINDOW_CHANGED):
+            self.event_bus.subscribe(event, self.qt_center.pinned.changed)
         from .qt.host.weather import QtWeatherPanel
         self.qt_center.weather = QtWeatherPanel(
             self.qt_center, self.clima_service,
@@ -814,7 +823,6 @@ class ShellApplication:
         self.notifications_controller.close()
         self.stats_controller.close()
         self.tasks_controller.close()
-        self.pinned_apps_controller.close_popup()
         self.qt_bar.close()
         detach_color_service(self.color_service)
         self.theme_manager.close()

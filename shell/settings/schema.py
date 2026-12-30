@@ -839,8 +839,8 @@ def build_settings_catalog() -> tuple[SettingDef, ...]:
         SettingDef(
             key="popups.pinned_overflow_max_height",
             category=CategoryId.BARRA,
-            label="Altura máx. de Extras",
-            description="Altura máxima del popup de apps extras (con scroll si hay más).",
+            label="Altura máx. de las apps ancladas",
+            description="Altura máxima de los iconos en su ventana (con scroll si hay más).",
             value_type="int",
             default=shell_config.PINNED_OVERFLOW_MAX_HEIGHT,
             config_attr="PINNED_OVERFLOW_MAX_HEIGHT",

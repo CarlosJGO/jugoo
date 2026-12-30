@@ -341,8 +341,6 @@ PINNED_APPS_VISIBLE_LIMIT = 9
 RADIAL_RING_LIMIT = 8
 # Windows per orbit in the workspaces-as-suns view. "0": as many as fit well.
 ORBIT_RING_LIMIT = "0"
-PINNED_APP_ICON_SIZE = 20
-PINNED_APP_SPACING = 2
 PINNED_OVERFLOW_OFFSET = 4
 # Cap overflow / dock-menu height so long pin lists scroll instead of growing forever.
 # Extras hugs content; this is only the scroll ceiling (~2–3 icon rows).

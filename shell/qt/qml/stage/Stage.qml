@@ -35,6 +35,7 @@ QtObject {
         tray:      {file: "Blind",    cue: 1,   lead: 0,   ms: 240, alone: true},
         clock:     {file: "Leaves", cue: 90,  lead: 60,  ms: 420},
         memory:    {file: "Bits",   cue: 90,  lead: 40,  ms: 420},
+        pinned:    {file: "Cargo",  cue: 100, lead: 70,  ms: 430, actor: "radial"},
         // GTK popups: Hyprland opens them, here is only what their icon does.
         media:     {file: "Staff",  cue: 1, lead: 0, ms: 760, whole: true},
         workspace: {file: "Deck",   cue: 1, lead: 0, ms: 580, whole: true},

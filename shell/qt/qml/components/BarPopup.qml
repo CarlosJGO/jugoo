@@ -12,6 +12,9 @@ AnchoredPanelWindow {
     property int margin: 12
     default property alias content: outer.data
     signal opened()
+    // Something is unfolded inside: Escape folds it before closing the window.
+    property bool unfolded: false
+    signal fold()
 
     panelPlacement: placement
     panelItem: panel
@@ -81,7 +84,7 @@ AnchoredPanelWindow {
         clip: true
         radius: Theme.r(16)
         focus: true
-        Keys.onEscapePressed: CenterApi.requestHide()
+        Keys.onEscapePressed: win.unfolded ? win.fold() : CenterApi.requestHide()
         Behavior on opacity { NumberAnimation { duration: Theme.animMs } }
         ColumnLayout {
             id: outer

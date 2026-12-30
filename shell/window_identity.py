@@ -30,7 +30,6 @@ from .identity import (
     TITLE_NETWORK_PANEL,
     TITLE_NOTIFICATION_TOAST,
     TITLE_NOTIFICATIONS,
-    TITLE_PINNED_OVERFLOW,
     TITLE_POWER_CONFIRM,
     TITLE_POWER_MENU,
     TITLE_TASKS,
@@ -323,11 +322,6 @@ def position_popup_below_anchor(
     )
     reposition_popup(window, title=title, x=popup_left, y=popup_top)
     return popup_top
-
-
-def apply_popup_position(window: Gtk.Window, *, title: str, x: int, y: int) -> None:
-    """Position a popup; on Wayland toplevels GTK move is ignored by the compositor."""
-    reposition_popup(window, title=title, x=x, y=y)
 
 
 def reposition_popup(window: Gtk.Window, *, title: str, x: int, y: int) -> None:

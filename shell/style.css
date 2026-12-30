@@ -58,15 +58,6 @@ window#shell box#shell-left > eventbox.active-window-widget {
     border-radius: 0 16px 16px 0;
 }
 
-window#shell box#shell-left > box.pinned-apps-widget {
-    margin-top: 4px;
-    margin-bottom: 4px;
-    padding: 0;
-    background-color: transparent;
-    border-radius: 0;
-    box-shadow: none;
-}
-
 button.radial-launcher-button {
     min-width: 24px;
     min-height: 24px;
@@ -470,109 +461,6 @@ eventbox.active-window-widget.active-window-player-mode image.active-window-play
 
 eventbox.active-window-player-hit-zone {
     background-color: transparent;
-}
-
-/* ==========================================================================
-   5c. Widgets — Pinned application dock
-   ========================================================================== */
-
-box.pinned-apps-widget {
-    padding: 2px 6px;
-}
-
-button.pinned-app-button {
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    padding: 2px 4px;
-    min-width: 24px;
-    min-height: 24px;
-}
-
-button.pinned-app-button:hover {
-    background-color: @shell_hover_bg_soft;
-}
-
-button.pinned-app-button.running {
-    background-image: linear-gradient(
-        to top,
-        alpha(@shell_accent, 0.55) 0,
-        alpha(@shell_accent, 0.55) 2px,
-        transparent 2px
-    );
-}
-
-button.pinned-app-button.focused {
-    background-color: @shell_accent_soft;
-    background-image: linear-gradient(
-        to top,
-        @shell_accent 0,
-        @shell_accent 2px,
-        transparent 2px
-    );
-}
-
-button.pinned-app-button.dragging {
-    opacity: 0.45;
-}
-
-button.pinned-app-button.drop-target,
-button.pinned-apps-expand.drop-target {
-    background-color: @shell_accent_soft;
-    box-shadow: inset 0 -3px 0 @shell_accent;
-}
-
-button.pinned-apps-expand {
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    color: @shell_text_primary;
-    min-width: 24px;
-    min-height: 24px;
-    padding: 2px 4px;
-}
-
-button.pinned-apps-expand:hover {
-    background-color: @shell_hover_bg_soft;
-    color: @shell_text_primary;
-}
-
-button.pinned-apps-expand.expanded {
-    background-color: @shell_hover_bg_soft;
-    color: @shell_accent;
-}
-
-window#shell-pinned-overflow {
-    background-color: transparent;
-}
-
-box.pinned-apps-overflow-content {
-    background-color: @shell_bar_bg;
-    border: 1px solid @shell_bar_border;
-    border-radius: 0;
-    padding: 6px 8px 4px;
-    box-shadow: 0 6px 16px @shell_shadow;
-}
-
-label.pinned-apps-overflow-title {
-    color: @shell_text_muted;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    padding: 0 2px 0;
-}
-
-scrolledwindow.pinned-apps-overflow-scroll {
-    background: transparent;
-    border: none;
-    min-height: 0;
-}
-
-flowbox.pinned-apps-overflow-grid {
-    background: transparent;
-    border: none;
-    padding: 0;
-    min-height: 0;
 }
 
 /* ==========================================================================
@@ -980,79 +868,6 @@ box.launcher-action-menu {
     padding: 6px;
     min-width: 196px;
     box-shadow: 0 8px 20px @shell_shadow;
-}
-
-menu.shell-app-menu,
-popover.shell-app-menu,
-box.shell-app-menu {
-    background-color: transparent;
-    border: 0;
-    padding: 4px;
-}
-
-window#shell-app-menu-window {
-    background-color: transparent;
-}
-
-box.shell-app-menu-panel {
-    background-color: @shell_surface_bg_panel;
-    border: 1px solid @shell_border_strong;
-    border-radius: 10px;
-    padding: 6px;
-    min-width: 200px;
-    box-shadow: 0 8px 20px @shell_shadow;
-}
-
-scrolledwindow.shell-app-menu-scroll {
-    background: transparent;
-    border: none;
-}
-
-label.shell-app-menu-header {
-    opacity: 0.7;
-    padding: 6px 10px 2px;
-    color: @shell_text_muted;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-}
-
-menuitem.shell-app-menu-header {
-    opacity: 0.7;
-    padding: 4px 10px 2px;
-}
-
-menuitem.shell-app-menu-header label {
-    color: @shell_text_muted;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-}
-
-menuitem.shell-app-menu-target,
-button.shell-app-menu-target {
-    border-radius: 8px;
-    padding: 4px 8px;
-}
-
-menuitem.shell-app-menu-target:hover {
-    background-color: @shell_hover_bg_soft;
-}
-
-eventbox.launcher-menu-catcher {
-    background-color: transparent;
-}
-
-button.shell-app-menu-item {
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    padding: 6px 10px;
-    color: @shell_text_primary;
-}
-
-button.shell-app-menu-item:hover {
-    background-color: @shell_hover_bg_soft;
 }
 
 flowbox.picker-emoji-grid {

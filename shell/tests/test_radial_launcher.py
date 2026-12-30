@@ -7,7 +7,6 @@ from unittest import mock
 
 from shell.widgets.aplicaciones.radial_layout import radial_layout
 from shell.models import ApplicationsSnapshot, DesktopApplication
-from shell.eventbus import EventBus
 
 _OUTPUTS_AND_COUNTS = (
     ((1920, 1080), (1, 2, 3, 4, 6, 8, 12, 13, 16, 20, 24, 25, 32, 48, 64)),
@@ -196,43 +195,6 @@ class RadialLayoutTests(unittest.TestCase):
         self.assertLessEqual(layout.center_y + layout.half_height, 240)
         self.assertEqual(layout.center_x, 100)
         self.assertEqual(layout.center_y, 36)
-
-    def test_pinned_manager_builds_its_buttons_only_when_opened(self) -> None:
-        import gi
-
-        gi.require_version("Gtk", "3.0")
-        from gi.repository import Gtk
-
-        if not Gtk.init_check()[0]:
-            self.skipTest("GTK display unavailable")
-        from shell.controllers.pinned_apps import PinnedAppsController
-        from shell.window_identity import BarAnchor
-
-        def snapshot(name: str, *pinned: str) -> ApplicationsSnapshot:
-            firefox = DesktopApplication(id="firefox", name=name, icon="firefox")
-            editor = DesktopApplication(id="editor", name="Editor", icon="accessories-text-editor")
-            return ApplicationsSnapshot(applications=(firefox, editor), pinned_ids=pinned)
-
-        applications = SimpleNamespace(snapshot=snapshot("Firefox"))
-        bus = EventBus()
-        manager = PinnedAppsController(
-            bus, applications, SimpleNamespace(snapshot=None), BarAnchor(),
-            SimpleNamespace(event_bus=bus, get_application=lambda: None),
-        )
-        manager.toggle_popup()  # nothing pinned: it does not open
-        self.assertIsNone(manager._popup.maybe)
-        applications.snapshot = snapshot("Firefox", "firefox", "editor")
-        popup = mock.Mock()
-        with mock.patch("shell.controllers.pinned_apps.PinnedAppsOverflowPopup", return_value=popup):
-            manager.toggle_popup()
-        popup.open_for.assert_called_once()
-        self.assertEqual(set(manager._buttons), {"firefox", "editor"})
-        manager._apply_snapshot(snapshot("Firefox Nightly", "firefox"))
-        self.assertEqual(set(manager._buttons), {"firefox"})
-        self.assertEqual(manager._buttons["firefox"].get_tooltip_text(), "Firefox Nightly")
-        manager.toggle_popup()
-        popup.close_popup.assert_called_once()
-        self.assertFalse(manager._open)
 
     def test_invalid_geometry_is_rejected(self) -> None:
         for args in ((-1, 800, 600), (1, 0, 600), (1, 800, 0)):

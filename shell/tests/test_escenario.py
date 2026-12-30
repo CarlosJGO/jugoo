@@ -20,7 +20,7 @@ from shell.tests.test_entrada_barra import ESTADO, QML
 from shell.tests.test_qt_bar import bar  # noqa: F401  (fixture)
 from shell.widgets.aplicaciones.radial_layout import radial_layout
 
-VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow", "ClockWindow", "MemoryWindow",
+VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow", "ClockWindow", "MemoryWindow", "PinnedWindow",
             "NetworkWindow", "BluetoothWindow", "RadialLauncherWindow", "Main",
             "ClipboardWindow", "EmojiWindow", "SteamWindow", "NotesWindow", "TrayMenuWindow", "NotificationToastWindow",
             "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes", "SpaceWindow", "CapsuleWindow")
@@ -90,6 +90,7 @@ def _cerrar(jugoo, **extra):
 PANELES = [("notifications", "NotificationsWindow", "sound"), ("network", "NetworkWindow", "network"),
            ("bluetooth", "BluetoothWindow", "bluetooth"), ("tasks", "TasksWindow", "tasks"),
            ("weather", "WeatherWindow", "weather"), ("clock", "ClockWindow", "clock"), ("memory", "MemoryWindow", "memory"),
+           ("pinned", "PinnedWindow", "radial"),
            ("power", "PowerWindow", "power"), ("settings", "Main", "settings")]
 FUERA = {"sound", "bluetooth", "tasks", "weather", "settings"}  # su icono es la ventana mientras está abierta
 

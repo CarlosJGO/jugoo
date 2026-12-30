@@ -17,7 +17,7 @@ from gi.repository import GLib
 
 from shell.eventbus import EventBus
 from shell.models import (
-    ActiveWindow, ApplicationsSnapshot, AudioSnapshot, HyprlandSnapshot, SystemVolumeState,
+    ActiveWindow, AudioSnapshot, HyprlandSnapshot, SystemVolumeState,
 )
 
 _SHELL = Path(__file__).resolve().parents[1]
@@ -170,20 +170,6 @@ def test_network_and_bluetooth_act_in_the_callback(bus, capsys) -> None:
         bus.subscribe(event, controller._on_state_changed)
         _emit(bus, capsys, event)
     assert popup.refresh.call_count == 2
-
-
-def test_pinned_apps_act_in_the_callback(bus, capsys) -> None:
-    from shell.controllers.pinned_apps import PinnedAppsController
-
-    controller = PinnedAppsController.__new__(PinnedAppsController)
-    controller._open, controller._snapshot = True, ApplicationsSnapshot(applications=(), pinned_ids=("a",))
-    controller.close_popup, controller._apply_runtime = mock.Mock(), mock.Mock()
-    bus.subscribe("windows", controller._on_windows_changed)
-    bus.subscribe("apps", controller._on_applications_changed)
-    _emit(bus, capsys, "windows")
-    controller._apply_runtime.assert_called_once()
-    _emit(bus, capsys, "apps", ApplicationsSnapshot(applications=(), pinned_ids=()))
-    controller.close_popup.assert_called_once()
 
 
 def test_the_tasks_panel_opens_in_the_callback(bus, capsys) -> None:

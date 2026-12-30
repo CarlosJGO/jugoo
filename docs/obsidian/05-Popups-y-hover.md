@@ -110,7 +110,7 @@ El gato llega saludando. Al empezar, la barra avisa (`entrance`) y él espera, s
 
 ## Popups pequeños de la barra (Qt)
 
-Calendario y memoria comparten un canal (`popup.changed`, `popup.action`): solo hay uno abierto a la vez. Para añadir otro: su clase en [`host/popups.py`](../../shell/qt/host/popups.py) (qué enseña y qué hacen sus botones), su ventana sobre [`BarPopup.qml`](../../shell/qt/qml/components/BarPopup.qml), su nombre en `POPUP_VIEWS`, su carga en `runtime/app.py`, su acto en `Stage.qml` y su sitio en la regla `SHELL-QT-STAGE` de Hyprland.
+Calendario, memoria y apps ancladas comparten un canal (`popup.changed`, `popup.action`): solo hay uno abierto a la vez. Para añadir otro: su clase en [`host/popups.py`](../../shell/qt/host/popups.py) (qué enseña y qué hacen sus botones), su ventana sobre [`BarPopup.qml`](../../shell/qt/qml/components/BarPopup.qml), su nombre en `POPUP_VIEWS`, su carga en `runtime/app.py`, su acto en `Stage.qml` y su sitio en la regla `SHELL-QT-STAGE` de Hyprland.
 
 ## Dónde localizar cada popup
 
@@ -129,7 +129,7 @@ El popup multimedia es un reproductor vertical (portada, transporte, loop, volum
 | OSD de volumen | [`VolumeOsdWindow.qml`](../../shell/qt/qml/VolumeOsdWindow.qml) (Qt) | `volume_osd.py` |
 | Calendario | [`ClockWindow.qml`](../../shell/qt/qml/ClockWindow.qml) y `QtClockPopup` | `calendar.py` |
 | Memoria | [`MemoryWindow.qml`](../../shell/qt/qml/MemoryWindow.qml) y `QtMemoryPopup` | `stats.py` |
-| Apps ancladas | [`shell/widgets/barra/pinned_popup.py`](../../shell/widgets/barra/pinned_popup.py) | `pinned_apps.py` |
+| Apps ancladas (y su menú, dentro) | [`PinnedWindow.qml`](../../shell/qt/qml/PinnedWindow.qml) y `QtPinnedPopup` | `pinned_apps.py` |
 | Menú de energía | `shell/qt/qml/` (Qt) | `control_center.py` (abrir) y `power.py` (acciones) |
 
 Cuando el comportamiento de cierre sea extraño, sigue primero el controller y después `PopupOutsideDismiss`; no empieces por CSS.

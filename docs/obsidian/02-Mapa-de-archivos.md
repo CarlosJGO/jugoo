@@ -28,7 +28,7 @@
 | [`shell/ui/escenas/`](../../shell/ui/escenas/) | Necesitas el fondo animado de un tema, o añadir otro. |
 | [`shell/ui/theme_model.py`](../../shell/ui/theme_model.py) | Necesitas qué lleva un tema y qué se deduce. |
 | [`shell/assets/icons/`](../../shell/assets/icons/) | Necesitas los iconos propios de la barra y los paneles. |
-| [`shell/widgets/barra/`](../../shell/widgets/barra/) | Necesitas los popups GTK del calendario, la memoria y las apps ancladas. |
+| [`shell/qt/host/popups.py`](../../shell/qt/host/popups.py) | Necesitas los popups del calendario, la memoria y las apps ancladas. |
 | [`shell/widgets/centro_control/`](../../shell/widgets/centro_control/) | Necesitas modificar el centro de control y sus secciones. |
 | [`shell/widgets/espacios_trabajo/`](../../shell/widgets/espacios_trabajo/) | Necesitas paneles o popups de workspaces. |
 | [`shell/widgets/multimedia/`](../../shell/widgets/multimedia/) | Necesitas popup, formato o espectro multimedia. |

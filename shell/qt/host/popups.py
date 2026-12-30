@@ -9,6 +9,18 @@ from calendar import Calendar
 from datetime import date
 from typing import Any
 
+from ... import config
+from ...icons import FALLBACK_ICON
+from ...models import snapshot_windows, split_pinned_dock, windows_for_application
+from ...servicios.aplicaciones.applications import (
+    APP_ACTIVATE_REQUESTED,
+    APP_NEW_INSTANCE_REQUESTED,
+    APP_PIN_PROMOTE_FROM_OVERFLOW_REQUESTED,
+    APP_PIN_REORDER_REQUESTED,
+    APP_PIN_SEND_TO_OVERFLOW_REQUESTED,
+    APP_PIN_SWAP_REQUESTED,
+    APP_PIN_TOGGLE_REQUESTED,
+)
 from ...servicios.tareas.logic import calendar_day_mark, format_day_label, parse_iso_date
 from ..bridge.protocol import Message
 from .panel_geometry import place_control_panel
@@ -161,3 +173,72 @@ class QtClockPopup(QtPopup):
 
     def on_all(self, _payload) -> None:
         self.tasks.request_panel()
+
+
+class QtPinnedPopup(QtPopup):
+    """The pinned applications: open them, sort them, and their menu."""
+
+    view = "pinned"
+    offset = config.PINNED_OVERFLOW_OFFSET
+    cell = 38  # of PinnedWindow.qml, with its gap
+
+    def __init__(self, host, event_bus, applications, hyprland) -> None:
+        super().__init__(host)
+        self.bus = event_bus
+        self.applications = applications
+        self.hyprland = hyprland
+
+    def place(self, anchor):
+        columns = min(config.PINNED_APPS_VISIBLE_LIMIT, max(6, len(self.applications.snapshot.pinned_ids)))
+        self.width = columns * self.cell + 24
+        return super().place(anchor)
+
+    def state(self) -> dict[str, Any]:
+        snapshot, desktop = self.applications.snapshot, self.hyprland.snapshot
+        windows = snapshot_windows(desktop)
+        active = desktop.active_window.address if desktop is not None else ""
+        extras = split_pinned_dock(snapshot.pinned_ids, config.PINNED_APPS_VISIBLE_LIMIT)[1]
+        apps = []
+        for app_id in snapshot.pinned_ids:
+            app = snapshot.app_by_id(app_id)
+            own = windows_for_application(app, windows) if app is not None else ()
+            apps.append({"id": app_id, "name": app.name if app else app_id,
+                         "icon": (app.icon if app else "") or FALLBACK_ICON, "extra": app_id in extras,
+                         "running": bool(own), "focused": any(window.address == active for window in own)})
+        return {"apps": apps, "grid_max": max(48, int(config.PINNED_OVERFLOW_MAX_HEIGHT)),
+                "menu_max": max(160, int(config.PINNED_APP_MENU_MAX_HEIGHT))}
+
+    def changed(self, _payload=None) -> None:
+        if self.open and not self.applications.snapshot.pinned_ids:
+            self.host.hide()
+        super().changed()
+
+    def handle(self, payload: dict[str, Any]) -> dict[str, Any]:
+        pinned = self.applications.snapshot.pinned_ids
+        if any(payload.get(key, "") not in pinned for key in ("id", "other") if key == "id" or key in payload):
+            return {"ok": False, "error": "Esa aplicación ya no está fijada"}
+        return super().handle(payload)
+
+    # An application that opens needs the keyboard, and this window holds it.
+    def on_open(self, payload) -> None:
+        self.host.hide()
+        self.bus.emit(APP_ACTIVATE_REQUESTED, payload["id"])
+
+    def on_new(self, payload) -> None:
+        self.host.hide()
+        self.bus.emit(APP_NEW_INSTANCE_REQUESTED, payload["id"])
+
+    def on_unpin(self, payload) -> None:
+        self.bus.emit(APP_PIN_TOGGLE_REQUESTED, payload["id"])
+
+    def on_to_extras(self, payload) -> None:
+        self.bus.emit(APP_PIN_SEND_TO_OVERFLOW_REQUESTED, payload["id"])
+
+    def on_to_bar(self, payload) -> None:
+        self.bus.emit(APP_PIN_PROMOTE_FROM_OVERFLOW_REQUESTED, payload["id"])
+
+    def on_swap(self, payload) -> None:
+        self.bus.emit(APP_PIN_SWAP_REQUESTED, {"left_id": payload["id"], "right_id": payload.get("other", "")})
+
+    def on_reorder(self, payload) -> None:
+        self.bus.emit(APP_PIN_REORDER_REQUESTED, {"source_id": payload["id"], "target_id": payload.get("other", "")})
