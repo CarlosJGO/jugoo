@@ -1,11 +1,11 @@
-"""Preguntar a la IA y Jugoo hablando, en Qt."""
+"""Preguntar a la IA y la mascota hablando, en Qt."""
 import os
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
-from PyQt6.QtCore import QObject, QPoint, Qt, QUrl
+from PyQt6.QtCore import QObject, QPoint, QPointF, Qt, QUrl
 from PyQt6.QtQuick import QQuickItem
 from PyQt6.QtTest import QTest
 
@@ -95,7 +95,7 @@ def habla(monkeypatch):
 def test_assistant_waits_while_the_pointer_is_over_it(habla):
     habla.a.present(_aviso(1, "Hola", meta="te responde"))
     datos = habla.a.payload()
-    assert datos["visible"] and datos["text"] == "Hola" and datos["subtitle"] == "te está hablando" and datos["origin"]
+    assert datos["visible"] and datos["text"] == "Hola" and datos["subtitle"] == ""
     assert len(habla.vivos()) == 1
     assert habla.a.handle_event({"id": 1, "kind": "hover", "inside": True}) and not habla.vivos()
     habla.a.handle_event({"id": 1, "kind": "hover", "inside": False})
@@ -177,32 +177,81 @@ def test_ask_window_writes_at_once_and_keeps_the_text_if_it_fails(ventana):
     assert entrada.property("text") == "" and entrada.hasActiveFocus()
 
 
-def test_assistant_window_grows_with_the_message_and_then_scrolls(ventana, habla):
-    api, win = ventana("AssistantWindow")
-    assert not win.isVisible()
+@pytest.fixture
+def globo(ventana, habla):
+    """La barra con su mascota y el globo de lo que dice."""
+    from shell.tests.test_entrada_barra import ESTADO
+    api, barra = ventana("BarWindow")
+    api._connected = True
 
-    def dice(numero, texto):
-        habla.a.present(_aviso(numero, texto))
+    def estado(**cambios):
+        api._handle_push(Message(op="bar.state", payload=dict(ESTADO, animations=False, **cambios)))
+
+    def dice(numero, texto, **mas):
+        habla.a.present(_aviso(numero, texto, **mas))
         api._handle_push(Message(op="assistant.changed", payload=habla.a.payload()))
+    estado()
+    QTest.qWait(200)
+    return SimpleNamespace(api=api, barra=barra, win=barra.findChild(QObject, "jugoo-qt-cat-speech"), estado=estado, dice=dice)
 
-    dice(1, "Son las tres y cuarto.")
+
+def _bajo_la_mascota(globo):
+    """El pico sale del centro de la mascota, aunque el borde de la pantalla aparte el globo."""
+    hueco = globo.barra.findChild(QQuickItem, "bar-cat-slot")
+    centro = hueco.mapToItem(globo.barra.contentItem(), QPointF(hueco.width() / 2, 0)).x()
+    pico = globo.win.property("left") + globo.win.findChild(QQuickItem, "cat-speech-balloon").property("tip")
+    assert abs(pico - centro) <= 1 and globo.win.property("below") == globo.barra.height()
+
+
+def test_the_balloon_grows_with_the_message_and_then_scrolls(globo):
+    api, win = globo.api, globo.win
+    assert not win.isVisible()
+    globo.dice(1, "Son las tres y cuarto.", meta="te responde")
     for cuadro in range(14):
         _foto(win, f"dice-{cuadro:02}")
         QTest.qWait(25)
     QTest.qWait(500)
-    corta = win.height()
-    assert win.isVisible() and corta < 200
+    ancho, alto = win.width(), win.height()
+    assert win.isVisible() and ancho < 250 and alto < 70  # del tamaño de lo que dice
+    assert not win.findChild(QQuickItem, "assistant-subtitle").property("text")
+    _bajo_la_mascota(globo)
     _foto(win, "respuesta")
-    dice(2, "Una respuesta larga, con sus <b>razones</b> y sus pasos. " * 40)
+    globo.dice(2, "Una respuesta larga, con sus <b>razones</b> y sus pasos. " * 40, meta="2 pendientes")
     QTest.qWait(900)
     rollo = win.findChild(QQuickItem, "assistant-scroll")
-    assert corta < win.height() <= 420 and rollo.property("contentHeight") > rollo.height() > 200
+    assert win.width() == 420 and alto < win.height() <= 430 and rollo.property("contentHeight") > rollo.height() > 200
+    assert win.findChild(QQuickItem, "assistant-subtitle").property("text") == "2 pendientes"
+    _bajo_la_mascota(globo)
     _foto(win, "respuesta-larga")
-    QTest.mouseMove(win, QPoint(200, 20))
-    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(200, 20))
+    QTest.mouseMove(win, QPoint(200, 40))
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(200, 40))
     eventos = [(payload["id"], payload["kind"]) for op, payload in api.pedidos if op == "notifications.toast_event"]
     assert (2, "hover") in eventos and eventos[-1] == (2, "close")
     api._handle_push(Message(op="assistant.changed", payload={"visible": False}))
     assert win.isVisible() and win.findChild(QObject, "say").property("leaving")
     QTest.qWait(900)
     assert not win.isVisible()
+
+
+def test_the_balloon_goes_with_the_cat_and_lives_without_it(globo):
+    globo.dice(1, "Voy contigo.")
+    QTest.qWait(800)
+    paseo, antes = globo.barra.findChild(QObject, "bar-cat-stroll"), globo.win.property("left")
+    for nombre, valor in (("target", "home"), ("from", 600), ("moving", True)):
+        paseo.setProperty(nombre, valor)  # a medio paseo
+    assert globo.win.property("left") > antes + 100
+    _bajo_la_mascota(globo)
+    # Escondida la barra (pantalla completa) no se sale por arriba, y sin mascota va centrado y sin pico.
+    globo.estado(retract=52)
+    assert globo.win.property("below") == 0 and globo.win.isVisible()
+    globo.estado(cat={"enabled": False})
+    assert globo.win.property("tail") == 0
+    assert abs(globo.win.property("left") + globo.win.width() / 2 - globo.barra.width() / 2) <= 1
+    _foto(globo.win, "sin-mascota")
+
+
+def test_the_cat_menu_cuts_the_balloon_short(globo):
+    globo.dice(7, "Te decía…")
+    QTest.qWait(800)
+    globo.barra.findChild(QObject, "jugoo-qt-cat-menu").setProperty("opened", True)
+    assert globo.api.pedidos[-1] == ("notifications.toast_event", {"id": 7, "kind": "close", "inside": False, "action": ""})

@@ -1,14 +1,14 @@
-"""Jugoo speaking (briefing, answers of the AI): one card at a time, a new one replaces it."""
+"""The cat speaking (briefing, answers of the AI): one thing at a time, a new one replaces it.
+
+Anything can make it speak: ``NotificationService.post_assistant(body=...)``.
+"""
 from __future__ import annotations
 
 from typing import Any
 
 from ... import config
-from ...models import assistant_source_label
 from ..bridge.serialize import serialize_notification
 from .toasts import QtToast
-
-_USUAL = "te está hablando"
 
 
 class QtAssistant:
@@ -60,9 +60,8 @@ class QtAssistant:
         meta = (snapshot.meta or "").strip()
         return dict(serialize_notification(snapshot), visible=True,
                     text=(snapshot.body or snapshot.summary or "").strip(),
-                    subtitle=meta if meta.casefold() not in {"", "te responde"} else _USUAL,
-                    origin=assistant_source_label(snapshot.source),
-                    top=config.ASSISTANT_TOP_MARGIN, width=config.ASSISTANT_CARD_WIDTH,
+                    subtitle=meta if meta.casefold() != "te responde" else "",
+                    width=config.ASSISTANT_CARD_WIDTH,
                     max_height=config.ASSISTANT_CARD_MAX_HEIGHT, message_max=config.ASSISTANT_CARD_MESSAGE_MAX_HEIGHT)
 
     def _publish(self) -> None:

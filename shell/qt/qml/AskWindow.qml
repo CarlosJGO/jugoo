@@ -5,7 +5,7 @@ import Jugoo.Center 1.0
 import theme 1.0
 import "components"
 
-// The question to the AI (QtAskPopup). The answer comes in AssistantWindow.
+// The question to the AI (QtAskPopup). The cat answers it (bar/CatSpeech.qml).
 BarPopup {
     id: win
     panelView: "ask"
@@ -24,8 +24,8 @@ BarPopup {
             implicitHeight: 46
             font.pixelSize: 15
             maximumLength: 4000
-            placeholderText: "Pregúntale a Jugoo…"
-            Accessible.name: "Pregunta para Jugoo"
+            placeholderText: "Háblale a tu mascota…"
+            Accessible.name: "Mensaje para tu mascota"
             onTextEdited: win.problem = ""
             onAccepted: {
                 if (text.trim()) win.problem = win.act("send", {text: text})

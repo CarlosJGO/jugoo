@@ -129,7 +129,7 @@ El popup multimedia es un reproductor vertical (portada, transporte, loop, volum
 | Memoria | [`MemoryWindow.qml`](../../shell/qt/qml/MemoryWindow.qml) y `QtMemoryPopup` | `stats.py` |
 | Apps ancladas (y su menú, dentro) | [`PinnedWindow.qml`](../../shell/qt/qml/PinnedWindow.qml) y `QtPinnedPopup` | `pinned_apps.py` |
 | Preguntar a la IA | [`AskWindow.qml`](../../shell/qt/qml/AskWindow.qml) y `QtAskPopup` | `ai_prompt.py` |
-| Jugoo hablando (respuestas, resumen del arranque) | [`AssistantWindow.qml`](../../shell/qt/qml/AssistantWindow.qml) y `QtAssistant` | `notifications.py` |
+| La mascota hablando (respuestas, resumen del arranque) | [`bar/CatSpeech.qml`](../../shell/qt/qml/bar/CatSpeech.qml) y `QtAssistant` | `notifications.py` |
 | Menú de energía | `shell/qt/qml/` (Qt) | `control_center.py` (abrir) y `power.py` (acciones) |
 
 Cuando el comportamiento de cierre sea extraño, sigue primero el controller y después `PopupOutsideDismiss`; no empieces por CSS.

@@ -529,6 +529,14 @@ Window {
             else if (key === "update") win.send("click", "cat", 1, null, {})
         }
     }
+    // What it says takes the same place as the menu: opening the menu cuts it short.
+    CatSpeech {
+        id: speech
+        center: catSlot.catEnabled ? catMenu.center : win.width / 2
+        below: catMenu.below
+        tailed: catSlot.catEnabled
+    }
+    Connections { target: catMenu; function onOpenedChanged() { if (catMenu.opened) speech.tell("close", false) } }
     // The cat lives on its own small surface over the bar: whatever it does, the
     // bar is not painted again; the same goes for the download ring at its side.
     // Their place in the bar, the clicks and the hover stay in `catBox`. A child surface would make Hyprland repaint the

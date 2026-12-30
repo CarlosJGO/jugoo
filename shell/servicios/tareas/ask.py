@@ -17,7 +17,7 @@ from .vigilancia.ia import LocalTextGenerator
 
 # Conversational assistant — NOT the short-notification voice used for reminders.
 _CHAT_SYSTEM_PROMPT = (
-    "Eres Jugoo, el compañero de escritorio del usuario. "
+    "Eres Jugoo, la mascota de escritorio del usuario. "
     "Hablas en español, cercano y natural, como en un chat de verdad. "
     "Responde con claridad y sustancia: explica, da razones, matices o pasos "
     "cuando ayuden. No te limites a una frase corta salvo que la pregunta lo pida. "
