@@ -3,7 +3,7 @@ import QtQuick
 // A state of the cat made of loose pieces instead of frames: a tree of small
 // pictures, each one with its own path over the lap (<cat>/fluido/<state>/,
 // written by libreto/gatolib.py). With `running` it plays by itself at 30 fps,
-// or at every frame when `smooth` and it has few pieces; nothing runs the
+// or at every frame when `smooth` and it has few pieces (or is told `again`); nothing runs the
 // rest of the time.
 Item {
     id: root
@@ -28,12 +28,16 @@ Item {
     readonly property bool moving: shown && (slow.running || fast.running || driven)
 
     property var nodes: []
-    readonly property bool every: smooth && nodes.length <= 60
+    // The bar draws all day; a card, only under the mouse.
+    readonly property bool every: smooth && (again || nodes.length <= 60)
     readonly property var unmoved: ({})
     property int lapMs: 1000
     property int beats: 0           // of music in a lap; 0: it is not a dance
     readonly property bool followsBeat: beats > 0 && !!beat && beat.length === 2 && beat[1] > 0
     property int easeMs: 0          // from the resting pose and back to it
+    property bool once: false       // a story, not a lap: it stays at its end
+    property bool again: false      // but this one tells it over and over
+    signal lapped()
     property real clock: 0
     property real last: 0
     property real weight: 1         // 0: the pose of idle/1, 1: the scene
@@ -54,7 +58,7 @@ Item {
     // Another state takes over: no way back to the resting pose.
     function cut() { if (!running) shown = false }
 
-    function phase() { return (clock % lapMs + lapMs) % lapMs / lapMs }
+    function phase() { return once && !again ? Math.min(1, clock / lapMs) : (clock % lapMs + lapMs) % lapMs / lapMs }
     function beatClock(nowMs) { return (nowMs - beat[0]) / beat[1] / beats % 1 * lapMs }
     // The pieces with `azar` ([x, y], how far they go) look somewhere else on
     // every lap: jumps at random, each one on its own, and home at both ends.
@@ -88,7 +92,7 @@ Item {
             var gap = ((beatClock(nowMs) - clock) % swing + swing) % swing
             clock += (gap > swing / 2 ? gap - swing : gap) * 0.25
         } else clock += ms
-        if (Math.floor(before / lapMs) !== Math.floor(clock / lapMs)) wander()
+        if (Math.floor(before / lapMs) !== Math.floor(clock / lapMs)) { wander(); lapped() }
         if (easeMs > 0) weight = Math.max(0, Math.min(1, weight + (running ? ms : -ms) / easeMs))
         if (!running && weight === 0) { shown = false; return }
         pose(phase(), weight)
@@ -146,6 +150,7 @@ Item {
         var read = JSON.parse(scene)
         easeMs = read.suave || 0
         beats = read.golpes || 0
+        once = !!read.una
         lapMs = Qt.binding(function() { return Math.max(1, root.lap || read.ms) })
         queue = read.piezas.map(function(data) { return [data, canvas, null] })
         if (asynchronous) maker.start()

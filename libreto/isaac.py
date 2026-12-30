@@ -206,7 +206,7 @@ def zarpa(x, y):
     return ''.join(f'<path d="{q(l)}" fill="{COLOR[c]}" stroke="{COLOR[c]}" stroke-width=".9"/>' for c, l in rects(k).items())
 
 class Isaac(Gato):
-    movido = dict.fromkeys(('idle', 'pensar', 'caminar', 'caricia', 'bailar'))      # pixel art: todo por cuadros, que suave se estropea
+    movido = dict.fromkeys(('idle', 'pensar', 'caminar', 'caricia', 'bailar', 'saludar'))      # pixel art: todo por cuadros, que suave se estropea
     inclina, recorre = 3, 1.5           # las lágrimas caen desde la mejilla: más recorrido que unas patas
 
     # ---- teclear: cada tecla es una lágrima de su ojo. En alto cuelga de la mejilla; abajo, revienta

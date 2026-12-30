@@ -49,7 +49,10 @@ Item {
         }
         refreshRows()
     }
+    // Where the cat bubble was: vetoing one rebuilds its editor.
+    property real catListY: -1
     onCategoryIdChanged: {
+        catListY = -1
         refreshRows()
         flick.contentY = 0
     }
@@ -265,6 +268,8 @@ Item {
             definition: parent ? parent.definition : ({})
             value: root.valueOf(definition.key) || ""
             catalog: root.catalog
+            startY: root.catListY
+            onListYChanged: root.catListY = listY
         }
     }
     Component {

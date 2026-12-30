@@ -140,7 +140,7 @@ class Animador:
             return False
         if actual == DESPEDIR or (actual and PRIORIDAD.index(actual) < PRIORIDAD.index(estado)):
             return False
-        if actual == estado and self._piezas(estado):
+        if actual == estado and self._piezas(estado) and not self._en_puerta:
             return True  # por piezas acaba lo que está contando: empezar otra vez sería un salto
         self._puntual, self._puntual_desde, self._viaje = estado, ahora, 0
         self._en_puerta = False

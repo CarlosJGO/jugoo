@@ -129,7 +129,7 @@ class Camaleon(Gato):
         q = lambda b, v: dict(ve=v, corta=True, quieta=int(b == 'calma'))
         return grupo(self.piel('cabeza', cabeza, pinta), grupo(*(Pieza(BOCAS[b], **q(b, v)) for b, v in bocas.items()), ve=ve_boca), *(self.piel('bola', lambda c, l=l: bola(l, c), pinta) for l in (0, 1)), *mas,
             *(Pieza(nina(l), eje=(OJOS[l], Y), **ninas[l]) for l in (0, 1)), *(Pieza(lid(l, c, t), ve=v, corta=True, quieta=0) for l, t, c, v in tapa), *encima, **{'eje': (X, 190)} | mov)
-    def fluido(self): return {'idle': (self.mira(), 7000, 140, 0), 'pensar': (self.probador(), 4800, 96, 350), 'caricia': (self.disfraz(), 4200, 126, 0), 'caminar': (self.radar(), 960, 32, 0), 'bailar': (self.disco(), 2720, 128, 350, 4)}
+    def fluido(self): return {'idle': (self.mira(), 7000, 140, 0), 'pensar': (self.probador(), 4800, 96, 350), 'caricia': (self.disfraz(), 4200, 126, 0), 'caminar': (self.radar(), 960, 32, 0), 'bailar': (self.disco(), 2720, 128, 350, 4), 'saludar': self.de_cuadros('saludar')}
     def mira(self):                         # cada ojo va por libre, adonde le toque; y parpadean cuando quieren
         V = [(VERDE, 1, {})]
         return [Pieza(cola(VERDE), eje=(236, 196), giro=lambda f: -3*onda(f, 2)*suave(f*6)*suave((1-f)*6)), Pieza(cuerpo(VERDE), eje=(X, 212), sy=lambda f: 1+.02*onda(f, 3)),

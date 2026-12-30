@@ -944,6 +944,14 @@ class CenterApi(QObject):
 
         return idle_uri(name)
 
+    @pyqtSlot(str, result=str)
+    def keyboardCatGreeting(self, name: str) -> str:
+        """JSON with a cat's greeting as in the bar: its pieces, or its frames and how long each one shows."""
+        from ...servicios.teclado.animacion import RITMOS
+        from ...servicios.teclado.gatos import SALUDAR, saludo
+
+        return json.dumps({"ms": RITMOS[SALUDAR].ms, **saludo(name)})
+
     @pyqtSlot(result=str)
     def keyboardAccess(self) -> str:
         """JSON on why the cat cannot follow the keyboard; {} when it can.

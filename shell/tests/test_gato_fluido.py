@@ -38,20 +38,39 @@ def test_the_pieces_are_there_and_the_lap_closes(nombre, estado):
     datos = json.loads(escena(carpeta.as_uri()))
     nodos = list(_nodos(datos["piezas"]))
     assert {n["svg"] for n in nodos if "svg" in n} == {p.name for p in carpeta.glob("*.svg")}
-    assert 400 <= ms <= 8000 and len(nodos) <= 200
+    # A greeting is seen once in a while: it may be heavier.
+    assert 400 <= ms <= 8000 and len(nodos) <= (300 if estado == "saludar" else 200)
+    if datos.get("una"):
+        return  # a story: it does not go back to where it started
     for nodo in _a_la_vista(datos["piezas"]):
         for clave in ("x", "y", "sx", "sy"):
             if isinstance(nodo.get(clave), list):
                 assert nodo[clave][0] == pytest.approx(nodo[clave][-1], abs=.02), (nodo.get("svg"), clave)
 
 
-def test_the_repeating_states_move_and_the_rest_are_frames():
+def test_these_states_move_and_the_rest_are_frames():
     """GATOS.md: every cat but the pixel art one, which would lose its pixels,
     and the one made of video pictures, which has no strokes to move."""
     for nombre in available_cats():
         gato = cargar_gato(cat_dir(nombre))
         assert set(gato.fluidos) == (set() if nombre in ("isaac", "pollito") else {e for e in FLUIDOS if e in gato.estados}), nombre
-        assert not {"saludar", "despedir", "teclear"} & set(gato.fluidos)
+        assert not {"despedir", "teclear"} & set(gato.fluidos)
+
+
+def test_a_greeting_stays_at_its_end_unless_it_is_told_again(gato):
+    rig = gato.findChild(QObject, "keyboard-cat-rig")
+    carpeta, ms = cargar_gato(cat_dir("morado")).fluidos["saludar"]
+    rig.setProperty("folder", QUrl(carpeta.as_uri()))
+    rig.setProperty("scene", escena(carpeta.as_uri()))
+    laps = []
+    rig.lapped.connect(lambda: laps.append(rig.property("clock")))
+    rig.setProperty("running", True)
+    rig.setProperty("clock", ms - 100)
+    QTest.qWait(250)
+    # The bar may be late to change of state: the first frame must not flash.
+    assert rig.property("once") and rig.phase() == 1 and len(laps) == 1
+    rig.setProperty("again", True)
+    assert 0 < rig.phase() < .5
 
 
 @pytest.fixture

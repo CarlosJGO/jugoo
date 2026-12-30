@@ -268,6 +268,16 @@ def test_one_shot_states_repeat_whole_rounds_until_their_minimum(completo):
     assert _ver(a, a.duracion(SALUDAR))[0].startswith("idle/")
 
 
+def test_a_greeting_made_of_pieces_also_leaves_the_door(tmp_path):
+    carpeta = _crear(tmp_path / "puerta", idle=1, saludar=8)
+    _por_piezas(carpeta, SALUDAR, 2240)
+    a = Animador(cargar_gato(carpeta))
+    assert a.preparar(SALUDAR, 0) and _ver(a, 5000)[0] == "saludar/1" and a.fluido is None
+    assert a.disparar(SALUDAR, 5000) and _ver(a, 5000)[0] == "saludar/1" and a.fluido
+    assert a.disparar(SALUDAR, 6000)  # already greeting: it does not start again
+    assert _ver(a, 7230)[0] == "saludar/1" and _ver(a, 7240)[0] == "idle/1" and a.fluido is None
+
+
 def test_it_waits_at_the_door_on_the_first_frame_of_its_greeting(completo, simple):
     a = Animador(completo)
     assert a.preparar(SALUDAR, 0)

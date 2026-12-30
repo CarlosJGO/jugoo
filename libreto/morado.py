@@ -53,7 +53,7 @@ class Morado(Gato):
     def solo_ojos(self, ojo): t = self.testa(ojo, 'w'); return t[len(O('4-12')):-len(O('23-24')+O('25'))]
     def solo_boca(self, boca): t = self.testa('calma', boca); return t[len(O('4-12')+O('13-22')):-len(O('25'))]
     def fluido(self): return {'idle': (self.vuelo(), 3500, 70, 0), 'pensar': (self.lunatico(), 4000, 64, 350), 'caminar': (self.planeta(), 960, 32, 0), 'caricia': (self.cosquillas(), 2600, 104, 0),
-        'bailar': (self.hulahoop(), 2720, 128, 350, 4)}
+        'bailar': (self.hulahoop(), 2720, 128, 350, 4), 'saludar': self.de_cuadros('saludar')}
     def vuelo(self):                    # la estrella se suelta de la cola, da una vuelta, se le posa en la nariz y vuelve
         sx = curva((.08, 331), (.2, 268), (.34, 160), (.48, 44), (.58, 60), (.68, 164), (.74, 164), (.84, 268), (.93, 331)); sy = curva((.08, 50), (.2, -14), (.34, -26), (.48, 24), (.58, 96), (.68, 124), (.74, 124), (.84, 0), (.93, 50))
         fuera = lambda f: suave((f-.1)/.06)*suave((.93-f)/.06); lado = lambda f: max(-1, min(1, (sx(f)-164)/110))*fuera(f); alto = lambda f: max(-1, min(1, (sy(f)-60)/70))*fuera(f)

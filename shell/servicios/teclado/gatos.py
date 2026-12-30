@@ -55,7 +55,7 @@ CAPAS = ("cuerpo", "frenesi", "izquierda", "derecha", "palma-izquierda", "palma-
 # Tampoco es un estado: los que van por piezas (``CatRig.qml``), en vez de por cuadros.
 FLUIDO = "fluido"
 ESCENA = "escena.json"
-FLUIDOS = (IDLE, PENSAR, CAMINAR, CARICIA, BAILAR)
+FLUIDOS = (IDLE, PENSAR, CAMINAR, CARICIA, BAILAR, SALUDAR)
 ESTADOS = (IDLE, TECLEAR, SALUDAR, DESPEDIR, PENSAR, CARICIA, CAMINAR, BAILAR)
 
 _EXTENSIONES = (".svg", ".png", ".webp")
@@ -282,3 +282,13 @@ def idle_uri(name: str) -> str:
     if name not in available_cats():
         return ""
     return cuadros(cats_root() / name, IDLE)[0].as_uri()
+
+
+def saludo(name: str) -> dict[str, object]:
+    """El saludo de un gato existente: sus cuadros y, si va por piezas, su carpeta."""
+    if name not in available_cats():
+        return {"frames": [], "rig": ""}
+    gato = cargar_gato(cats_root() / name)
+    piezas = gato.fluidos.get(SALUDAR)
+    return {"frames": [cuadro.as_uri() for cuadro in gato.estados.get(SALUDAR, ())],
+            "rig": piezas[0].as_uri() if piezas else ""}

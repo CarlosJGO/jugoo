@@ -90,7 +90,7 @@ def _punta(svg):
     y = int(np.argmax(t.any(axis=1))); x = np.nonzero(t[y:y+34].any(axis=0))[0]; return (x[0]+x[-1])/2, y
 
 # ---- estados por piezas: en vez de cuadros, dibujos sueltos que mueve la barra (CatRig.qml)
-FLUIDOS = ('idle', 'pensar', 'caminar', 'caricia', 'bailar')
+FLUIDOS = ('idle', 'pensar', 'caminar', 'caricia', 'bailar', 'saludar')
 class Pieza:
     """Un dibujo que se mueve entero, o un grupo de piezas que se mueven juntas (``hijos``).
 
@@ -141,10 +141,10 @@ def _matriz(t):
         elif n == 'scale' and len(set(v)) == 1: e *= v[0]
         else: raise ValueError(f'marco con {n}: las piezas solo entienden mover y escalar')
     return e, lambda a, b: (e*a+x, e*b+y)
-def escena(gato, piezas, ms, pasos, suave=0, golpes=0):
+def escena(gato, piezas, ms, pasos, suave=0, golpes=0, una=0):
     """({archivo: svg}, json) de un estado. ``pasos``: muestras por vuelta, la barra une una con otra; ``suave``: los ms que
     tarda en salir del reposo y en volver; ``golpes``: los de música que dura una vuelta (pares), que entonces sigue el
-    pulso y ``ms`` solo vale si no se conoce. Cada SVG se recorta a su dibujo, así que puede empezar fuera del lienzo."""
+    pulso y ``ms`` solo vale si no se conoce; ``una``: no es un bucle, y al acabar se queda en el final. Cada SVG se recorta a su dibujo, así que puede empezar fuera del lienzo."""
     import numpy as np
     _qt(); escala, punto = _matriz(gato.marco); svgs, vistos = {}, {}
     def recorte(d):
@@ -168,7 +168,7 @@ def escena(gato, piezas, ms, pasos, suave=0, golpes=0):
         if p.reposo is not None: r['reposo'] = {k: round(v*(escala if k in 'xy' else 1), 3) for k, v in p.reposo.items()}
         if any(k in {**r, **(p.reposo or {})} for k in ('giro', 'sx', 'sy')) or not p.quieta: r['eje'] = [round(q, 2) for q in punto(*p.eje)]
         return r
-    datos = {'ms': ms, 'suave': suave, **({'golpes': golpes} if golpes else {}), 'piezas': [nodo(p) for p in piezas if p]}
+    datos = {'ms': ms, 'suave': suave, **({'golpes': golpes} if golpes else {}), **({'una': 1} if una else {}), 'piezas': [nodo(p) for p in piezas if p]}
     return svgs, json.dumps(datos, separators=(',', ':'))+'\n'
 
 MUCHAS = 80                             # piezas en una escena: montarla es ~1 ms por dibujo y cada paso ~10 µs por pieza a la vista
@@ -178,15 +178,15 @@ def mueve(gato, estado, cuadros, reposo, ms=0, pasos=0, fino=1, **op):
     ``fino``: poses por cuadro, si el estado usa ``vuelta``; ``quieto``, ``corre`` y ``tolera``, los de ``anima``."""
     global FINO, SUELTO
     FINO, SUELTO = fino, True
-    try: r = reposo(); l = cuadros()
+    try: r = None if estado == 'saludar' else reposo(); l = cuadros()        # el saludo no sale del reposo ni vuelve a él
     finally: FINO, SUELTO = 1, False
-    n = len(l)//fino; una = estado in ('idle', 'caricia')
+    n = len(l)//fino; una = estado in ('idle', 'caricia'); entrada = estado == 'saludar' and n > 7     # un saludo largo cuenta algo; uno corto es un vaivén
     if una: l = [r]+([l[k] for k in sorted(l) if k > 1] if isinstance(l, dict) else l)+[r]; n = len(l)-1
-    ms = ms or n*{'idle': 500, 'pensar': 500, 'caricia': 400, 'caminar': 120, 'bailar': 340}[estado]
+    ms = ms or n*{'idle': 500, 'pensar': 500, 'caricia': 400, 'caminar': 120, 'bailar': 340, 'saludar': 280}[estado]
     pasos = pasos or {'caminar': 6, 'bailar': 12, 'caricia': 18}.get(estado, 14)*n; op = {'corre': estado == 'caminar' or fino > 1} | op
     op = {'tolera': (5, 7, 10)} | op            # si salen demasiadas piezas, menos dibujos por forma
-    p = anima.piezas(l, Pieza, pasos=pasos, bucle=not una, reposo=None if estado == 'caminar' else r, vale=lambda p: cuantas(p) <= MUCHAS, **op)
-    return p, ms, pasos, 350 if estado in ('pensar', 'bailar') else 0, n//2 if estado == 'bailar' else 0
+    p = anima.piezas(l, Pieza, pasos=pasos, bucle=not (una or entrada), reposo=None if estado == 'caminar' else r, vale=lambda p: cuantas(p) <= MUCHAS, **op)
+    return p, ms, pasos, 350 if estado in ('pensar', 'bailar') else 0, n//2 if estado == 'bailar' else 0, int(entrada)
 
 def escribe_escena(gato, carpeta, estado, l):
     assert estado in FLUIDOS, estado

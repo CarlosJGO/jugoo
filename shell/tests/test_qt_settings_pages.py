@@ -28,6 +28,14 @@ def _items(item):
         yield from _items(child)
 
 
+def _until(ready, ms):
+    for _ in range(ms // 10):
+        if ready():
+            return True
+        QTest.qWait(10)
+    return ready()
+
+
 def test_every_page_shows_its_settings_and_survives_value_changes():
     app = gui_application()
     registered = CenterApi()
@@ -139,11 +147,51 @@ Window { width: 640; height: 700; visible: true; color: "#14142a"
             sprite = next(i for i in _items(card) if i.objectName() == "keyboard-cat-sprite")
             assert sprite.property("source").toString().endswith("/idle/1.svg")
             assert sprite.property("paintedHeight") > 0
-        flick = next(i for i in items if i.property("contentY") is not None and i.property("contentHeight") is not None)
-        flick.setProperty("contentY", max(0, cards["blanco"].mapToItem(flick.property("contentItem"), QPointF(0, 0)).y() - 100))
+        # Only three rows show; the rest scroll inside their bubble, opened at the chosen cat.
+        bubble = lambda: next(i for i in _items(window.contentItem()) if i.objectName() == "keyboard-cat-list")
+
+        def in_sight(name):
+            top = cards[name].mapToItem(bubble(), QPointF(0, 0)).y()
+            return -0.5 <= top and top + cards[name].height() <= bubble().height() + 0.5
+        assert bubble().height() == 3 * 96 + 2 * 8 < bubble().property("contentHeight")
+        assert in_sight("morado") and not all(map(in_sight, cards))
+        spot_y = cards["blanco"].mapToItem(bubble().property("contentItem"), QPointF(0, 0)).y()
+        bubble().setProperty("contentY", min(spot_y, bubble().property("contentHeight") - bubble().height()))
+        assert in_sight("blanco")
+        page = next(i for i in items if i.property("contentY") is not None and i.property("contentHeight") is not None)
+        page.setProperty("contentY", max(0, bubble().mapToItem(page.property("contentItem"), QPointF(0, 0)).y() - 100))
         QTest.qWait(30)
         if os.environ.get("JUGOO_PAGES_SHOTS"):
             window.grabWindow().save(os.environ["JUGOO_PAGES_SHOTS"] + "/gatos.png")
+        # Under the mouse it greets, again and again; without it, it ends the greeting first.
+        middle = cards["blanco"].mapToScene(QPointF(58, 48)).toPoint()
+        inside = lambda name: next(i for i in _items(cards["blanco"]) if i.objectName() == name)
+        rig, sprite = inside("keyboard-cat-greeting"), inside("keyboard-cat-sprite")
+        laps = []
+        rig.lapped.connect(lambda: laps.append(1))
+        assert sprite.isVisible() and not rig.isVisible()
+        QTest.mouseMove(window, middle)
+        assert _until(rig.isVisible, 2000) and not sprite.isVisible()
+        rig.setProperty("clock", 2100)
+        assert _until(lambda: len(laps) == 1, 1000) and rig.property("running")  # tells it again
+        QTest.mouseMove(window, middle.__class__(2, 2))
+        QTest.qWait(200)
+        assert rig.property("running") and rig.isVisible()  # not cut short
+        rig.setProperty("clock", 2 * 2240 - 140)
+        assert _until(sprite.isVisible, 1000) and not rig.isVisible() and len(laps) == 2
+
+        # The pixel art one goes frame by frame, with the same manners and always at its own size.
+        frames, widths = [], set()
+        isaac = next(i for i in _items(cards["isaac"]) if i.objectName() == "keyboard-cat-sprite")
+
+        def seen():
+            frames.append("/".join(isaac.property("source").toString().split("/")[-2:]))
+            widths.add(round(isaac.property("paintedWidth")))
+        isaac.sourceChanged.connect(seen)
+        seen()
+        cards["isaac"].greet()  # the mouse is not on it: once and back
+        assert _until(lambda: len(frames) == 10, 4000)
+        assert frames == ["idle/1.svg", *(f"saludar/{n}.svg" for n in range(1, 9)), "idle/1.svg"] and widths == {90}
         row = lambda key: next(i for i in _items(window.contentItem()) if i.objectName() == "keyboard-cat-row-" + key)
         assert row("barra.keyboard_cat_rotation").isVisible()
         assert not row("barra.keyboard_cat_rotation_minutes").isVisible()
@@ -172,16 +220,20 @@ Window { width: 640; height: 700; visible: true; color: "#14142a"
                              pos=item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint())
             QTest.qWait(30)
         click(part("veto"))
-        assert part("veto-yes").isVisible() and not part("sprite").isVisible()
+        cat_seen = lambda: part("sprite").isVisible() or part("greeting").isVisible()  # the mouse is on it
+        assert part("veto-yes").isVisible() and not cat_seen()
         if os.environ.get("JUGOO_PAGES_SHOTS"):
             window.grabWindow().save(os.environ["JUGOO_PAGES_SHOTS"] + "/gatos-veto.png")
         click(part("veto-no"))
-        assert part("sprite").isVisible() and not sent
+        assert cat_seen() and not sent
         click(part("veto"))
+        before = bubble().property("contentY")
         click(part("veto-yes"))
         assert sent == [("settings.veto_cat", {"name": "blanco"})]
         shown = {i.objectName() for i in _items(window.contentItem()) if i.objectName().startswith("keyboard-cat-choice-")}
         assert shown == {"keyboard-cat-choice-" + cat["value"] for cat in left}
+        limit = bubble().property("contentHeight") - bubble().height()
+        assert before > 0 and bubble().property("contentY") == min(before, limit)  # stays where it was
         assert not [w for w in warnings if "not a wayland window" not in w]
     finally:
         window.hide()
