@@ -64,7 +64,7 @@ from .servicios.escritorio.hyprland import (
     WORKSPACE_CHANGED,
     HyprlandService,
 )
-from .servicios.multimedia.media import MediaService
+from .servicios.multimedia.media import MEDIA_CHANGED, MEDIA_DISPLAY_MODE_CHANGED, MediaService
 from .servicios.red.network import NetworkService
 from .servicios.notificaciones.notifications import NotificationService
 from .servicios.energia.automatico import PerfilAutomatico
@@ -193,12 +193,7 @@ class ShellApplication:
             self,
         )
 
-        self.media_controller = MediaController(
-            self.event_bus,
-            self.media_service,
-            anchors["media"],
-            self,
-        )
+        self.media_controller = MediaController(self.media_service, self)
 
         self.volume_osd_controller = VolumeOsdController(
             self.event_bus,
@@ -290,7 +285,7 @@ class ShellApplication:
         )
         for event in (TASKS_CHANGED, AIDYC_TASKS_CHANGED):
             self.event_bus.subscribe(event, self._on_tasks_panel_data_changed)
-        from .qt.host.popups import QtAskPopup, QtClockPopup, QtMemoryPopup, QtPinnedPopup
+        from .qt.host.popups import QtAskPopup, QtClockPopup, QtMediaPopup, QtMemoryPopup, QtPinnedPopup
         self.qt_center.ask = QtAskPopup(self.qt_center, self.ai_prompt_controller.ask)
         self.qt_center.assistant = self.notifications_controller.assistant
         self.qt_center.memory = self.stats_controller.popup = QtMemoryPopup(self.qt_center)
@@ -299,6 +294,9 @@ class ShellApplication:
         self.qt_center.pinned = QtPinnedPopup(self.qt_center, self.event_bus, self.applications, self.hyprland)
         for event in (APPLICATIONS_CHANGED, WORKSPACE_CHANGED, WINDOW_OPENED, WINDOW_CLOSED, ACTIVE_WINDOW_CHANGED):
             self.event_bus.subscribe(event, self.qt_center.pinned.changed)
+        self.qt_center.media = QtMediaPopup(self.qt_center, self.media_service)
+        for event in (MEDIA_CHANGED, MEDIA_DISPLAY_MODE_CHANGED):
+            self.event_bus.subscribe(event, self.qt_center.media.changed)
         from .qt.host.weather import QtWeatherPanel
         self.qt_center.weather = QtWeatherPanel(
             self.qt_center, self.clima_service,

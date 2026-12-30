@@ -10,6 +10,7 @@ Item {
 
     property url source: ""
     property var crop: ({})
+    property real radius: width / 2      // less: a square with round corners
     property string fallbackIcon: "avatar-default-symbolic"
     property int fallbackSize: Math.round(width * 0.45)
     property color ringColor: Theme.c("border", "#3a3358")
@@ -32,7 +33,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: width / 2
+        radius: root.radius
         color: Theme.surface("surface_alt")
     }
 
@@ -64,7 +65,7 @@ Item {
     Rectangle {
         id: mask
         anchors.fill: parent
-        radius: width / 2
+        radius: root.radius
         visible: false
         layer.enabled: true
         layer.smooth: true
@@ -92,7 +93,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: width / 2
+        radius: root.radius
         color: "transparent"
         border.width: 1
         border.color: root.ringColor

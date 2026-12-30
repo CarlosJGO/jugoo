@@ -3,31 +3,46 @@ import QtQuick.Shapes
 import theme 1.0
 import stage 1.0
 
-// Music: a staff comes out of the player waving, with its notes on it.
+// Music: the clef jumps out of the player and unrolls a waving staff with its
+// notes on it. The window is the paper between its lines: they spread until the
+// first one is its top edge and the last one its bottom.
 Act {
     id: act
-    readonly property real head: Stage.soft(Stage.part(t, 0, 0.6))
-    readonly property real fade: 1 - Stage.part(t, 0.62, 1)
-    readonly property real long: 270
+    readonly property real head: Stage.soft(Stage.part(t, 0, 0.42))
+    readonly property real spread: Stage.wave(Stage.part(t, 0.3, 0.86))
+    readonly property real fade: 1 - Stage.part(t, 0.72, 1)
     // A point of the ribbon: k along it, line from -2 to 2.
     function at(k, line) {
-        return Qt.point(ix - 20 + long * k,
-                        iy + ih / 2 + 14 + 70 * k + 24 * Math.sin(k * 6 - t * 9) * k + line * (4 + 5 * k))
+        var x = Stage.mix(ix - 12, px + pw - 24, k), y = iy + ih / 2 + 8 + Math.min(110, ph * 0.5) * k + 20 * Math.sin(k * 7 - t * 10) * k + line * (3.5 + 5 * k)
+        // The wave dies away as it becomes a sheet.
+        return Qt.point(Stage.mix(x, px - 3 + (pw + 6) * k, spread),
+                        Stage.mix(y, py + ph / 2 + line * (ph / 4 + 2) + 10 * Math.sin(k * 7 - t * 10) * (1 - spread), spread))
+    }
+    function rule(line) {
+        var all = []
+        for (var i = 0; i <= 26; ++i) all.push(at(head * i / 26, line))
+        return all
+    }
+    mask: Component {
+        Item {
+            Shape {
+                x: -act.px; y: -act.py
+                opacity: act.t > 0 ? 1 : 0
+                ShapePath {
+                    strokeWidth: -1; fillColor: "white"
+                    PathPolyline { path: act.t > 0 ? act.rule(-2).concat(act.rule(2).reverse()) : [] }
+                }
+            }
+        }
     }
     Repeater {
         model: 5
         Shape {
             required property int index
-            opacity: act.t > 0 ? 0.8 * act.fade : 0
+            opacity: act.t > 0 ? 0.85 * act.fade : 0
             ShapePath {
                 strokeColor: act.ink; strokeWidth: 1.6; fillColor: "transparent"
-                PathPolyline {
-                    path: {
-                        var all = []
-                        for (var i = 0; i <= 26; ++i) all.push(act.at(act.head * i / 26, index - 2))
-                        return all
-                    }
-                }
+                PathPolyline { path: act.rule(index - 2) }
             }
         }
     }
@@ -39,7 +54,7 @@ Act {
             readonly property real k: 0.2 + index * 0.135
             readonly property real own: Stage.spring(Stage.part(act.head, k, Math.min(1, k + 0.16)))
             readonly property point spot: act.at(k, (index * 2) % 5 - 2)
-            x: spot.x - width / 2; y: spot.y - height * 0.62 - 26 * Stage.part(act.t, 0.55, 1)
+            x: spot.x - width / 2; y: spot.y - height * 0.62
             text: modelData; color: index % 2 ? Theme.c("accent") : Theme.c("text")
             font.pixelSize: 25; font.weight: Font.Bold
             rotation: 14 * Math.sin(act.t * 11 + index); scale: act.head > k ? own : 0; opacity: act.fade
@@ -47,8 +62,8 @@ Act {
     }
     Shape {         // the clef: hardly any font has it
         readonly property point spot: act.at(0.07, 0)
-        x: spot.x - 9; y: spot.y - 22; opacity: act.fade
-        scale: act.head > 0.07 ? Stage.spring(Stage.part(act.head, 0.07, 0.25)) : 0
+        x: spot.x - 9; y: spot.y - 22 - 16 * Math.sin(Math.PI * act.cue); opacity: act.cue > 0 ? act.fade : 0
+        scale: Stage.spring(act.cue)
         rotation: 10 * Math.sin(act.t * 11)
         ShapePath {
             strokeColor: Theme.c("text"); strokeWidth: 2.4; fillColor: "transparent"; capStyle: ShapePath.RoundCap

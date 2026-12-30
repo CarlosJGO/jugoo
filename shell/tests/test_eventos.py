@@ -147,15 +147,17 @@ def test_the_audio_panel_and_the_volume_act_in_the_callback(bus, capsys) -> None
 
 
 def test_media_mode_acts_in_the_callback(bus, capsys) -> None:
-    from shell.controllers.media import MediaController
+    from shell.qt.host.popups import QtMediaPopup
     from shell.servicios.multimedia.media import MEDIA_DISPLAY_MODE_CHANGED
 
-    service, popup = mock.Mock(), mock.Mock()
-    controller = MediaController(bus, service, mock.Mock(), mock.Mock())
-    _emit(bus, capsys, MEDIA_DISPLAY_MODE_CHANGED, "player")  # no popup yet
-    controller._popup = SimpleNamespace(maybe=popup)
+    host = mock.Mock(_show_generation=1)
+    bus.subscribe(MEDIA_DISPLAY_MODE_CHANGED, QtMediaPopup(host, mock.Mock(snapshot=mock.Mock(active=None, players=()))).changed)
+    host.showing.return_value = False  # closed: nobody to tell
     _emit(bus, capsys, MEDIA_DISPLAY_MODE_CHANGED, "player")
-    popup.refresh.assert_called_once_with(service.snapshot)
+    host._server.broadcast.assert_not_called()
+    host.showing.return_value = True
+    _emit(bus, capsys, MEDIA_DISPLAY_MODE_CHANGED, "player")
+    host._server.broadcast.assert_called_once()
 
 
 def test_the_tasks_panel_opens_in_the_callback(bus, capsys) -> None:

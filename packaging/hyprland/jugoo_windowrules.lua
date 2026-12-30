@@ -219,7 +219,7 @@ hl.layer_rule({
 -- The same without blur, and the layer where the bar icons jump.
 hl.layer_rule({
     name = "SHELL-QT-STAGE",
-    match = { namespace = "^shell-qt-(stage|space|panel-(tasks|weather|clock|memory|pinned|ask))$" },
+    match = { namespace = "^shell-qt-(stage|space|panel-(tasks|weather|clock|memory|pinned|ask|media))$" },
     no_anim = true,
 })
 

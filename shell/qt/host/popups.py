@@ -21,7 +21,9 @@ from ...servicios.aplicaciones.applications import (
     APP_PIN_SWAP_REQUESTED,
     APP_PIN_TOGGLE_REQUESTED,
 )
+from ...servicios.multimedia.media import MEDIA_DISPLAY_PLAYER, is_rustica_player, window_mode_players
 from ...servicios.tareas.logic import calendar_day_mark, format_day_label, parse_iso_date
+from ...widgets.multimedia.media_format import media_status_label
 from ..bridge.protocol import Message
 from .panel_geometry import place_control_panel
 
@@ -273,3 +275,95 @@ class QtAskPopup(QtPopup):
         if not error:
             self.host.hide()
         return error
+
+
+_MPRIS = "org.mpris.MediaPlayer2."
+_SOURCE_KINDS = (("Música", ("rustica", "spotify", "rhythmbox")),
+                 ("Navegador", ("firefox", "chromium", "chrome", "brave", "librewolf")),
+                 ("Vídeo", ("vlc", "mpv", "totem", "celluloid")))
+
+
+def _source_kind(player) -> str:
+    names = f"{player.bus_name} {player.identity}".casefold()
+    return next((kind for kind, known in _SOURCE_KINDS if any(name in names for name in known)), "Fuente")
+
+
+class QtMediaPopup(QtPopup):
+    """Rustica's player, or what sounds in the other applications."""
+
+    view = "media"
+    width = config.MEDIA_POPUP_WIDTH
+    height = config.MEDIA_POPUP_MAX_HEIGHT
+    offset = config.MEDIA_POPUP_OFFSET
+
+    def __init__(self, host, service) -> None:
+        super().__init__(host)
+        self.service = service
+
+    def state(self) -> dict[str, Any]:
+        service, player = self.service, self.service.snapshot.active
+        rustica = service.display_mode == MEDIA_DISPLAY_PLAYER
+        if rustica and player is not None and not is_rustica_player(player):
+            player = None
+        return {"mode": service.display_mode, "busy": service.transport_busy and player is not None,
+                "artwork_size": config.MEDIA_ARTWORK_SIZE,
+                "track": self._idle(rustica) if player is None else self._track(player),
+                "sources": [] if rustica else self._sources()}
+
+    @staticmethod
+    def _idle(rustica: bool) -> dict[str, Any]:
+        if rustica:     # play opens it
+            return {"title": "Rustica", "artist": "No está en ejecución", "album": "Pulsa play para abrirlo", "can_toggle": True}
+        return {"title": "Ninguna fuente activa", "detail": "Elige Automático o una app cuando haya sonido",
+                "kind": "Fuente", "status": "Sin audio"}
+
+    @staticmethod
+    def _track(player) -> dict[str, Any]:
+        artist, album = player.artist.strip(), player.album.strip()
+        return {"title": (player.title or player.identity or "Sin título").strip(), "artist": artist, "album": album,
+                "detail": " · ".join(part for part in (artist, album) if part) or player.identity,
+                "kind": _source_kind(player), "status": media_status_label(player.status), "playing": player.is_playing,
+                "artwork": player.artwork_path, "position": player.position_usec, "duration": player.duration_usec,
+                "can_seek": player.can_seek, "can_toggle": player.can_play or player.can_pause,
+                "previous": player.can_go_previous, "next": player.can_go_next,
+                "can_control": player.can_control, "loop": player.loop_status, "volume": player.volume}
+
+    def _sources(self) -> list[dict[str, Any]]:
+        players = window_mode_players(self.service.snapshot.players)
+        if not players:
+            return []
+        manual = self.service.manual_player
+        chosen = manual if any(player.bus_name == manual for player in players) else ""
+        return [{"id": "", "name": "Automático", "detail": "Navegador / vídeo (sin Rustica)", "chosen": not chosen}] + [
+            {"id": player.bus_name, "name": player.identity or player.bus_name.removeprefix(_MPRIS),
+             "detail": " · ".join(part for part in (player.artist, player.title) if part) or media_status_label(player.status),
+             "chosen": player.bus_name == chosen, "playing": player.is_playing} for player in players]
+
+    def on_mode(self, payload) -> None:
+        self.service.set_display_mode(payload.get("id", ""))
+
+    def on_source(self, payload) -> None:
+        if payload.get("id"):
+            self.service.set_active_player(payload["id"])
+        else:
+            self.service.set_auto_player_selection()
+
+    def on_play(self, _payload) -> None:
+        self.service.play_pause()
+
+    def on_previous(self, _payload) -> None:
+        self.service.previous_track()
+
+    def on_next(self, _payload) -> None:
+        self.service.next_track()
+
+    def on_loop(self, _payload) -> None:
+        self.service.cycle_loop()
+
+    def on_volume(self, payload) -> None:
+        self.service.set_volume(payload.get("value", 0))
+
+    def on_seek(self, payload) -> None:
+        player = self.service.snapshot.active
+        if player is not None and player.can_seek and player.duration_usec > 0:
+            self.service.seek_to(int(player.duration_usec * payload.get("value", 0)))

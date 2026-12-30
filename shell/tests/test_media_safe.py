@@ -26,15 +26,13 @@ from shell.servicios.multimedia.media import (
     select_active_player_bus_name,
 )
 from shell.servicios.multimedia.media_artwork import MediaArtworkCache
-from shell.config import MEDIA_ARTWORK_SIZE, MEDIA_POPUP_MAX_HEIGHT, MEDIA_POPUP_WIDTH, MEDIA_TRACK_CHANGE_REFRESH_MS
+from shell.config import MEDIA_TRACK_CHANGE_REFRESH_MS
 from shell.widgets.multimedia.media_format import (
     compact_bar_primary,
     compact_bar_secondary,
-    format_media_time_usec,
     media_status_glyph,
     media_status_label,
 )
-from shell.widgets.multimedia.media_popup_layout import media_popup_dimensions
 
 
 def _window_media_service() -> MediaService:
@@ -389,47 +387,6 @@ def test_seek_to_calls_mpris_seek() -> None:
     proxy.call_sync.assert_called_once()
 
 
-def test_media_controller_refreshes_visible_popup_on_media_changed() -> None:
-    from shell.controllers.media import MediaController
-
-    class FakePopup:
-        def __init__(self) -> None:
-            self._visible = True
-            self.refresh_calls: list[MediaSnapshot] = []
-
-        def get_visible(self) -> bool:
-            return self._visible
-
-        def refresh(self, snapshot: MediaSnapshot) -> None:
-            self.refresh_calls.append(snapshot)
-
-    class FakeHandle:
-        def __init__(self, popup: FakePopup) -> None:
-            self._popup = popup
-
-        @property
-        def maybe(self) -> FakePopup:
-            return self._popup
-
-    service = _window_media_service()
-    popup = FakePopup()
-    controller = MediaController(
-        EventBus(),
-        service,
-        object(),
-        mock.Mock(),
-    )
-    controller._popup = FakeHandle(popup)
-    snapshot = compose_media_snapshot(
-        (_player(bus_name="org.mpris.MediaPlayer2.firefox", identity="Firefox", status="playing"),),
-        manual=None,
-        previous=None,
-        activity_rank={},
-    )
-    controller._handle_media_changed(snapshot)
-    assert popup.refresh_calls == [snapshot]
-
-
 def test_set_active_player_updates_preferred_bus_name() -> None:
     service = _window_media_service()
     bus_name = "org.mpris.MediaPlayer2.firefox.instance_1"
@@ -632,48 +589,20 @@ def test_manual_player_removed_returns_to_auto_without_rustica() -> None:
     assert seen[-1].active is None
 
 
-class _FakeMediaPopup:
-    def __init__(self) -> None:
-        self.refresh_calls: list[MediaSnapshot] = []
-        self.closed = False
+def _visible_popup(service: MediaService) -> list[dict]:
+    """What the open window is told, in order."""
+    from shell.qt.host.popups import QtMediaPopup
 
-    def get_visible(self) -> bool:
-        return True
-
-    def refresh(self, snapshot: MediaSnapshot) -> None:
-        self.refresh_calls.append(snapshot)
-
-    def close_popup(self) -> None:
-        self.closed = True
-
-
-class _FakePopupHandle:
-    def __init__(self, popup: _FakeMediaPopup) -> None:
-        self._popup = popup
-
-    @property
-    def maybe(self) -> _FakeMediaPopup:
-        return self._popup
-
-
-def _controller_with_popup(service: MediaService) -> tuple[object, _FakeMediaPopup]:
-    from shell.controllers.media import MediaController
-
-    popup = _FakeMediaPopup()
-    controller = MediaController(
-        service._event_bus,
-        service,
-        object(),
-        mock.Mock(),
-    )
-    controller._popup = _FakePopupHandle(popup)
-    service._event_bus.subscribe("media_changed", controller._handle_media_changed)
-    return controller, popup
+    told: list[dict] = []
+    host = mock.Mock(_show_generation=1, showing=lambda view: view == "media")
+    host._server.broadcast = lambda message: told.append(message.payload["track"])
+    service._event_bus.subscribe("media_changed", QtMediaPopup(host, service).changed)
+    return told
 
 
 def test_metadata_change_updates_visible_popup() -> None:
     service, _seen, states = _dual_player_harness("playing", "paused", youtube_title="Old Title")
-    _controller, popup = _controller_with_popup(service)
+    told = _visible_popup(service)
     read = _read_from(states)
     with mock.patch.object(service, "_resolve_artwork"), mock.patch.object(
         service,
@@ -689,18 +618,13 @@ def test_metadata_change_updates_visible_popup() -> None:
         )
         service._handle_property_changes(YOUTUBE, {"Metadata"})
 
-    assert popup.closed is False
-    assert popup.refresh_calls
-    active = popup.refresh_calls[-1].active
-    assert active is not None
-    assert active.title == "New Title"
-    assert active.artist == "New Artist"
-    assert active.album == "New Album"
+    assert told[-1]["title"] == "New Title"
+    assert told[-1]["detail"] == "New Artist · New Album"
 
 
 def test_track_change_updates_visible_popup_without_recreating() -> None:
     service, _seen, states = _dual_player_harness("playing", "paused", youtube_title="Track 1")
-    _controller, popup = _controller_with_popup(service)
+    told = _visible_popup(service)
     read = _read_from(states)
     with mock.patch.object(service, "_resolve_artwork"), mock.patch.object(
         service,
@@ -711,15 +635,13 @@ def test_track_change_updates_visible_popup_without_recreating() -> None:
         states[YOUTUBE] = replace(states[YOUTUBE], title="Track 2", duration_usec=240_000_000)
         service._handle_property_changes(YOUTUBE, {"Metadata"})
 
-    assert popup.closed is False
-    assert popup.refresh_calls[-1].active is not None
-    assert popup.refresh_calls[-1].active.title == "Track 2"
-    assert popup.refresh_calls[-1].active.duration_usec == 240_000_000
+    assert told[-1]["title"] == "Track 2"
+    assert told[-1]["duration"] == 240_000_000
 
 
 def test_auto_player_change_follows_music_priority_to_rustica() -> None:
     service, _seen, states = _dual_player_harness("playing", "paused")
-    _controller, popup = _controller_with_popup(service)
+    told = _visible_popup(service)
     read = _read_from(states)
     with mock.patch.object(service, "_resolve_artwork"), mock.patch.object(
         service,
@@ -730,11 +652,8 @@ def test_auto_player_change_follows_music_priority_to_rustica() -> None:
         states[RUSTICA] = replace(states[RUSTICA], status="playing", title="Now Playing")
         service._handle_property_changes(RUSTICA, {"PlaybackStatus"})
 
-    assert popup.closed is False
     assert service.display_mode == MEDIA_DISPLAY_PLAYER
-    assert popup.refresh_calls[-1].active_player == RUSTICA
-    assert popup.refresh_calls[-1].active is not None
-    assert popup.refresh_calls[-1].active.identity == "Rustica"
+    assert told[-1]["title"] == "Now Playing"
 
 
 def test_active_window_follows_music_priority_when_rustica_plays() -> None:
@@ -949,26 +868,6 @@ def test_previous_track_keeps_manual_player_selection() -> None:
 
 
 def test_next_track_emits_media_changed_for_visible_popup() -> None:
-    from shell.controllers.media import MediaController
-
-    class FakePopup:
-        def __init__(self) -> None:
-            self.refresh_calls: list[MediaSnapshot] = []
-
-        def get_visible(self) -> bool:
-            return True
-
-        def refresh(self, snapshot: MediaSnapshot) -> None:
-            self.refresh_calls.append(snapshot)
-
-    class FakeHandle:
-        def __init__(self, popup: FakePopup) -> None:
-            self._popup = popup
-
-        @property
-        def maybe(self) -> FakePopup:
-            return self._popup
-
     service = _window_media_service()
     service._bus = mock.Mock()
     bus_name = "org.mpris.MediaPlayer2.firefox.instance_1"
@@ -982,19 +881,7 @@ def test_next_track_emits_media_changed_for_visible_popup() -> None:
         activity_rank={},
     )
 
-    popup = FakePopup()
-    controller = MediaController(
-        EventBus(),
-        service,
-        object(),
-        mock.Mock(),
-    )
-    controller._popup = FakeHandle(popup)
-    service._event_bus.subscribe(
-        "media_changed",
-        lambda snapshot: controller._handle_media_changed(snapshot),
-    )
-
+    told = _visible_popup(service)
     idle, timeout = _run_transport_timers()
     with idle, timeout, mock.patch.object(service, "_resolve_artwork"), mock.patch.object(
         service,
@@ -1003,9 +890,7 @@ def test_next_track_emits_media_changed_for_visible_popup() -> None:
     ):
         service.next_track()
 
-    assert popup.refresh_calls
-    assert popup.refresh_calls[-1].active is not None
-    assert popup.refresh_calls[-1].active.title == "After"
+    assert told[-1]["title"] == "After"
 
 
 def test_play_pause_calls_mpris_method() -> None:
@@ -1035,13 +920,6 @@ def test_play_pause_calls_mpris_method() -> None:
     proxy.call.assert_called_once()
     assert proxy.call.call_args.args[0] == "PlayPause"
     proxy.call_sync.assert_not_called()
-
-
-def test_media_popup_dimensions_are_standardized() -> None:
-    width, max_height, artwork_size = media_popup_dimensions()
-    assert width == MEDIA_POPUP_WIDTH == 320
-    assert max_height == MEDIA_POPUP_MAX_HEIGHT == 520
-    assert artwork_size == MEDIA_ARTWORK_SIZE == 200
 
 
 def test_display_mode_defaults_to_window_and_toggles() -> None:
@@ -1150,12 +1028,6 @@ def test_player_mode_locks_to_rustica() -> None:
         display_mode=MEDIA_DISPLAY_WINDOW,
     )
     assert ignored.active_player == "org.mpris.MediaPlayer2.firefox.instance_1"
-
-
-def test_format_media_time_usec() -> None:
-    assert format_media_time_usec(0) == "0:00"
-    assert format_media_time_usec(65_000_000) == "1:05"
-    assert format_media_time_usec(3_661_000_000) == "1:01:01"
 
 
 def test_media_status_helpers() -> None:
@@ -1412,14 +1284,11 @@ if __name__ == "__main__":
     test_next_track_keeps_manual_player_selection()
     test_previous_track_keeps_manual_player_selection()
     test_next_track_emits_media_changed_for_visible_popup()
-    test_media_controller_refreshes_visible_popup_on_media_changed()
     test_set_active_player_updates_preferred_bus_name()
     test_play_pause_calls_mpris_method()
-    test_media_popup_dimensions_are_standardized()
     test_display_mode_defaults_to_window_and_toggles()
     test_display_mode_follows_rustica_play_pause()
     test_player_mode_locks_to_rustica()
-    test_format_media_time_usec()
     test_media_status_helpers()
     test_compact_bar_labels()
     test_artwork_cache_uses_existing_file_without_download()

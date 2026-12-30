@@ -5,15 +5,6 @@ from __future__ import annotations
 from ...models import ActiveWindow, MediaPlayerSnapshot
 
 
-def format_media_time_usec(usec: int) -> str:
-    total_sec = max(0, int(usec) // 1_000_000)
-    minutes, seconds = divmod(total_sec, 60)
-    hours, minutes = divmod(minutes, 60)
-    if hours:
-        return f"{hours}:{minutes:02d}:{seconds:02d}"
-    return f"{minutes}:{seconds:02d}"
-
-
 def media_status_glyph(status: str) -> str:
     return {
         "playing": "▶",

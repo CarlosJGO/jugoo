@@ -46,8 +46,7 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
 | Cronómetro | `Hand`: una aguja da la vuelta y la va dejando ver |
 | Calendario | `Leaves`: los días pasados se arrancan de la fecha y la hoja del mes cae de sus anillas; al cerrar, se pasa la página |
 | Memoria | `Bits`: los bits caen y se apilan en columnas hasta ser la ventana |
-| Centro de control (GTK) | `Tiles`: solo lo que hace su icono; la ventana la abre Hyprland |
-| Multimedia (GTK) | `Staff`: un pentagrama con sus notas sale del reproductor |
+| Multimedia | `Staff`: la clave salta del reproductor y desenrolla un pentagrama con sus notas; sus líneas se separan y lo que hay entre ellas es la ventana |
 | Búsqueda | `Lens`: una lupa busca por la pantalla y su cristal se abre hasta ser la ventana |
 | Portapapeles | `Paste`: el puntero arrastra una selección y Ctrl+V la pega ahí; al cerrar, Ctrl+X |
 | Emojis | `Pop`: una carita se infla y estalla en emojis; al cerrar se los traga |
@@ -110,13 +109,13 @@ El gato llega saludando. Al empezar, la barra avisa (`entrance`) y él espera, s
 
 ## Popups pequeños de la barra (Qt)
 
-Calendario, memoria, apps ancladas y la pregunta a la IA comparten un canal (`popup.changed`, `popup.action`): solo hay uno abierto a la vez. Para añadir otro: su clase en [`host/popups.py`](../../shell/qt/host/popups.py) (qué enseña y qué hacen sus botones), su ventana sobre [`BarPopup.qml`](../../shell/qt/qml/components/BarPopup.qml), su nombre en `POPUP_VIEWS`, su carga en `runtime/app.py`, su acto en `Stage.qml` y su sitio en la regla `SHELL-QT-STAGE` de Hyprland.
+Calendario, memoria, apps ancladas, multimedia y la pregunta a la IA comparten un canal (`popup.changed`, `popup.action`): solo hay uno abierto a la vez. Para añadir otro: su clase en [`host/popups.py`](../../shell/qt/host/popups.py) (qué enseña y qué hacen sus botones), su ventana sobre [`BarPopup.qml`](../../shell/qt/qml/components/BarPopup.qml), su nombre en `POPUP_VIEWS`, su carga en `runtime/app.py`, su acto en `Stage.qml` y su sitio en la regla `SHELL-QT-STAGE` de Hyprland.
 
 ## Dónde localizar cada popup
 
 | Popup | Widget | Controller o dueño |
 | --- | --- | --- |
-| Multimedia | [`shell/widgets/multimedia/media_popup.py`](../../shell/widgets/multimedia/media_popup.py) | `media.py` |
+| Multimedia | [`MediaWindow.qml`](../../shell/qt/qml/MediaWindow.qml) y `QtMediaPopup` | `media.py` |
 
 El popup multimedia es un reproductor vertical (portada, transporte, loop, volumen).
 
