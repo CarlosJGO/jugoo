@@ -9,6 +9,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 
 from ..eventbus import EventBus
+from ..qt.bridge.protocol import PANEL_VIEWS
 from ..popup_handle import PopupHandle, PopupOutsideDismiss
 from ..servicios.bluetooth.bluetooth import BLUETOOTH_CHANGED, BluetoothService
 from ..servicios.red.network import NETWORK_CHANGED, NetworkService
@@ -47,7 +48,7 @@ class ControlCenterController:
 
     def close_popup(self) -> None:
         qt = getattr(self._shell_window, "qt_center", None)
-        if qt is not None and qt.current_view in {"network", "bluetooth", "power", "tasks"}:
+        if qt is not None and qt.current_view in PANEL_VIEWS:
             qt.hide()
         self._outside_click.uninstall()
         for handle in (self._full_center,):
@@ -71,6 +72,9 @@ class ControlCenterController:
     def toggle_weather_panel(self, anchor: dict | None) -> None:
         """The weather button lives only in the Qt bar: it sends its own rect."""
         self._toggle_qt_panel("weather", anchor)
+
+    def toggle_bar_popup(self, view: str) -> None:
+        self._toggle_qt_panel(view)
 
     def _toggle_qt_panel(self, view: str, anchor: dict | None = None) -> None:
         shell = self._shell_window

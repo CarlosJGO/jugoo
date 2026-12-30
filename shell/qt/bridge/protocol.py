@@ -11,6 +11,10 @@ from typing import Any, Mapping
 
 PROTOCOL_VERSION = 1
 
+# Windows under a block of the bar. The popups share one channel (host/popups.py).
+POPUP_VIEWS = frozenset({"clock", "memory"})
+PANEL_VIEWS = POPUP_VIEWS | {"network", "bluetooth", "power", "tasks", "weather"}
+
 # Client → server (or bidirectional control).
 KNOWN_OPS = frozenset(
     {
@@ -87,6 +91,8 @@ KNOWN_OPS = frozenset(
         "weather.snapshot",
         "weather.action",
         "weather.changed",
+        "popup.changed",
+        "popup.action",
         "crono.toggle",
         "crono.finished",
         "crono.watch",
@@ -135,7 +141,7 @@ KNOWN_OPS = frozenset(
 )
 
 _TASK_ACTIONS = frozenset({"view", "toggle", "delete", "snooze", "save", "sync", "login", "logout"})
-_SHOW_VIEWS = frozenset({"search", "settings", "clipboard", "emoji", "notifications", "network", "bluetooth", "power", "tasks", "steam", "notes", "weather"})
+_SHOW_VIEWS = PANEL_VIEWS | {"search", "settings", "clipboard", "emoji", "notifications", "steam", "notes"}
 
 
 class BridgeError(ValueError):
@@ -244,7 +250,7 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("invalid Steam alternative")
         return
     if op == "panel.resize":
-        if payload.get("view") not in {"network", "bluetooth", "power", "tasks", "weather"}:
+        if payload.get("view") not in PANEL_VIEWS:
             raise BridgeError("invalid panel resize view")
         if type(payload.get("session")) is not int or type(payload.get("height")) is not int or not 100 <= payload["height"] <= 2000:
             raise BridgeError("invalid panel resize geometry")
@@ -296,6 +302,13 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
             raise BridgeError("invalid bluetooth PIN")
         if "passkey" in payload and (type(payload["passkey"]) is not int or not 0 <= payload["passkey"] <= 999999):
             raise BridgeError("invalid bluetooth passkey")
+        return
+    if op == "popup.action":
+        if type(payload.get("session")) is not int or payload.get("view") not in POPUP_VIEWS:
+            raise BridgeError("invalid popup action")
+        for key, limit in (("kind", 32), ("id", 200), ("date", 10)):
+            if key in payload and (not isinstance(payload[key], str) or len(payload[key]) > limit):
+                raise BridgeError(f"invalid popup {key}")
         return
     if op == "weather.action":
         if type(payload.get("session")) is not int or payload.get("kind") not in {"settings"}:

@@ -28,6 +28,7 @@ from ...identity import (
     TITLE_QT_CRONO,
 )
 from .. import qml_dir
+from ..bridge.protocol import POPUP_VIEWS
 from ..host.process import clear_pid, write_pid
 from .api import CenterApi
 
@@ -97,6 +98,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         qml_root / "PowerWindow.qml",
         qml_root / "TasksWindow.qml",
         qml_root / "WeatherWindow.qml",
+        qml_root / "ClockWindow.qml",
+        qml_root / "MemoryWindow.qml",
         qml_root / "SteamWindow.qml",
         qml_root / "NotesWindow.qml",
         qml_root / "FloatingNotes.qml",
@@ -119,6 +122,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     engine.load(QUrl.fromLocalFile(str(qml_root / "PowerWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "TasksWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "WeatherWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "ClockWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "MemoryWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "SteamWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "NotesWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "FloatingNotes.qml")))
@@ -137,7 +142,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (26 if radial_available else 17):
+    if len(roots) < (28 if radial_available else 19):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,
@@ -169,6 +174,8 @@ def run_qt_center(argv: list[str] | None = None) -> int:
             obj.setTitle(TITLE_QT_TASKS)
         elif name == "jugoo-qt-weather":
             obj.setTitle(TITLE_QT_WEATHER)
+        elif name.removeprefix("jugoo-qt-") in POPUP_VIEWS:
+            pass  # titled by their own QML
         elif name == "jugoo-qt-crono":
             obj.setTitle(TITLE_QT_CRONO)
         elif name == "jugoo-qt-bluetooth":

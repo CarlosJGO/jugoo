@@ -172,10 +172,9 @@ class ShellApplication:
             anchors["sound"],
             self,
         )
-        self.stats_controller = StatsController(self.system_stats, anchors["memory"], self)
+        self.stats_controller = StatsController(self.system_stats, self)
         self.tasks_controller = TasksController(self.event_bus, self)
-        self.calendar_controller = CalendarController(
-            self.event_bus, self.tasks_service, anchors["clock"], self)
+        self.calendar_controller = CalendarController(self)
         self.pinned_apps_controller = PinnedAppsController(
             self.event_bus, self.applications, self.hyprland, anchors["radial"], self)
         self.power_controller = PowerController(self.power_service, self)
@@ -291,6 +290,10 @@ class ShellApplication:
         )
         for event in (TASKS_CHANGED, AIDYC_TASKS_CHANGED):
             self.event_bus.subscribe(event, self._on_tasks_panel_data_changed)
+        from .qt.host.popups import QtClockPopup, QtMemoryPopup
+        self.qt_center.memory = self.stats_controller.popup = QtMemoryPopup(self.qt_center)
+        self.qt_center.clock = QtClockPopup(self.qt_center, self.tasks_service)
+        self.event_bus.subscribe(TASKS_CHANGED, self.qt_center.clock.changed)
         from .qt.host.weather import QtWeatherPanel
         self.qt_center.weather = QtWeatherPanel(
             self.qt_center, self.clima_service,

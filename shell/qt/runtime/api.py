@@ -8,12 +8,12 @@ from typing import Any
 
 from PyQt6.QtCore import QObject, QTimer, QMargins, pyqtProperty, pyqtSignal, pyqtSlot
 
-from ..bridge.protocol import Message
+from ..bridge.protocol import PANEL_VIEWS, POPUP_VIEWS, Message
 from ..host.process import write_pid
 from .client import BridgeClient
 
 _CENTER_VIEWS = frozenset({"search", "settings"})
-_ALL_VIEWS = frozenset({"search", "settings", "clipboard", "emoji", "notifications", "network", "bluetooth", "power", "tasks", "steam", "notes", "weather"})
+_ALL_VIEWS = _CENTER_VIEWS | PANEL_VIEWS | {"clipboard", "emoji", "notifications", "steam", "notes"}
 
 
 class CenterApi(QObject):
@@ -56,6 +56,8 @@ class CenterApi(QObject):
     networkAnchorJsonChanged = pyqtSignal()
     weatherJsonChanged = pyqtSignal()
     weatherAnchorJsonChanged = pyqtSignal()
+    popupJsonChanged = pyqtSignal()
+    popupAnchorJsonChanged = pyqtSignal()
     # Answer of weatherSearch(), from its thread: {"query", "results", "error"}.
     weatherSearchDone = pyqtSignal(str)
     # Right click on the clock: open or close the timer/stopwatch window.
@@ -129,6 +131,8 @@ class CenterApi(QObject):
         self._network_anchor_json = "{}"
         self._weather_json = "{}"
         self._weather_anchor_json = "{}"
+        self._popup_json = "{}"
+        self._popup_anchor_json = "{}"
         self._radial_json = '{"visible":false}'
         self._revolver = None  # its sounds, made the first time it opens
         self._notification_popup_height = 540
@@ -386,9 +390,9 @@ class CenterApi(QObject):
 
     @pyqtSlot(str, int)
     def panelResize(self, view, height):
-        if not self._visible or self._view != view or view not in {"network", "bluetooth", "power", "tasks", "weather"}:
+        if not self._visible or self._view != view or view not in PANEL_VIEWS:
             return
-        state = json.loads(getattr(self, "_" + view + "_json"))
+        state = json.loads(self._popup_json if view in POPUP_VIEWS else getattr(self, "_" + view + "_json"))
         payload = dict(view=view, height=height, session=state.get("session", -1))
         if not self._connected:
             self._safe_request("panel.resize", payload)
@@ -588,6 +592,25 @@ class CenterApi(QObject):
         data["kind"] = kind
         data["session"] = json.loads(self._bluetooth_json).get("session", -1)
         reply = self._safe_request("bluetooth.action", data)
+        return "" if reply and reply.get("ok") else (reply or {}).get("error", "Sin conexión con Jugoo")
+
+    # Of whichever popup of the bar is open: both say their ``view``.
+    @pyqtProperty(str, notify=popupJsonChanged)
+    def popupJson(self):
+        return self._popup_json
+
+    @pyqtProperty(str, notify=popupAnchorJsonChanged)
+    def popupAnchorJson(self):
+        return self._popup_anchor_json
+
+    def _apply_popup(self, payload):
+        self._popup_json = json.dumps(payload, ensure_ascii=False)
+        self.popupJsonChanged.emit()
+
+    @pyqtSlot(str, str, "QVariantMap", result=str)
+    def popupAction(self, view, kind, data):
+        session = json.loads(self._popup_json).get("session", -1)
+        reply = self._safe_request("popup.action", dict(data, view=view, kind=kind, session=session))
         return "" if reply and reply.get("ok") else (reply or {}).get("error", "Sin conexión con Jugoo")
 
     @pyqtProperty(str, notify=weatherJsonChanged)
@@ -1487,6 +1510,9 @@ class CenterApi(QObject):
             if view == "weather":
                 self._weather_anchor_json = json.dumps(anchor or {})
                 self.weatherAnchorJsonChanged.emit()
+            if view in POPUP_VIEWS:
+                self._popup_anchor_json = json.dumps(dict(anchor or {}, view=view))
+                self.popupAnchorJsonChanged.emit()
             if view == "notifications":
                 if isinstance(anchor, dict):
                     self._notifications_anchor_json = json.dumps(anchor, ensure_ascii=False)
@@ -1627,6 +1653,9 @@ class CenterApi(QObject):
         if op == "weather.changed":
             self._apply_weather(payload)
             return
+        if op == "popup.changed":
+            self._apply_popup(payload)
+            return
         if op == "notifications.changed":
             self._apply_notifications_payload(payload)
             return
@@ -1675,6 +1704,7 @@ class CenterApi(QObject):
         self._apply_power(hello.get("power") or {})
         self._apply_tasks(hello.get("tasks") or {})
         self._apply_weather(hello.get("weather") or {})
+        self._apply_popup(hello.get("popup") or {})
         pending = hello.get("pending_show")
         if isinstance(pending, dict):
             self._handle_push(Message(op="show", payload=pending))
@@ -1845,8 +1875,8 @@ class CenterApi(QObject):
             is_notifications = name == "jugoo-qt-notifications" or (
                 title.startswith(TITLE_QT_NOTIFICATIONS) and not is_deck
             )
-            if name in {"jugoo-qt-network", "jugoo-qt-bluetooth", "jugoo-qt-power", "jugoo-qt-tasks", "jugoo-qt-weather"}:
-                panel_view = name.removeprefix("jugoo-qt-")
+            panel_view = name.removeprefix("jugoo-qt-")
+            if panel_view in PANEL_VIEWS:
                 show_panel = visible and self._view == panel_view
                 if show_panel or self._view != panel_view or not self._animate_close:
                     window.setVisible(show_panel)

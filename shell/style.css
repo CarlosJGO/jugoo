@@ -1494,13 +1494,11 @@ label.tasks-badge {
     padding: 0 3px;
 }
 
-window#shell-tasks,
-window#shell-clock-calendar {
+window#shell-tasks {
     background-color: transparent;
 }
 
-box.tasks-popup-content,
-box.clock-calendar-content {
+box.tasks-popup-content {
     background-color: @shell_surface_bg_panel;
     border: 1px solid @shell_border_strong;
     /* Square — Hyprland owns window rounding. */
@@ -1510,11 +1508,6 @@ box.clock-calendar-content {
 
 box.tasks-popup-content {
     min-width: 380px;
-}
-
-box.clock-calendar-content {
-    padding: 8px 10px;
-    min-width: 248px;
 }
 
 box.tasks-popup-header {
@@ -1559,15 +1552,13 @@ button.tasks-popup-date-chip:hover {
     color: @shell_text_primary;
 }
 
-label.tasks-popup-title,
-label.clock-calendar-tasks-title {
+label.tasks-popup-title {
     color: @shell_text_primary;
     font-size: 13px;
     font-weight: 700;
 }
 
 button.tasks-popup-add,
-button.clock-calendar-open-tasks,
 button.task-composer-chip,
 button.task-composer-cancel {
     background: transparent;
@@ -1579,7 +1570,6 @@ button.task-composer-cancel {
 }
 
 button.tasks-popup-add:hover,
-button.clock-calendar-open-tasks:hover,
 button.task-composer-chip:hover,
 button.task-composer-cancel:hover {
     background-color: @shell_hover_bg_soft;
@@ -1610,8 +1600,7 @@ label.tasks-popup-section {
 }
 
 label.tasks-popup-empty,
-label.tasks-popup-section-empty,
-label.clock-calendar-empty {
+label.tasks-popup-section-empty {
     color: @shell_text_secondary;
     font-size: 12px;
 }
@@ -1652,181 +1641,12 @@ radiobutton.task-composer-repeat {
     padding: 0 4px;
 }
 
-box.task-row {
-    padding: 6px 8px;
-    border-radius: 10px;
-    background-color: @shell_hover_bg_faint;
-}
-
-box.task-row-overdue {
-    border: 1px solid alpha(@shell_danger, 0.45);
-}
-
-box.task-row-missed {
-    opacity: 0.72;
-}
-
-box.task-row-completed label.task-row-title {
-    color: @shell_text_muted;
-    text-decoration: line-through;
-}
-
-label.task-row-title {
-    color: @shell_text_primary;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-label.task-row-meta {
-    color: @shell_text_secondary;
-    font-size: 10px;
-}
-
-box.task-row-chips {
-    margin-top: 2px;
-}
-
-label.task-row-chip {
-    background-color: alpha(@shell_accent, 0.14);
-    border-radius: 6px;
-    color: @shell_text_secondary;
-    font-size: 9px;
-    padding: 1px 6px;
-}
-
-label.task-row-chip-priority {
-    background-color: alpha(@shell_warning, 0.18);
-}
-
 combobox.task-composer-combo {
     font-size: 11px;
 }
 
 box.settings-task-taxonomy-row {
     margin: 0;
-}
-
-image.task-row-chevron {
-    color: @shell_text_muted;
-}
-
-button.task-row-chevron-button {
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    min-width: 20px;
-    min-height: 20px;
-    padding: 2px;
-}
-
-button.task-row-chevron-button:hover {
-    background-color: @shell_hover_bg;
-}
-
-label.task-row-notes {
-    color: @shell_text_secondary;
-    font-size: 11px;
-    padding: 0 8px 2px 28px;
-}
-
-button.task-row-delete {
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    min-width: 20px;
-    min-height: 20px;
-    padding: 2px;
-}
-
-button.task-row-delete:hover {
-    background-color: @shell_hover_bg;
-}
-
-box.clock-calendar-grid {
-    padding: 2px 0;
-}
-
-box.clock-calendar-nav {
-    padding: 0 2px;
-}
-
-label.clock-calendar-heading {
-    color: @shell_text_primary;
-    font-size: 12px;
-    font-weight: 700;
-}
-
-button.clock-calendar-nav-btn {
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    color: @shell_text_secondary;
-    font-size: 16px;
-    min-width: 24px;
-    min-height: 24px;
-    padding: 0;
-}
-
-button.clock-calendar-nav-btn:hover {
-    background-color: @shell_hover_bg_soft;
-    color: @shell_text_primary;
-}
-
-label.clock-calendar-weekday {
-    color: @shell_text_muted;
-    font-size: 10px;
-    font-weight: 600;
-}
-
-button.clock-calendar-day {
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    min-width: 30px;
-    min-height: 32px;
-    padding: 0;
-}
-
-button.clock-calendar-day:hover {
-    background-color: @shell_hover_bg_faint;
-}
-
-button.clock-calendar-day.selected {
-    background-color: @shell_accent_soft;
-}
-
-button.clock-calendar-day.other-month label.clock-calendar-day-num {
-    color: @shell_text_muted;
-    opacity: 0.45;
-}
-
-label.clock-calendar-day-num {
-    color: @shell_text_primary;
-    font-size: 11px;
-    font-weight: 600;
-}
-
-label.clock-calendar-dot {
-    color: transparent;
-    font-size: 7px;
-    min-height: 7px;
-    margin-top: -1px;
-}
-
-button.clock-calendar-day.has-tasks label.clock-calendar-dot {
-    color: @shell_accent;
-}
-
-button.clock-calendar-day.has-overdue label.clock-calendar-dot {
-    color: @shell_danger;
-}
-
-box.clock-calendar-tasks-header {
-    padding-top: 2px;
-}
-
-box.clock-calendar-tasks {
-    min-width: 228px;
 }
 
 
@@ -1889,36 +1709,6 @@ label.stats-memory-value {
     color: @shell_text_primary;
     font-size: 11px;
     font-weight: 600;
-}
-
-window#shell-memory-popup {
-    background-color: transparent;
-}
-
-box.memory-popup-content {
-    background-color: @shell_surface_bg_elevated;
-    border: 1px solid @shell_border_medium;
-    /* Square — Hyprland owns window rounding. */
-    border-radius: 0;
-    padding: 10px 12px;
-    min-width: 190px;
-}
-
-label.memory-popup-title {
-    color: @shell_text_primary;
-    margin-bottom: 4px;
-}
-
-box.memory-popup-row {
-    min-height: 18px;
-}
-
-box.memory-popup-row label.shell-text-muted {
-    color: @shell_text_secondary;
-}
-
-box.memory-popup-row label.shell-text-body {
-    color: @shell_text_primary;
 }
 
 /* Base color applies while the GPU sensor is unavailable; the thermal variants

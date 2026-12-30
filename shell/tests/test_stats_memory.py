@@ -80,15 +80,14 @@ def test_applications_are_counted_off_thread_and_only_while_the_popup_is_open(mo
     import threading
     from shell.controllers import stats as module
 
-    class Popup:
-        visible, shown = False, None
-        def get_visible(self): return self.visible
-        def get_title(self): return ""
-        def open_for(self, _anchor, _stats): self.visible = True
-        def close_popup(self): self.visible = False
-        def set_applications(self, value): self.shown = value
+    popup = types.SimpleNamespace(open=False, memory=None, applications=None, changed=lambda: None)
 
-    popup, threads, pending, clock = Popup(), [], [], [100.0]
+    def toggle(view):
+        assert view == "memory"
+        popup.open = not popup.open
+
+    shell = types.SimpleNamespace(control_center_controller=types.SimpleNamespace(toggle_bar_popup=toggle))
+    threads, pending, clock = [], [], [100.0]
     scanned = threading.Event()
 
     def scan():
@@ -103,8 +102,8 @@ def test_applications_are_counted_off_thread_and_only_while_the_popup_is_open(mo
     monkeypatch.setattr(module, "GLib", types.SimpleNamespace(
         idle_add=idle_add, timeout_add_seconds=lambda *_a: 1, source_remove=lambda _i: None, SOURCE_CONTINUE=True))
     monkeypatch.setattr(module, "time", types.SimpleNamespace(monotonic=lambda: clock[0]))
-    stats = module.StatsController(types.SimpleNamespace(read=SystemStats), object(), object())
-    stats._popup = types.SimpleNamespace(maybe=popup, get=lambda: popup, is_visible=lambda: popup.visible)
+    stats = module.StatsController(types.SimpleNamespace(read=SystemStats), shell)
+    stats.popup = popup
 
     def finish_scan():
         assert scanned.wait(3)
@@ -119,7 +118,7 @@ def test_applications_are_counted_off_thread_and_only_while_the_popup_is_open(mo
     stats._refresh()  # still running: not started twice
     finish_scan()
     assert len(threads) == 1 and threads[0] is not threading.current_thread()
-    assert popup.shown == 3 * 1024**3
+    assert popup.applications == 3 * 1024**3
 
     clock[0] += 4
     stats._refresh()
@@ -130,7 +129,7 @@ def test_applications_are_counted_off_thread_and_only_while_the_popup_is_open(mo
     assert len(threads) == 2
 
     stats.toggle_popup()
-    assert not popup.visible
+    assert not popup.open
     clock[0] += 60
     stats._refresh()
     assert len(threads) == 2

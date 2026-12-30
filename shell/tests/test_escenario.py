@@ -20,7 +20,7 @@ from shell.tests.test_entrada_barra import ESTADO, QML
 from shell.tests.test_qt_bar import bar  # noqa: F401  (fixture)
 from shell.widgets.aplicaciones.radial_layout import radial_layout
 
-VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow",
+VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow", "ClockWindow", "MemoryWindow",
             "NetworkWindow", "BluetoothWindow", "RadialLauncherWindow", "Main",
             "ClipboardWindow", "EmojiWindow", "SteamWindow", "NotesWindow", "TrayMenuWindow", "NotificationToastWindow",
             "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes", "SpaceWindow", "CapsuleWindow")
@@ -89,7 +89,8 @@ def _cerrar(jugoo, **extra):
 
 PANELES = [("notifications", "NotificationsWindow", "sound"), ("network", "NetworkWindow", "network"),
            ("bluetooth", "BluetoothWindow", "bluetooth"), ("tasks", "TasksWindow", "tasks"),
-           ("weather", "WeatherWindow", "weather"), ("power", "PowerWindow", "power"), ("settings", "Main", "settings")]
+           ("weather", "WeatherWindow", "weather"), ("clock", "ClockWindow", "clock"), ("memory", "MemoryWindow", "memory"),
+           ("power", "PowerWindow", "power"), ("settings", "Main", "settings")]
 FUERA = {"sound", "bluetooth", "tasks", "weather", "settings"}  # su icono es la ventana mientras está abierta
 
 
@@ -434,7 +435,7 @@ def test_una_nota_suelta_se_clava_y_vacia_acaba_en_una_bola(jugoo, texto):
     assert esperar(lambda: not notas(), 2000)
 
 
-@pytest.mark.parametrize("bloque", ["clock", "memory", "power", "media", "workspace:3"])
+@pytest.mark.parametrize("bloque", ["power", "media", "workspace:3"])
 def test_un_popup_gtk_solo_mueve_su_icono(jugoo, bloque):
     _barra(jugoo)
     jugoo.api._handle_push(Message(op="stage.fall", payload={"target": bloque, "x": 500, "y": 62}))
@@ -582,10 +583,10 @@ def test_un_popup_gtk_avisa_al_icono_de_su_bloque(bar):  # noqa: F811
     from shell import popup_spawn
     bar.center._server.broadcast.reset_mock()
     ancla = SimpleNamespace(_jugoo_qt_geometry=(900, 5, 95, 40))
-    bar._anchors = {"clock": ancla}
+    bar._anchors = {"media": ancla}
     popup_spawn.on_bar_popup(ancla, SimpleNamespace(y=60))
     aviso = bar.center._server.broadcast.call_args.args[0]
-    assert aviso.op == "stage.fall" and aviso.payload == {"target": "clock", "x": 947, "y": 60}
+    assert aviso.op == "stage.fall" and aviso.payload == {"target": "media", "x": 947, "y": 60}
     decode_line(encode_message(aviso))
     bar.center._server.broadcast.reset_mock()
     popup_spawn.on_bar_popup(SimpleNamespace(), SimpleNamespace(y=60))

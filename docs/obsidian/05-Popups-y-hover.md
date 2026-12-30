@@ -44,7 +44,9 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
 | Energía | `Crt`: una chispa la enciende como una tele vieja |
 | Configuración | `Rack`: el engranaje rueda por el borde y saca la ventana como una cremallera |
 | Cronómetro | `Hand`: una aguja da la vuelta y la va dejando ver |
-| Calendario, memoria, centro de control (GTK) | `Leaves`, `Bits`, `Tiles`: solo lo que hace su icono; la ventana la abre Hyprland |
+| Calendario | `Leaves`: los días pasados se arrancan de la fecha y la hoja del mes cae de sus anillas; al cerrar, se pasa la página |
+| Memoria | `Bits`: los bits caen y se apilan en columnas hasta ser la ventana |
+| Centro de control (GTK) | `Tiles`: solo lo que hace su icono; la ventana la abre Hyprland |
 | Multimedia (GTK) | `Staff`: un pentagrama con sus notas sale del reproductor |
 | Búsqueda | `Lens`: una lupa busca por la pantalla y su cristal se abre hasta ser la ventana |
 | Portapapeles | `Paste`: el puntero arrastra una selección y Ctrl+V la pega ahí; al cerrar, Ctrl+X |
@@ -106,6 +108,10 @@ Al aparecer (inicio de sesión o reinicio) la barra cae vacía y sus bloques lle
 
 El gato llega saludando. Al empezar, la barra avisa (`entrance`) y él espera, sin verse, en el primer cuadro del saludo (`Animador.preparar`); cuando le toca, `cat_arrives` lo pone en marcha. Si su saludo ya es una entrada (`Gato.cae` es falso) usa el estilo `appear` en vez de `drop`. Los dos avisos van con `CenterApi.barCue`, que no espera al host para no congelar la caída.
 
+## Popups pequeños de la barra (Qt)
+
+Calendario y memoria comparten un canal (`popup.changed`, `popup.action`): solo hay uno abierto a la vez. Para añadir otro: su clase en [`host/popups.py`](../../shell/qt/host/popups.py) (qué enseña y qué hacen sus botones), su ventana sobre [`BarPopup.qml`](../../shell/qt/qml/components/BarPopup.qml), su nombre en `POPUP_VIEWS`, su carga en `runtime/app.py`, su acto en `Stage.qml` y su sitio en la regla `SHELL-QT-STAGE` de Hyprland.
+
 ## Dónde localizar cada popup
 
 | Popup | Widget | Controller o dueño |
@@ -121,8 +127,8 @@ El popup multimedia es un reproductor vertical (portada, transporte, loop, volum
 | Panel de workspace | [`shell/widgets/espacios_trabajo/workspace_panel.py`](../../shell/widgets/espacios_trabajo/workspace_panel.py) | `workspace_interaction.py` |
 | Notificaciones | [`NotificationsWindow.qml`](../../shell/qt/qml/NotificationsWindow.qml) (Qt) | `notifications.py` |
 | OSD de volumen | [`VolumeOsdWindow.qml`](../../shell/qt/qml/VolumeOsdWindow.qml) (Qt) | `volume_osd.py` |
-| Calendario | [`shell/widgets/barra/calendar_popup.py`](../../shell/widgets/barra/calendar_popup.py) | `calendar.py` |
-| Memoria | [`shell/widgets/barra/memory_popup.py`](../../shell/widgets/barra/memory_popup.py) | `stats.py` |
+| Calendario | [`ClockWindow.qml`](../../shell/qt/qml/ClockWindow.qml) y `QtClockPopup` | `calendar.py` |
+| Memoria | [`MemoryWindow.qml`](../../shell/qt/qml/MemoryWindow.qml) y `QtMemoryPopup` | `stats.py` |
 | Apps ancladas | [`shell/widgets/barra/pinned_popup.py`](../../shell/widgets/barra/pinned_popup.py) | `pinned_apps.py` |
 | Menú de energía | `shell/qt/qml/` (Qt) | `control_center.py` (abrir) y `power.py` (acciones) |
 

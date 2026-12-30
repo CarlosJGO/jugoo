@@ -33,9 +33,9 @@ QtObject {
         steam:     {file: "Blocks",   cue: 1,   lead: 0,   ms: 500, alone: true},
         notes:     {file: "Scribble", cue: 1,   lead: 0,   ms: 460, alone: true},
         tray:      {file: "Blind",    cue: 1,   lead: 0,   ms: 240, alone: true},
+        clock:     {file: "Leaves", cue: 90,  lead: 60,  ms: 420},
+        memory:    {file: "Bits",   cue: 90,  lead: 40,  ms: 420},
         // GTK popups: Hyprland opens them, here is only what their icon does.
-        clock:     {file: "Leaves", cue: 1, lead: 0, ms: 650, whole: true},
-        memory:    {file: "Bits",   cue: 1, lead: 0, ms: 560, whole: true},
         media:     {file: "Staff",  cue: 1, lead: 0, ms: 760, whole: true},
         workspace: {file: "Deck",   cue: 1, lead: 0, ms: 580, whole: true},
         control:   {file: "Tiles",  cue: 1, lead: 0, ms: 480, whole: true, actor: "power"}

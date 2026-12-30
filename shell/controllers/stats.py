@@ -1,4 +1,4 @@
-"""Periodic system reading for the bar, and its memory popup."""
+"""Periodic system reading for the bar and its memory popup (``QtMemoryPopup``)."""
 
 from __future__ import annotations
 
@@ -17,11 +17,9 @@ from ..config import (
     STATS_CPU_BAR_WIDTH,
     SYSTEM_STATS_UPDATE_INTERVAL,
 )
-from ..popup_handle import PopupHandle, PopupOutsideDismiss
 from ..servicios.sistema.system import SystemStats, SystemStatsService, read_applications_bytes
-from ..widgets.barra.memory_popup import BYTES_PER_GIB, MemoryPopup
-from ..window_identity import BarAnchor
 
+BYTES_PER_GIB = 1024**3
 # How often the memory popup recounts "Apps" while it is open.
 APPLICATIONS_REFRESH_SEC = 5.0
 # Keeps the thermal color perceivable when the reading sits at the bar's floor.
@@ -34,14 +32,11 @@ class StatsController:
     def __init__(
         self,
         stats_service: SystemStatsService,
-        anchor: BarAnchor,
         shell_window: object,
     ) -> None:
         self._service = stats_service
-        self._anchor = anchor
         self._shell_window = shell_window
-        self._popup = PopupHandle(lambda: MemoryPopup(shell_window))
-        self._outside_click = PopupOutsideDismiss()
+        self.popup = None  # QtMemoryPopup, bound by the shell (needs the Qt host)
         self._paused = False
         self._applications_running = False
         self._applications_read_at = float("-inf")
@@ -52,7 +47,6 @@ class StatsController:
         if self._timer_id:
             GLib.source_remove(self._timer_id)
             self._timer_id = 0
-        self._outside_click.uninstall()
 
     def pause(self, paused: bool) -> None:
         """Nobody sees the bar: no readings, except for the open popup."""
@@ -63,28 +57,21 @@ class StatsController:
             self._refresh()
 
     def _refresh(self) -> bool:
-        if self._paused and not self._popup.is_visible():
+        opened = self.popup is not None and self.popup.open
+        if self._paused and not opened:
             return GLib.SOURCE_CONTINUE
         self.last = self._service.read()
-        if self._popup.is_visible():
-            self._popup.get().open_for(self._anchor, self.last)
+        if opened:
+            self.popup.memory = self.last.memory
+            self.popup.changed()
             self._refresh_applications()
         return GLib.SOURCE_CONTINUE
 
     def toggle_popup(self) -> None:
-        if self._popup.is_visible():
-            self.close_popup()
-            return
-        popup = self._popup.get()
-        popup.open_for(self._anchor, self._service.read())
-        self._outside_click.install(popup, self._shell_window, (self._anchor,), self.close_popup)
-        self._refresh_applications()
-
-    def close_popup(self) -> None:
-        self._outside_click.uninstall()
-        popup = self._popup.maybe
-        if popup is not None:
-            popup.close_popup()
+        self.popup.memory = self._service.read().memory
+        self._shell_window.control_center_controller.toggle_bar_popup("memory")
+        if self.popup.open:
+            self._refresh_applications()
 
     def _refresh_applications(self) -> None:
         """Recount "Apps" off the GTK thread; only the open popup needs it."""
@@ -107,9 +94,8 @@ class StatsController:
     def _apply_applications(self, value: int | None) -> bool:
         self._applications_running = False
         self._applications_read_at = time.monotonic()
-        popup = self._popup.maybe
-        if self._timer_id and popup is not None:
-            popup.set_applications(value)
+        self.popup.applications = value
+        self.popup.changed()
         return False
 
 

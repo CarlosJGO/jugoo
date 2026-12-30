@@ -171,15 +171,14 @@ def test_las_estadisticas_descansan_salvo_con_su_ventana_abierta(monkeypatch):
     from shell.controllers import stats as modulo
     monkeypatch.setattr(modulo.GLib, "timeout_add_seconds", lambda *_a: 0)
     lector = Mock()
-    control = modulo.StatsController(lector, object(), object())
-    abierta = NS(visible=False)
-    control._popup = NS(is_visible=lambda: abierta.visible, get=Mock, maybe=None)
+    control = modulo.StatsController(lector, object())
+    control.popup = NS(open=False, changed=Mock())
     control._refresh_applications = Mock()
     lector.read.reset_mock()
     control.pause(True)
     assert control._refresh() and not lector.read.called
-    abierta.visible = True
+    control.popup.open = True
     control._refresh()
-    assert lector.read.call_count == 1
+    assert lector.read.call_count == 1 and control.popup.changed.called
     control.pause(False)  # al volver, una lectura fresca
     assert lector.read.call_count == 2
