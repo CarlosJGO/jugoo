@@ -1,7 +1,7 @@
 -- Posición de spawn para popups flotantes de Jugoo.
 -- Jugoo escribe $XDG_RUNTIME_DIR/jugoo/popup-spawn.json antes del map.
 -- La ventana es un toplevel normal: nace ya en su sitio (centrada en el bloque
--- y por debajo de la barra). La entrada y la salida las anima Hyprland.
+-- y por debajo de la barra). La entrada y la salida las dibuja ella misma.
 
 local SPAWN_FILE = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/jugoo/popup-spawn.json"
 
@@ -32,14 +32,6 @@ local function load_spawns()
         local local_x = tonumber(rest:match('"local_x"%s*:%s*(-?%d+)'))
         local local_y = tonumber(rest:match('"local_y"%s*:%s*(-?%d+)'))
         local monitor = rest:match('"monitor"%s*:%s*"([^"]*)"')
-        local union_local_x = tonumber(rest:match('"union_local_x"%s*:%s*(-?%d+)'))
-        local union_local_y = tonumber(rest:match('"union_local_y"%s*:%s*(-?%d+)'))
-        local union_w = tonumber(rest:match('"union_w"%s*:%s*(-?%d+)'))
-        local union_h = tonumber(rest:match('"union_h"%s*:%s*(-?%d+)'))
-        local origin_local_x = tonumber(rest:match('"origin_local_x"%s*:%s*(-?%d+)'))
-        local origin_local_y = tonumber(rest:match('"origin_local_y"%s*:%s*(-?%d+)'))
-        local origin_w = tonumber(rest:match('"origin_w"%s*:%s*(-?%d+)'))
-        local origin_h = tonumber(rest:match('"origin_h"%s*:%s*(-?%d+)'))
         if x and y then
             spawns[title] = {
                 x = x,
@@ -48,14 +40,6 @@ local function load_spawns()
                 local_y = local_y or y,
                 monitor = monitor or "",
                 no_anim = tonumber(rest:match('"no_anim"%s*:%s*(-?%d+)')) or -1,
-                union_local_x = union_local_x,
-                union_local_y = union_local_y,
-                union_w = union_w or 0,
-                union_h = union_h or 0,
-                origin_local_x = origin_local_x,
-                origin_local_y = origin_local_y,
-                origin_w = origin_w or 0,
-                origin_h = origin_h or 0,
             }
         end
     end
@@ -70,21 +54,13 @@ local function save_spawns(spawns)
             monitor = json_string(pos.monitor)
         end
         parts[#parts + 1] = string.format(
-            "%s:{\"x\":%d,\"y\":%d,\"local_x\":%d,\"local_y\":%d,\"monitor\":%s,\"union_local_x\":%d,\"union_local_y\":%d,\"union_w\":%d,\"union_h\":%d,\"origin_local_x\":%d,\"origin_local_y\":%d,\"origin_w\":%d,\"origin_h\":%d,\"no_anim\":%d}",
+            "%s:{\"x\":%d,\"y\":%d,\"local_x\":%d,\"local_y\":%d,\"monitor\":%s,\"no_anim\":%d}",
             json_string(title),
             pos.x,
             pos.y,
             pos.local_x,
             pos.local_y,
             monitor,
-            pos.union_local_x or pos.local_x,
-            pos.union_local_y or pos.local_y,
-            pos.union_w or 0,
-            pos.union_h or 0,
-            pos.origin_local_x or pos.local_x,
-            pos.origin_local_y or pos.local_y,
-            pos.origin_w or 0,
-            pos.origin_h or 0,
             pos.no_anim or -1
         )
     end
@@ -102,11 +78,6 @@ local function apply_spawn_rule(title, pos)
         match = { title = "^" .. re2_escape(title) .. "$" },
         move = { pos.local_x, pos.local_y },
     }
-    -- Entrada y salida del compositor. No se apaga la animación ni el borde:
-    -- la ventana sigue siendo un toplevel normal.
-    if (pos.origin_w or 0) >= 8 and (pos.origin_h or 0) >= 8 then
-        rule.animation = "popin 70%"
-    end
     if pos.no_anim == 0 or pos.no_anim == 1 then
         rule.no_anim = pos.no_anim == 1
     end
