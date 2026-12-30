@@ -7,6 +7,7 @@ Item {
     property bool typing: false
     // Folder of the typing layers (CatPaws), for the cats that have them.
     property url layers
+    property var clap: []  // its other self types clapping (CatPaws)
     property real lean: 3.5  // degrees towards the paw that strikes
     property real reach: 1  // how far its paws rise, compared to the others
     // Folder of a state made of loose pieces (CatRig) while it plays, how it moves
@@ -15,7 +16,7 @@ Item {
     property var sceneOf: folder => ""
     property int rigMs: 0
     property bool rigSmooth: false
-    readonly property bool resting: String(source).indexOf("/idle/") > 0
+    readonly property bool resting: /\/(idle|otra)\//.test(String(source))
     readonly property bool rigged: rigging.shown && !typing
     readonly property bool layered: paws.active && paws.item.shown
     function hear(left, right, hit) { if (paws.active) paws.item.hear([left, right], hit, Date.now()) }
@@ -218,7 +219,7 @@ Item {
         beat: root.hasBeat ? root.beat : []
         driven: swayer.running
         // Short gestures with fast hands: at every frame, like a walk.
-        smooth: root.rigSmooth || /\/(caricia|saludar)$/.test(String(folder))
+        smooth: root.rigSmooth || /\/(caricia|saludar|otra_caricia|volver)$/.test(String(folder))
         mirrored: root.mirrored
     }
     Loader {
@@ -228,6 +229,7 @@ Item {
         active: String(root.layers) !== ""
         sourceComponent: CatPaws {
             folder: root.layers
+            clap: root.clap
             typing: root.typing
             resting: root.resting
             drawnSize: root.drawnSize

@@ -337,6 +337,111 @@ def test_a_cat_without_states_ignores_them(simple):
     assert a.duracion(DESPEDIR) == 0
 
 
+# —— otra forma ——
+
+@pytest.fixture
+def doble(tmp_path):
+    """One that turns into another self: idle is 4 pictures (2 s), and back, 3 (480 ms)."""
+    a = Animador(cargar_gato(_crear(tmp_path / "doble", idle=4, teclear=2, saludar=2, despedir=3, caricia=2, caminar=7,
+                                    otra=3, otra_caricia=5, volver=3)))
+    a.descansar(1000, 1000)
+    assert _ver(a, 0) == ("idle/1", 1000)
+    return a
+
+
+def test_its_idle_ends_in_its_other_self_and_stays_there(doble):
+    assert _ver(doble, 1500)[0] == "idle/2"
+    assert _ver(doble, 3000)[0] == "otra/1" and doble.otra
+    # Straight away the first time; then it rests between laps, as in any idle.
+    assert [_ver(doble, 3000 + 400 * n) for n in range(1, 4)] == [("otra/2", 400), ("otra/3", 400), ("otra/1", 1000)]
+    assert _ver(doble, 5600)[0] == "otra/2"
+    assert _ver(doble, 900_000)[0].startswith("otra/")
+
+
+PALMA = '{"eje": [1, 2], "va": [3, 4, 5], "chispa": [6, 7]}'
+
+
+def _con_manos(carpeta, palmas=f"[{PALMA}, {PALMA}]"):
+    for capa in (*gatos.CAPAS, "chispa"):
+        _svg(carpeta / "otra_patas" / f"{capa}.svg")
+    (carpeta / "otra_patas/ajustes.json").write_text('{"palmas": %s}' % palmas)
+    return cargar_gato(carpeta)
+
+
+def test_with_hands_of_its_own_it_types_without_coming_back(doble):
+    doble.cambiar_gato(_con_manos(doble.gato.carpeta))
+    _ver(doble, 0)
+    doble.tecla(2500)  # half changed: it finishes first
+    assert _ver(doble, 2500)[0] == "idle/4"
+    assert _ver(doble, 3000)[0] == "otra/1" and doble.estado == TECLEAR and doble.otra
+    doble.soltar(3100)
+    assert _ver(doble, 3100) == ("otra/1", 1000) and doble.estado == "otra"
+
+
+@pytest.mark.parametrize("palmas", ["[]", f"[{PALMA}]", '[{"eje": [1]}, {}]', "3"])
+def test_broken_hands_are_no_hands(tmp_path, palmas):
+    gato = _con_manos(_crear(tmp_path / "roto", idle=2, teclear=2, otra=2), palmas)
+    assert gato.otra_patas is None and gato.palmas == ()
+
+
+def test_petting_its_other_self_keeps_it(doble):
+    _ver(doble, 3000)
+    assert doble.disparar(CARICIA, 3100)
+    assert _ver(doble, 3100)[0] == "otra_caricia/1"
+    assert _ver(doble, 3100 + 1499)[0] == "otra_caricia/5"
+    assert _ver(doble, 3100 + 1500)[0].startswith("otra/")
+
+
+def test_anything_else_brings_the_first_self_back_before(doble):
+    _ver(doble, 3000)
+    doble.tecla(4000)
+    assert _ver(doble, 4000) == ("volver/1", 160)
+    assert _ver(doble, 4479)[0] == "volver/3"
+    assert _ver(doble, 4480)[0] == "teclear/1" and not doble.otra
+
+
+def test_what_was_asked_is_seen_whole_after_coming_back(doble):
+    _ver(doble, 3000)
+    assert doble.disparar(SALUDAR, 4000)
+    assert _ver(doble, 4000)[0] == "volver/1"
+    assert _ver(doble, 4480)[0] == "saludar/1"
+    assert _ver(doble, 4480 + doble.duracion(SALUDAR) - 1)[0] == "saludar/2"
+    assert _ver(doble, 4480 + doble.duracion(SALUDAR))[0] == "idle/1"
+
+
+def test_the_walk_waits_until_it_is_itself_again(doble):
+    _ver(doble, 3000)
+    total = doble.viajar(500, 4000)
+    assert total and _ver(doble, 4000)[0] == "volver/1" and doble.viaje == 0
+    assert _ver(doble, 4480)[0] == "caminar/1" and doble.viaje == total
+    _ver(doble, 4480 + total)
+    assert doble.viaje == 0
+
+
+def test_half_changed_is_already_its_other_self(doble):
+    doble.tecla(1900)
+    assert _ver(doble, 1900)[0] == "teclear/1"
+    doble.soltar(1950)
+    _ver(doble, 2000); _ver(doble, 2100)
+    doble.tecla(2100 + 1000 + 1200)
+    assert _ver(doble, 2100 + 1000 + 1200)[0] == "volver/1"
+
+
+def test_unseen_it_starts_again(doble):
+    _ver(doble, 3000)
+    doble.quieto = True
+    assert _ver(doble, 3500) == ("idle/1", None) and not doble.otra
+    doble.quieto = False
+    assert _ver(doble, 9000) == ("idle/1", 1000)
+
+
+def test_a_cat_may_take_longer_to_start_its_idle(tmp_path):
+    carpeta = _crear(tmp_path / "tarda", idle=2)
+    assert cargar_gato(carpeta).espera == 1
+    (carpeta / "idle/ajustes.json").write_text('{"espera": 2}')
+    assert cargar_gato(carpeta).espera == 2
+
+
 # —— controlador ——
 
 @pytest.fixture
@@ -392,6 +497,21 @@ def test_keys_and_clicks_alternate_paws_and_a_reset_forgets_them(control):
     assert control.gato.tecleando
     control.tecla(KEY_RESET, -1)
     assert not control.gato.tecleando
+
+
+def test_keys_and_clicks_keep_its_other_self_and_the_rest_does_not(control, tmp_path):
+    _con_manos(_crear(tmp_path / "doble", idle=2, teclear=2, saludar=2, otra=2, volver=2))
+    gato = control.gato
+    gato.set_style("doble")
+    assert gato.patas is None and gato.palmas == ()
+    gato.animador.otra, gato.animador.estado = True, "otra"
+    for codigo in (BTN_LEFT, 30):
+        control.tecla(KEY_PRESS, codigo)
+        assert gato.tecleando and gato.cuadro.parent.name == "otra"
+        assert gato.patas.name == "otra_patas" and len(gato.palmas) == 2
+        control.tecla(KEY_RELEASE, codigo)
+    gato.saludar()
+    assert gato.cuadro.parent.name == "volver" and gato.patas is None
 
 
 def test_a_cat_only_listens_to_what_it_can_do(control):

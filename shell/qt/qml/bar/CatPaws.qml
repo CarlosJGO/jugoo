@@ -12,6 +12,18 @@ Item {
     property bool resting: false
     property real drawnSize: 51
     property real reach: 1  // short paws rise less
+    // Hands that clap instead of paws that hit the floor: [left, right], how each one gets
+    // to the other, that waits still ({eje, va, chispa}, see gatos.py). Open is "raised".
+    property var clap: []
+    readonly property bool claps: !!clap && clap.length === 2
+    readonly property real home: claps ? 0.9 : 0  // where they are in the idle picture
+    property real spark: 0
+    property int sparkSide: 0
+    // How far each hand has gone, 0 to 1: at 1 it touches the other, open. If both go,
+    // each one goes less, and they meet in the middle without crossing.
+    function closing(height) { return claps ? Math.max(-0.1, Math.min(1, 1 - height / 0.9)) : 0 }
+    readonly property real leftGone: closing(leftUp) * (1 - 0.45 * Math.max(0, closing(rightUp)))
+    readonly property real rightGone: closing(rightUp) * (1 - 0.45 * Math.max(0, closing(leftUp)))
     // Outside the bar (the orbits) they are bigger and must not stop a frame.
     property int imageSize: 102
     property bool asynchronous: false
@@ -61,18 +73,19 @@ Item {
         hop[i] = low
         speed[i] = 0
         downSince[i] = nowMs
+        if (claps) { spark = 1; sparkSide = i }
     }
     function place(i, height) { if (i) rightUp = height; else leftUp = height }
     function pressed(i, nowMs) { return down[i] || nowMs - downSince[i] < minDown }
     function goal(i, nowMs) {
         if (pressed(i, nowMs)) return nowMs - downSince[i] > holdMs ? press : 0
-        return typing ? ready : 0
+        return typing ? ready : home
     }
 
     function wake(nowMs) {
         if (!shown) return
         if (Theme.animations) { loop.running = true; return }
-        for (var i = 0; i < 2; ++i) place(i, down[i] ? 0 : typing ? ready : 0)
+        for (var i = 0; i < 2; ++i) place(i, down[i] ? 0 : typing ? ready : home)
         if (!typing) shown = false
     }
     // One frame. Returns whether anything still has to move.
@@ -108,6 +121,10 @@ Item {
         squash += (flat - squash) * (1 - Math.exp(-ms / 25))
         if (Math.abs(angle - lean) < 0.03 && Math.abs(flat - squash) < 0.02) { lean = angle; squash = flat }
         else busy = true
+        if (spark > 0) {
+            spark = spark < 0.03 ? 0 : spark * Math.exp(-ms / 110)
+            busy = true
+        }
         if (!busy && !typing) shown = false
         return busy
     }
@@ -116,7 +133,8 @@ Item {
         if (!typing) {
             if (!resting) shown = false
         } else if (!shown) {
-            leftUp = rightUp = lean = squash = 0
+            leftUp = rightUp = home
+            lean = squash = spark = 0
             speed = [0, 0]; hop = [false, false]
             if (Date.now() - lastHit > 2000) { rhythm = 0; wild = false }
             shown = true
@@ -145,10 +163,18 @@ Item {
         property string side
         property int outward: 1
         property real raised: 0
+        property real gone: 0
+        readonly property var way: root.claps ? root.clap[outward > 0 ? 1 : 0] : null
+        readonly property real unit: width / 360
         width: root.drawnSize; height: root.drawnSize
-        x: outward * raised * root.reach * width * 0.034
-        y: -raised * root.reach * width * 0.157
-        rotation: outward * raised * root.reach * 3
+        x: way ? gone * way.va[0] * unit : outward * raised * root.reach * width * 0.034
+        y: way ? gone * way.va[1] * unit : -raised * root.reach * width * 0.157
+        rotation: way ? 0 : outward * raised * root.reach * 3
+        transform: Rotation {
+            origin.x: paw.way ? paw.way.eje[0] * paw.unit : 0
+            origin.y: paw.way ? figure.ground + (paw.way.eje[1] - 207) * paw.unit : 0
+            angle: paw.way ? paw.gone * paw.way.va[2] : 0
+        }
         transformOrigin: Item.Bottom
         // The back of the hand on the floor, the palm above: same outline there.
         Layer { visible: paw.raised < 0.12; source: root.art(paw.side) }
@@ -162,6 +188,7 @@ Item {
         visible: root.shown
         // Every layer has 92 units of its 360 below the bar's edge.
         readonly property real painted: body.paintedHeight
+        readonly property real ground: (height + painted) / 2 - width * 92 / 360
         y: root.height - (height + painted) / 2 + width * 92 / 360
         Item {
             width: parent.width; height: parent.height
@@ -178,7 +205,19 @@ Item {
             Layer { id: body; objectName: "keyboard-cat-body"; visible: !root.wild; source: root.art("cuerpo") }
             Layer { visible: root.wild; source: root.art("frenesi") }
         }
-        Paw { objectName: "keyboard-cat-paw-left"; side: "izquierda"; outward: -1; raised: root.leftUp }
-        Paw { objectName: "keyboard-cat-paw-right"; side: "derecha"; raised: root.rightUp }
+        Paw { objectName: "keyboard-cat-paw-left"; side: "izquierda"; outward: -1; raised: root.leftUp; gone: root.leftGone }
+        Paw { objectName: "keyboard-cat-paw-right"; side: "derecha"; raised: root.rightUp; gone: root.rightGone }
+        Image {
+            readonly property var at: root.claps ? root.clap[root.sparkSide].chispa : [0, 0]
+            visible: root.claps && root.spark > 0
+            source: root.claps ? root.art("chispa") : ""
+            width: figure.width / 3; height: width
+            sourceSize.width: root.imageSize / 3; sourceSize.height: root.imageSize / 3
+            asynchronous: root.asynchronous
+            x: at[0] * figure.width / 360 - width / 2
+            y: figure.ground + (at[1] - 207) * figure.width / 360 - height / 2
+            opacity: root.spark
+            scale: 1.3 - 0.6 * root.spark
+        }
     }
 }

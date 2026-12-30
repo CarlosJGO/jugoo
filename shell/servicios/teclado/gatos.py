@@ -47,15 +47,24 @@ PENSAR = "pensar"
 CARICIA = "caricia"
 CAMINAR = "caminar"
 BAILAR = "bailar"
+# Opcional: su otra forma. ``idle`` es entonces el cambio y acaba en ella; ``otra`` es su
+# reposo, ``otra_caricia`` lo que hace si lo acarician, y ``volver`` el camino de regreso, que se ve antes de cualquier otro estado.
+OTRA = "otra"
+OTRA_CARICIA = "otra_caricia"
+VOLVER = "volver"
 # No es un estado: las capas de ``teclear`` del gato que las tiene.
 PATAS = "patas"
-# Opcional. En ``patas``: {"inclina": grados, "recorre": veces}; en ``saludar``: {"cae": sí o no}.
+# Las de su otra forma. Ahí teclear es aplaudir: cada mano cierra la palmada contra la otra.
+OTRA_PATAS = "otra_patas"
+# Opcional. En ``patas``: {"inclina": grados, "recorre": veces}; en ``saludar``: {"cae": sí o no};
+# en ``idle``: {"espera": veces lo que descansan los demás}.
 AJUSTES = "ajustes.json"
 CAPAS = ("cuerpo", "frenesi", "izquierda", "derecha", "palma-izquierda", "palma-derecha")
 # Tampoco es un estado: los que van por piezas (``CatRig.qml``), en vez de por cuadros.
 FLUIDO = "fluido"
 ESCENA = "escena.json"
-FLUIDOS = (IDLE, PENSAR, CAMINAR, CARICIA, BAILAR, SALUDAR)
+FORMA = (OTRA, OTRA_CARICIA, VOLVER)
+FLUIDOS = (IDLE, PENSAR, CAMINAR, CARICIA, BAILAR, SALUDAR, *FORMA)
 ESTADOS = (IDLE, TECLEAR, SALUDAR, DESPEDIR, PENSAR, CARICIA, CAMINAR, BAILAR)
 
 _EXTENSIONES = (".svg", ".png", ".webp")
@@ -82,6 +91,12 @@ class Gato:
     # Al armarse la barra cae en su sitio, ya saludando. Si no, su saludo es la
     # entrada (sale de una trampilla, de una estrella…) y empieza donde está.
     cae: bool = True
+    # Cuánto más que los demás tarda en empezar su ``idle``.
+    espera: float = 1.0
+    otra_patas: Path | None = None
+    # De la mano izquierda y de la derecha (unidades del dibujo, el suelo en 207): {"eje": el codo,
+    # "va": lo que se mueve y gira hasta la otra mano, "chispa": dónde suena}.
+    palmas: tuple[dict[str, list[float]], ...] = ()
 
     def tiene(self, estado: str) -> bool:
         return bool(self.estados.get(estado))
@@ -207,6 +222,25 @@ def _cae(carpeta: Path, saludo: int) -> bool:
         return saludo < 8
 
 
+def _espera(carpeta: Path) -> float:
+    try:
+        return max(0.1, min(20.0, float(json.loads((carpeta / IDLE / AJUSTES).read_text())["espera"])))
+    except (OSError, ValueError, TypeError, KeyError):
+        return Gato.espera
+
+
+def _palmas(patas: Path) -> tuple[dict[str, list[float]], ...]:
+    """Cómo aplaude; vacío si falta un dibujo o algo está mal, y entonces vuelve a su forma para teclear."""
+    if not all((patas / f"{capa}.svg").is_file() for capa in (*CAPAS, "chispa")):
+        return ()
+    try:
+        izquierda, derecha = json.loads((patas / AJUSTES).read_text())["palmas"]
+        return tuple({clave: [float(mano[clave][i]) for i in range(cuantos)]
+                      for clave, cuantos in (("eje", 2), ("va", 3), ("chispa", 2))} for mano in (izquierda, derecha))
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        return ()
+
+
 def _fluidos(carpeta: Path, estados: dict) -> dict[str, tuple[Path, int]]:
     """Los estados por piezas; uno roto o sin sus cuadros se queda como si no lo hubiera."""
     fluidos = {}
@@ -234,7 +268,7 @@ def escena(uri: str) -> str:
 
 def cargar_gato(carpeta: Path) -> Gato:
     patas = carpeta / PATAS
-    estados = {estado: lista for estado in ESTADOS if (lista := cuadros(carpeta, estado))}
+    estados = {estado: lista for estado in ESTADOS + FORMA if (lista := cuadros(carpeta, estado))}
     reposo = _proporcion(estados[IDLE][0]) if IDLE in estados else 0.0
     suelo = 1.0
     if TECLEAR in estados:
@@ -243,10 +277,12 @@ def cargar_gato(carpeta: Path) -> Gato:
         suelo = max(0.05, min(1.0, reposo / tecleo)) if reposo and tecleo else _SUELO
     altos = [min(1.0, _proporcion(cuadro)) * (suelo if estado == TECLEAR else 1.0)
              for estado, lista in estados.items() for cuadro in lista]
+    palmas = _palmas(carpeta / OTRA_PATAS)
     por_capas = TECLEAR in estados and all((patas / f"{capa}.svg").is_file() for capa in CAPAS)
     return Gato(carpeta, estados, suelo, max((alto for alto in altos if alto), default=1.0),
                 patas if por_capas else None, *_ajustes(patas), _fluidos(carpeta, estados),
-                _cae(carpeta, len(estados.get(SALUDAR, ()))))
+                _cae(carpeta, len(estados.get(SALUDAR, ()))), _espera(carpeta),
+                carpeta / OTRA_PATAS if palmas else None, palmas)
 
 
 def tecleadores() -> list[dict[str, object]]:

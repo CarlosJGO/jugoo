@@ -18,7 +18,7 @@ from ... import config as shell_config
 from ...eventbus import EventBus
 from .actividad import KEY_PRESS, KEY_RELEASE, KEY_RESET, KEYBOARD_ACTIVITY, KEYBOARD_LISTENER_STATUS, lado
 from .animacion import Animador
-from .gatos import CAMINAR, CARICIA, DESPEDIR, IDLE, PENSAR, SALUDAR, TECLEAR, available_cats, cargar_gato, cat_dir
+from .gatos import CAMINAR, CARICIA, DESPEDIR, IDLE, PENSAR, SALUDAR, TECLEAR, VOLVER, available_cats, cargar_gato, cat_dir
 from .senales import AvisoDesbloqueo, AvisoSesion, CargaPagina
 from .vigia_ia import VigiaIA
 
@@ -72,6 +72,16 @@ class GatoTeclado:
         return self.animador.gato
 
     @property
+    def patas(self) -> Path | None:
+        """Las capas con las que teclea la forma en la que está."""
+        return self.gato.otra_patas if self.animador.otra else self.gato.patas
+
+    @property
+    def palmas(self) -> tuple[dict[str, list[float]], ...]:
+        """Si ahora teclea aplaudiendo, cómo se mueve cada mano."""
+        return self.gato.palmas if self.animador.otra else ()
+
+    @property
     def tecleando(self) -> bool:
         return self.animador.estado == TECLEAR
 
@@ -120,7 +130,7 @@ class GatoTeclado:
     def _descansar(self) -> bool:
         minimo = max(1, int(shell_config.KEYBOARD_CAT_IDLE_SECONDS))
         maximo = max(minimo, int(shell_config.KEYBOARD_CAT_IDLE_SECONDS_MAX))
-        return self.animador.descansar(minimo * 1000, maximo * 1000)
+        return self.animador.descansar(round(minimo * 1000 * self.gato.espera), round(maximo * 1000 * self.gato.espera))
 
     def cerrar(self) -> None:
         self._activo = False
@@ -199,7 +209,8 @@ class GatoTeclado:
         """Se despide y devuelve los ms que tarda (0 si no sabe o nadie lo ve)."""
         if self.animador.quieto or not self._disparar(DESPEDIR):
             return 0
-        return self.animador.duracion(DESPEDIR)
+        antes = self.animador.duracion(VOLVER) if self.animador.estado == VOLVER else 0
+        return antes + self.animador.duracion(DESPEDIR)
 
     def _volver_de_suspender(self) -> None:
         self.animador.cancelar()
@@ -349,5 +360,6 @@ class GatoTeclado:
         if carpeta == self.gato.carpeta:
             return
         self.animador.cambiar_gato(cargar_gato(carpeta))
+        self._descansar()
         self._ajustar_senales()
         self.actualizar()

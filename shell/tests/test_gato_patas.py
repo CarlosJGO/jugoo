@@ -122,6 +122,23 @@ def test_it_lands_before_the_idle_picture_returns(teclado):
     assert not teclado.shown
 
 
+def test_in_its_other_self_the_hand_that_strikes_closes_the_clap(teclado):
+    mano = {"eje": [0, 200], "va": [100, 0, 0], "chispa": [0, 0]}
+    teclado.patas.setProperty("clap", [mano, mano])
+    for quieto, teclea in ((False, False), (True, True)):  # it comes from another state
+        teclado.patas.setProperty("resting", quieto); teclado.patas.setProperty("typing", teclea)
+    lee = lambda: (teclado.leftGone, teclado.rightGone)
+    assert max(map(abs, lee())) < .02  # open, as in the idle picture
+    teclado.tecla(0, True); teclado.pasar(120)
+    izquierda, derecha = lee()
+    assert izquierda == pytest.approx(1, abs=.02) and abs(derecha) < .05  # the other waits still
+    teclado.tecla(1, True); teclado.pasar(120)
+    assert lee() == (pytest.approx(.55, abs=.02),) * 2  # both: they meet in the middle
+    teclado.tecla(0, False); teclado.tecla(1, False)
+    teclado.patas.setProperty("typing", False); teclado.pasar(1500)
+    assert max(map(abs, lee())) < .02 and not teclado.shown
+
+
 @pytest.mark.parametrize("carpeta", sorted(p.name for p in GATOS.iterdir() if p.is_dir()))
 def test_every_cat_types_with_loose_paws_on_the_edge_of_the_bar(carpeta):
     """The standard: a new cat needs its layers (libreto/GATOS.md)."""
