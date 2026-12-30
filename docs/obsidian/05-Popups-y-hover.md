@@ -109,7 +109,7 @@ El gato llega saludando. Al empezar, la barra avisa (`entrance`) y él espera, s
 
 ## Popups pequeños de la barra (Qt)
 
-Calendario, memoria, apps ancladas, multimedia y la pregunta a la IA comparten un canal (`popup.changed`, `popup.action`): solo hay uno abierto a la vez. Para añadir otro: su clase en [`host/popups.py`](../../shell/qt/host/popups.py) (qué enseña y qué hacen sus botones), su ventana sobre [`BarPopup.qml`](../../shell/qt/qml/components/BarPopup.qml), su nombre en `POPUP_VIEWS`, su carga en `runtime/app.py`, su acto en `Stage.qml` y su sitio en la regla `SHELL-QT-STAGE` de Hyprland.
+Calendario, memoria, apps ancladas, multimedia, el audio de un workspace y la pregunta a la IA comparten un canal (`popup.changed`, `popup.action`): solo hay uno abierto a la vez. Para añadir otro: su clase en [`host/popups.py`](../../shell/qt/host/popups.py) (qué enseña y qué hacen sus botones), su ventana sobre [`BarPopup.qml`](../../shell/qt/qml/components/BarPopup.qml), su nombre en `POPUP_VIEWS`, su carga en `runtime/app.py`, su acto en `Stage.qml` y su sitio en la regla `SHELL-QT-STAGE` de Hyprland.
 
 ## Dónde localizar cada popup
 
@@ -122,7 +122,7 @@ El popup multimedia es un reproductor vertical (portada, transporte, loop, volum
 - **Reproductor**: siempre Rustica (sin fallback a otras fuentes). Si no corre, la barra/popup muestran estado vacío y play lo lanza.
 - **Ventana**: fuentes no musicales (nunca Rustica) + tarjeta con play/pausa; el cava sigue esa fuente.
 - El bloque de la barra siempre abre el popup (también sin fuentes MPRIS).
-| Panel de workspace | [`shell/widgets/espacios_trabajo/workspace_panel.py`](../../shell/widgets/espacios_trabajo/workspace_panel.py) | `workspace_interaction.py` |
+| Panel de workspace | [`WorkspaceWindow.qml`](../../shell/qt/qml/WorkspaceWindow.qml) y `QtWorkspacePopup` | `workspace_interaction.py` |
 | Notificaciones | [`NotificationsWindow.qml`](../../shell/qt/qml/NotificationsWindow.qml) (Qt) | `notifications.py` |
 | OSD de volumen | [`VolumeOsdWindow.qml`](../../shell/qt/qml/VolumeOsdWindow.qml) (Qt) | `volume_osd.py` |
 | Calendario | [`ClockWindow.qml`](../../shell/qt/qml/ClockWindow.qml) y `QtClockPopup` | `calendar.py` |

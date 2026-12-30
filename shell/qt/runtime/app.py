@@ -103,6 +103,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
         qml_root / "PinnedWindow.qml",
         qml_root / "AskWindow.qml",
         qml_root / "MediaWindow.qml",
+        qml_root / "WorkspaceWindow.qml",
         qml_root / "SteamWindow.qml",
         qml_root / "NotesWindow.qml",
         qml_root / "FloatingNotes.qml",
@@ -130,6 +131,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     engine.load(QUrl.fromLocalFile(str(qml_root / "PinnedWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "AskWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "MediaWindow.qml")))
+    engine.load(QUrl.fromLocalFile(str(qml_root / "WorkspaceWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "SteamWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "NotesWindow.qml")))
     engine.load(QUrl.fromLocalFile(str(qml_root / "FloatingNotes.qml")))
@@ -148,7 +150,7 @@ def run_qt_center(argv: list[str] | None = None) -> int:
     else:
         print("jugoo: radial requires layer-shell-qt (QML module org.kde.layershell)", file=sys.stderr)
     roots = engine.rootObjects()
-    if len(roots) < (31 if radial_available else 22):
+    if len(roots) < (32 if radial_available else 23):
         print(
             "jugoo --qt-center: failed to load Main/Clipboard/Emoji/Notifications/Deck/Toast/Volume/Radial QML",
             file=sys.stderr,

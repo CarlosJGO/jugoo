@@ -129,20 +129,19 @@ def test_notifications_act_in_the_callback(monkeypatch, capsys) -> None:
 
 def test_the_audio_panel_and_the_volume_act_in_the_callback(bus, capsys) -> None:
     from shell.controllers.volume_osd import VolumeOsdController
-    from shell.controllers.workspace_interaction import WorkspaceInteractionController
+    from shell.qt.host.popups import QtWorkspacePopup
     from shell.servicios.audio.audio import AUDIO_CHANGED
 
     shell, audio = mock.Mock(), mock.Mock(snapshot=_volume(40))
     osd = VolumeOsdController(bus, audio, shell, hide_delay_ms=60_000)
     osd.start()
-    interaction = WorkspaceInteractionController.__new__(WorkspaceInteractionController)
-    panel = mock.Mock(workspace_id=2)
-    interaction._panel = SimpleNamespace(maybe=panel)
-    bus.subscribe(AUDIO_CHANGED, interaction._sync_panel_audio)
+    host = mock.Mock(_show_generation=1)
+    host.showing.return_value = True
+    bus.subscribe(AUDIO_CHANGED, QtWorkspacePopup(host, audio).changed)
     changed = _volume(55)
     _emit(bus, capsys, AUDIO_CHANGED, changed)
     assert shell.qt_center.publish_volume_osd.call_args.args[0]["percent"] == 55
-    panel.sync_audio.assert_called_once_with(changed.get_workspace_audio(2), changed)
+    assert host._server.broadcast.call_args.args[0].op == "popup.changed"
     osd.close()
 
 

@@ -30,8 +30,6 @@ from .identity import (
     TITLE_POWER_MENU,
     TITLE_TASKS,
     TITLE_VOLUME_OSD,
-    TITLE_WORKSPACE_AUDIO,
-    TITLE_WORKSPACE_PANEL,
     WAYLAND_APP_ID,
 )
 

@@ -29,7 +29,6 @@
 | [`shell/ui/theme_model.py`](../../shell/ui/theme_model.py) | Necesitas qué lleva un tema y qué se deduce. |
 | [`shell/assets/icons/`](../../shell/assets/icons/) | Necesitas los iconos propios de la barra y los paneles. |
 | [`shell/qt/host/popups.py`](../../shell/qt/host/popups.py) | Necesitas los popups del calendario, la memoria y las apps ancladas. |
-| [`shell/widgets/espacios_trabajo/`](../../shell/widgets/espacios_trabajo/) | Necesitas paneles o popups de workspaces. |
 | [`shell/widgets/multimedia/`](../../shell/widgets/multimedia/) | Necesitas los textos del reproductor en la barra. |
 | [`shell/widgets/notificaciones/`](../../shell/widgets/notificaciones/) | Necesitas historial, popup, toast o icono de notificaciones. |
 | [`shell/servicios/`](../../shell/servicios/) | Necesitas cambiar de dónde se obtiene un dato o cómo se ejecuta una acción. |

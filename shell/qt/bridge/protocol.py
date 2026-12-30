@@ -12,7 +12,7 @@ from typing import Any, Mapping
 PROTOCOL_VERSION = 1
 
 # Windows under a block of the bar. The popups share one channel (host/popups.py).
-POPUP_VIEWS = frozenset({"clock", "memory", "pinned", "ask", "media"})
+POPUP_VIEWS = frozenset({"clock", "memory", "pinned", "ask", "media", "workspace"})
 PANEL_VIEWS = POPUP_VIEWS | {"network", "bluetooth", "power", "tasks", "weather"}
 
 # Client → server (or bidirectional control).
@@ -105,7 +105,6 @@ KNOWN_OPS = frozenset(
         "bar.paws",
         "bar.menu",
         "bar.event",
-        "stage.fall",
         "radial.state",
         "radial.event",
         "shot.state",

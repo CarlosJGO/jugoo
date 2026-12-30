@@ -1,1 +1,0 @@
-"""Workspace interaction widgets."""

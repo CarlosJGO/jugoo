@@ -46,7 +46,7 @@ from .servicios.aplicaciones.applications import APPLICATIONS_CHANGED, Applicati
 from .servicios.steam.launch import SteamGameLauncher
 from .servicios.steam.service import SteamGamesService
 from .servicios.portapapeles.servicio import ClipboardService
-from .servicios.audio.audio import AudioService
+from .servicios.audio.audio import AUDIO_CHANGED, AudioService
 from .servicios.audio.audio_visualizer import AudioVisualizerService
 from .servicios.bluetooth.bluetooth import BluetoothService
 from .servicios.clima import EVENTO as CLIMA_CHANGED, ServicioClima
@@ -186,12 +186,7 @@ class ShellApplication:
         self.power_controller = PowerController(self.power_service, self)
         self.control_center_controller = ControlCenterController(anchors, self)
 
-        self.workspace_controller = WorkspaceInteractionController(
-            self.event_bus,
-            self.audio_service,
-            anchors,
-            self,
-        )
+        self.workspace_controller = WorkspaceInteractionController(self.audio_service, self)
 
         self.media_controller = MediaController(self.media_service, self)
 
@@ -285,7 +280,8 @@ class ShellApplication:
         )
         for event in (TASKS_CHANGED, AIDYC_TASKS_CHANGED):
             self.event_bus.subscribe(event, self._on_tasks_panel_data_changed)
-        from .qt.host.popups import QtAskPopup, QtClockPopup, QtMediaPopup, QtMemoryPopup, QtPinnedPopup
+        from .qt.host.popups import (QtAskPopup, QtClockPopup, QtMediaPopup, QtMemoryPopup, QtPinnedPopup,
+                                     QtWorkspacePopup)
         self.qt_center.ask = QtAskPopup(self.qt_center, self.ai_prompt_controller.ask)
         self.qt_center.assistant = self.notifications_controller.assistant
         self.qt_center.memory = self.stats_controller.popup = QtMemoryPopup(self.qt_center)
@@ -294,6 +290,8 @@ class ShellApplication:
         self.qt_center.pinned = QtPinnedPopup(self.qt_center, self.event_bus, self.applications, self.hyprland)
         for event in (APPLICATIONS_CHANGED, WORKSPACE_CHANGED, WINDOW_OPENED, WINDOW_CLOSED, ACTIVE_WINDOW_CHANGED):
             self.event_bus.subscribe(event, self.qt_center.pinned.changed)
+        self.qt_center.workspace = QtWorkspacePopup(self.qt_center, self.audio_service)
+        self.event_bus.subscribe(AUDIO_CHANGED, self.qt_center.workspace.changed)
         self.qt_center.media = QtMediaPopup(self.qt_center, self.media_service)
         for event in (MEDIA_CHANGED, MEDIA_DISPLAY_MODE_CHANGED):
             self.event_bus.subscribe(event, self.qt_center.media.changed)
@@ -403,9 +401,6 @@ class ShellApplication:
     # Public API for keybindings or external triggers
     def toggle_workspace_panel(self, workspace_id: int) -> None:
         self.workspace_controller.toggle_workspace_panel(workspace_id)
-
-    def close_workspace_panel(self) -> None:
-        self.workspace_controller.close_workspace_panel()
 
     def close_control_center(self) -> None:
         self.control_center_controller.close_popup()

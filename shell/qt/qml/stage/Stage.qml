@@ -38,8 +38,7 @@ QtObject {
         pinned:    {file: "Cargo",  cue: 100, lead: 70,  ms: 430, actor: "radial"},
         ask:       {file: "Ask",       cue: 1,   lead: 0,   ms: 420, alone: true},
         media:     {file: "Staff",  cue: 110, lead: 60, ms: 480},
-        // A GTK popup: Hyprland opens it, here is only what its icon does.
-        workspace: {file: "Deck",   cue: 1, lead: 0, ms: 580, whole: true}
+        workspace: {file: "Deck",   cue: 90, lead: 50, ms: 480}
     })
     function actorOf(target) { return acts[target] && acts[target].actor || target }
     function enroll(target, button) { if (target === "radial" || acts[target]) actors[target] = button }
@@ -125,7 +124,7 @@ QtObject {
         home = homeward
         clock = homeward ? Math.max(act.cue, act.lead + act.ms) : 0
         picture = out[target] ? out[target].url : ""
-        ready = homeward || !!act.whole
+        ready = homeward
         framed = homeward || !!act.alone
         scene = {target: target, act: act, from: from, panel: place.panel, window: place.window, hit: place.hit,
                  ink: String(button ? button.ink : Theme.c("accent")), mood: button && button.mood || ""}

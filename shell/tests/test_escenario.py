@@ -10,17 +10,16 @@ from unittest.mock import Mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PyQt6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, QPoint, QPointF, QObject, Qt, QUrl
-from PyQt6.QtQml import QQmlApplicationEngine, QQmlProperty, qmlRegisterSingletonInstance
+from PyQt6.QtQml import QJSValue, QQmlApplicationEngine, QQmlProperty, qmlRegisterSingletonInstance
 from PyQt6.QtTest import QTest
 
-from shell.qt.bridge.protocol import Message, decode_line, encode_message
+from shell.qt.bridge.protocol import Message
 from shell.qt.runtime.api import CenterApi
 from shell.tests.qt_support import esperar, gui_application
 from shell.tests.test_entrada_barra import ESTADO, QML
-from shell.tests.test_qt_bar import bar  # noqa: F401  (fixture)
 from shell.widgets.aplicaciones.radial_layout import radial_layout
 
-VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow", "ClockWindow", "MemoryWindow", "PinnedWindow", "AskWindow", "MediaWindow",
+VENTANAS = ("BarWindow", "StageWindow", "NotificationsWindow", "PowerWindow", "TasksWindow", "WeatherWindow", "ClockWindow", "MemoryWindow", "PinnedWindow", "AskWindow", "MediaWindow", "WorkspaceWindow",
             "NetworkWindow", "BluetoothWindow", "RadialLauncherWindow", "Main",
             "ClipboardWindow", "EmojiWindow", "SteamWindow", "NotesWindow", "TrayMenuWindow", "NotificationToastWindow",
             "VolumeOsdWindow", "AppDockWindow", "MonitorConfirmWindow", "FloatingNotes", "SpaceWindow", "CapsuleWindow")
@@ -66,7 +65,16 @@ def _barra(jugoo, **cambios):
     assert esperar(lambda: gato.isVisible() == bool(estado.get("cat", {}).get("enabled")), 1000)
 
 
+def _todos(item):
+    yield item
+    for hijo in item.childItems():
+        yield from _todos(hijo)
+
+
 def _icono(jugoo, nombre):
+    if nombre == "workspace":  # el del escritorio por el que se pregunta
+        jugoo.api._handle_push(Message(op="popup.changed", payload={"view": "workspace", "session": 1, "workspace": 3, "apps": []}))
+        return next(c for c in _todos(jugoo.BarWindow.contentItem()) if isinstance(c.property("ws"), QJSValue) and c.property("ws").toVariant().get("id") == 3)
     pendientes = [jugoo.BarWindow.contentItem()]
     while (item := pendientes.pop()).objectName() not in ("bar-button:" + nombre, "bar-" + nombre):
         pendientes += item.childItems()
@@ -90,7 +98,7 @@ def _cerrar(jugoo, **extra):
 PANELES = [("notifications", "NotificationsWindow", "sound"), ("network", "NetworkWindow", "network"),
            ("bluetooth", "BluetoothWindow", "bluetooth"), ("tasks", "TasksWindow", "tasks"),
            ("weather", "WeatherWindow", "weather"), ("clock", "ClockWindow", "clock"), ("memory", "MemoryWindow", "memory"),
-           ("pinned", "PinnedWindow", "radial"), ("media", "MediaWindow", "media"),
+           ("pinned", "PinnedWindow", "radial"), ("media", "MediaWindow", "media"), ("workspace", "WorkspaceWindow", "workspace"),
            ("power", "PowerWindow", "power"), ("settings", "Main", "settings")]
 FUERA = {"sound", "bluetooth", "tasks", "weather", "settings"}  # su icono es la ventana mientras está abierta
 
@@ -436,16 +444,6 @@ def test_una_nota_suelta_se_clava_y_vacia_acaba_en_una_bola(jugoo, texto):
     assert esperar(lambda: not notas(), 2000)
 
 
-def test_un_popup_gtk_solo_mueve_su_icono(jugoo):
-    _barra(jugoo)
-    jugoo.api._handle_push(Message(op="stage.fall", payload={"target": "workspace:3", "x": 500, "y": 62}))
-    assert jugoo.StageWindow.isVisible()
-    for cuadro in range(10):
-        QTest.qWait(25)
-        _capturar(jugoo.StageWindow, f"gtk-workspace-{cuadro:02}")
-    assert esperar(lambda: not jugoo.StageWindow.isVisible(), 3000)
-
-
 def _radial(jugoo, sesion, visible, **extra):
     ancho, alto = jugoo.BarWindow.screen().size().width(), jugoo.BarWindow.screen().size().height()
     jugoo.api._handle_push(Message(op="radial.state", payload=dict(
@@ -576,20 +574,6 @@ def test_escape_mientras_gira_no_dispara(jugoo):
     QTest.keyClick(win, Qt.Key.Key_Escape)
     QTest.qWait(500)
     assert _disparos(jugoo) == [] and "shot" not in sonidos()
-
-
-def test_un_popup_gtk_avisa_al_icono_de_su_bloque(bar):  # noqa: F811
-    from shell import popup_spawn
-    bar.center._server.broadcast.reset_mock()
-    ancla = SimpleNamespace(_jugoo_qt_geometry=(900, 5, 95, 40))
-    bar._anchors = {"workspace:3": ancla}
-    popup_spawn.on_bar_popup(ancla, SimpleNamespace(y=60))
-    aviso = bar.center._server.broadcast.call_args.args[0]
-    assert aviso.op == "stage.fall" and aviso.payload == {"target": "workspace:3", "x": 947, "y": 60}
-    decode_line(encode_message(aviso))
-    bar.center._server.broadcast.reset_mock()
-    popup_spawn.on_bar_popup(SimpleNamespace(), SimpleNamespace(y=60))
-    bar.center._server.broadcast.assert_not_called()
 
 
 def test_scratch_se_abre_de_un_zarpazo_y_se_cose_al_cerrar(jugoo):

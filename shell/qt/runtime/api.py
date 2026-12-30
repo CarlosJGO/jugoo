@@ -65,7 +65,6 @@ class CenterApi(QObject):
     cronoToggled = pyqtSignal(int, int)
     cronoChanged = pyqtSignal()
     cronoOutside = pyqtSignal()  # a click outside its window, while it is watched
-    stageFall = pyqtSignal(str, int, int)
     spaceChanged = pyqtSignal(str, str, bool)  # name, monitor, open (runtime/espacios.py)
     # SpaceWindow.qml: it draws those changes; it is all dark, Hyprland can change now.
     spacesReady = pyqtSignal(bool)
@@ -1660,9 +1659,6 @@ class CenterApi(QObject):
             return
         if op == "network.changed":
             self._apply_network(payload)
-            return
-        if op == "stage.fall":
-            self.stageFall.emit(str(payload.get("target", "")), int(payload.get("x", 0)), int(payload.get("y", 0)))
             return
         if op == "crono.outside":
             self.cronoOutside.emit()

@@ -810,9 +810,6 @@ box.notification-popup-content,
 box.notification-toast-content,
 box.power-menu-content,
 box.power-confirm-content,
-box.workspace-audio-popup-content,
-box.workspace-panel-content,
-box.workspace-popup-content,
 box.volume-osd-content {
     background-color: @shell_surface_bg_elevated;
     border: 1px solid @shell_border_medium;
@@ -1127,117 +1124,6 @@ label.stats-memory-value {
 /* ==========================================================================
    8. Widgets — Audio popups & panels
    ========================================================================== */
-
-window#shell-workspace-popup {
-    background-color: transparent;
-}
-
-box.workspace-popup-content {
-    padding: 7px 9px;
-}
-
-eventbox.workspace-popup-row {
-    border-radius: 8px;
-    padding: 4px 5px;
-}
-
-eventbox.workspace-popup-row:hover {
-    background-color: @shell_hover_bg_soft;
-}
-
-label.workspace-popup-application {
-    color: @shell_text_primary;
-    font-weight: 600;
-}
-
-label.workspace-popup-title {
-    color: @shell_text_secondary;
-    font-size: 11px;
-}
-
-window#shell-workspace-audio-popup {
-    background-color: transparent;
-}
-
-box.workspace-audio-popup-content {
-    padding: 10px 12px;
-    min-width: 320px;
-}
-
-box.audio-stream-row {
-    padding: 4px 0;
-}
-
-label.audio-stream-app-name {
-    color: @shell_text_primary;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-label.audio-stream-media-title,
-label.audio-stream-device-current,
-label.audio-stream-role-label {
-    color: alpha(@shell_text_primary, 0.78);
-    font-size: 11px;
-}
-
-box.audio-stream-role {
-    padding-left: 8px;
-}
-
-combobox.audio-stream-device-current {
-    min-width: 140px;
-}
-
-box.workspace-audio-row {
-    padding: 3px 2px;
-}
-
-label.audio-stream-name {
-    color: @shell_text_primary;
-    font-size: 12px;
-    font-weight: 500;
-}
-
-box.volume-slider {
-    min-width: 90px;
-}
-
-scale.audio-scale trough {
-    background-color: @shell_border_medium;
-    border-radius: 4px;
-    min-height: 4px;
-}
-
-scale.audio-scale highlight {
-    background-color: @shell_accent;
-    border-radius: 4px;
-}
-
-scale.audio-scale slider {
-    min-width: 10px;
-    min-height: 10px;
-    border-radius: 50%;
-    background-color: @shell_on_accent;
-    box-shadow: none;
-}
-
-window#shell-workspace-panel {
-    background-color: transparent;
-}
-
-box.workspace-panel-content {
-    background-color: @shell_surface_bg_panel;
-    padding: 12px 16px;
-    min-width: 240px;
-}
-
-label.workspace-panel-header {
-    color: @shell_text_primary;
-    font-size: 14px;
-    font-weight: bold;
-    margin-bottom: 4px;
-}
 
 box.panel-audio-item {
     background-color: @shell_hover_bg_faint;

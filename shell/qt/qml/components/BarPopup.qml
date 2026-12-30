@@ -65,6 +65,8 @@ AnchoredPanelWindow {
         else { fade.stop(); visible = false }
     }
     function sync() { if (CenterApi.visible && CenterApi.view === panelView) present(); else dismiss() }
+    // What had the keyboard is gone (a row of a list): Escape must keep working.
+    onActiveFocusItemChanged: if (visible && activeFocusItem === contentItem) Qt.callLater(function() { if (win.activeFocusItem === win.contentItem) focusItem.forceActiveFocus() })
     onClosing: function(close) { close.accepted = false; CenterApi.requestHide() }
     Timer { id: fade; interval: Theme.animMs; onTriggered: win.visible = false }
     Connections {

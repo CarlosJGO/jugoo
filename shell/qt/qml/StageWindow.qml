@@ -29,31 +29,16 @@ Window {
     property bool seen: false
     onSceneChanged: {
         if (!scene || scene.act.alone) { visible = false; return }
-        var from = scene.from, panel = scene.panel, whole = !!scene.act.whole
-        var right = Math.min(screen ? screen.width : 1920, Math.ceil(Math.max(from.x, panel.x + panel.width) + (whole ? 150 : 40)))
-        left = Math.max(0, Math.floor(Math.min(from.x, panel.x) - (whole ? 150 : 40)))
+        var from = scene.from, panel = scene.panel
+        var right = Math.min(screen ? screen.width : 1920, Math.ceil(Math.max(from.x, panel.x + panel.width) + 40))
+        left = Math.max(0, Math.floor(Math.min(from.x, panel.x) - 40))
         width = right - left
-        height = whole ? Math.ceil(from.y + 230) : Math.max(1, scene.window.y)
+        height = Math.max(1, scene.window.y)
         seen = false
         visible = true
         update()
     }
     onFrameSwapped: if (visible && scene && !seen) { seen = true; Stage.shown() }
-    Connections {
-        target: CenterApi
-        // A GTK popup: Hyprland opens it, here is only what its icon does.
-        function onStageFall(name, x, y) {
-            var target = name, desk = name.split(":")
-            if (desk[0] === "workspace") {     // which one of them
-                target = desk[0]
-                if (Stage.actors.workspace) Stage.actors.workspace.called = parseInt(desk[1])
-            }
-            var bar = CenterApi.barScreen
-            if (!bar || !Stage.acts[target] || !Stage.acts[target].whole) return
-            var at = {x: x - bar.geometry.x, y: y - bar.geometry.y}
-            Stage.play(target, {window: at, panel: {x: at.x, y: at.y, width: 0}, hit: at}, false)
-        }
-    }
     Loader {
         x: -win.left
         active: !!win.scene && !win.scene.act.alone

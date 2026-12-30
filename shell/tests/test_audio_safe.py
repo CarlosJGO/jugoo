@@ -7,7 +7,6 @@ from unittest import mock
 from shell.eventbus import EventBus
 from shell.models import AudioDevice, AudioStream, SystemVolumeState, Window, WorkspaceAudioState
 from shell.servicios.audio.audio import AudioService, audio_output_icon_name
-from shell.widgets.audio.audio_stream_row import group_streams_by_app
 
 
 SAMPLE_SINKS = [
@@ -113,42 +112,6 @@ def test_build_workspace_states_includes_playback_and_capture() -> None:
     capture = next(stream for stream in streams if stream.stream_kind == "capture")
     assert playback.device_name == "Analog Stereo"
     assert capture.device_name == "Analog Input"
-
-
-def test_group_streams_by_app_merges_roles() -> None:
-    playback = AudioStream(
-        id="100",
-        application_name="Firefox",
-        title="Track",
-        icon="firefox",
-        volume=0.5,
-        is_muted=False,
-        is_playing=True,
-        stream_kind="playback",
-        device_id="69",
-        device_name="Speakers",
-        workspace_id=2,
-        window_address="0xabc",
-    )
-    capture = AudioStream(
-        id="200",
-        application_name="Firefox",
-        title="Firefox",
-        icon="firefox",
-        volume=0.8,
-        is_muted=False,
-        is_playing=True,
-        stream_kind="capture",
-        device_id="70",
-        device_name="Mic",
-        workspace_id=2,
-        window_address="0xabc",
-    )
-    groups = group_streams_by_app((playback, capture))
-    assert len(groups) == 1
-    _key, grouped_playback, grouped_capture = groups[0]
-    assert grouped_playback is playback
-    assert grouped_capture is capture
 
 
 def test_set_playback_sink_invokes_pactl_move() -> None:
@@ -259,7 +222,6 @@ if __name__ == "__main__":
     test_query_output_devices_parses_pactl_json()
     test_query_input_devices_skips_monitors()
     test_build_workspace_states_includes_playback_and_capture()
-    test_group_streams_by_app_merges_roles()
     test_set_playback_sink_invokes_pactl_move()
     test_capture_stream_kind_routes_volume_command()
     test_set_stream_volume_coalesces_pending_updates_per_stream()

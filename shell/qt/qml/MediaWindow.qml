@@ -32,51 +32,6 @@ BarPopup {
         textFormat: Text.PlainText; elide: Text.ElideRight; maximumLineCount: 1
         color: Theme.c("text_muted"); font.pixelSize: 11
     }
-    component Key: AbstractButton {
-        id: key
-        property string glyph
-        property bool primary: false
-        property bool lit: primary
-        implicitWidth: primary ? 44 : 34; implicitHeight: implicitWidth
-        hoverEnabled: true
-        opacity: enabled ? 1 : 0.4
-        Accessible.name: text
-        ToolTip.visible: hovered; ToolTip.delay: 500; ToolTip.text: text
-        background: Rectangle {
-            radius: width / 2
-            color: key.primary ? (key.hovered || key.visualFocus ? Qt.lighter(Theme.c("accent"), 1.15) : Theme.c("accent"))
-                 : key.hovered || key.visualFocus ? Theme.surface("surface_hover") : key.lit ? Qt.alpha(Theme.c("accent"), 0.16) : "transparent"
-        }
-        contentItem: Item { Image { anchors.centerIn: parent; width: 18; height: 18; sourceSize: Qt.size(36, 36); source: win.icon(key.glyph, key.primary ? "background" : key.lit ? "accent" : "text") } }
-    }
-    // Follows what the player says, except while it is being dragged.
-    component Track: Slider {
-        id: slide
-        property real told: 0
-        function follow() { if (!pressed) value = told }
-        onToldChanged: follow()
-        // Also when it says the same as before the hand moved it.
-        Connections { target: win; function onStateChanged() { slide.follow() } }
-        Component.onCompleted: follow()
-        Layout.fillWidth: true
-        implicitHeight: 20
-        padding: 0
-        stepSize: 0.05; snapMode: Slider.NoSnap
-        wheelEnabled: true
-        opacity: enabled ? 1 : 0.5
-        background: Rectangle {
-            y: (slide.height - height) / 2
-            width: slide.width; height: 5; radius: 2.5
-            color: Theme.surface("surface_alt")
-            Rectangle { width: slide.visualPosition * parent.width; height: parent.height; radius: parent.radius; color: Theme.c("accent") }
-        }
-        handle: Rectangle {
-            x: slide.visualPosition * (slide.width - width); y: (slide.height - height) / 2
-            width: slide.pressed ? 15 : 12; height: width; radius: width / 2
-            visible: slide.enabled
-            color: Theme.c("text"); border.width: slide.visualFocus ? 3 : 1; border.color: Theme.c("accent")
-        }
-    }
 
     RowLayout {     // which of the two
         spacing: 4
@@ -162,7 +117,7 @@ BarPopup {
             Line { text: win.track.title || ""; color: Theme.c("text"); font.pixelSize: 13; font.bold: true }
             Line { visible: !!text; text: win.track.detail || ""; wrapMode: Text.Wrap; maximumLineCount: 2 }
         }
-        Key { objectName: "media-window-play"; primary: true; enabled: !!win.track.can_toggle; glyph: win.track.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; text: win.track.playing ? "Pausar" : "Reanudar"; onClicked: win.act("play") }
+        IconKey { objectName: "media-window-play"; primary: true; enabled: !!win.track.can_toggle; glyph: win.track.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; text: win.track.playing ? "Pausar" : "Reanudar"; onClicked: win.act("play") }
     }
 
     // ---- Rustica.
@@ -189,8 +144,9 @@ BarPopup {
     ColumnLayout {
         visible: win.track.duration > 0
         spacing: 0
-        Track {
+        ThemedSlider {
             id: progress
+            source: win.state
             objectName: "media-progress"
             enabled: !!win.track.can_seek
             told: win.track.duration > 0 ? Math.min(1, win.track.position / win.track.duration) : 0
@@ -207,14 +163,14 @@ BarPopup {
         visible: win.player
         Layout.alignment: Qt.AlignHCenter
         spacing: 12
-        Key { objectName: "media-previous"; visible: !!win.track.previous; glyph: "media-skip-backward-symbolic"; text: "Anterior"; onClicked: win.act("previous") }
-        Key { objectName: "media-play"; primary: true; enabled: !!win.track.can_toggle; glyph: win.track.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; text: win.track.playing ? "Pausar" : "Reproducir"; onClicked: win.act("play") }
-        Key { objectName: "media-next"; visible: !!win.track.next; glyph: "media-skip-forward-symbolic"; text: "Siguiente"; onClicked: win.act("next") }
+        IconKey { objectName: "media-previous"; visible: !!win.track.previous; glyph: "media-skip-backward-symbolic"; text: "Anterior"; onClicked: win.act("previous") }
+        IconKey { objectName: "media-play"; primary: true; enabled: !!win.track.can_toggle; glyph: win.track.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; text: win.track.playing ? "Pausar" : "Reproducir"; onClicked: win.act("play") }
+        IconKey { objectName: "media-next"; visible: !!win.track.next; glyph: "media-skip-forward-symbolic"; text: "Siguiente"; onClicked: win.act("next") }
     }
     RowLayout {
         visible: win.player
         spacing: 8
-        Key {
+        IconKey {
             objectName: "media-loop"
             readonly property string loop: win.track.loop || "None"
             enabled: !!win.track.can_control
@@ -224,8 +180,9 @@ BarPopup {
             onClicked: win.act("loop")
         }
         Image { Layout.preferredWidth: 16; Layout.preferredHeight: 16; sourceSize: Qt.size(32, 32); source: win.icon("audio-volume-" + (volume.value <= 0.001 ? "muted" : volume.value < 0.34 ? "low" : volume.value < 0.67 ? "medium" : "high") + "-symbolic", "text_muted") }
-        Track {
+        ThemedSlider {
             id: volume
+            source: win.state
             objectName: "media-volume"
             enabled: !!win.track.can_control
             told: win.track.volume || 0

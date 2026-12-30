@@ -367,3 +367,56 @@ class QtMediaPopup(QtPopup):
         player = self.service.snapshot.active
         if player is not None and player.can_seek and player.duration_usec > 0:
             self.service.seek_to(int(player.duration_usec * payload.get("value", 0)))
+
+
+class QtWorkspacePopup(QtPopup):
+    """What sounds or listens in a workspace; the bar says which before opening it."""
+
+    view = "workspace"
+    width = 320
+    height = 560
+    offset = config.WORKSPACE_POPUP_OFFSET
+
+    def __init__(self, host, audio) -> None:
+        super().__init__(host)
+        self.audio = audio
+        self.workspace_id = 0
+
+    def _streams(self) -> tuple:
+        return self.audio.snapshot.get_workspace_audio(self.workspace_id).streams
+
+    def state(self) -> dict[str, Any]:
+        snapshot, apps = self.audio.snapshot, {}
+        for stream in self._streams():
+            app = apps.setdefault(stream.window_address or stream.application_name,
+                                  {"name": stream.application_name, "icon": stream.icon or "audio-volume-high", "streams": []})
+            title = stream.title if stream.title != stream.application_name else ""
+            app["streams"].append({"id": stream.id, "capture": stream.stream_kind == "capture", "title": title,
+                                   "volume": stream.volume, "muted": stream.is_muted,
+                                   "device": stream.device_id, "device_name": stream.device_name})
+        for app in apps.values():
+            app["streams"].sort(key=lambda stream: stream["capture"])
+        return {"workspace": self.workspace_id, "apps": list(apps.values()),
+                "outputs": [{"id": device.id, "name": device.description} for device in snapshot.output_devices],
+                "inputs": [{"id": device.id, "name": device.description} for device in snapshot.input_devices]}
+
+    def _stream(self, payload):
+        return next((stream for stream in self._streams() if stream.id == payload.get("id")), None)
+
+    def on_volume(self, payload) -> str | None:
+        if self._stream(payload) is None:
+            return "Eso ya no suena"
+        self.audio.set_stream_volume(payload["id"], payload.get("value", 0))
+
+    def on_mute(self, payload) -> str | None:
+        if self._stream(payload) is None:
+            return "Eso ya no suena"
+        self.audio.toggle_stream_mute(payload["id"])
+
+    def on_device(self, payload) -> str | None:
+        stream, snapshot = self._stream(payload), self.audio.snapshot
+        capture = stream is not None and stream.stream_kind == "capture"
+        devices = snapshot.input_devices if capture else snapshot.output_devices
+        if stream is None or all(device.id != payload.get("other") for device in devices):
+            return "Ese dispositivo ya no está"
+        (self.audio.set_capture_source if capture else self.audio.set_playback_sink)(stream.id, payload["other"])
