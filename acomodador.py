@@ -47,7 +47,7 @@ REQUIRED_PACKAGES = (
     "python-pyqt6", "qt6-declarative", "qt6-wayland", "qt6-svg", "layer-shell-qt",
     "adwaita-icon-theme", "librsvg",
     "pipewire", "pipewire-audio", "pipewire-pulse", "wireplumber", "libpulse",
-    "networkmanager", "wl-clipboard", "wtype", "grim", "procps-ng", "hwdata", "xorg-xrdb",
+    "networkmanager", "wl-clipboard", "wtype", "grim", "procps-ng", "hwdata", "xorg-xrdb", "curl",
 )
 
 OPTIONAL_PACKAGES = (
@@ -111,6 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("• packages: skipped")
 
+    _warn_missing_file_manager()
     _configure_hotspot_firewall(dry_run=args.dry_run)
 
     if args.dry_run:
@@ -157,6 +158,11 @@ def _install_packages(with_optional: bool, *, dry_run: bool) -> None:
             "  aviso: pacman falló (¿sudo?). Usa ./instalar.sh o system-requirements.txt.",
             file=sys.stderr,
         )
+
+
+def _warn_missing_file_manager() -> None:
+    if not shutil.which("aidycexplorer"):
+        print("• falta AidyCExplorer, el explorador de archivos: instálalo con ./instalar.sh")
 
 
 def _configure_hotspot_firewall(*, dry_run: bool) -> None:

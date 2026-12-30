@@ -108,6 +108,7 @@ _APP_BASENAME_LABELS: dict[str, str] = {
     "thunar": "Administrador de archivos",
     "nautilus": "Administrador de archivos",
     "dolphin": "Administrador de archivos",
+    "aidycexplorer": "Administrador de archivos",
     "code": "VS Code",
     "cursor": "Cursor",
 }

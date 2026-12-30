@@ -101,7 +101,7 @@ if [ "$DISTRO" = arch ]; then
         python-pyqt6 qt6-declarative qt6-wayland qt6-svg layer-shell-qt
         adwaita-icon-theme librsvg
         pipewire pipewire-audio pipewire-pulse wireplumber libpulse
-        networkmanager wl-clipboard wtype grim procps-ng hwdata xorg-xrdb
+        networkmanager wl-clipboard wtype grim procps-ng hwdata xorg-xrdb curl
     )
     OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm steam binds)
     OPT_bluetooth=(bluez bluez-utils bluez-obex)
@@ -123,7 +123,7 @@ else
         layer-shell-qt qml6-module-org-kde-layershell
         qt6-svg-plugins adwaita-icon-theme librsvg2-common
         pipewire pipewire-pulse wireplumber pulseaudio-utils
-        network-manager wl-clipboard wtype grim procps hwdata x11-xserver-utils
+        network-manager wl-clipboard wtype grim procps hwdata x11-xserver-utils curl
     )
     OPT_GROUPS=(bluetooth hotspot musica nocturno uwsm steam binds)
     OPT_bluetooth=(bluez bluez-obexd)
@@ -204,6 +204,16 @@ install_steam_exporter() {
     run pipx install "$STEAM_EXPORTER"
 }
 
+# Explorador de archivos (obligatorio); no hay paquete: lo instala su propio instalador en ~/.local.
+AIDYCEXPLORER_INSTALL=https://raw.githubusercontent.com/aidycsolutions-ctrl/aidycexplorer/main/install.sh
+install_aidycexplorer() {
+    if command -v aidycexplorer >/dev/null 2>&1 || [ -x "$HOME/.local/bin/aidycexplorer" ]; then
+        info "AidyCExplorer ya está instalado."
+        return 0
+    fi
+    run bash -o pipefail -c "curl -fsSL $AIDYCEXPLORER_INSTALL | bash"
+}
+
 # Reproductor integrado; se compila desde su repositorio porque no hay paquete.
 RUSTICA_REPO=https://github.com/CarlosJGO/Rustica.git
 install_rustica() {
@@ -240,7 +250,7 @@ echo
 
 INSTALLED_REQUIRED=0
 say "${bold}1) Dependencias obligatorias${reset}"
-say "   ${REQUIRED[*]}" | fold -s -w 100 | sed '2,$s/^/   /'
+say "   ${REQUIRED[*]} aidycexplorer" | fold -s -w 100 | sed '2,$s/^/   /'
 if ask "¿Instalar las dependencias obligatorias?" S; then
     if install_pkgs "${REQUIRED[@]}"; then
         INSTALLED_REQUIRED=1
@@ -248,6 +258,7 @@ if ask "¿Instalar las dependencias obligatorias?" S; then
     else
         fail "La instalación de obligatorias falló; revisa el mensaje de arriba."
     fi
+    install_aidycexplorer || fail "No se pudo instalar AidyCExplorer, el explorador de archivos."
 else
     say "   (omitidas)"
 fi

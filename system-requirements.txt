@@ -43,6 +43,11 @@ grim                                      | grim                           — c
 procps-ng                                 | procps                         — pgrep / pkill
 hwdata                                    | hwdata                         — nombre de la GPU (pci.ids)
 xorg-xrdb                                 | x11-xserver-utils              — xrdb: el cursor elegido en las apps X11 (Steam, juegos)
+curl                                      | curl                           — instalar.sh descarga con él AidyCExplorer
+
+# Explorador de archivos — AidyCExplorer: abre las carpetas de la búsqueda si SUPER+E no indica otro.
+#   No está en los repositorios: instalar.sh usa su propio instalador
+#   (github.com/aidycsolutions-ctrl/aidycexplorer), que añade GTK 3 y GStreamer.
 
 # ════════════════════ OPCIONALES ════════════════════
 # Jugoo funciona sin ellas; solo se pierde la función indicada.

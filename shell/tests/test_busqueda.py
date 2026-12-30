@@ -137,6 +137,9 @@ def test_file_manager_from_hyprctl_and_fallback(programas):
     assert orden_gestor(binds=lambda: [bind | {"modmask": 65, "arg": "dolphin"}, bind], carpeta=hypr) == ["thunar"]
     assert orden_gestor(binds=lambda: [], carpeta=hypr) == ["xdg-open"]
     assert orden_gestor(binds=lambda: [bind | {"arg": "lanza noinstalado"}], carpeta=hypr) == ["xdg-open"]
+    (bin_dir / "aidycexplorer").write_text("#!/bin/sh\n")
+    (bin_dir / "aidycexplorer").chmod(0o755)
+    assert orden_gestor(binds=lambda: [], carpeta=hypr) == ["aidycexplorer"]
 
 
 def test_open_folder_passes_the_path_as_one_argument(tmp_path):

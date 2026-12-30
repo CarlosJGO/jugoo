@@ -1,8 +1,8 @@
 """Abrir una carpeta con el administrador de archivos que esté en SUPER+E.
 
 Con una configuración en Lua, ``hyprctl binds`` no dice qué lanza cada atajo:
-se lee del archivo, resolviendo las variables (``FILE_MANAGER = "dolphin"``).
-Si no se averigua, decide el sistema (``xdg-open``).
+se lee del archivo, resolviendo las variables (``FILE_MANAGER = "aidycexplorer"``).
+Si no se averigua, AidyCExplorer; si falta, decide el sistema (``xdg-open``).
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def orden_gestor(*, binds: Callable[[], list[dict] | None] = fetch_hyprctl_binds
         # La última palabra también: el prefijo de lanzamiento existe aunque la app no.
         if orden and shutil.which(orden[0]) and (len(orden) == 1 or orden[-1].startswith('-') or shutil.which(orden[-1])):
             return orden
-    return ['xdg-open']
+    return ['aidycexplorer' if shutil.which('aidycexplorer') else 'xdg-open']
 
 
 def abrir_carpeta(ruta: str, *, orden: Callable[[], list[str]] = orden_gestor, popen=subprocess.Popen) -> str:

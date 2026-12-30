@@ -87,6 +87,10 @@ Hace tres preguntas: instalar las **obligatorias**, instalar las **opcionales**
 programas de los atajos) y ejecutar la **integración con Hyprland**
 (`acomodador.py`). Si se lanza sin terminal, se reabre en una.
 
+Con las obligatorias se instala también
+[AidyCExplorer](https://github.com/aidycsolutions-ctrl/aidycexplorer), el
+explorador de archivos, en `~/.local`.
+
 El grupo de música compila [Rustica](https://github.com/CarlosJGO/Rustica), el
 reproductor integrado. Tarda varios minutos y solo la primera vez.
 
