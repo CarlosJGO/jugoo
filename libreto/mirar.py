@@ -35,8 +35,8 @@ def empalmes(carpeta):
     def pinta(estado, f):
         v, r = vista(QML/'bar/CatRig.qml', 360, 262); d = (carpeta/'fluido'/estado).resolve(); r.setProperty('drawnSize', 360); r.setProperty('folder', QUrl.fromLocalFile(str(d))); r.setProperty('scene', (d/'escena.json').read_text())
         r.setProperty('shown', True); r.pose(f, 1); QTest.qWait(1); return puntos(v.grabWindow())
-    quieto = lambda n: puntos(gatolib._imagen(carpeta/n/'1.svg', 360, FONDO)); doble = (carpeta/'otra').is_dir(); base, otra = quieto('idle'), quieto('otra') if doble else None
-    casos = [('idle', 0, base), ('idle', 1, otra if doble else base), ('caricia', 0, base), ('caricia', 1, base)]+[('otra', 0, otra), ('otra', 1, otra), ('otra_caricia', 0, otra), ('otra_caricia', 1, otra), ('volver', 0, otra), ('volver', 1, base)]*doble
+    quieto = lambda n: puntos(gatolib._imagen(carpeta/n/'1.svg', 360, FONDO)); doble = (carpeta/'otra').is_dir(); base, otra = quieto('idle'), quieto('otra') if doble else None; mima = (carpeta/'caricia/ajustes.json').exists()       # su cambio es la caricia
+    casos = [('idle', 0, base), ('idle', 1, otra if doble and not mima else base), ('caricia', 0, base), ('caricia', 1, otra if mima else base)]+[('otra', 0, otra), ('otra', 1, otra), ('otra_caricia', 0, otra), ('otra_caricia', 1, otra), ('volver', 0, otra), ('volver', 1, base)]*doble
     for estado, f, b in casos:
         if not (carpeta/'fluido'/estado/'escena.json').exists(): continue
         a = pinta(estado, f); h = min(len(a), len(b)); n = int((np.abs(a[-h:]-b[-h:]).max(2) > 60).sum()); print(f'{estado} {"acaba" if f else "empieza"}: {n} píxeles distintos'+('   <-- salta' if n > 150 else ''))
@@ -47,11 +47,12 @@ def barra(carpeta, salida):
     with tempfile.NamedTemporaryFile('w', suffix='.qml') as q:
         q.write(f'import QtQuick\nimport "file://{QML}/bar"\nKeyboardCat {{ property var textos: ({{}}); sceneOf: f => textos[String(f)] || "" }}'); q.flush(); v, r = vista(q.name, 204, 150)
     r.setProperty('imageSize', 204); r.setProperty('textos', {p.as_uri(): (p/'escena.json').read_text() for p, _ in g.fluidos.values()}); r.setProperty('lean', g.inclina); r.setProperty('reach', g.recorre)
-    a = Animador(g); a.descansar(300, 300); t0 = 400+a.duracion('idle')+300      # tras el idle, a teclear
+    a = Animador(g); mima = g.cambia == 'caricia'; a.descansar(*[99999 if mima else 300]*2); t0 = 400+a.duracion(g.cambia)+300      # tras el idle, o la caricia si es la que lo cambia, a teclear
     plan = sorted([(t0, 0, 1), (t0+300, 0, 0), (t0+700, 1, 1), (t0+850, 1, 0), (t0+1300, 0, 1), (t0+1310, 1, 1), (t0+1600, 0, 0), (t0+1600, 1, 0)]+[(t0+2200+k*110+d*70, k % 2, 1-d) for k in range(10) for d in (0, 1)])
     fin = t0+4300; abajo = [0, 0]; antes = None; fotos = []; fondo = QColor(FONDO); fondo = [fondo.blue(), fondo.green(), fondo.red()]; ini = time.monotonic()
     while (t := int((time.monotonic()-ini)*1000)) < fin:
         toques = []
+        if mima and t > 300: mima = not a.disparar('caricia', t)
         while plan and plan[0][0] <= t:
             _, l, b = plan.pop(0); abajo[l] = b; toques.append((abajo[:], l if b else -1))
             if b: a.tecla(t)

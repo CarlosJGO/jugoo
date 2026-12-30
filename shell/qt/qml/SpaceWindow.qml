@@ -56,6 +56,7 @@ Window {
         objectName: "claw"
         anchors.fill: parent
         paw: Stage.bar && Stage.bar.live.cat && Stage.bar.live.cat.paw || ""
+        ray: Stage.bar && Stage.bar.live.cat && Stage.bar.live.cat.ray || ""
         onMovesChanged: CenterApi.spacesReady(moves)
         Component.onCompleted: CenterApi.spacesReady(moves)
         onArrived: win.visible = false

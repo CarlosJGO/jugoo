@@ -615,6 +615,19 @@ def test_scratch_se_abre_de_un_zarpazo_y_se_cose_al_cerrar(jugoo):
     assert esperar(lambda: not capa.isVisible(), 3000)
 
 
+def test_quien_tiene_rayo_abre_scratch_disparando(jugoo):
+    zarpa = QML.parents[1] / "assets/cat/keyboard/demonio_negro/zarpazo/1.svg"
+    _barra(jugoo, cat={"enabled": True, "source": "", "paw": zarpa.as_uri(), "ray": "#4FC3FF"})
+    capa, garra = jugoo.SpaceWindow, jugoo.SpaceWindow.findChild(QObject, "claw")
+    assert garra.property("shoots") and garra.property("ms") > 300
+    for abre in (True, False):
+        jugoo.api.spaceChanged.emit("scratch", "", abre)
+        assert esperar(lambda: garra.property("busy"), 1000) and not garra.property("drawn")
+        QTest.qWait(200)
+        _capturar(capa, f"rayo-{'abre' if abre else 'cierra'}")
+        assert esperar(lambda: not capa.isVisible(), 3000) and not garra.property("busy")
+
+
 def test_sin_animaciones_scratch_no_espera_a_nadie(jugoo):
     avisos = []
     jugoo.api.spacesReady.connect(avisos.append)

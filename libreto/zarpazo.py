@@ -6,7 +6,7 @@ Es la palma que ya tiene el gato (``palma``), con el brazo muy largo y las uñas
 fuera, de pie y mirando hacia arriba. La usa ``qml/stage/Claw.qml`` para abrir el
 workspace scratch de un zarpazo. No es un estado: el gato de la barra no la lee.
 """
-import importlib, sys
+import importlib, json, sys
 from pathlib import Path
 import gatolib
 from gatolib import P
@@ -28,17 +28,20 @@ RAROS = {
     'dave': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'diego': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'garou': lambda m: (m.zarpa(180, 214-SUBE+60), m.DEFS, m.K),
+    'goku': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'isaac': lambda m: (m.zarpa(180, 214-SUBE), '', m.COLOR['K']),
     'julius': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'kira': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'kobeni': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
+    'makima': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'mago': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'simio': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'yoruichi': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
 }
 # (centro de la muñeca, color, medio ancho): la palma original acaba en un borde; aquí sigue el brazo
 MANGAS = {'morado': (289, '#A04BEA', 21), 'mutante': (52, '#C74C8C', 21), 'serafin': (310, '#EDB3B4', 21)}
-SIN_UNAS = {'batman', 'CC', 'cuter', 'garou', 'isaac', 'julius', 'kobeni'}               # CC no es una pata, sino un chorro que ya acaba en cuatro puntas; las de Batman, el cúter, Garou, Isaac y Astaroth (julius) traen las suyas; la de Kobeni es una mano normal
+SIN_UNAS = {'batman', 'CC', 'cuter', 'garou', 'goku', 'isaac', 'julius', 'kobeni', 'makima'}               # CC no es una pata, sino un chorro que ya acaba en cuatro puntas; las de Batman, el cúter, Garou, Isaac y Astaroth (julius) traen las suyas; las de Goku, Kobeni y Makima son manos normales
+RAYO = {'goku': '#4FC3FF'}              # quien no rasga la pantalla, sino que la abre con un rayo de este color (``qml/stage/Beam.qml``)
 def palma(nombre):
     m = importlib.import_module(nombre.removesuffix('_svg').lower())
     if nombre in RAROS: return RAROS[nombre](m)
@@ -74,3 +77,4 @@ if __name__ == '__main__':
     raiz = Path(sys.argv[1])
     for g in sys.argv[2:] or sorted(p.name for p in raiz.iterdir()):
         (raiz/g/'zarpazo').mkdir(exist_ok=True); (raiz/g/'zarpazo/1.svg').write_text(zarpa(g)); print(g)
+        if g in RAYO: (raiz/g/'zarpazo/ajustes.json').write_text(json.dumps({'rayo': RAYO[g]})+'\n')

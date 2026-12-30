@@ -102,9 +102,9 @@ class GatoTeclado:
 
     @property
     def girado(self) -> bool:
-        """Ya mira hacia donde va. El primer cuadro aún se parece al de reposo y
-        girarlo se notaría; en el segundo, a media transformación, no."""
-        return bool(self.viaje) and (not self.pose or self.cuadro != self.gato.estados[CAMINAR][0])
+        """Ya mira hacia donde va. Los primeros cuadros aún se parecen al de reposo y
+        girarlos se notaría; en el penúltimo de la transformación (de 3, el segundo), no."""
+        return bool(self.viaje) and (not self.pose or self.cuadro not in self.gato.estados[CAMINAR][:max(1, self.gato.transicion - 2)])
 
     @property
     def minutos_paseo(self) -> tuple[int, int] | None:

@@ -47,6 +47,9 @@ PENSAR = "pensar"
 CARICIA = "caricia"
 CAMINAR = "caminar"
 BAILAR = "bailar"
+# Los primeros cuadros de ``caminar`` lo llevan de reposo a caminar: se ven una
+# vez al empezar y, al revés, al parar. Los demás son el bucle.
+TRANSICION = 3
 # Opcional: su otra forma. ``idle`` es entonces el cambio y acaba en ella; ``otra`` es su
 # reposo, ``otra_caricia`` lo que hace si lo acarician, y ``volver`` el camino de regreso, que se ve antes de cualquier otro estado.
 OTRA = "otra"
@@ -57,7 +60,8 @@ PATAS = "patas"
 # Las de su otra forma. Ahí teclear es aplaudir: cada mano cierra la palmada contra la otra.
 OTRA_PATAS = "otra_patas"
 # Opcional. En ``patas``: {"inclina": grados, "recorre": veces}; en ``saludar``: {"cae": sí o no};
-# en ``idle``: {"espera": veces lo que descansan los demás}.
+# en ``idle``: {"espera": veces lo que descansan los demás}; en ``caricia``: {"cambia": "caricia"}, si es ella
+# la que lo pasa a su otra forma; en ``caminar``: {"transicion": cuadros, "prisa": veces lo que corren los demás}.
 AJUSTES = "ajustes.json"
 CAPAS = ("cuerpo", "frenesi", "izquierda", "derecha", "palma-izquierda", "palma-derecha")
 # Tampoco es un estado: los que van por piezas (``CatRig.qml``), en vez de por cuadros.
@@ -97,6 +101,9 @@ class Gato:
     # De la mano izquierda y de la derecha (unidades del dibujo, el suelo en 207): {"eje": el codo,
     # "va": lo que se mueve y gira hasta la otra mano, "chispa": dónde suena}.
     palmas: tuple[dict[str, list[float]], ...] = ()
+    cambia: str = IDLE  # el estado que lo pasa a su otra forma: este o ``caricia``
+    transicion: int = TRANSICION
+    prisa: float = 1.0  # cuánto más deprisa que los demás cruza la barra
 
     def tiene(self, estado: str) -> bool:
         return bool(self.estados.get(estado))
@@ -114,6 +121,15 @@ def cuadros(carpeta: Path, estado: str) -> tuple[Path, ...]:
     except OSError:
         return ()
     return tuple(numerados[numero] for numero in sorted(numerados))
+
+
+def rayo(carpeta: Path) -> str:
+    """El color del rayo con el que abre el workspace scratch quien no lo rasga (``zarpazo/ajustes.json``), o ``""``."""
+    try:
+        color = json.loads((carpeta / "zarpazo" / AJUSTES).read_text())["rayo"]
+    except (OSError, ValueError, TypeError, KeyError):
+        return ""
+    return color if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) else ""
 
 
 @lru_cache(maxsize=None)
@@ -198,20 +214,17 @@ def _proporcion(cuadro: Path) -> float:
     return alto / ancho if ancho > 0 and alto > 0 else 0.0
 
 
-def _ajustes(patas: Path) -> tuple[float, float]:
-    """(inclina, recorre) de este gato; lo que falte o esté mal queda como en los demás."""
+def _ajuste(carpeta: Path, nombre: str, normal: float, menos: float, tope: float) -> float:
+    """Un número de su ``ajustes.json``; si falta o está mal, el de los demás."""
     try:
-        datos = json.loads((patas / AJUSTES).read_text())
-    except (OSError, ValueError):
-        datos = {}
+        return max(menos, min(tope, float(json.loads((carpeta / AJUSTES).read_text())[nombre])))
+    except (OSError, ValueError, TypeError, KeyError):
+        return normal
 
-    def lee(nombre: str, normal: float, tope: float) -> float:
-        try:
-            return max(0.0, min(tope, float(datos[nombre])))
-        except (ValueError, TypeError, KeyError):
-            return normal
 
-    return lee("inclina", Gato.inclina, 20.0), lee("recorre", Gato.recorre, 2.0)
+def _ajustes(patas: Path) -> tuple[float, float]:
+    """(inclina, recorre) de este gato."""
+    return _ajuste(patas, "inclina", Gato.inclina, 0, 20), _ajuste(patas, "recorre", Gato.recorre, 0, 2)
 
 
 def _cae(carpeta: Path, saludo: int) -> bool:
@@ -222,15 +235,15 @@ def _cae(carpeta: Path, saludo: int) -> bool:
         return saludo < 8
 
 
-def _espera(carpeta: Path) -> float:
+def _cambia(carpeta: Path) -> str:
     try:
-        return max(0.1, min(20.0, float(json.loads((carpeta / IDLE / AJUSTES).read_text())["espera"])))
+        return CARICIA if json.loads((carpeta / CARICIA / AJUSTES).read_text())["cambia"] == CARICIA else IDLE
     except (OSError, ValueError, TypeError, KeyError):
-        return Gato.espera
+        return IDLE
 
 
 def _palmas(patas: Path) -> tuple[dict[str, list[float]], ...]:
-    """Cómo aplaude; vacío si falta un dibujo o algo está mal, y entonces vuelve a su forma para teclear."""
+    """Cómo aplaude; vacío si falta un dibujo o algo está mal."""
     if not all((patas / f"{capa}.svg").is_file() for capa in (*CAPAS, "chispa")):
         return ()
     try:
@@ -277,12 +290,17 @@ def cargar_gato(carpeta: Path) -> Gato:
         suelo = max(0.05, min(1.0, reposo / tecleo)) if reposo and tecleo else _SUELO
     altos = [min(1.0, _proporcion(cuadro)) * (suelo if estado == TECLEAR else 1.0)
              for estado, lista in estados.items() for cuadro in lista]
-    palmas = _palmas(carpeta / OTRA_PATAS)
-    por_capas = TECLEAR in estados and all((patas / f"{capa}.svg").is_file() for capa in CAPAS)
+    otra = carpeta / OTRA_PATAS
+    palmas = _palmas(otra)
+    completas = lambda capas: all((capas / f"{capa}.svg").is_file() for capa in CAPAS)
+    por_capas = TECLEAR in estados and completas(patas)
+    # Sin ajustes teclea como los demás; con ellos aplaude, y si están mal vuelve a su forma para teclear.
+    con_otras = palmas or completas(otra) and not (otra / AJUSTES).exists()
     return Gato(carpeta, estados, suelo, max((alto for alto in altos if alto), default=1.0),
                 patas if por_capas else None, *_ajustes(patas), _fluidos(carpeta, estados),
-                _cae(carpeta, len(estados.get(SALUDAR, ()))), _espera(carpeta),
-                carpeta / OTRA_PATAS if palmas else None, palmas)
+                _cae(carpeta, len(estados.get(SALUDAR, ()))), _ajuste(carpeta / IDLE, "espera", Gato.espera, .1, 20),
+                otra if con_otras else None, palmas, _cambia(carpeta),
+                int(_ajuste(carpeta / CAMINAR, "transicion", TRANSICION, 1, 20)), _ajuste(carpeta / CAMINAR, "prisa", Gato.prisa, .1, 20))
 
 
 def tecleadores() -> list[dict[str, object]]:

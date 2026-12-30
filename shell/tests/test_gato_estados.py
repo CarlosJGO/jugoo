@@ -435,6 +435,59 @@ def test_unseen_it_starts_again(doble):
     assert _ver(doble, 9000) == ("idle/1", 1000)
 
 
+@pytest.fixture
+def mimado(tmp_path):
+    """One that changes when it is petted: 6 pictures (1.8 s), and back, 3 (480 ms)."""
+    carpeta = _crear(tmp_path / "mimado", idle=2, teclear=2, caricia=6, otra=2, volver=3)
+    (carpeta / "caricia/ajustes.json").write_text('{"cambia": "caricia"}')
+    for capa in gatos.CAPAS:  # without settings: it types with paws, as in its first self
+        _svg(carpeta / "otra_patas" / f"{capa}.svg")
+    a = Animador(cargar_gato(carpeta))
+    a.descansar(1000, 1000)
+    _ver(a, 0)
+    return a
+
+
+def test_a_caress_may_be_what_changes_it(mimado):
+    assert _ver(mimado, 1500)[0] == "idle/2" and _ver(mimado, 2100)[0] == "idle/1" and not mimado.otra
+    mimado.disparar(CARICIA, 2200)
+    assert _ver(mimado, 2200)[0] == "caricia/1"
+    assert _ver(mimado, 3999)[0] == "caricia/6" and mimado.otra
+    assert _ver(mimado, 4000) == ("otra/1", 400)
+    mimado.tecla(5000)
+    assert mimado.gato.otra_patas and mimado.gato.palmas == ()
+    assert _ver(mimado, 5000)[0] == "otra/1" and mimado.estado == TECLEAR
+    mimado.soltar(5100)
+    # Another caress only brings it back: it does not change again.
+    mimado.disparar(CARICIA, 6000)
+    assert _ver(mimado, 6000)[0] == "volver/1"
+    assert _ver(mimado, 6480)[0] == "idle/1" and not mimado.otra
+
+
+def test_a_change_cut_before_half_leaves_no_trace(mimado):
+    mimado.disparar(CARICIA, 100)
+    _ver(mimado, 100)
+    mimado.cancelar()
+    assert _ver(mimado, 800)[0] == "idle/1" and not mimado.otra
+
+
+def test_a_cat_may_vanish_slowly_and_cross_the_bar_quickly(tmp_path):
+    carpeta = _crear(tmp_path / "rayo", idle=1, caminar=7)
+    (carpeta / "caminar/ajustes.json").write_text('{"transicion": 5, "prisa": 5}')
+    a = Animador(cargar_gato(carpeta))
+    assert a.viajar(960, 0) == 2 * 600 + 2400 and a.pose == 600  # 12 s for the others
+    assert [_ver(a, t)[0][-1] for t in range(0, 960, 120)] == list("12345676")
+    (carpeta / "caminar/ajustes.json").write_text('{"transicion": "x", "prisa": null}')
+    assert (cargar_gato(carpeta).transicion, cargar_gato(carpeta).prisa) == (TRANSICION, 1)
+
+
+@pytest.mark.parametrize("texto, color", [('{"rayo": "#4FC3FF"}', "#4FC3FF"), ('{"rayo": "x"}', ""), ("[]", ""), ("", "")])
+def test_only_a_color_is_a_beam(tmp_path, texto, color):
+    (tmp_path / "zarpazo").mkdir()
+    (tmp_path / "zarpazo/ajustes.json").write_text(texto)
+    assert gatos.rayo(tmp_path) == color
+
+
 def test_a_cat_may_take_longer_to_start_its_idle(tmp_path):
     carpeta = _crear(tmp_path / "tarda", idle=2)
     assert cargar_gato(carpeta).espera == 1

@@ -22,6 +22,7 @@ from .gatos import (
     PENSAR,
     SALUDAR,
     TECLEAR,
+    TRANSICION,  # noqa: F401  (lo leen de aquí)
     OTRA, OTRA_CARICIA, VOLVER, Gato,
 )
 
@@ -57,9 +58,6 @@ RITMOS = {
 # De paseo por la barra va más ligero que caminando en el sitio.
 PASO_VIAJE = 120
 VELOCIDAD_VIAJE = 80  # px por segundo
-# Los primeros cuadros de ``caminar`` lo llevan de reposo a caminar: se ven una
-# vez al empezar y, al revés, al parar. Los demás son el bucle.
-TRANSICION = 3
 
 # Tras despedirse se queda en el último cuadro mientras el equipo se apaga; si
 # al final no se apaga, vuelve solo.
@@ -179,7 +177,7 @@ class Animador:
         if self._viaje or not self.disparar(CAMINAR, ahora):
             return 0
         vuelta = len(self._marcha()[1]) * PASO_VIAJE
-        self._viaje = 2 * self.pose + vuelta * max(1, math.ceil(distancia * 1000 / VELOCIDAD_VIAJE / vuelta))
+        self._viaje = 2 * self.pose + vuelta * max(1, math.ceil(distancia * 1000 / VELOCIDAD_VIAJE / self.gato.prisa / vuelta))
         return self._viaje
 
     @property
@@ -189,7 +187,7 @@ class Animador:
     def _marcha(self) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
         """Los cuadros de transformarse y los de caminar en bucle."""
         lista = self.gato.estados.get(CAMINAR, ())
-        corte = TRANSICION if len(lista) > TRANSICION else 0
+        corte = self.gato.transicion if len(lista) > self.gato.transicion else 0
         return lista[:corte], lista[corte:]
 
     @property
@@ -250,9 +248,15 @@ class Animador:
 
     def _en_otra(self, ahora: int) -> bool:
         """Pasada la mitad del cambio ya no hay marcha atrás."""
-        if self.estado == IDLE and self._desde is not None and self.gato.tiene(OTRA) and not self.quieto:
-            self.otra = ahora - self._desde - self._pausa >= self.duracion(IDLE) / 2
+        if self.estado == self.gato.cambia and self._desde is not None and self.gato.tiene(OTRA) and not self.quieto:
+            self.otra = self._cambiando(ahora) >= .5
         return self.otra
+
+    def _cambiando(self, ahora: int) -> float:
+        """Cuánto lleva del cambio: 1 es que ya ha acabado."""
+        cambia = self.gato.cambia
+        pasado = ahora - self._desde - (self._pausa if cambia == IDLE else 0)
+        return pasado / max(1, self.duracion(cambia))
 
     def _descansa(self, estado: str) -> int:
         """Los ms que se queda quieto esta vez; en su otra forma no hay por qué tardar más."""
@@ -274,11 +278,15 @@ class Animador:
         if not self._en_otra(ahora):
             return estado
         if estado == IDLE or estado == TECLEAR and self.gato.otra_patas:
-            if self.estado == IDLE and ahora - self._desde - self._pausa < self.duracion(IDLE):
+            if self.estado == IDLE == self.gato.cambia and self._cambiando(ahora) < 1:
                 return IDLE  # que acabe de cambiar
             return OTRA if estado == IDLE else TECLEAR
         if estado == CARICIA and self.gato.tiene(OTRA_CARICIA):
             return OTRA_CARICIA
+        if estado == CARICIA == self.gato.cambia:
+            if self.estado == CARICIA:
+                return CARICIA  # que acabe de cambiar
+            self.cancelar()  # otra caricia solo lo devuelve
         self.otra = False
         if not (tarda := self.duracion(VOLVER)):
             return estado
@@ -295,7 +303,7 @@ class Animador:
         estado = self._forma(self._elegir(ahora), ahora)
         if estado != self.estado or self._desde is None:
             # Recién cambiado se estrena sin esperar.
-            self._pausa = 0 if estado == OTRA and self.estado == IDLE else self._descansa(estado)
+            self._pausa = 0 if estado == OTRA and self.estado == self.gato.cambia else self._descansa(estado)
             self.estado, self._desde = estado, ahora
         lista = self.gato.estados.get(estado, ())
         if not lista:

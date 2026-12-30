@@ -11,7 +11,10 @@ import stage 1.0
 Solo {
     id: root
     property alias paw: arm.source
-    ms: 300; msOut: 400
+    // The color of its beam, for the one that shoots instead of clawing (Beam.qml).
+    property string ray: ""
+    readonly property bool shoots: ray !== ""
+    ms: shoots ? 640 : 300; msOut: 400
     function change(open) { open ? arrive() : leave() }
 
     readonly property color dark: "#07070b"
@@ -53,7 +56,7 @@ Solo {
         }
         return one.concat(other, [one[0]])
     }
-    readonly property bool drawn: busy && (leaving || t > digs)
+    readonly property bool drawn: busy && !shoots && (leaving || t > digs)
     readonly property var rips: drawn ? lanes.map(function(_, i) { return rip(i, 0) }) : []
     readonly property var rims: drawn ? lanes.map(function(_, i) { return rip(i, height * 0.006) }) : []
 
@@ -66,7 +69,7 @@ Solo {
         Shape { ShapePath { strokeWidth: -1; fillColor: root.dark; fillRule: ShapePath.WindingFill; PathMultiline { paths: root.rips } } }
     }
     Repeater {      // the stitches
-        model: root.leaving ? 28 : 0
+        model: root.leaving && !root.shoots ? 28 : 0
         Rectangle {
             required property int index
             readonly property int lane: index % 4
@@ -85,12 +88,18 @@ Solo {
         readonly property real reach: Stage.soft(Stage.part(root.t, 0, root.digs))
         readonly property real s: root.t < root.digs ? 1.5 * (1 - reach) : root.pull + 1.1 * Math.pow(Stage.part(root.t, 0.42, 0.68), 1.6)
         readonly property point at: root.point(0, s, 0, 0)
-        visible: root.busy && !root.leaving && root.t < 0.7
+        visible: root.busy && !root.shoots && !root.leaving && root.t < 0.7
         asynchronous: true
         width: root.size; height: width * 760 / 132
         sourceSize: Qt.size(Math.ceil(width), Math.ceil(height))
         x: at.x - width / 2; y: at.y
         transformOrigin: Item.Top
         rotation: 180 + root.lean * 180 / Math.PI + 7 * Math.sin(Math.PI * Math.min(1, s))
+    }
+    Loader {
+        anchors.fill: parent
+        active: root.shoots
+        visible: root.busy
+        sourceComponent: Beam { t: root.t; u: root.u; leaving: root.leaving; hands: root.paw; ray: root.ray }
     }
 }

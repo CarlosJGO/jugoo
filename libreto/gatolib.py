@@ -18,6 +18,8 @@ from pathlib import Path
 W = 360; SUELO = 207; TOP = 55          # TOP: aire de más por arriba; el suelo no cambia
 ESTADOS = ('idle', 'teclear', 'saludar', 'despedir', 'pensar', 'caricia', 'caminar', 'bailar', 'otra', 'otra_caricia', 'volver')     # los tres últimos, de quien tiene otra forma
 
+AJUSTES = {'saludar': ('cae',), 'idle': ('espera',), 'caricia': ('cambia',), 'caminar': ('transicion', 'prisa')}    # lo que cada estado escribe en su ``ajustes.json``
+
 # ---- trazos
 def P(d, fill='none', s=None, w=7, x=''): return f'<path d="{d}" fill="{fill}"' + (f' stroke="{s}" stroke-width="{w}"' if s else '') + f'{x}/>'
 def C(x, y, rx, ry, fill, s=None, w=6, x_=''): return f'<ellipse cx="{x:g}" cy="{y:g}" rx="{rx:g}" ry="{ry:g}" fill="{fill}"' + (f' stroke="{s}" stroke-width="{w}"' if s else '') + f'{x_}/>'
@@ -253,6 +255,9 @@ class Gato:
     inclina = 3.5                       # grados que se ladea el cuerpo hacia la pata que golpea
     cae = None                          # al armarse la barra: True cae ya saludando, False su saludo es la entrada; None: cae si el saludo tiene menos de 8 cuadros
     espera = None                       # cuántas veces más que los demás tarda en empezar su ``idle``
+    cambia = None                       # 'caricia': pasa a su otra forma al acariciarlo, y no al descansar
+    transicion = None                   # cuántos cuadros tiene ``transformar``, si no son 3
+    prisa = None                        # cuántas veces más deprisa que los demás cruza la barra
     recorre = 1                         # cuánto suben las patas al teclear, respecto a lo normal
 
     def cola(self, v): return ''                                    # v de -1 a 1: hacia dónde va
@@ -331,23 +336,24 @@ class Gato:
         if hasattr(self, 'otra_patas') and (not solo or 'patas' in solo):      # las manos con las que aplaude su otra forma
             d = Path(carpeta)/'otra_patas'; d.mkdir(parents=True, exist_ok=True); l, ajustes = self.otra_patas()
             for nombre, s in l.items(): (d/f'{nombre}.svg').write_text(s)
-            (d/'ajustes.json').write_text(json.dumps(ajustes)+'\n')
+            if ajustes: (d/'ajustes.json').write_text(json.dumps(ajustes)+'\n')
+            else: (d/'ajustes.json').unlink(missing_ok=True)
         if not solo or 'fluido' in solo:
             for e, l in self.fluido().items(): escribe_escena(self, carpeta, e, l)
         for e in ESTADOS:
             if not hasattr(self, e) or solo and e not in solo: continue
             cuadros = getattr(self, e)()
             if e == 'caminar':
-                paso = self.transformar(); assert len(paso) == 3, 'transformar() son 3 cuadros'; cuadros = paso+cuadros
+                paso = self.transformar(); assert len(paso) == (self.transicion or 3), 'transformar() son 3 cuadros, o los de ``transicion``'; cuadros = paso+cuadros
             cuadros = cuadros if isinstance(cuadros, dict) else dict(enumerate(cuadros, 1))
             d = Path(carpeta)/e; d.mkdir(parents=True, exist_ok=True)
             for f in d.glob('*.svg'):                               # cuadros que sobran de otra versión
                 if f.stem.isdecimal() and int(f.stem) > max(cuadros): f.unlink()
             for i, s in cuadros.items(): (d/f'{i}.svg').write_text(s)
-            if e in ('saludar', 'idle'):
-                n, v = ('cae', self.cae) if e == 'saludar' else ('espera', self.espera)
-                if v is None: (d/'ajustes.json').unlink(missing_ok=True)
-                else: (d/'ajustes.json').write_text(json.dumps({n: v})+'\n')
+            if e in AJUSTES:
+                propios = {n: getattr(self, n) for n in AJUSTES[e] if getattr(self, n) is not None}
+                if propios: (d/'ajustes.json').write_text(json.dumps(propios)+'\n')
+                else: (d/'ajustes.json').unlink(missing_ok=True)
     @classmethod
     def principal(cls):
         if len(sys.argv) < 2: sys.exit(f'uso: python3 {sys.argv[0]} <carpeta de salida> [estado…]')

@@ -17,6 +17,7 @@ Antes de dibujar, escribe **una frase** que diga qué es este personaje. Todos l
 
 - **Capibara:** nada le altera. El cuello baila como un acordeón y la cara ni se entera.
 - **Batman:** la noche es suya. Lo llama la señal, y al irse vuelve a su gárgola frente a la luna.
+- **Goku:** superarse y comer, y las dos cosas las disfruta como un niño.
 - **Julius:** el tiempo es suyo. Sale de niño de una capa enorme, sus brazos son agujas, rebobina el atardecer para decir adiós otra vez.
 
 Después:
@@ -57,6 +58,7 @@ Así que no «¿puedo?», sino «¿cómo lo hago reconocible y con alma?». Oscu
 - **Contorno grueso y oscuro** (6-7), con el tono del personaje y no negro puro. En los oscuros, **contorno claro con motivo**: el de Lucius es la luz del atardecer de su imagen.
 - **Pocos colores y planos**, cada uno con su sombra. Las sombras son dos o tres trazos gruesos.
 - **Dos o tres señas y nada más:** la estrella, la cadena, el cuello de piel. Lo que no se ve a 51 px sobra.
+- **Si pide énfasis en algo, que sea el motor y no solo el dibujo:** los ojos de Makima no son más grandes, es que todo lo que pasa sale de ellos.
 - **Expresiones con pocas piezas:** párpado, ceja y boca. Un ojo que sube por fuera ya es malo; uno que cae es amable. Prueba ahí antes que en ningún otro sitio.
 - **Las manos importan:** dedos separados, palma clara, muñeca con puño o manga que la separe del brazo.
 - **Los bordes cuentan de qué está hecho:** piel a mechones, tela lisa, metal con brillo.
@@ -89,7 +91,7 @@ python3 libreto/mirar.py barra    <carpeta> <png>                     el QML de 
 
 - ¿Sé quién es a 51 px, en la barra oscura **y** en la clara?
 - ¿La expresión es la suya?
-- ¿Qué parece sin querer? Las garras de Astaroth parecían velas; el capibara, un oso; una planta rodadora, una tortuga. Si parece otra cosa, se rehace.
+- ¿Qué parece sin querer? Las garras de Astaroth parecían velas; las ondas de Makima a los lados, un móvil vibrando; la genkidama con rayas, una pelota de tenis; el capibara, un oso; una planta rodadora, una tortuga. Si parece otra cosa, se rehace.
 - ¿Algo tapa la cara? Es lo último que se puede tapar.
 - ¿Se ven las dos manos? Si una tapa a la otra, parece que solo hay una.
 - ¿Se transparenta algo a medio fundir? ¿Se corta en un borde? ¿Se ve dónde acaba un brazo?
