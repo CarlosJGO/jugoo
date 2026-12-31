@@ -36,13 +36,14 @@ RAROS = {
     'kobeni': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'makima': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'mago': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
+    'pulpitos': lambda m: (m.zarpa(180, 214-SUBE+60), '', '#2A1830'),
     'rizos': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'simio': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
     'yoruichi': lambda m: (m.zarpa(180, 214-SUBE+60), '', m.K),
 }
 # (centro de la muñeca, color, medio ancho): la palma original acaba en un borde; aquí sigue el brazo
 MANGAS = {'morado': (289, '#A04BEA', 21), 'mutante': (52, '#C74C8C', 21), 'serafin': (310, '#EDB3B4', 21)}
-SIN_UNAS = {'batman', 'biter', 'CC', 'cuter', 'garou', 'goku', 'isaac', 'julius', 'kobeni', 'makima', 'rizos'}               # CC no es una pata, sino un chorro que ya acaba en cuatro puntas; las de Batman, el biter, el cúter, Garou, Isaac y Astaroth (julius) traen las suyas; las de Goku, Kobeni, Makima y Rizos son manos normales
+SIN_UNAS = {'batman', 'biter', 'CC', 'cuter', 'garou', 'goku', 'isaac', 'julius', 'kobeni', 'makima', 'pulpitos', 'rizos'}               # CC no es una pata, sino un chorro que ya acaba en cuatro puntas; las de Batman, el biter, el cúter, Garou, Isaac y Astaroth (julius) traen las suyas; las de Goku, Kobeni, Makima y Rizos son manos normales
 RAYO = {'goku': '#4FC3FF'}              # quien no rasga la pantalla, sino que la abre con un rayo de este color (``qml/stage/Beam.qml``)
 def palma(nombre):
     m = importlib.import_module(nombre.removesuffix('_svg').lower())

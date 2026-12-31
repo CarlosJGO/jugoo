@@ -600,6 +600,7 @@ Window {
                 mouths: win.live.cat ? win.live.cat.mouths || 0 : 0
                 lean: win.live.cat && win.live.cat.lean !== undefined ? win.live.cat.lean : 3.5
                 reach: win.live.cat && win.live.cat.reach !== undefined ? win.live.cat.reach : 1
+                whole: !!win.live.cat && !!win.live.cat.whole
                 // The host decides when it is music. "levels" comes instead of
                 // "bars" when only the cat needs the sound. Has its own
                 // setting, so it does not follow the interface animations.

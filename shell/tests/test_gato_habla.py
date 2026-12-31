@@ -138,6 +138,36 @@ def test_every_body_stands_where_the_typing_one_does(hablador):
     assert hablador.speaking and len(bocas) == 6 and all(suelo(b) == pytest.approx(suelo(cuerpo), abs=.1) for b in bocas)
 
 
+def test_when_the_paws_are_whole_characters_they_are_the_ones_that_talk(teclado, tmp_path):  # noqa: F811
+    carpeta = cat_dir("pulpitos")
+    assert cargar_gato(carpeta).enteras and not cargar_gato(cat_dir("kira")).enteras
+    coja = _crear(tmp_path / "coja", idle=1, teclear=2, hablando=5)  # says so, but its faces are missing
+    for capa in CAPAS:
+        _svg(coja / "patas" / f"{capa}.svg")
+    (coja / "patas/ajustes.json").write_text('{"enteras": true}')
+    assert not cargar_gato(coja).enteras
+
+    p = teclado.patas
+    p.setProperty("height", 52); p.setProperty("typing", False); p.setProperty("shown", False)
+    p.setProperty("folder", SVG(str(carpeta / "patas"))); p.setProperty("whole", True)
+    p.setProperty("mouths", 6); p.setProperty("voice", SVG(str(carpeta / "hablando")))
+    figura = p.findChild(QObject, "keyboard-cat-body").parentItem().parentItem()
+    assert teclado.holding and not figura.isVisible()  # the idle picture stays until they are ready
+    for _ in range(200):
+        if teclado.speaking:
+            break
+        QTest.qWait(10)
+    assert teclado.uttered == 18 and not teclado.holding and figura.isVisible()
+    for _ in range(300):
+        teclado.pasar(CUADRO)
+        for lado, pata in (("izquierda", "left"), ("derecha", "right")):
+            vistas = [i.property("source").fileName() for i in p.findChild(QObject, f"keyboard-cat-paw-{pata}").childItems()
+                      if i.isVisible() and i.property("source")]
+            assert vistas == [f"{lado}-{teclado.mouth + 1}.svg"]
+    p.setProperty("voice", QUrl()); teclado.pasar(1500)
+    assert teclado.uttered == 0 and not teclado.shown
+
+
 def test_the_message_moves_its_mouth_until_it_goes(monkeypatch):
     from shell.qt.host import toasts
     from shell.tests.test_qt_ia import _aviso

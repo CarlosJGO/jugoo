@@ -259,6 +259,7 @@ class Gato:
     transicion = None                   # cuántos cuadros tiene ``transformar``, si no son 3
     prisa = None                        # cuántas veces más deprisa que los demás cruza la barra
     recorre = 1                         # cuánto suben las patas al teclear, respecto a lo normal
+    enteras = None                      # True: cada pata es un personaje entero, con su cara; entonces ``voces`` da {'izquierda-1': svg…}, las de ``hablando``
 
     def cola(self, v): return ''                                    # v de -1 a 1: hacia dónde va
     def cuerpo(self): return ''
@@ -337,7 +338,7 @@ class Gato:
         if not solo or 'patas' in solo:
             d = Path(carpeta)/'patas'; d.mkdir(parents=True, exist_ok=True)
             for nombre, s in self.patas().items(): (d/f'{nombre}.svg').write_text(s)
-            propios = {n: getattr(self, n) for n in ('inclina', 'recorre') if getattr(self, n) != getattr(Gato, n)}
+            propios = {n: getattr(self, n) for n in ('inclina', 'recorre', 'enteras') if getattr(self, n) != getattr(Gato, n)}
             if propios: (d/'ajustes.json').write_text(json.dumps(propios)+'\n')
             else: (d/'ajustes.json').unlink(missing_ok=True)
         if hasattr(self, 'otra_patas') and (not solo or 'patas' in solo):      # las manos con las que aplaude su otra forma
@@ -357,6 +358,8 @@ class Gato:
             for f in d.glob('*.svg'):                               # cuadros que sobran de otra versión
                 if f.stem.isdecimal() and int(f.stem) > max(cuadros): f.unlink()
             for i, s in cuadros.items(): (d/f'{i}.svg').write_text(s)
+            if e == 'hablando' and self.enteras:
+                for n, s in self.voces().items(): (d/f'{n}.svg').write_text(s)
             if e in AJUSTES:
                 propios = {n: getattr(self, n) for n in AJUSTES[e] if getattr(self, n) is not None}
                 if propios: (d/'ajustes.json').write_text(json.dumps(propios)+'\n')
@@ -396,7 +399,9 @@ def vista(carpeta, salida, *estados):
         for c, f in enumerate(l):
             for ancho, x, base in ((G_, c*G_, y+alto-4), (M, n*G_+6+c*(M+4), y+alto//2-8), (M, n*G_+6+c*(M+4), y+alto-8)):
                 d = _imagen(f, ancho); suelo = d.height()-ancho*BAJO/W if e in ('teclear', 'hablando') else d.height()      # lo que baja del suelo no se ve en la barra
-                p.save(); p.setClipRect(int(x), y, ancho, int(base-y)); p.drawImage(int(x), round(base-suelo), d); p.restore()
+                p.save(); p.setClipRect(int(x), y, ancho, int(base-y)); p.drawImage(int(x), round(base-suelo), d)
+                for l in sorted(f.parent.glob(f'*-{f.stem}.svg'), reverse=True): p.drawImage(int(x), round(base-suelo), _imagen(l, ancho))      # quien habla son las patas
+                p.restore()
         p.setPen(QColor('#fff')); p.drawText(6, y+14, e); p.setPen(QColor('#444')); p.drawLine(0, y, im.width(), y)
     p.end(); im.save(str(salida))
 def patas(*args):

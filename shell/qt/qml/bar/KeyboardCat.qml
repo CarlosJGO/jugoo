@@ -13,6 +13,7 @@ Item {
     property int mouths: 0
     property real lean: 3.5  // degrees towards the paw that strikes
     property real reach: 1  // how far its paws rise, compared to the others
+    property bool whole: false  // each paw is a whole character (CatPaws)
     // Folder of a state made of loose pieces (CatRig) while it plays, how it moves
     // and how long a lap is. The frames of that state are not used.
     property url rig
@@ -23,7 +24,7 @@ Item {
     property bool rigSmooth: false
     readonly property bool resting: /\/(idle|otra)\//.test(String(source))
     readonly property bool rigged: rigging.shown && !typing && String(talk) === ""
-    readonly property bool layered: paws.active && paws.item.shown
+    readonly property bool layered: paws.active && paws.item.shown && !paws.item.holding
     function hear(left, right, hit) { if (paws.active) paws.item.hear([left, right], hit, Date.now()) }
     // Part of a typing frame above the bar floor (each cat sends its own).
     property real floor: 207 / 299
@@ -247,6 +248,7 @@ Item {
             asynchronous: root.asynchronous
             maxLean: root.lean
             reach: root.reach
+            whole: root.whole
         }
     }
     CatSwap {

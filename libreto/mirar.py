@@ -42,8 +42,8 @@ def empalmes(carpeta):
         if not (carpeta/'fluido'/estado/'escena.json').exists(): continue
         a = pinta(estado, f); h = min(len(a), len(b)); n = int((np.abs(a[-h:]-b[-h:]).max(2) > 60).sum()); print(f'{estado} {"acaba" if f else "empieza"}: {n} píxeles distintos'+('   <-- salta' if n > 150 else ''))
 def habla(carpeta, salida):
-    n = len(list((carpeta/'hablando').glob('*.svg'))); url = lambda d: QUrl.fromLocalFile(str((carpeta/d).resolve())); v, r = vista(QML/'bar/KeyboardCat.qml', 204, 150)
-    for k, x in dict(imageSize=204, layers=url('patas'), source=url('idle/1.svg'), mouths=n, talk=url('hablando')).items(): r.setProperty(k, x)
+    n = sum(f.stem.isdecimal() for f in (carpeta/'hablando').glob('*.svg')); url = lambda d: QUrl.fromLocalFile(str((carpeta/d).resolve())); v, r = vista(QML/'bar/KeyboardCat.qml', 204, 150)
+    for k, x in dict(imageSize=204, layers=url('patas'), source=url('idle/1.svg'), mouths=n, talk=url('hablando'), whole=(carpeta/'hablando/izquierda-1.svg').exists()).items(): r.setProperty(k, x)
     fotos = []; ini = time.monotonic(); oye = lambda i, d, l: QQmlExpression(qmlContext(r), r, f'hear({i}, {d}, {l})').evaluate(); toca = 1600
     while (t := int((time.monotonic()-ini)*1000)) < 3600:
         if t > toca: k = (toca-1600)//110; r.setProperty('typing', True); oye('true' if k % 2 else 'false', 'false' if k % 2 else 'true', 1-k % 2); toca += 110

@@ -64,7 +64,7 @@ VOLVER = "volver"
 PATAS = "patas"
 # Las de su otra forma. Ahí teclear es aplaudir: cada mano cierra la palmada contra la otra.
 OTRA_PATAS = "otra_patas"
-# Opcional. En ``patas``: {"inclina": grados, "recorre": veces}; en ``saludar``: {"cae": sí o no};
+# Opcional. En ``patas``: {"inclina": grados, "recorre": veces, "enteras": sí o no}; en ``saludar``: {"cae": sí o no};
 # en ``idle``: {"espera": veces lo que descansan los demás}; en ``caricia``: {"cambia": "caricia"}, si es ella
 # la que lo pasa a su otra forma; en ``caminar``: {"transicion": cuadros, "prisa": veces lo que corren los demás}.
 AJUSTES = "ajustes.json"
@@ -97,6 +97,8 @@ class Gato:
     patas: Path | None = None
     inclina: float = 3.5  # grados que se ladea hacia la pata que golpea
     recorre: float = 1.0  # cuánto suben sus patas, respecto a lo normal
+    # Cada pata es un personaje entero: la que habla es ella (``hablando/izquierda-1``, ``derecha-1``…).
+    enteras: bool = False
     # Estado -> (carpeta de sus piezas, ms que dura una vuelta).
     fluidos: dict[str, tuple[Path, int]] = field(default_factory=dict)
     # Al armarse la barra cae en su sitio, ya saludando. Si no, su saludo es la
@@ -234,6 +236,12 @@ def _ajustes(patas: Path) -> tuple[float, float]:
     return _ajuste(patas, "inclina", Gato.inclina, 0, 20), _ajuste(patas, "recorre", Gato.recorre, 0, 2)
 
 
+def _enteras(carpeta: Path, bocas: int) -> bool:
+    """Si lo dice y no le falta ninguna cara."""
+    return bool(bocas) and _ajuste(carpeta / PATAS, "enteras", 0, 0, 1) == 1 and all(
+        (carpeta / HABLANDO / f"{lado}-{i}.svg").is_file() for lado in ("izquierda", "derecha") for i in range(1, bocas + 1))
+
+
 def _cae(carpeta: Path, saludo: int) -> bool:
     """Un saludo largo (se ve una sola vez) cuenta su propia entrada, salvo que diga otra cosa."""
     try:
@@ -317,7 +325,7 @@ def cargar_gato(carpeta: Path) -> Gato:
     # Sin ajustes teclea como los demás; con ellos aplaude, y si están mal vuelve a su forma para teclear.
     con_otras = palmas or completas(otra) and not (otra / AJUSTES).exists()
     return Gato(carpeta, estados, suelo, max((alto for alto in altos if alto), default=1.0),
-                patas if por_capas else None, *_ajustes(patas), _fluidos(carpeta, estados),
+                patas if por_capas else None, *_ajustes(patas), _enteras(carpeta, len(estados.get(HABLANDO, ()))), _fluidos(carpeta, estados),
                 _cae(carpeta, len(estados.get(SALUDAR, ()))), _ajuste(carpeta / IDLE, "espera", Gato.espera, .1, 20),
                 otra if con_otras else None, palmas, _cambia(carpeta),
                 int(_ajuste(carpeta / CAMINAR, "transicion", TRANSICION, 1, 20)), _ajuste(carpeta / CAMINAR, "prisa", Gato.prisa, .1, 20))

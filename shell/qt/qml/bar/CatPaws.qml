@@ -18,8 +18,13 @@ Item {
     property int mouths: 0
     readonly property bool talking: String(voice) !== "" && mouths > 1
     property int mouth: 0
-    property int uttered: 0         // bodies already loaded: until all are, the usual one
-    readonly property bool speaking: talking && uttered === mouths
+    // Each paw is a whole character with its face: it is the paws that talk
+    // (<cat>/hablando/izquierda-1, derecha-1…), and the body is what is behind them.
+    property bool whole: false
+    property int uttered: 0         // pictures already loaded: until all are, the usual one
+    readonly property bool speaking: talking && uttered === mouths * (whole ? 3 : 1)
+    // Their paws at rest are the face of a blow: until they can talk, the idle picture stays.
+    readonly property bool holding: whole && talking && !typing && !speaking
     property real sound: 0          // ms left of this syllable, or of this silence
     property int word: 0            // syllables left
     property real stretch: 0        // 0.1: a tenth taller, and thinner
@@ -210,6 +215,19 @@ Item {
         asynchronous: root.asynchronous
         fillMode: Image.PreserveAspectFit
     }
+    // One of the talking pictures; `who` is the paw it belongs to, if any.
+    component Mouth: Layer {
+        required property int index
+        property string who
+        readonly property bool here: status === Image.Ready
+        onHereChanged: root.uttered += here ? 1 : -1
+        Component.onDestruction: if (here) root.uttered--
+        // Taller pictures (air for what jumps off its head), with the same floor.
+        y: (body.paintedHeight - paintedHeight) / 2
+        visible: root.speaking && index === root.mouth
+        asynchronous: true
+        source: root.voice + "/" + who + (index + 1) + ".svg"
+    }
     component Paw: Item {
         id: paw
         property string side
@@ -222,22 +240,34 @@ Item {
         x: way ? gone * way.va[0] * unit : outward * raised * root.reach * width * 0.034
         y: way ? gone * way.va[1] * unit : -raised * root.reach * width * 0.157
         rotation: way ? 0 : outward * raised * root.reach * 3
-        transform: Rotation {
+        transform: [Rotation {
             origin.x: paw.way ? paw.way.eje[0] * paw.unit : 0
             origin.y: paw.way ? figure.ground + (paw.way.eje[1] - 207) * paw.unit : 0
             angle: paw.way ? paw.gone * paw.way.va[2] : 0
-        }
+        }, Scale {
+            // The bounce of its syllables, that the others have in the body.
+            readonly property real bounce: root.whole ? root.stretch : 0
+            origin.x: paw.width * (0.5 + 0.24 * paw.outward)
+            origin.y: figure.ground
+            xScale: 1 - 0.6 * bounce
+            yScale: 1 + bounce
+        }]
         transformOrigin: Item.Bottom
         // The back of the hand on the floor, the palm above: same outline there.
-        Layer { visible: paw.raised < 0.12; source: root.art(paw.side) }
-        Layer { visible: paw.raised >= 0.12; source: root.art("palma-" + paw.side) }
+        readonly property bool mute: !(root.whole && root.speaking)
+        Layer { visible: paw.mute && paw.raised < 0.12; source: root.art(paw.side) }
+        Layer { visible: paw.mute && paw.raised >= 0.12; source: root.art("palma-" + paw.side) }
+        Repeater {
+            model: root.whole && root.talking ? root.mouths : 0
+            Mouth { who: paw.side + "-" }
+        }
     }
 
     Item {
         id: figure
         width: root.drawnSize; height: root.drawnSize
         anchors.horizontalCenter: parent.horizontalCenter
-        visible: root.shown
+        visible: root.shown && !root.holding
         // Every layer has 92 units of its 360 below the bar's edge.
         readonly property real painted: body.paintedHeight
         readonly property real ground: (height + painted) / 2 - width * 92 / 360
@@ -258,18 +288,7 @@ Item {
             Layer { visible: root.wild && !root.speaking; source: root.art("frenesi") }
             Repeater {
                 model: root.talking ? root.mouths : 0
-                Layer {
-                    required property int index
-                    readonly property bool here: status === Image.Ready
-                    onHereChanged: root.uttered += here ? 1 : -1
-                    Component.onDestruction: if (here) root.uttered--
-                    objectName: "keyboard-cat-mouth"
-                    // Taller pictures (air for what jumps off its head), with the same floor.
-                    y: (body.paintedHeight - paintedHeight) / 2
-                    visible: root.speaking && index === root.mouth
-                    asynchronous: true
-                    source: root.voice + "/" + (index + 1) + ".svg"
-                }
+                Mouth { objectName: "keyboard-cat-mouth" }
             }
         }
         Paw { objectName: "keyboard-cat-paw-left"; side: "izquierda"; outward: -1; raised: root.leftUp; gone: root.leftGone }
