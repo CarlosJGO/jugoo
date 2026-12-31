@@ -73,6 +73,26 @@ def alarms_path() -> Path:
     return xdg_data_dir() / "alarmas.json"
 
 
+def chat_diary_path() -> Path:
+    """How much each app is used, and what the cat already said (servicios/charla)."""
+    return xdg_data_dir() / "charla.json"
+
+
+def greeting_path() -> Path:
+    """When the cat last said hello, and which phrases it used (servicios/saludo)."""
+    return xdg_data_dir() / "saludo.json"
+
+
+def reminders_path() -> Path:
+    """What the cat was asked to remember (servicios/recordatorios)."""
+    return xdg_data_dir() / "recordatorios.json"
+
+
+def unknown_phrases_path() -> Path:
+    """What was asked to the cat and it did not understand."""
+    return xdg_data_dir() / "frases-sin-entender.txt"
+
+
 def ai_chat_path() -> Path:
     """Rolling conversation memory for the under-bar AI ask prompt."""
     return xdg_data_dir() / "ai_chat.json"

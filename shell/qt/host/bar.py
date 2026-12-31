@@ -40,8 +40,7 @@ _EVENTS = (
     "audio_changed", "media_changed", "media_display_mode_changed", "network_changed",
     "bluetooth_changed", "notifications_changed", "notifications_paused_changed",
     "tasks_changed", "settings_changed", "theme_changed", "workspace_accents_changed",
-    "monitor_changed", "task_watcher_heartbeat", "clima_changed", "task_watcher_reminder",
-    "task_watcher_ai_reminder", "downloads_changed", "fullscreen_changed", "floating_layout_changed",
+    "monitor_changed", "clima_changed", "downloads_changed", "fullscreen_changed", "floating_layout_changed",
 )
 
 # Shown until Hyprland answers for the first time.
@@ -395,8 +394,7 @@ class QtBarHost:
                           "volume": round(system_volume.volume * 100) if system_volume else 0},
                 "clock": {"time": now.strftime(config.CLOCK_TIME_FORMAT), "date": now.strftime(config.CLOCK_DATE_FORMAT)},
                 "weather": self._weather_payload(),
-                "tasks": {"count": shell.tasks_service.snapshot.pending_today_count,
-                          "status": shell.tasks_controller.watcher_status}}
+                "tasks": {"count": shell.tasks_service.snapshot.pending_today_count}}
 
     def _weather_payload(self):
         service = getattr(self.shell, "clima_service", None)

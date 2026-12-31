@@ -219,4 +219,6 @@ class Ciclo:
             "waiting": self.esperando,
             "restarts": self.reinicios,
             "tooltip": "\n".join(filas),
+            "doing": [parte.titulo for parte in self.partes.values() if not parte.terminado],
+            "done": [parte.titulo for parte in self.partes.values() if parte.terminado],
         }

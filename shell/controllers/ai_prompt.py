@@ -1,4 +1,4 @@
-"""Toggle the question to the AI and ask it off the main thread."""
+"""What is written to the cat: what it understands by itself (greetings, sums, tasks, reminders, talk, files), or a question to the AI."""
 
 from __future__ import annotations
 
@@ -7,14 +7,21 @@ from typing import Any, Callable
 
 from gi.repository import GLib
 
+from .. import config
+
 
 class AiPromptController:
     """Its window is ``QtAskPopup``; the answer arrives as a notification."""
 
-    def __init__(self, shell_window, notifications: Any, *, close_other_overlays: Callable[[], None]) -> None:
+    def __init__(self, shell_window, notifications: Any, *, close_other_overlays: Callable[[], None],
+                 reminders: Any = None, files: Any = None, tasks: Any = None,
+                 greeting: Any = None, sums: Any = None, talk: Any = None) -> None:
         self._shell_window = shell_window
         self._notifications = notifications
         self._close_other_overlays = close_other_overlays
+        self._reminders = reminders
+        # In this order: «tarea: pagar la luz mañana» is a task, not a reminder.
+        self._skills = tuple(filter(None, (greeting, sums, tasks, reminders, talk, files)))
         self._busy = False
 
     def toggle(self) -> None:
@@ -33,6 +40,13 @@ class AiPromptController:
         cleaned = text.strip()
         if not cleaned:
             return "Escribe algo primero"
+        for skill in self._skills:
+            handled, problem = skill.pedir(cleaned)
+            if handled:
+                return problem
+        if self._reminders is not None and not config.TASK_WATCHER_AI_ENABLED:
+            self._reminders.no_entendida(cleaned)
+            return "Eso todavía no lo sé hacer. Prueba «recuérdame en 20 comer» o «abre descargas»"
         if self._busy:
             return "Todavía estoy pensando la respuesta anterior"
         self._busy = True

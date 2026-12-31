@@ -10,10 +10,9 @@ def set_process_name(name: str) -> None:
 set_process_name("jugoo")
 
 
+# The systemd unit of older versions still asks for it: without this it would open a whole Jugoo.
 if "--task-watcher" in sys.argv[1:]:
-    from .servicios.tareas.vigilancia import run_task_watcher
-
-    raise SystemExit(run_task_watcher())
+    raise SystemExit(0)
 
 if "--hyprlock" in sys.argv[1:]:
     from .runtime_paths import settings_path

@@ -5,7 +5,8 @@ import Jugoo.Center 1.0
 import theme 1.0
 import "components"
 
-// The question to the AI (QtAskPopup). The cat answers it (bar/CatSpeech.qml).
+// What is written to the cat (QtAskPopup): a reminder or a question. It answers in
+// bar/CatSpeech.qml; when something is missing, the text stays here to complete it.
 BarPopup {
     id: win
     panelView: "ask"
@@ -36,7 +37,8 @@ BarPopup {
     Label {
         objectName: "ask-hint"
         Layout.fillWidth: true
-        text: win.problem || "Enter pregunta · Esc cierra · /new empieza otra conversación"
+        text: win.problem || (win.state.ai ? "Enter envía · Esc cierra · /new empieza otra conversación"
+                                  : "Enter envía · Esc cierra · Prueba: «recuérdame en 20 sacar la ropa»")
         textFormat: Text.PlainText
         elide: Text.ElideRight
         color: Theme.c(win.problem ? "warning" : "text_muted")

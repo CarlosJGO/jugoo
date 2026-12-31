@@ -26,8 +26,15 @@ class QtAssistant:
         if previous is not None and previous.id != snapshot.id:
             current = self._service.get(previous.id)
             if current is not None and not current.expired and not current.dismissed:
-                self._service.expire(previous.id)
+                self._forget(previous, self._service.expire)
         self._publish()
+
+    @property
+    def speaking(self) -> bool:
+        return self._card is not None
+
+    def showing(self, note_id: int) -> bool:
+        return self._card is not None and self._card.snapshot.id == note_id
 
     def clear(self) -> None:
         """Hide it; in the history it stays as it was."""
@@ -39,19 +46,25 @@ class QtAssistant:
     def handle_event(self, payload: dict[str, Any]) -> bool:
         if self._card is None or self._card.snapshot.id != payload["id"]:
             return False
-        if payload["kind"] in {"hover", "close"}:
-            self._card.event(payload["kind"], inside=bool(payload.get("inside")))
+        if payload["kind"] in {"hover", "close", "activate", "action"}:
+            self._card.event(payload["kind"], inside=bool(payload.get("inside")), action=payload.get("action", ""))
         return True
+
+    def _forget(self, snapshot, otherwise) -> None:
+        """Small talk (urgency 0) does not stay in the history."""
+        (self._service.dismiss if snapshot.urgency <= 0 else otherwise)(snapshot.id)
 
     def _dismissed(self, snapshot, reason: str) -> None:
         self._card = None
         self._publish()
         if reason == "timeout":
-            self._service.expire(snapshot.id)
+            self._forget(snapshot, self._service.expire)
         else:
             current = self._service.get(snapshot.id)
             if current is not None and not current.read:
                 self._service.mark_read(snapshot.id)
+            elif current is not None:
+                self._forget(snapshot, lambda _id: None)
 
     def payload(self) -> dict[str, Any]:
         if self._card is None:

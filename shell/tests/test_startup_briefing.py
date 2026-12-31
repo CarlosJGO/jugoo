@@ -28,13 +28,6 @@ from shell.servicios.tareas.store import save_tasks
 from shell.servicios.tareas.vigilancia.config import WatcherConfig
 from shell.servicios.tareas.vigilancia.ia import LocalTextGenerator, validate_ai_output
 from shell.servicios.tareas.vigilancia.recursos import ResourceMonitor
-from shell.servicios.tareas.vigilancia.sesion import (
-    TASK_WATCHER_UNIT,
-    acquire_watcher_lock,
-    ensure_task_watcher_service,
-    release_watcher_lock,
-)
-from shell.servicios.tareas.vigilancia.servicio import TaskWatcher
 
 
 def _config(tmp_path: Path, **overrides) -> WatcherConfig:
@@ -563,64 +556,6 @@ def test_fallback_is_emergency_only() -> None:
     assert fallback_briefing_text(empty) == "Todo limpio. No tienes tareas pendientes."
     assert "2 tareas pendientes" in fallback_briefing_text(loaded)
     assert "vencida" in fallback_briefing_text(loaded)
-
-
-def test_ensure_watcher_uses_systemd_not_a_python_spawn(tmp_path: Path) -> None:
-    unit = tmp_path / "jugoo-task-watcher.service"
-    unit.write_text("[Service]\nExecStart=/bin/true\n", encoding="utf-8")
-    calls: list[list[str]] = []
-
-    class Result:
-        returncode = 0
-        stderr = ""
-
-    def runner(command, **_kwargs):
-        calls.append(list(command))
-        return Result()
-
-    assert ensure_task_watcher_service(runner=runner, unit_path=unit) == "started"
-    assert calls == [["systemctl", "--user", "enable", "--now", TASK_WATCHER_UNIT]]
-    joined = " ".join(calls[0])
-    assert "python" not in joined
-    assert "--task-watcher" not in joined
-
-
-def test_watcher_lock_is_exclusive(tmp_path: Path) -> None:
-    lock = tmp_path / "task-watcher.lock"
-    first = acquire_watcher_lock(lock)
-    second = acquire_watcher_lock(lock)
-    assert first is not None
-    assert second is None
-    release_watcher_lock(first)
-    third = acquire_watcher_lock(lock)
-    assert third is not None
-    release_watcher_lock(third)
-
-
-def test_watcher_sleeps_between_ticks_instead_of_busy_loop() -> None:
-    source = inspect.getsource(TaskWatcher.run)
-    assert "timeout_add_seconds" in source
-    assert "_on_startup_tick" in source
-    assert "while True" not in source
-    startup = inspect.getsource(TaskWatcher._on_startup_tick)
-    assert "return False" in startup
-    config = WatcherConfig()
-    assert config.poll_interval_sec == 45
-
-
-def test_briefing_does_not_construct_a_watcher() -> None:
-    source = inspect.getsource(StartupTaskBriefing)
-    assert "TaskWatcher(" not in source
-    assert "run_task_watcher" not in source
-
-
-def test_shell_starts_watcher_via_systemd_only() -> None:
-    app_source = Path(__file__).resolve().parents[1] / "app.py"
-    text = app_source.read_text(encoding="utf-8")
-    assert "ensure_task_watcher_service" in text
-    assert "StartupTaskBriefing" in text
-    assert "Popen" not in text
-    assert "subprocess" not in text
 
 
 def test_daily_recurrence_hint_is_included() -> None:

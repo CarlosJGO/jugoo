@@ -6,6 +6,7 @@ from typing import Callable
 from gi.repository import GLib
 
 from ... import config
+from ..charla.diario import duracion
 from ..sistema.battery import CRITICAL_PERCENT, LOW_PERCENT, BatteryStatus, read_battery, remaining_text
 
 _CADA_SEG = 30
@@ -14,7 +15,8 @@ _URGENTE = 2
 
 class AvisosBateria:
     def __init__(self, post: Callable, dismiss: Callable[[int], object],
-                 read: Callable[[], BatteryStatus | None] = read_battery) -> None:
+                 read: Callable[[], BatteryStatus | None] = read_battery, decir: Callable[..., object] | None = None) -> None:
+        self._decir = decir  # la mascota; None si ahora no puede
         self._post, self._dismiss, self._read = post, dismiss, read
         self._nivel = 101  # último nivel avisado en esta descarga
         self._aviso: int | None = None
@@ -55,7 +57,11 @@ class AvisosBateria:
         remaining = remaining_text(battery)
         body = f'{remaining}. ' if remaining else ''
         body += 'Guarda tu trabajo y conecta el cargador.' if critica else 'Conecta el cargador cuando puedas.'
-        snapshot = self._post(
+        # La crítica va siempre como aviso: al globo lo puede quitar otra frase.
+        dicho = None if critica or self._decir is None else self._decir(
+            'bateria_baja', {'nivel': battery.percent, 'tiempo': duracion(battery.minutes_left * 60) if battery.minutes_left else ''},
+            expire_timeout_ms=config.NOTIFICATIONS_CRITICAL_TIMEOUT_MS)
+        snapshot = dicho or self._post(
             app_name='Jugoo', app_icon='battery-caution-symbolic', body=body, urgency=_URGENTE,
             summary=f"Batería {'muy baja' if critica else 'baja'}: {battery.percent} %",
             # El del 10 % se queda hasta que lo cierres o conectes el cargador.

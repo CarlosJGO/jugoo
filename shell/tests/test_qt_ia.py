@@ -10,7 +10,7 @@ from PyQt6.QtQuick import QQuickItem
 from PyQt6.QtTest import QTest
 
 from shell.controllers.ai_prompt import AiPromptController
-from shell.models import ASSISTANT_SOURCE_AI, NOTIFICATION_KIND_ASSISTANT, NotificationSnapshot
+from shell.models import ASSISTANT_SOURCE_AI, NOTIFICATION_KIND_ASSISTANT, NotificationAction, NotificationSnapshot
 from shell.qt.bridge.protocol import Message, decode_line, encode_message
 from shell.qt.host import toasts
 from shell.qt.host.assistant import QtAssistant
@@ -255,3 +255,83 @@ def test_the_cat_menu_cuts_the_balloon_short(globo):
     QTest.qWait(800)
     globo.barra.findChild(QObject, "jugoo-qt-cat-menu").setProperty("opened", True)
     assert globo.api.pedidos[-1] == ("notifications.toast_event", {"id": 7, "kind": "close", "inside": False, "action": ""})
+
+
+def test_the_buttons_of_the_balloon_answer_it(globo, habla):
+    botones = (NotificationAction("default", "Hecho"), NotificationAction("mas-tarde", "15 min más"))
+    globo.dice(5, "Sacar la ropa", meta="Me lo pediste", actions=botones)
+    QTest.qWait(900)
+    win = globo.win
+    _foto(win, "recordatorio")
+    pendientes, boton = [win.contentItem()], None  # findChild no ve lo que crea un Repeater
+    while boton is None:
+        item = pendientes.pop()
+        boton = item if item.objectName() == "assistant-action-mas-tarde" else None
+        pendientes += item.childItems()
+    centro = boton.mapToItem(win.contentItem(), QPointF(boton.width() / 2, boton.height() / 2)).toPoint()
+    texto = win.findChild(QQuickItem, "assistant-message")
+    assert texto.mapToItem(win.contentItem(), QPointF(0, texto.height())).y() < centro.y() - boton.height() / 2
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centro)
+    respuestas = [p for op, p in globo.api.pedidos if op == "notifications.toast_event" and p["kind"] != "hover"]
+    assert respuestas == [{"id": 5, "kind": "action", "inside": False, "action": "mas-tarde"}]
+    assert habla.a.showing(5) and habla.a.handle_event(respuestas[0])
+    habla.servicio.invoke_action.assert_called_once_with(5, "mas-tarde")
+    assert not habla.a.showing(5)
+    # Un clic en el resto del globo es su acción «default».
+    globo.dice(6, "Sacar la ropa", actions=botones)
+    QTest.qWait(900)
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(20, 24))
+    assert globo.api.pedidos[-1][1]["kind"] == "activate" and habla.a.handle_event(globo.api.pedidos[-1][1])
+    habla.servicio.invoke_action.assert_called_with(6, "default")
+
+
+def test_a_choice_is_a_list_of_buttons(globo):
+    nombres = ("README.md · jugoo", "README.md · aidycos", "Contrato de arriendo de la…o 2.docx · Chambas reales", "a.md · b", "c.md · d")
+    globo.dice(8, "Encontré 83; estos son los más parecidos:",
+               actions=tuple(NotificationAction(str(n), nombre) for n, nombre in enumerate(nombres)))
+    QTest.qWait(900)
+    _foto(globo.win, "elegir")
+    pendientes, botones = [globo.win.contentItem()], []
+    while pendientes:
+        item = pendientes.pop()
+        pendientes += item.childItems()
+        if item.objectName().startswith("assistant-action-"):
+            botones.append(item)
+    cajas = sorted((b.mapToItem(globo.win.contentItem(), QPointF(0, 0)).y(), b.width(), b.height()) for b in botones)
+    assert len(cajas) == 5 and len({ancho for _y, ancho, _h in cajas}) == 1
+    assert all(a[0] + a[2] <= b[0] for a, b in zip(cajas, cajas[1:]))
+    texto = globo.win.findChild(QQuickItem, "assistant-message")
+    assert texto.mapToItem(globo.win.contentItem(), QPointF(0, texto.height())).y() <= cajas[0][0]
+    assert cajas[-1][0] + cajas[-1][2] < globo.win.height() and globo.win.width() <= 420
+
+
+def test_small_talk_makes_no_sound_and_leaves_nothing_in_the_history(tmp_path, monkeypatch):
+    from shell.controllers import notifications as controlador
+    from shell.eventbus import EventBus
+    from shell.servicios.notificaciones.notifications import NotificationService
+    servicio = NotificationService(EventBus())
+    sonidos = []
+    monkeypatch.setattr(controlador, "play_notification_sound", lambda *_a, **_k: sonidos.append(1))
+    globo = QtAssistant(SimpleNamespace(qt_center=None), servicio)
+    quien = SimpleNamespace(_service=servicio, _sender_in_view=lambda _s: False, _sound_path=None, assistant=globo)
+    recibir = lambda aviso: controlador.NotificationsController._handle_notification_received(quien, aviso)
+    charla = servicio.post_assistant(body="Oye, agua", urgency=0)
+    recibir(charla)
+    assert globo.showing(charla.id) and servicio.unread_count == 0 and not sonidos
+    recado = servicio.post_assistant(body="Hora de comer")
+    recibir(recado)  # la tapa
+    assert servicio.get(charla.id).dismissed and sonidos == [1]
+    otra = servicio.post_assistant(body="Otra", urgency=0)
+    recibir(otra)
+    assert not servicio.get(recado.id).dismissed  # lo que importa sí se queda
+    globo._dismissed(otra, "timeout")
+    assert servicio.get(otra.id).dismissed
+
+
+def test_the_help_of_the_cat_fits(globo):
+    from shell.servicios.charla.frases import GRUPOS
+    globo.dice(9, GRUPOS["ayuda"][0])
+    QTest.qWait(900)
+    _foto(globo.win, "ayuda")
+    texto = globo.win.findChild(QQuickItem, "assistant-message")
+    assert texto.height() > 100 and globo.win.width() <= 420

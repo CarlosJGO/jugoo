@@ -18,8 +18,9 @@ def duration_text(seconds):
 
 
 class QtCronoWindow:
-    def __init__(self, host, post):
+    def __init__(self, host, post, speak=None):
         self.host, self.post = host, post
+        self.speak = speak  # the cat; it returns None when it cannot now
         self.watching = False  # a click outside closes the window now
 
     def toggle(self, anchor):
@@ -59,6 +60,10 @@ class QtCronoWindow:
         Thread(target=probe, name="qt-crono-outside", daemon=True).start()
 
     def handle(self, payload):
+        subject = ("alarma", {"que": payload["alarm"]}) if "alarm" in payload else (
+            "temporizador", {"tiempo": duration_text(payload["seconds"])})
+        if self.speak is not None and self.speak(*subject, expire_timeout_ms=0, actions=(("default", "Listo"),)):
+            return {"ok": True}
         if "alarm" in payload:
             self.post(app_name="Jugoo", summary="Alarma", body=f"Son las {payload['alarm']}",
                       app_icon="alarm-symbolic")

@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         print("• identity: would run python3 -m shell --install")
     else:
-        print("• identity: installing XDG wrapper / .desktop / task-watcher…")
+        print("• identity: installing XDG wrapper / .desktop…")
         install_identity()
 
     _install_hyprland_snippets(dry_run=args.dry_run)

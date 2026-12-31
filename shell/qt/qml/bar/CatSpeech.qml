@@ -5,11 +5,13 @@ import org.kde.layershell 1.0 as LayerShell
 import Jugoo.Center 1.0
 import theme 1.0
 import stage 1.0
+import "../components"
 
 // The cat speaking (QtAssistant): a balloon whose tail comes out from under it and
 // goes with it if it walks. First the three dots of who is about to say
 // something, and that same balloon grows until the message fits. It never takes
-// the keyboard, waits while the pointer is over it and a click sends it away.
+// the keyboard, waits while the pointer is over it and a click sends it away (or
+// is its "default" action, if it has one). Its actions are buttons at the bottom.
 Window {
     id: root
     objectName: "jugoo-qt-cat-speech"
@@ -21,10 +23,13 @@ Window {
 
     readonly property int tail: tailed ? 10 : 0
     readonly property int pad: 14
-    readonly property real footer: foot.text ? foot.implicitHeight + 6 : 0
+    readonly property var actions: state.actions || []
+    readonly property bool listed: actions.length > 2      // a choice: one under the other
+    readonly property real keys: actions.length ? 38 + (listed ? (actions.length - 1) * 34 : 0) : 0
+    readonly property real footer: (foot.text ? foot.implicitHeight + 6 : 0) + keys
     readonly property int left: Math.round(Math.max(4, Math.min((screen ? screen.width : 1920) - width - 4, center - width / 2)))
     readonly property int tall: Math.min(state.max_height || 420, Math.min(state.message_max || 300, Math.ceil(message.implicitHeight)) + Math.ceil(footer) + 2 * pad - 4)
-    width: Math.max(90, Math.min(state.width || 420, Math.ceil(Math.max(message.implicitWidth, foot.implicitWidth)) + 2 * pad + 2))
+    width: Math.max(90, Math.min(state.width || 420, Math.ceil(Math.max(message.implicitWidth, foot.implicitWidth, keyRow.implicitWidth)) + 2 * pad + 2))
     height: tall + tail
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
@@ -56,7 +61,8 @@ Window {
         visible = true
         if (hover.hovered) tell("hover", true)     // the pointer was already there
     }
-    function tell(kind, inside) { if (visible && !say.leaving) CenterApi.toastEvent(state.id, kind, inside, "") }
+    function tell(kind, inside, action) { if (visible && !say.leaving) CenterApi.toastEvent(state.id, kind, inside, action || "") }
+    function tapped() { tell(actions.some(function(a) { return a.key === "default" }) ? "activate" : "close", false) }
     Connections { target: CenterApi; function onAssistantJsonChanged() { root.reload() } }
     Component.onCompleted: reload()
 
@@ -86,7 +92,7 @@ Window {
         y: root.tail
         visible: say.t > 0
         HoverHandler { id: hover; onHoveredChanged: root.tell("hover", hovered) }
-        TapHandler { onTapped: root.tell("close", false) }
+        TapHandler { onTapped: root.tapped() }
         Shape {
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
@@ -143,15 +149,34 @@ Window {
                         text: root.state.text || ""; textFormat: Text.PlainText; wrapMode: Text.Wrap
                         color: Theme.c("text"); font.pixelSize: 13; lineHeight: 1.15
                         // A message that scrolls keeps the clicks from the balloon.
-                        TapHandler { enabled: scroll.interactive; onTapped: root.tell("close", false) }
+                        TapHandler { enabled: scroll.interactive; onTapped: root.tapped() }
                     }
                 }
                 Label {
                     id: foot
                     objectName: "assistant-subtitle"
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: root.keys }
                     text: root.state.subtitle || ""; textFormat: Text.PlainText; elide: Text.ElideRight
                     color: Theme.c("text_muted"); font.pixelSize: 10
+                }
+                Grid {
+                    id: keyRow
+                    anchors { right: parent.right; bottom: parent.bottom }
+                    columns: root.listed ? 1 : 2
+                    columnSpacing: 6; rowSpacing: 4
+                    Repeater {
+                        model: root.actions
+                        ThemedButton {
+                            required property var modelData
+                            objectName: "assistant-action-" + modelData.key
+                            text: modelData.label
+                            implicitHeight: 30
+                            width: root.listed ? keyRow.parent.width : implicitWidth
+                            primary: modelData.key === "default"
+                            focusPolicy: Qt.NoFocus
+                            onClicked: root.tell("action", false, modelData.key)
+                        }
+                    }
                 }
             }
         }

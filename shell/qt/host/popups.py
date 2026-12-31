@@ -247,7 +247,7 @@ class QtPinnedPopup(QtPopup):
 
 
 class QtAskPopup(QtPopup):
-    """The question to the AI, centered under the bar; ``QtAssistant`` shows the answer."""
+    """What is written to the cat, centered under the bar; ``QtAssistant`` shows the answer."""
 
     view = "ask"
     width = config.AI_PROMPT_WIDTH
@@ -259,7 +259,7 @@ class QtAskPopup(QtPopup):
         self.on_ask = on_ask
 
     def state(self) -> dict[str, Any]:
-        return {}
+        return {"ai": bool(config.TASK_WATCHER_AI_ENABLED)}
 
     def place(self, _anchor):
         rect = getattr(getattr(self.host, "bar", None), "monitor_geometry", None)

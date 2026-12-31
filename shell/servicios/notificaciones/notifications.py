@@ -53,6 +53,7 @@ from .notification_persistence import (
 )
 
 NOTIFICATIONS_CHANGED = "notifications_changed"
+NOTIFICATION_ACTION_INVOKED = "notification_action_invoked"  # (id, action key)
 NOTIFICATION_RECEIVED = "notification_received"
 NOTIFICATIONS_PAUSED_CHANGED = "notifications_paused_changed"
 NOTIFICATIONS_SOUND_MUTE_CHANGED = "notifications_sound_mute_changed"
@@ -516,8 +517,13 @@ class NotificationService:
         source: str = ASSISTANT_SOURCE_FALLBACK,
         urgency: int = 1,
         expire_timeout_ms: int = -1,
+        actions: Iterable[tuple[str, str]] = (),
     ) -> NotificationSnapshot | None:
-        """Post a Jugoo assistant message (briefing). Same store; distinct presentation."""
+        """Post a Jugoo assistant message. Same store; distinct presentation.
+
+        ``actions`` are the buttons of its balloon, (key, label); "default" is also its click.
+        ``urgency=0`` is small talk: no sound, and it leaves nothing in the history.
+        """
         if self._closing:
             return None
         text = (body or "").strip()
@@ -531,9 +537,10 @@ class NotificationService:
             desktop_entry="com.jugoo.Shell",
             summary=app_name or "Jugoo",
             body=text,
-            actions=(),
+            actions=tuple(NotificationAction(key, label) for key, label in actions),
             urgency=max(0, min(int(urgency), 2)),
             expire_timeout_ms=int(expire_timeout_ms),
+            read=urgency <= 0,
             kind=NOTIFICATION_KIND_ASSISTANT,
             meta=(meta or "").strip(),
             source=origin,
@@ -652,6 +659,7 @@ class NotificationService:
         self._store.mark_read(notification_id)
         self._persist_state()
         self._emit_action_invoked(notification_id, action_key)
+        self._event_bus.emit(NOTIFICATION_ACTION_INVOKED, (notification_id, action_key))
         self._emit_changed()
         return True
 

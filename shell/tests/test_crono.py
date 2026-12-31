@@ -170,6 +170,10 @@ def test_host_coloca_la_ventana_antes_de_mostrarla_y_avisa_al_terminar(monkeypat
     assert ventana.handle({"seconds": 3661}) == {"ok": True}
     assert post.call_args.kwargs["body"] == "Temporizador de 1 h 1 min 1 s"
     assert duration_text(300) == "5 min"
+    dicho = Mock(side_effect=[object(), None])
+    ventana.speak = dicho
+    ventana.handle({"alarm": "7:00"}), ventana.handle({"alarm": "7:05"})  # la segunda no la pudo decir
+    assert dicho.call_args_list[0].args == ("alarma", {"que": "7:00"}) and post.call_count == 2
 
 
 @pytest.mark.parametrize("segundos", [-1, "5", True, 360000])

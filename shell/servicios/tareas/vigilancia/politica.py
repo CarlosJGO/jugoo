@@ -50,23 +50,6 @@ def due_datetime(snapshot: TaskSnapshot) -> datetime:
     return datetime.combine(due, time(23, 59, 59))
 
 
-def due_label(snapshot: TaskSnapshot, now: datetime) -> str:
-    due = due_datetime(snapshot)
-    if snapshot.status == TASK_STATUS_OVERDUE or due < now:
-        days = (now.date() - due.date()).days
-        if days <= 0:
-            return "vencida"
-        if days == 1:
-            return "vencida desde ayer"
-        return f"vencida hace {days} días"
-    hours = (due - now).total_seconds() / 3600.0
-    if hours <= 1:
-        return "vence muy pronto"
-    if hours <= 3:
-        return "vence en un par de horas"
-    return f"today {due.strftime('%H:%M')}"
-
-
 def cooldown_seconds(reminder_count: int, base: int) -> float:
     exponent = min(max(reminder_count - 1, 0), 3)
     return float(base) * (2 ** exponent)

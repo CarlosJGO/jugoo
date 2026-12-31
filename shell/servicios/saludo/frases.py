@@ -1,0 +1,160 @@
+"""Lo que dice la mascota al saludar. Para enseñarle más, basta con añadir líneas.
+
+Cada grupo sale solo cuando toca (lo decide ``servicio.py``). Entre llaves va lo
+que se rellena: {hora}, {dia}, {dias}, {n}, {que}, {temp}, {bateria}.
+Sin «bienvenido» ni nada que suponga si le habla a él o a ella.
+"""
+
+# ── cómo empieza ──
+SALUDOS = {
+    "manana": (
+        "¡Buenos días!",
+        "Buenos días. ¿Ya hubo café?",
+        "¡Buen día! Arrancamos.",
+        "Buenos días. Yo llevo rato aquí, no es por presumir.",
+        "¡Buenos días! Me estiro y empezamos.",
+        "Buenos días. Son las {hora} y aquí todo en orden.",
+        "¡Arriba ese ánimo! Buenos días.",
+        "Buenos días. ¿Dormiste bien?",
+        "Buenos días. Hoy te guardé el puesto.",
+        "Muy buenos días. ¿Por dónde empezamos?",
+        "¡Buenos días! El teclado ya está calentito.",
+        "Buenos días. Prometo no caminar por encima de lo importante.",
+    ),
+    "temprano": (
+        "¡Buenos días! Qué madrugada, apenas son las {hora}.",
+        "Buenos días. A esta hora ni los gallos.",
+        "Las {hora} y ya por aquí. Buenos días, con respeto.",
+        "Buenos días. Me despertaste, pero te perdono.",
+        "Buenos días. El que madruga encuentra el internet más rápido.",
+    ),
+    "tarde": (
+        "¡Buenas tardes!",
+        "Buenas tardes. ¿Ya almorzaste?",
+        "Buenas tardes. Llegas a buena hora.",
+        "¡Buenas tardes! ¿Qué hacemos hoy?",
+        "Buenas tardes. Estaba en plena siesta, pero ya pasó.",
+        "Buenas tardes. Son las {hora}, todavía queda día.",
+        "¡Hola! Buenas tardes, qué bueno verte.",
+        "Buenas tardes. Aquí todo tranquilo.",
+        "Muy buenas tardes. Te estaba esperando.",
+        "Buenas tardes. ¿Un tinto y arrancamos?",
+        "¡Buenas tardes! Vamos con toda.",
+        "Buenas tardes. Hoy la cosa pinta bien.",
+    ),
+    "noche": (
+        "¡Buenas noches!",
+        "Buenas noches. ¿Qué tal estuvo el día?",
+        "Buenas noches. Turno de la noche, me gusta.",
+        "Buenas noches. ¿Ya comiste algo?",
+        "¡Buenas noches! A esta hora es cuando mejor trabajo.",
+        "Buenas noches. Son las {hora}, vamos con calma.",
+        "¡Hola! Buenas noches, aquí estoy.",
+        "Buenas noches. ¿Trabajo o descanso? Yo apoyo las dos.",
+        "Muy buenas noches. Qué bueno verte por aquí.",
+        "Buenas noches. Luz bajita y a lo nuestro.",
+        "Buenas noches. Ya casi salía a cazar cursores.",
+    ),
+    "madrugada": (
+        "Son las {hora}. ¿No puedes dormir o no quieres?",
+        "Las {hora}… no digo nada, pero lo pienso.",
+        "¡Hola! A esta hora solo quedamos tú y yo.",
+        "Buenas… ¿noches? ¿Días? Son las {hora}.",
+        "Las {hora}. Lo que sea que vayas a hacer, que sea cortico.",
+        "Hola. Yo soy de hábitos nocturnos, ¿y tu excusa?",
+        "Son las {hora}. Un ratico y a dormir, ¿sí?",
+        "Hola. Hablo bajito, que es de madrugada.",
+    ),
+    "vuelve": (  # ya lo había saludado hoy
+        "¡Otra vez por aquí!",
+        "¡Volviste! Ya te extrañaba.",
+        "Hola de nuevo. ¿Seguimos?",
+        "¿Tan rápido? Me alegra.",
+        "Aquí sigo, no me moví. Bueno, un poquito.",
+        "¡Hola otra vez! ¿En qué íbamos?",
+        "De vuelta al ruedo.",
+        "Segunda ronda. O tercera, no estoy contando.",
+        "Un reinicio y como nuevos.",
+        "¡Epa, regresaste!",
+    ),
+    "ausente": (  # varios días sin prenderlo
+        "¡{dias} días sin verte! ¿Dónde andabas?",
+        "¡Apareciste! Iban {dias} días.",
+        "Después de {dias} días… ya me estaba hablando con el puntero.",
+        "¡Qué bueno verte! {dias} días es mucho tiempo para una mascota.",
+        "¡Volviste! Cuidé todo estos {dias} días.",
+        "{dias} días de vacaciones, ¿eh? Yo también descansé.",
+    ),
+    "hola": (  # cuando le escriben un saludo
+        "¡Hola! ¿En qué te ayudo?",
+        "¡Quiubo! Dime.",
+        "¡Hola, hola! Aquí estoy.",
+        "¡Hey! ¿Qué necesitas?",
+        "Hola. Todo bien por aquí, ¿y tú?",
+        "¡Hola! Pide por esa boca.",
+        "¡Buenas! Te escucho.",
+        "¡Hola! Justo estaba pensando en ti. Bueno, en comida, y luego en ti.",
+    ),
+}
+
+# ── un comentario del día; los de una fecha mandan sobre los demás ──
+FECHAS = {  # (mes, día)
+    (1, 1): ("¡Feliz año nuevo!", "¡Feliz año! Todo limpio y sin estrenar."),
+    (1, 6): ("Feliz día de Reyes. Yo ya pedí mis regalos.",),
+    (2, 14): ("Feliz San Valentín. Tú y yo, y el teclado de testigo.",),
+    (5, 1): ("Es el Día del Trabajo: lo correcto es no trabajar.",),
+    (10, 31): ("¡Feliz Halloween! Yo ya vengo con disfraz.", "Halloween: hoy no me asusto con nada. Con casi nada."),
+    (12, 24): ("¡Feliz Nochebuena! No prometo respetar el árbol.", "Nochebuena. Lo que haya hoy, que sea corto."),
+    (12, 25): ("¡Feliz Navidad!", "¡Feliz Navidad! Me quedo con las cajas."),
+    (12, 28): ("Día de los Inocentes: desconfía de todo. De mí no.",),
+    (12, 31): ("¡Último día del año!", "Hoy se acaba el año. Lo pendiente cuenta como del otro."),
+}
+COMENTARIOS = {
+    "lunes": (
+        "Es lunes, pero aquí no juzgamos.",
+        "Lunes. Pasito a pasito.",
+        "Lunes otra vez. ¿Quién lo pidió?",
+        "Semana nueva, cero kilómetros.",
+        "Los lunes también se acaban.",
+    ),
+    "martes": ("Martes: lo peor ya pasó.", "Martes. Ya agarramos ritmo."),
+    "miercoles": ("Mitad de semana, vamos bien.", "Miércoles: de aquí en adelante es bajada."),
+    "jueves": ("Jueves. Casi, casi.", "Ya huele a viernes."),
+    "viernes": (
+        "¡Por fin viernes!",
+        "Es viernes y el cuerpo lo sabe.",
+        "Viernes. Lo que no salga hoy, el lunes con más ganas.",
+        "Viernes: hoy todo se hace con una sonrisa.",
+    ),
+    "sabado": ("Es sábado, sin afanes.", "Sábado: hoy manda el sofá.", "Sábado. ¿Descanso o proyecto personal?"),
+    "domingo": ("Domingo, día oficial de no hacer nada.", "Domingo. Suave, que mañana es lunes.", "Domingo de recargar pilas."),
+    "quincena": ("Es día de quincena. Tú verás.", "Quincena: por hoy somos ricos."),
+    "mes_nuevo": ("Mes nuevo, cuenta nueva.", "Primer día del mes. Empieza bien."),
+    "siempre": (
+        "Vamos por partes y todo sale.",
+        "Acuérdate de tomar agua.",
+        "Endereza la espalda, que te estoy viendo.",
+        "Si algo se atasca, un descansito y volvemos.",
+        "Hoy me siento con suerte.",
+        "Una cosa a la vez, que para eso hay varias.",
+        "Tú a lo tuyo, que yo vigilo la barra.",
+        "Si necesitas algo, escríbeme.",
+        "Guarda seguido, por si acaso.",
+        "Parpadea de vez en cuando, que la pantalla no se va.",
+    ),
+}
+
+# ── lo que conviene saber, por orden de importancia ──
+DATOS = {
+    "bateria": ("Estás al {bateria} % de batería: conecta el cargador.", "Queda {bateria} % de batería y no veo el cable.",
+                "Ojo, {bateria} % de batería."),
+    "recordatorio": ("{hora} tienes un recordatorio: {que}.", "No se me olvida lo de {hora_min}: {que}."),
+    "una_tarea": ("Para hoy tienes una tarea: {que}.", "Hoy solo te falta una cosa: {que}.", "Una sola tarea para hoy: {que}."),
+    "tareas": ("Para hoy tienes {n} tareas; la primera, {que}.", "Hay {n} tareas para hoy. ¿Empezamos por «{que}»?",
+               "{n} tareas para hoy, nada que no podamos."),
+    "vencidas": ("Quedó algo vencido: {que}.", "Sigue vencida «{que}», por si quieres salir de eso."),
+    "lluvia": ("Hoy llueve: si sales, paraguas.", "Va a llover. Buen día para quedarse aquí.", "Se viene agua, no dejes ropa afuera."),
+    "calor": ("Hoy llega a {temp}: toma agua.", "Calorcito hoy, hasta {temp}."),
+    "frio": ("Estamos a {temp}. Cobija y seguimos.", "Hace frío, {temp}. Ponte algo."),
+    "sin_tareas": ("No tienes tareas para hoy.", "Cero tareas para hoy. Sospechoso, pero lo acepto.", "Hoy no debes nada."),
+}

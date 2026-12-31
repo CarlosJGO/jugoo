@@ -36,6 +36,7 @@ from .controllers.steam import SteamController
 from .controllers.tasks import TasksController
 from .controllers.volume_osd import VolumeOsdController
 from .controllers.workspace_interaction import WorkspaceInteractionController
+from .desktop_install import remove_task_watcher_service
 from .eventbus import EventBus
 from .identity import APPLICATION_ID, project_root
 from .runtime_relaunch import collect_inherited_children
@@ -64,6 +65,8 @@ from .servicios.escritorio.hyprland import (
     HyprlandService,
 )
 from .servicios.multimedia.media import MEDIA_CHANGED, MEDIA_DISPLAY_MODE_CHANGED, MediaService
+from .servicios.busqueda.archivos import Archivos
+from .servicios.recordatorios.servicio import Recordatorios
 from .servicios.red.network import NetworkService
 from .servicios.notificaciones.notifications import NotificationService
 from .servicios.energia.automatico import PerfilAutomatico
@@ -74,14 +77,13 @@ from .servicios.pantalla.brillo import VigilanteBrillo
 from .servicios.sistema.actualizar import Actualizador
 from .servicios.sistema.system import SystemStatsService
 from .servicios.bandeja.tray import SystemTrayService
+from .servicios.busqueda.cuentas import Cuentas
+from .servicios.charla.servicio import Charla
+from .servicios.saludo.servicio import Saludo
 from .servicios.tareas.briefing import StartupTaskBriefing
-from .servicios.tareas.presencia import TaskWatcherBridge
 from .servicios.tareas.aidyc_service import AIDYC_SETTING_KEYS, AIDYC_TASKS_CHANGED, AidycTasksService
 from .servicios.tareas.tasks import TASKS_CHANGED, TasksService
-from .servicios.tareas.vigilancia.sesion import (
-    ensure_task_watcher_service,
-    stop_task_watcher_service,
-)
+from .servicios.tareas.mascota import TareasMascota
 from .servicios.teclado.actividad import KeyboardActivityService
 from .servicios.teclado.permiso import AvisoPermiso
 from .settings.manager import SettingsManager
@@ -129,7 +131,6 @@ class ShellApplication:
         self.tasks_service = TasksService(self.event_bus)
         # Only syncs at startup / login / Sync; never blocks the UI thread.
         self.aidyc_tasks = AidycTasksService(self.event_bus, self.settings_manager.get)
-        self.task_watcher_bridge = TaskWatcherBridge(self.event_bus)
         self._startup_briefing = StartupTaskBriefing(
             tasks_service=self.tasks_service,
             notifications=self.notification_service,
@@ -213,10 +214,36 @@ class ShellApplication:
             close_other_overlays=self._close_overlays_for_steam,
             notify=self._notify_steam,
         )
+        self.recordatorios = Recordatorios(
+            self.event_bus, self.notification_service,
+            a_la_vista=self.notifications_controller.assistant.showing,
+        )
+        self.tareas_mascota = TareasMascota(
+            self.event_bus, self.tasks_service, self.aidyc_tasks, self.notification_service,
+            hablando=lambda: self.notifications_controller.assistant.speaking, bloqueada=self.hyprland.is_locked,
+        )
+        self.saludo = Saludo(
+            self.notification_service, tareas=self.tareas_mascota.de_hoy, recordatorio=self.recordatorios.proximo,
+            clima=self.clima_service, hablando=lambda: self.notifications_controller.assistant.speaking,
+            bloqueada=self.hyprland.is_locked,
+        )
+        self.charla = Charla(
+            self.event_bus, self.notification_service, nivel=lambda: str(self.settings_manager.get("ia.charla")),
+            hablando=lambda: self.notifications_controller.assistant.speaking, bloqueada=self.hyprland.is_locked,
+            escritorio=lambda: self.hyprland.snapshot, clima=self.clima_service, saludar=self.saludo.saludar,
+            equipo=self.system_stats.read,
+        )
+        self.archivos = Archivos(self.event_bus, self.notification_service, self.applications)
         self.ai_prompt_controller = AiPromptController(
             self,
             self.notification_service,
             close_other_overlays=self._close_overlays_for_ai_prompt,
+            reminders=self.recordatorios,
+            files=self.archivos,
+            tasks=self.tareas_mascota,
+            greeting=self.saludo,
+            sums=Cuentas(self.notification_service),
+            talk=self.charla,
         )
         self.settings_controller = SettingsController(
             open_settings=self._open_settings_destination,
@@ -259,7 +286,8 @@ class ShellApplication:
         # Crea lo que falte en ~/.config/hypr y abre instalar.sh si falta un paquete.
         from .autorreparar import revisar_en_segundo_plano
         revisar_en_segundo_plano(lambda: self.settings_manager.get("juegos.funciones") is not False)
-        self.battery_alerts = AvisosBateria(self.notification_service.post, self.notification_service.dismiss)
+        self.battery_alerts = AvisosBateria(
+            self.notification_service.post, self.notification_service.dismiss, decir=self.charla.avisar)
         from .qt.host.tasks import QtTasksPanel
         self.qt_center.tasks = QtTasksPanel(
             self.qt_center, self.tasks_service, self.aidyc_tasks, self.settings_manager.get
@@ -288,7 +316,8 @@ class ShellApplication:
         )
         self.event_bus.subscribe(CLIMA_CHANGED, self.qt_center.weather.changed)
         from .qt.host.crono import QtCronoWindow
-        self.qt_center.crono = QtCronoWindow(self.qt_center, self.notification_service.post)
+        self.qt_center.crono = QtCronoWindow(
+            self.qt_center, self.notification_service.post, self.charla.avisar)
         from .qt.host.captura import QtCaptura
         self.qt_center.shot = QtCaptura(self.qt_center, self.notification_service.post)
         from .qt.host.orbita import QtOrbita
@@ -315,6 +344,8 @@ class ShellApplication:
         self.settings_manager.register_hook("barra.download_ring_enabled", self._sync_descargas)
         for key in AIDYC_SETTING_KEYS:
             self.settings_manager.register_hook(key, self._on_aidyc_setting_changed)
+        self.settings_manager.register_hook("ia.watcher_enabled", self.tareas_mascota.ajustar)
+        self.settings_manager.register_hook("ia.charla", self.charla.ajustar)
         self.settings_manager.set_color_restore_hook(self.color_service.restore_base_theme)
         # Load persisted overrides after live hooks exist so first apply is complete.
         self.settings_manager.start()
@@ -341,12 +372,19 @@ class ShellApplication:
         self._sync_audio_visualizer()
         self._sync_descargas()
         self.notification_service.start()
+        self.recordatorios.start()
+        self.archivos.start()
         self.aviso_teclado.start(self.keyboard_activity.status)
         self.tasks_service.start()
-        self.task_watcher_bridge.start()
-        GLib.idle_add(self._ensure_task_watcher)
-        GLib.timeout_add(700, self._startup_briefing.schedule)
+        self.tareas_mascota.start()
+        self.charla.start()
+        GLib.idle_add(remove_task_watcher_service)
         self.clima_service.start()
+        # The local AI writes a summary; without it, the cat says hello by rules.
+        briefing = bool(self.settings_manager.get("ia.startup_briefing") and self.settings_manager.get("ia.enabled"))
+        if briefing:
+            GLib.timeout_add(700, self._startup_briefing.schedule)
+        self.saludo.start(bool(self.settings_manager.get("ia.saludo")) and not briefing)
         play_login_sound_once(
             bool(self.settings_manager.get("general.sonido_inicio_sesion")),
             self.settings_manager.get("multimedia.startup_sound_path"),
@@ -628,15 +666,6 @@ class ShellApplication:
 
         return ui_font_choices()
 
-    def _ensure_task_watcher(self) -> bool:
-        from . import config as shell_config
-
-        if shell_config.TASK_WATCHER_ENABLED:
-            ensure_task_watcher_service()
-        else:
-            stop_task_watcher_service()
-        return False
-
     def _sync_audio_visualizer(self) -> None:
         # Turned off, it stops by itself unless the dancing cat needs levels.
         self.audio_visualizer.start()
@@ -753,6 +782,11 @@ class ShellApplication:
         self.network_service.close()
         self.power_auto.close()
         self.battery_alerts.close()
+        self.recordatorios.close()
+        self.archivos.close()
+        self.tareas_mascota.close()
+        self.saludo.close()
+        self.charla.close()
         self.bluetooth_service.close()
         self.descargas_service.close()
         self.clima_service.close()
@@ -762,7 +796,6 @@ class ShellApplication:
         self.audio_visualizer.close()
         self.notification_service.close()
         self._startup_briefing.close()
-        self.task_watcher_bridge.close()
         self.tasks_service.close()
         self.settings_controller.close()
         self.qt_center.close()
@@ -887,10 +920,6 @@ def main() -> None:
         from .desktop_install import uninstall_identity
 
         raise SystemExit(uninstall_identity())
-    if "--task-watcher" in sys.argv[1:]:
-        from .servicios.tareas.vigilancia import run_task_watcher
-
-        raise SystemExit(run_task_watcher())
     if "--list-actions" in sys.argv[1:] or (
         sys.argv[1:2] == ["action"]
         and (len(sys.argv) == 2 or sys.argv[2:3] == ["list"])

@@ -7,7 +7,7 @@ import time
 
 from ....eventbus import EventBus
 from ....models import ActiveWindow
-from ...escritorio.hyprland import ACTIVE_WINDOW_CHANGED, HyprlandService
+from ...escritorio.hyprland import ACTIVE_WINDOW_CHANGED
 from .politica import ActivitySnapshot
 
 DISTRACTION_CLASSES = frozenset({
@@ -145,13 +145,3 @@ class ContextDetector:
             title=title,
             label=label,
         )
-
-
-def start_hyprland_context(
-    event_bus: EventBus,
-    detector: ContextDetector | None = None,
-) -> tuple[HyprlandService, ContextDetector]:
-    context = detector if detector is not None else ContextDetector(event_bus)
-    service = HyprlandService(event_bus, None)
-    service.start()
-    return service, context

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from pathlib import Path
 
 from shell.servicios.sistema.battery import (
@@ -128,3 +129,14 @@ def test_alert_setting_only_exists_with_a_battery(monkeypatch) -> None:
         monkeypatch.setattr(battery, "read_battery", lambda status=status: status)
         keys = {item.key for item in controller._available_settings(build_settings_catalog())}
         assert ("barra.battery_alerts" in keys) is expected
+
+
+def test_the_cat_says_the_low_one_but_never_the_critical_one() -> None:
+    alerts, said = _Avisos(), []
+    alerts.service._decir = lambda topic, data, **_more: said.append((topic, data)) or SimpleNamespace(id=70)
+    alerts.at(20, minutes=65)
+    assert said == [("bateria_baja", {"nivel": 20, "tiempo": "1 hora y 5 minutos"})] and not alerts.posted
+    assert alerts.at(10) == 1 and len(said) == 1
+    alerts.at(50, plugged=True)
+    alerts.service._decir = lambda *_a, **_k: None  # it cannot speak now
+    assert alerts.at(20) == 2

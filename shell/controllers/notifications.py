@@ -132,7 +132,8 @@ class NotificationsController:
     def _handle_notification_received(self, snapshot: NotificationSnapshot) -> bool:
         if self._service.paused or self._sender_in_view(snapshot):
             return False
-        if shell_config.NOTIFICATIONS_SOUND_ENABLED and self._service.should_play_sound(snapshot):
+        small_talk = snapshot.kind == NOTIFICATION_KIND_ASSISTANT and snapshot.urgency <= 0
+        if shell_config.NOTIFICATIONS_SOUND_ENABLED and not small_talk and self._service.should_play_sound(snapshot):
             play_notification_sound(self._sound_path, enabled=True)
         if snapshot.kind == NOTIFICATION_KIND_ASSISTANT:
             try:

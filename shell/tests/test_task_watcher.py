@@ -14,24 +14,7 @@ from shell.models import (
     TaskRecord,
     TaskSnapshot,
 )
-from shell.eventbus import EventBus
 from shell.servicios.sistema.system import ComputeResources
-from shell.servicios.tareas.presencia import (
-    STATUS_ALIVE,
-    STATUS_INACTIVE,
-    STATUS_QUIET,
-    STATUS_UNKNOWN,
-    TaskWatcherBridge,
-    WatcherPresence,
-)
-from shell.servicios.tareas.vigilancia.eventos import (
-    KIND_AI_REMINDER,
-    KIND_HEARTBEAT,
-    KIND_REMINDER,
-    TASK_WATCHER_AI_REMINDER,
-    TASK_WATCHER_HEARTBEAT,
-    TASK_WATCHER_REMINDER,
-)
 from shell.servicios.tareas.proveedor import LocalTaskProvider
 from shell.servicios.tareas.store import save_tasks
 from shell.servicios.tareas.vigilancia.config import WatcherConfig
@@ -39,7 +22,6 @@ from shell.servicios.tareas.vigilancia.contexto import is_distraction_window
 from shell.servicios.tareas.vigilancia.estado import ReminderState
 from shell.servicios.tareas.vigilancia.ia import (
     LocalTextGenerator,
-    fallback_phrase,
     validate_ai_output,
     _kill_process_group,
 )
@@ -53,8 +35,6 @@ from shell.servicios.tareas.vigilancia.recursos import (
     estimate_model_vram_bytes,
     evaluate_ai_viability,
 )
-from shell.servicios.tareas.vigilancia.servicio import TaskWatcher
-from shell.servicios.tareas.vigilancia.notificaciones import ACTION_DONE, ACTION_SNOOZE_SHORT
 
 
 def _config(**overrides) -> WatcherConfig:
@@ -65,8 +45,6 @@ def _config(**overrides) -> WatcherConfig:
         urgent_window_sec=2 * 60 * 60,
         future_horizon_sec=8 * 60 * 60,
         reminder_cooldown_sec=60 * 60,
-        snooze_short_sec=15 * 60,
-        snooze_long_sec=60 * 60,
         max_reminders_per_occurrence=4,
         ai_enabled=True,
         resource_monitor_enabled=True,
@@ -125,49 +103,6 @@ def _activity(*, distracted: bool = False, seconds: float = 0.0) -> ActivitySnap
         title="Spelunky",
         label="user has been distracted in Steam for 35 minutes" if distracted else "desktop",
     )
-
-
-class RecordingNotifier:
-    def __init__(self) -> None:
-        self.bodies: list[str] = []
-        self.announces: list[str] = []
-        self.opened = 0
-        self._next_id = 1
-        self.on_action = None
-
-    def start(self, on_action) -> None:
-        self.on_action = on_action
-
-    def close(self) -> None:
-        return
-
-    def announce(self, kind: str) -> None:
-        self.announces.append(kind)
-
-    def notify(self, *, summary, body, urgency, expire_timeout_ms, task_id) -> int:
-        self.bodies.append(body)
-        notification_id = self._next_id
-        self._next_id += 1
-        return notification_id
-
-    def open_tasks_panel(self) -> None:
-        self.opened += 1
-
-
-class FakeGenerator:
-    def __init__(self, text: str | None = "Ey, acuérdate del informe 👀") -> None:
-        self.text = text
-        self.calls = 0
-        self.prompts: list[str] = []
-        self.closed = False
-
-    def generate(self, prompt: str, **_kwargs) -> str | None:
-        self.calls += 1
-        self.prompts.append(prompt)
-        return self.text
-
-    def close(self) -> None:
-        self.closed = True
 
 
 def test_overdue_task_is_not_reminded() -> None:
@@ -516,297 +451,6 @@ def test_firefox_is_not_always_a_distraction() -> None:
     assert is_distraction_window(steam) is True
 
 
-def test_watcher_uses_fallback_when_ai_is_not_viable(tmp_path: Path) -> None:
-    path = tmp_path / "tasks.json"
-    save_tasks(
-        path,
-        (
-            TaskRecord(
-                id="bill",
-                title="Pagar luz",
-                due_date="2026-09-05",
-                created_at="2026-08-20T10:00:00",
-                period_cursor="2026-09-05",
-            ),
-        ),
-    )
-    notifier = RecordingNotifier()
-    generator = FakeGenerator()
-    watcher = TaskWatcher(
-        config=_config(),
-        provider=LocalTaskProvider(path),
-        resource_monitor=ResourceMonitor(
-            reader=lambda: ComputeResources(gpu_usage_percent=99.0)
-        ),
-        notifier=notifier,
-        generator=generator,
-        clock=_urgent_now,
-        state=ReminderState(),
-    )
-    watcher._context.observe(None)
-    watcher._tick()
-    assert notifier.bodies
-    assert generator.calls == 0
-    assert "luz" in notifier.bodies[0] or "tarea" in notifier.bodies[0].casefold()
-
-
-def test_watcher_uses_ai_when_resources_allow(tmp_path: Path) -> None:
-    path = tmp_path / "tasks.json"
-    model = tmp_path / "model.gguf"
-    model.write_bytes(b"x" * 100)
-    save_tasks(
-        path,
-        (
-            TaskRecord(
-                id="bill",
-                title="Pagar luz",
-                due_date="2026-09-05",
-                created_at="2026-08-20T10:00:00",
-                period_cursor="2026-09-05",
-            ),
-        ),
-    )
-    notifier = RecordingNotifier()
-    generator = FakeGenerator("Ey, acuérdate de pagar la luz 👀")
-    watcher = TaskWatcher(
-        config=_config(ai_model_path=str(model)),
-        provider=LocalTaskProvider(path),
-        resource_monitor=ResourceMonitor(
-            reader=lambda: ComputeResources(
-                vram_used_bytes=100,
-                vram_total_bytes=50_000_000,
-                gpu_usage_percent=8.0,
-                ram_available_bytes=9_000_000,
-                ram_total_bytes=16_000_000,
-            )
-        ),
-        notifier=notifier,
-        generator=generator,
-        clock=_urgent_now,
-        state=ReminderState(),
-    )
-    watcher._tick()
-    if watcher._ai_thread is not None:
-        watcher._ai_thread.join(timeout=1)
-    assert generator.calls == 1
-    assert notifier.bodies == ["Ey, acuérdate de pagar la luz 👀"]
-
-
-def test_watcher_done_and_snooze_actions(tmp_path: Path) -> None:
-    path = tmp_path / "tasks.json"
-    today = datetime.now().date()
-    save_tasks(
-        path,
-        (
-            TaskRecord(
-                id="bill",
-                title="Pagar luz",
-                due_date=today.isoformat(),
-                created_at=today.isoformat() + "T08:00:00",
-                period_cursor=today.isoformat(),
-            ),
-        ),
-    )
-    notifier = RecordingNotifier()
-
-    def clock() -> datetime:
-        return datetime.combine(today, datetime.min.time().replace(hour=22, minute=30))
-
-    watcher = TaskWatcher(
-        config=_config(ai_enabled=False),
-        provider=LocalTaskProvider(path),
-        notifier=notifier,
-        generator=FakeGenerator(),
-        clock=clock,
-        state=ReminderState(),
-    )
-    watcher._tick()
-    assert notifier.bodies
-    notification_id = 1
-    watcher._on_notification_action(notification_id, ACTION_SNOOZE_SHORT)
-    decision = watcher.evaluate_once()
-    assert not decision.should_notify
-    watcher._on_notification_action(notification_id, ACTION_DONE)
-    records = watcher._provider.records()
-    assert today.isoformat() in records[0].completed_periods
-
-
-def test_fallback_phrases_vary() -> None:
-    first = fallback_phrase("informe", seed="a")
-    second = fallback_phrase("informe", seed="bbbb")
-    assert "informe" in first
-    assert first != "Tienes una tarea pendiente."
-    assert first != second or fallback_phrase("otra", seed="c") != first
-
-
-def test_watcher_emits_heartbeat_on_successful_quiet_tick(tmp_path: Path) -> None:
-    path = tmp_path / "tasks.json"
-    save_tasks(path, ())
-    notifier = RecordingNotifier()
-    received: list[str] = []
-    watcher = TaskWatcher(
-        config=_config(ai_enabled=False),
-        provider=LocalTaskProvider(path),
-        notifier=notifier,
-        generator=FakeGenerator(),
-        clock=_now,
-        state=ReminderState(),
-    )
-    watcher._event_bus.subscribe(TASK_WATCHER_HEARTBEAT, received.append)
-    assert watcher._on_tick() is True
-    assert received == [KIND_HEARTBEAT]
-    assert notifier.announces == [KIND_HEARTBEAT]
-    assert notifier.bodies == []
-
-
-def test_heartbeat_event_name_is_stable() -> None:
-    assert TASK_WATCHER_HEARTBEAT == "task_watcher_heartbeat"
-    assert TASK_WATCHER_REMINDER == "task_watcher_reminder"
-    assert TASK_WATCHER_AI_REMINDER == "task_watcher_ai_reminder"
-
-
-def test_watcher_emits_reminder_instead_of_heartbeat(tmp_path: Path) -> None:
-    path = tmp_path / "tasks.json"
-    save_tasks(
-        path,
-        (
-            TaskRecord(
-                id="bill",
-                title="Pagar luz",
-                due_date="2026-09-05",
-                created_at="2026-08-20T10:00:00",
-                period_cursor="2026-09-05",
-            ),
-        ),
-    )
-    notifier = RecordingNotifier()
-    heartbeats: list[str] = []
-    reminders: list[str] = []
-    watcher = TaskWatcher(
-        config=_config(ai_enabled=False),
-        provider=LocalTaskProvider(path),
-        notifier=notifier,
-        generator=FakeGenerator(),
-        clock=_urgent_now,
-        state=ReminderState(),
-    )
-    watcher._event_bus.subscribe(TASK_WATCHER_HEARTBEAT, heartbeats.append)
-    watcher._event_bus.subscribe(TASK_WATCHER_REMINDER, reminders.append)
-    watcher._on_tick()
-    assert reminders == [KIND_REMINDER]
-    assert heartbeats == []
-    assert notifier.bodies
-
-
-def test_watcher_emits_ai_reminder_kind(tmp_path: Path) -> None:
-    path = tmp_path / "tasks.json"
-    model = tmp_path / "model.gguf"
-    model.write_bytes(b"x" * 100)
-    save_tasks(
-        path,
-        (
-            TaskRecord(
-                id="bill",
-                title="Pagar luz",
-                due_date="2026-09-05",
-                created_at="2026-08-20T10:00:00",
-                period_cursor="2026-09-05",
-            ),
-        ),
-    )
-    notifier = RecordingNotifier()
-    kinds: list[str] = []
-    watcher = TaskWatcher(
-        config=_config(ai_model_path=str(model)),
-        provider=LocalTaskProvider(path),
-        resource_monitor=ResourceMonitor(
-            reader=lambda: ComputeResources(
-                vram_used_bytes=100,
-                vram_total_bytes=50_000_000,
-                gpu_usage_percent=8.0,
-                ram_available_bytes=9_000_000,
-                ram_total_bytes=16_000_000,
-            )
-        ),
-        notifier=notifier,
-        generator=FakeGenerator("Ey, acuérdate de pagar la luz 👀"),
-        clock=_urgent_now,
-        state=ReminderState(),
-    )
-    watcher._event_bus.subscribe(TASK_WATCHER_AI_REMINDER, kinds.append)
-    watcher._on_tick()
-    if watcher._ai_thread is not None:
-        watcher._ai_thread.join(timeout=1)
-    assert kinds == [KIND_AI_REMINDER]
-
-
-def test_presence_starts_unknown_until_real_heartbeat() -> None:
-    presence = WatcherPresence()
-    assert presence.status == STATUS_UNKNOWN
-    assert presence.last_heartbeat_at is None
-    presence.note(KIND_HEARTBEAT, 42.0)
-    assert presence.last_heartbeat_at == 42.0
-    assert presence.status == STATUS_ALIVE
-
-
-def test_presence_stale_becomes_quiet_then_inactive() -> None:
-    presence = WatcherPresence()
-    presence.note(KIND_REMINDER, 1.0)
-    assert presence.mark_quiet() is True
-    assert presence.status == STATUS_QUIET
-    assert presence.mark_inactive() is True
-    assert presence.status == STATUS_INACTIVE
-    assert presence.mark_quiet() is False
-
-
-def test_widget_eventbus_updates_presence_and_pulse_kind() -> None:
-    presence = WatcherPresence()
-    pulses: list[str] = []
-    bus = EventBus()
-
-    def on_pulse(kind: object) -> None:
-        pulses.append(presence.note(str(kind), 100.0))
-
-    bus.subscribe(TASK_WATCHER_HEARTBEAT, on_pulse)
-    bus.subscribe(TASK_WATCHER_REMINDER, on_pulse)
-    bus.emit(TASK_WATCHER_HEARTBEAT, KIND_HEARTBEAT)
-    assert presence.last_heartbeat_at == 100.0
-    assert presence.status == STATUS_ALIVE
-    bus.emit(TASK_WATCHER_REMINDER, KIND_REMINDER)
-    assert pulses == [KIND_HEARTBEAT, KIND_REMINDER]
-
-
-def test_bridge_maps_dbus_kinds_onto_eventbus() -> None:
-    bus = EventBus()
-    names: list[tuple[str, str]] = []
-    bus.subscribe(TASK_WATCHER_HEARTBEAT, lambda kind: names.append((TASK_WATCHER_HEARTBEAT, kind)))
-    bus.subscribe(TASK_WATCHER_REMINDER, lambda kind: names.append((TASK_WATCHER_REMINDER, kind)))
-    bus.subscribe(TASK_WATCHER_AI_REMINDER, lambda kind: names.append((TASK_WATCHER_AI_REMINDER, kind)))
-    bridge = TaskWatcherBridge(bus)
-    bridge.dispatch(KIND_HEARTBEAT)
-    bridge.dispatch(KIND_REMINDER)
-    bridge.dispatch(KIND_AI_REMINDER)
-    assert names == [
-        (TASK_WATCHER_HEARTBEAT, KIND_HEARTBEAT),
-        (TASK_WATCHER_REMINDER, KIND_REMINDER),
-        (TASK_WATCHER_AI_REMINDER, KIND_AI_REMINDER),
-    ]
-
-
-def test_watcher_lock_prevents_a_second_instance(tmp_path: Path) -> None:
-    from shell.servicios.tareas.vigilancia.sesion import (
-        acquire_watcher_lock,
-        release_watcher_lock,
-    )
-
-    lock = tmp_path / "task-watcher.lock"
-    first = acquire_watcher_lock(lock)
-    second = acquire_watcher_lock(lock)
-    assert first is not None
-    assert second is None
-    release_watcher_lock(first)
-
-
 def test_reminder_state_persists_across_reload(tmp_path: Path) -> None:
     path = tmp_path / "reminder_state.json"
     state = ReminderState(path)
@@ -824,103 +468,6 @@ def test_reminder_state_persists_across_reload(tmp_path: Path) -> None:
     assert memory.last_message == "Sigue pendiente el informe."
     assert memory.cooldown_until > now
     assert memory.reminder_count == 1
-
-
-def test_reminder_prompt_includes_mention_memory() -> None:
-    from shell.servicios.tareas.vigilancia.ia import build_reminder_prompt
-    from shell.servicios.tareas.vigilancia.politica import ReminderDecision
-
-    snapshot = _snapshot(status="overdue", due_date="2026-09-01", period_key="2026-09-01")
-    state = ReminderState()
-    state.mark_notified(
-        snapshot.id,
-        snapshot.period_key,
-        datetime.now().timestamp(),
-        message="Ojo, el informe sigue pendiente.",
-    )
-    decision = ReminderDecision(
-        True,
-        "overdue",
-        snapshot,
-        (snapshot,),
-        -100.0,
-        0.0,
-    )
-    prompt = build_reminder_prompt(decision, _activity(), now=_now(), state=state)
-    assert "menciones_hoy: 1" in prompt
-    assert "último_mensaje: Ojo, el informe sigue pendiente." in prompt
-    assert snapshot.title in prompt
-
-
-def test_parse_reminder_messages_splits_and_caps() -> None:
-    from shell.servicios.tareas.vigilancia.ia import parse_reminder_messages
-
-    raw = (
-        "Ojo, el informe sigue pendiente.\n"
-        "---\n"
-        "Aja, la luz también espera.\n"
-        "---\n"
-        "Y el CRUD del parcial ya urge.\n"
-        "---\n"
-        "Cuarto mensaje que no debe pasar.\n"
-    )
-    messages = parse_reminder_messages(raw)
-    assert len(messages) == 3
-    assert "informe" in messages[0]
-    assert "luz" in messages[1]
-
-
-def test_watcher_emits_multiple_ai_messages(tmp_path: Path) -> None:
-    path = tmp_path / "tasks.json"
-    model = tmp_path / "model.gguf"
-    model.write_bytes(b"x" * 100)
-    save_tasks(
-        path,
-        (
-            TaskRecord(
-                id="bill",
-                title="Pagar luz",
-                due_date="2026-09-05",
-                created_at="2026-08-20T10:00:00",
-                period_cursor="2026-09-05",
-            ),
-            TaskRecord(
-                id="report",
-                title="Terminar informe",
-                due_date="2026-09-05",
-                created_at="2026-08-20T10:00:00",
-                period_cursor="2026-09-05",
-            ),
-        ),
-    )
-    notifier = RecordingNotifier()
-    generator = FakeGenerator(
-        "Ojo, pagar luz sigue pendiente.\n---\nAja, el informe tampoco se hizo solo."
-    )
-    state = ReminderState()
-    watcher = TaskWatcher(
-        config=_config(ai_model_path=str(model)),
-        provider=LocalTaskProvider(path),
-        resource_monitor=ResourceMonitor(
-            reader=lambda: ComputeResources(
-                vram_used_bytes=100,
-                vram_total_bytes=50_000_000,
-                gpu_usage_percent=8.0,
-                ram_available_bytes=9_000_000,
-                ram_total_bytes=16_000_000,
-            )
-        ),
-        notifier=notifier,
-        generator=generator,
-        clock=_urgent_now,
-        state=state,
-    )
-    watcher._on_tick()
-    if watcher._ai_thread is not None:
-        watcher._ai_thread.join(timeout=1)
-    # Without a GLib loop, stagger collapses to immediate multi-emit.
-    assert len(notifier.bodies) == 2
-    assert state.memory("bill").last_message or state.memory("report").last_message
 
 
 def test_choose_reminder_returns_multiple_candidates() -> None:
@@ -948,58 +495,6 @@ def test_choose_reminder_returns_multiple_candidates() -> None:
     )
     assert decision.should_notify
     assert len(decision.candidates) == 2
-
-
-def test_ai_messages_about_foreign_tasks_are_dropped() -> None:
-    from shell.servicios.tareas.vigilancia.ia import (
-        attribute_messages_to_tasks,
-        filter_reminder_messages_to_candidates,
-    )
-    from shell.servicios.tareas.vigilancia.politica import ReminderDecision
-
-    live = _snapshot(
-        ident="daily",
-        title="Dejar de proyectarse",
-        status="pending",
-        due_date=None,
-        period_key="2026-09-05",
-        repeat=TASK_REPEAT_DAILY,
-    )
-    messages = [
-        "No menciono más Dejar de proyectarse por hoy.",
-        "Parece que no has avanzado en el proyecto 1.",
-        "Ajusta tu horario: el parcial móvil no se estudia la noche anterior.",
-    ]
-    kept = filter_reminder_messages_to_candidates(messages, (live,))
-    assert kept == [messages[0]]
-    decision = ReminderDecision(True, "urgent", live, (live,), 100.0, 0.0)
-    attributed = attribute_messages_to_tasks(messages, decision)
-    assert attributed == {"daily": messages[0]}
-
-
-def test_polluted_last_message_is_omitted_from_prompt() -> None:
-    from shell.servicios.tareas.vigilancia.ia import build_reminder_prompt
-    from shell.servicios.tareas.vigilancia.politica import ReminderDecision
-
-    snapshot = _snapshot(
-        ident="daily",
-        title="Dejar de proyectarse",
-        status="pending",
-        due_date=None,
-        period_key="2026-09-05",
-        repeat=TASK_REPEAT_DAILY,
-    )
-    state = ReminderState()
-    state.mark_notified(
-        snapshot.id,
-        snapshot.period_key,
-        datetime.now().timestamp(),
-        message="Ajusta tu horario si es posible, el parcial móvil no se estudia la noche anterior.",
-    )
-    decision = ReminderDecision(True, "urgent", snapshot, (snapshot,), 100.0, 0.0)
-    prompt = build_reminder_prompt(decision, _activity(), now=_urgent_now(), state=state)
-    assert "parcial" not in prompt.casefold()
-    assert "último_mensaje:" not in prompt
 
 
 if __name__ == "__main__":

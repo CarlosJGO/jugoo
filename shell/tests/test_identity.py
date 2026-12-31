@@ -38,33 +38,28 @@ def test_identity_install_is_idempotent(tmp_path: Path) -> None:
     try:
         empty_assets = tmp_path / "assets"
         empty_assets.mkdir()
+        service = config_home / "systemd" / "user" / "jugoo-task-watcher.service"
+        service.parent.mkdir(parents=True)
+        service.write_text("[Service]\n", encoding="utf-8")  # from an older version
         assert install_identity(assets=empty_assets) == 0
+        assert not service.exists()
         assert install_identity(assets=empty_assets) == 0
 
         desktop = data_home / "applications" / f"{APPLICATION_ID}.desktop"
         wrapper = bin_home / COMMAND_NAME
-        service = config_home / "systemd" / "user" / "jugoo-task-watcher.service"
         payload = desktop.read_text(encoding="utf-8")
-        unit = service.read_text(encoding="utf-8")
         assert desktop.is_file()
         assert wrapper.is_file()
-        assert service.is_file()
         assert os.access(wrapper, os.X_OK)
         assert "Name=Jugoo" in payload
         assert f"Exec={wrapper}" in payload
         assert f"StartupWMClass={APPLICATION_ID}" in payload
         assert "Icon=" not in payload
         assert wrapper.read_text(encoding="utf-8").count("python3 -m shell") == 1
-        assert "--task-watcher" in unit
-        assert "Restart=on-failure" in unit
-        assert "PYTHONUNBUFFERED=1" in unit
-        assert "WantedBy=default.target" in unit
-        assert "WantedBy=graphical-session.target" in unit
 
         assert uninstall_identity() == 0
         assert not desktop.exists()
         assert not wrapper.exists()
-        assert not service.exists()
     finally:
         _restore_env("XDG_DATA_HOME", previous_data)
         _restore_env("XDG_BIN_HOME", previous_bin)

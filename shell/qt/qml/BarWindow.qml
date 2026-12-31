@@ -323,9 +323,9 @@ Window {
                     id: dateRow
                     anchors.centerIn: parent; spacing: 5
                     BarButton {
-                        id: tasks; factor: dateBox.factor; bar: win; target: "tasks"; icon: "view-list-symbolic"; tooltip: "Tareas · " + (win.state.tasks ? win.state.tasks.status || "" : "")
+                        id: tasks; factor: dateBox.factor; bar: win; target: "tasks"; icon: "view-list-symbolic"; tooltip: "Tareas"
                         badge: win.state.tasks ? win.state.tasks.count || 0 : 0
-                        ink: win.state.tasks && win.state.tasks.status === "alive" ? Theme.c("success") : Theme.c("info")
+                        ink: Theme.c("info")
                     }
                     BarButton {
                         id: weather; bar: win; target: "weather"; actor: weatherIcon; mood: info.icon || ""

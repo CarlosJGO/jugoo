@@ -83,3 +83,42 @@ def _mostrar(valor: Fraction, coma: str) -> str:
     if '.' in texto:
         texto = texto.rstrip('0').rstrip('.')
     return texto.replace('.', coma)
+
+
+# ── dicho con palabras, a la mascota ──
+_PREGUNTA = re.compile(r"\W*(?:oye\W+)?(?:(?:cuanto|que) (?:es|son|da|dan|seria)|cuanto|calcula(?:me)?|saca(?:me)?)?\s*(?:el |la )?")
+_MILES = re.compile(r"(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+(?![\d.])")
+_NUM = r"\d+(?:\.\d+)?"
+_PALABRAS = ((r"\bpor ?ciento\b", "%"), (r"\bmas\b", "+"), (r"\bmenos\b", "-"), (r"\b(?:dividido (?:por|entre|en)|entre)\b", "/"),
+             (r"\bpor\b", "*"), (r"\$|\bpesos\b|\b(?:el|la)\b", " "))
+
+
+def pregunta(frase: str) -> str | None:
+    """«cuánto es el 19% de 80.000» → «15.200». El punto separa miles y la coma, decimales."""
+    from ..recordatorios.entender import llano
+
+    texto = llano(frase)
+    texto = texto[_PREGUNTA.match(texto).end():].strip(" ¿?¡!.=")
+    for palabra, signo in _PALABRAS:
+        texto = re.sub(palabra, signo, texto)
+    texto = _MILES.sub(lambda n: n[0].replace(".", ""), texto).replace(",", ".")
+    texto = re.sub(rf"({_NUM})\s*%\s*de\s*({_NUM})", r"(\1/100*\2)", texto)
+    if final := re.fullmatch(rf"(.+?)([+-])\s*({_NUM})\s*%", texto.strip()):  # «80.000 más el 19%»
+        texto = f"({final[1]})*(1{final[2]}{final[3]}/100)"
+    valor = calcular(texto)
+    if valor is None or not valor.lstrip("-").replace(".", "").isdigit():
+        return valor
+    redondo = f"{Decimal(valor):,.2f}".rstrip("0").rstrip(".")
+    return ("más o menos " if Decimal(redondo.replace(",", "")) != Decimal(valor) else "") + redondo.translate(str.maketrans(",.", ".,"))
+
+
+class Cuentas:
+    def __init__(self, notifications) -> None:
+        self._avisos = notifications
+
+    def pedir(self, frase: str) -> tuple[bool, str | None]:
+        valor = pregunta(frase)
+        if valor is None:
+            return False, None
+        self._avisos.post_assistant(body=f"Da {valor}." if valor[-1:].isdigit() else f"{valor}.")
+        return True, None

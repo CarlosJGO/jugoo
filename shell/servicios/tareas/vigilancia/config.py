@@ -16,8 +16,6 @@ class WatcherConfig:
     urgent_window_sec: int = 2 * 60 * 60
     future_horizon_sec: int = 8 * 60 * 60
     reminder_cooldown_sec: int = 60 * 60
-    snooze_short_sec: int = 15 * 60
-    snooze_long_sec: int = 60 * 60
     max_reminders_per_occurrence: int = 4
     notification_timeout_ms: int = 12000
     ai_enabled: bool = True
@@ -50,8 +48,6 @@ class WatcherConfig:
             urgent_window_sec=int(shell_config.TASK_WATCHER_URGENT_WINDOW_SEC),
             future_horizon_sec=int(shell_config.TASK_WATCHER_FUTURE_HORIZON_SEC),
             reminder_cooldown_sec=int(shell_config.TASK_WATCHER_REMINDER_COOLDOWN_SEC),
-            snooze_short_sec=int(shell_config.TASK_WATCHER_SNOOZE_SHORT_SEC),
-            snooze_long_sec=int(shell_config.TASK_WATCHER_SNOOZE_LONG_SEC),
             max_reminders_per_occurrence=int(
                 shell_config.TASK_WATCHER_MAX_REMINDERS_PER_OCCURRENCE
             ),

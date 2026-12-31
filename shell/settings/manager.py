@@ -262,7 +262,6 @@ class SettingsManager:
         self._hooks["cursores.tamano"] = self._apply_cursor
         self._hooks["multimedia.visualizer_enabled"] = self._apply_visualizer
         self._hooks["multimedia.visualizer_style"] = self._apply_visualizer
-        self._hooks["ia.watcher_enabled"] = self._apply_task_watcher
         self._hooks["pantalla.lock_timeout_min"] = self._apply_idle_timeouts
         self._hooks["pantalla.suspend_timeout_min"] = self._apply_idle_timeouts
         self._hooks["pantalla.lock_wallpaper_mode"] = self._apply_lock_wallpaper
@@ -346,19 +345,6 @@ class SettingsManager:
     ) -> None:
         if self._visualizer_sync is not None:
             self._visualizer_sync()
-
-    def _apply_task_watcher(
-        self, _manager: SettingsManager, _definition: SettingDef, value: Any
-    ) -> None:
-        from ..servicios.tareas.vigilancia.sesion import (
-            ensure_task_watcher_service,
-            stop_task_watcher_service,
-        )
-
-        if bool(value):
-            ensure_task_watcher_service()
-        else:
-            stop_task_watcher_service()
 
     def _apply_idle_timeouts(
         self, _manager: SettingsManager, _definition: SettingDef, _value: Any

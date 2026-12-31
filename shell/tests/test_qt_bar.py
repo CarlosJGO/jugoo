@@ -36,7 +36,7 @@ def bar(monkeypatch):
                notification_service=Mock(unread_count=0,paused=False),
                settings_manager=Mock(),
                tasks_service=Mock(snapshot=NS(pending_today_count=2)),
-               tasks_controller=Mock(watcher_status="active"),
+               
                calendar_controller=Mock(), pinned_apps_controller=Mock(), media_controller=Mock(),
                control_center_controller=Mock(), toggle_workspace_panel=Mock(), color_service=Mock(),
                toggle_settings=Mock(),toggle_radial_launcher_from_bar=Mock(),toggle_session=Mock(),toggle_notifications=Mock())
