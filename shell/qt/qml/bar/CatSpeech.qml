@@ -10,7 +10,7 @@ import "../components"
 // The cat speaking (QtAssistant): a balloon whose tail comes out from under it and
 // goes with it if it walks. First the three dots of who is about to say
 // something, and that same balloon grows until the message fits. It never takes
-// the keyboard, waits while the pointer is over it and a click sends it away (or
+// the keyboard, goes away by itself, waits while the pointer moves over it and a click sends it away (or
 // is its "default" action, if it has one). Its actions are buttons at the bottom.
 Window {
     id: root
@@ -59,8 +59,12 @@ Window {
         scroll.contentY = 0
         say.arrive()
         visible = true
-        if (hover.hovered) tell("hover", true)     // the pointer was already there
+        hover.settled = false
+        if (held) hold(false)
     }
+    // A pointer that was already there does not hold it: only one that comes to it.
+    property bool held: false
+    function hold(on) { held = on; tell("hover", on) }
     function tell(kind, inside, action) { if (visible && !say.leaving) CenterApi.toastEvent(state.id, kind, inside, action || "") }
     function tapped() { tell(actions.some(function(a) { return a.key === "default" }) ? "activate" : "close", false) }
     Connections { target: CenterApi; function onAssistantJsonChanged() { root.reload() } }
@@ -91,7 +95,18 @@ Window {
         x: Math.max(0, Math.min(root.width - width, tip - width / 2))
         y: root.tail
         visible: say.t > 0
-        HoverHandler { id: hover; onHoveredChanged: root.tell("hover", hovered) }
+        HoverHandler {
+            id: hover
+            property bool settled: false
+            property point start
+            onHoveredChanged: { settled = false; if (!hovered && root.held) root.hold(false) }
+            onPointChanged: {
+                var at = point.scenePosition
+                if (!hovered || root.held) return
+                if (!settled) { start = Qt.point(at.x, at.y); settled = true }
+                else if (Math.abs(at.x - start.x) + Math.abs(at.y - start.y) > 4) root.hold(true)
+            }
+        }
         TapHandler { onTapped: root.tapped() }
         Shape {
             anchors.fill: parent

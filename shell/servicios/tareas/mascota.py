@@ -36,6 +36,7 @@ from .vigilancia.politica import choose_reminder, cooldown_seconds
 
 HECHA, LUEGO, DESHACER = "hecha", "luego", "deshacer"
 _VISIBLE_MS = 45_000
+_ESPERA_MS = 60 * 60_000  # la respuesta; el globo se va antes
 _EN_LISTA = 8
 _NUEVA = re.compile(r"\W*(?:(?:oye|porfa|por favor)\W+)?(?:(?:anota|apunta|agrega|anade|crea|pon|guarda)(?:me|r)?\s+)?"
                     r"(?:(?:una|como)\s+)?(?:nueva\s+)?tarea(?:\s+nueva)?\b\s*[:,]?")
@@ -70,7 +71,11 @@ class TareasMascota:
 
     def ajustar(self, *_cambio: object) -> None:
         """El reloj corre solo si está encendido en Configuración y queda algo para hoy."""
-        hace_falta = config.TASK_WATCHER_ENABLED and any(t.status == TASK_STATUS_PENDING for t in self.de_hoy())
+        pendientes = {t.id for t in self.de_hoy() if t.status == TASK_STATUS_PENDING}
+        for numero in [numero for numero, tarea in self._dichas.items() if tarea not in pendientes]:
+            del self._dichas[numero]
+            self._avisos.expire(numero)  # hecha en el panel: ya no hay nada que contestar
+        hace_falta = config.TASK_WATCHER_ENABLED and bool(pendientes)
         if not hace_falta:
             self._parar()
         elif not self._source:
@@ -109,7 +114,7 @@ class TareasMascota:
         texto = decir.tarea(tarea.title, minutos)
         mas = sum(t.status == TASK_STATUS_PENDING for t in tareas) - 1
         aviso = self._avisos.post_assistant(
-            body=texto, meta="Vence hoy" + (f" · y {mas} más" if mas else ""), expire_timeout_ms=_VISIBLE_MS,
+            body=texto, meta="Vence hoy" + (f" · y {mas} más" if mas else ""), expire_timeout_ms=_ESPERA_MS,
             actions=((HECHA, "Ya la hice"), (LUEGO, "En una hora")))
         if aviso is not None:
             self._dichas[aviso.id] = tarea.id

@@ -86,7 +86,9 @@ class QtToast:
             self._invoke(snapshot.id, action)
         elif kind != "close":
             return
-        self.dismiss("click")
+        # What it did may already be showing something else on this same card.
+        if self.snapshot is not None and self.snapshot.id == snapshot.id:
+            self.dismiss("click")
 
     def dismiss(self, reason, *, emit=True):
         self._cancel_timer()

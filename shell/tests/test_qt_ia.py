@@ -164,7 +164,7 @@ def test_ask_window_writes_at_once_and_keeps_the_text_if_it_fails(ventana):
     normal = api._safe_request
     api._safe_request = lambda op, payload: normal(op, payload) and {"ok": False, "error": "Todavía estoy pensando"}
     QTest.keyClick(win, Qt.Key.Key_Return)
-    assert api.pedidos[-1] == ("popup.action", {"text": "hola", "view": "ask", "kind": "send", "session": 4})
+    assert api.pedidos[-1] == ("popup.action", {"text": "hola", "id": "", "view": "ask", "kind": "send", "session": 4})
     assert entrada.property("text") == "hola" and win.findChild(QQuickItem, "ask-hint").property("text") == "Todavía estoy pensando"
     _foto(win, "pregunta-ocupada")
     QTest.keyClick(win, Qt.Key.Key_Escape)
@@ -223,6 +223,8 @@ def test_the_balloon_grows_with_the_message_and_then_scrolls(globo):
     assert win.findChild(QQuickItem, "assistant-subtitle").property("text") == "2 pendientes"
     _bajo_la_mascota(globo)
     _foto(win, "respuesta-larga")
+    # El puntero ya estaba encima, quieto: así no lo sujeta.
+    assert "hover" not in [p["kind"] for op, p in api.pedidos if op == "notifications.toast_event"]
     QTest.mouseMove(win, QPoint(200, 40))
     QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(200, 40))
     eventos = [(payload["id"], payload["kind"]) for op, payload in api.pedidos if op == "notifications.toast_event"]

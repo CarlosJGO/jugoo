@@ -216,7 +216,7 @@ class ShellApplication:
         )
         self.recordatorios = Recordatorios(
             self.event_bus, self.notification_service,
-            a_la_vista=self.notifications_controller.assistant.showing,
+            a_la_vista=self.notifications_controller.assistant.showing, bloqueada=self.hyprland.is_locked,
         )
         self.tareas_mascota = TareasMascota(
             self.event_bus, self.tasks_service, self.aidyc_tasks, self.notification_service,
@@ -242,6 +242,7 @@ class ShellApplication:
             files=self.archivos,
             tasks=self.tareas_mascota,
             greeting=self.saludo,
+            assistant=self.notifications_controller.assistant,
             sums=Cuentas(self.notification_service),
             talk=self.charla,
         )
@@ -296,7 +297,8 @@ class ShellApplication:
             self.event_bus.subscribe(event, self._on_tasks_panel_data_changed)
         from .qt.host.popups import (QtAskPopup, QtClockPopup, QtMediaPopup, QtMemoryPopup, QtPinnedPopup,
                                      QtWorkspacePopup)
-        self.qt_center.ask = QtAskPopup(self.qt_center, self.ai_prompt_controller.ask)
+        self.qt_center.ask = QtAskPopup(self.qt_center, self.ai_prompt_controller.ask,
+                                        self.notifications_controller.assistant.question)
         self.qt_center.assistant = self.notifications_controller.assistant
         self.qt_center.memory = self.stats_controller.popup = QtMemoryPopup(self.qt_center)
         self.qt_center.clock = QtClockPopup(self.qt_center, self.tasks_service)

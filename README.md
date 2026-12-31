@@ -244,10 +244,18 @@ Al escribir, cada tecla mueve la pata de su mitad del teclado: baja al pulsar, s
 `jugoo action ask` abre una caja bajo la barra. Escríbele con tus palabras, en cualquier orden, cuándo y qué: «recuérdame en 20 sacar la ropa», «ahorita en 30 tengo que llamar a mi mamá, me recuerdas», «el viernes a las 10 am entregar el informe, avísame». Un número a secas son minutos. No usa IA ni internet.
 
 - Contesta en su globo a qué hora te avisará, con «Deshacer». Si falta algo o la hora es dudosa, lo pregunta en la misma caja y no guarda nada: complétalo y pulsa Enter.
-- A su hora lo dice en el globo, con «Hecho» y «15 min más». Se queda hasta que contestes; si algo lo tapa, vuelve a salir al minuto. Con «no molestar» espera a que lo quites.
+- A su hora lo dice en el globo, con «Hecho» y «15 min más». Si no contestas, insiste a los 5 minutos, luego a los 10 y después cada 15. Con «no molestar» o la pantalla bloqueada espera.
 - «Mis recordatorios» los enseña y «borra el recordatorio de la ropa» quita uno. Sobreviven a un reinicio.
 - También se repiten: «todos los días a las 8 de la noche», «los lunes y miércoles a las 6 pm», «de lunes a viernes a las 7 am», «el 15 de cada mes a las 9», «cada 2 horas». «Hecho» lo deja para la próxima vez, «15 min más» no le cambia la hora y se quita con «borra el recordatorio de…». Todavía no sabe parar en una fecha («hasta el viernes») ni repetir cada año.
 - «Háblame en 3 minutos» y «despiértame a las 6 am» también valen.
+
+### Contestarle
+
+Sus globos se van solos, según lo que se tarde en leerlos (de 6 segundos a un minuto; alarmas y recordatorios, 15 segundos), y esperan si llevas el puntero encima. Si preguntó algo —un recordatorio, una tarea, cuál de varios archivos—, la próxima vez que abras su caja sale la pregunta con sus respuestas: **→** completa la sugerida, **↑↓** la cambia y **Enter** responde. También vale con tus palabras: «ya lo hice», «luego», «el segundo». Una vez contestada, la caja vuelve a ser la de siempre.
+
+Mientras espera respuesta puedes pedirle cualquier otra cosa. Los recordatorios esperan hasta que contestes; las tareas, una hora, y los archivos, diez minutos.
+
+### Lo que no entiende
 
 Lo que no entiende va a la IA local si está encendida. Si no, lo dice y apunta la frase en `~/.local/share/waybar-shell/frases-sin-entender.txt`, que no sale de tu equipo.
 

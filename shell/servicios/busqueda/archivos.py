@@ -24,7 +24,7 @@ from .gestor_archivos import abrir_carpeta
 from .texto import fold_search_text
 
 _CUANTOS = 5
-_ELEGIR_MS = 45_000
+_ELEGIR_MS = 10 * 60_000  # lo que espera la respuesta; el globo se va antes
 _VER_CARPETA = "carpeta"
 
 _PEDIDO = re.compile(
@@ -244,6 +244,8 @@ class Archivos:
                 body=texto, expire_timeout_ms=_ELEGIR_MS if len(botones) > 1 else 9_000,
                 actions=tuple((clave, etiqueta) for clave, (etiqueta, _h) in botones.items()))
             if aviso is not None:
+                if self._ofrecido[0]:
+                    self._avisos.expire(self._ofrecido[0])  # a la de antes ya no se le puede contestar
                 self._ofrecido = (aviso.id, {clave: hallado for clave, (_e, hallado) in botones.items()})
             return False
         GLib.idle_add(poner)

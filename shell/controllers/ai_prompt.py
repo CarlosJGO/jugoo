@@ -15,16 +15,19 @@ class AiPromptController:
 
     def __init__(self, shell_window, notifications: Any, *, close_other_overlays: Callable[[], None],
                  reminders: Any = None, files: Any = None, tasks: Any = None,
-                 greeting: Any = None, sums: Any = None, talk: Any = None) -> None:
+                 greeting: Any = None, sums: Any = None, talk: Any = None, assistant: Any = None) -> None:
         self._shell_window = shell_window
         self._notifications = notifications
         self._close_other_overlays = close_other_overlays
         self._reminders = reminders
         # In this order: «tarea: pagar la luz mañana» is a task, not a reminder.
         self._skills = tuple(filter(None, (greeting, sums, tasks, reminders, talk, files)))
+        self._assistant = assistant
+        self._skill_asked = False  # «¿te lo recuerdo…?», in the box itself: that «sí» is for it
         self._busy = False
 
     def toggle(self) -> None:
+        self._skill_asked = False
         qt = self._shell_window.qt_center
         if not qt.showing("ask"):
             self._close_other_overlays()
@@ -35,16 +38,22 @@ class AiPromptController:
         if qt is not None and qt.showing("ask"):
             qt.hide()
 
-    def ask(self, text: str) -> str | None:
-        """Why it cannot be asked now, or nothing."""
+    def ask(self, text: str, question: str = "") -> str | None:
+        """Why it cannot be asked now, or nothing. ``question``: the one of the cat that the box was showing."""
         cleaned = text.strip()
         if not cleaned:
             return "Escribe algo primero"
+        skill_asked, self._skill_asked = self._skill_asked, False
+        if question and not skill_asked and self._assistant.answer(cleaned, question):
+            return None
         for skill in self._skills:
             handled, problem = skill.pedir(cleaned)
             if handled:
+                self._skill_asked = bool(problem)
                 return problem
         if self._reminders is not None and not config.TASK_WATCHER_AI_ENABLED:
+            if question:
+                return "No te entendí. Elige una de las respuestas, o pídeme otra cosa"
             self._reminders.no_entendida(cleaned)
             return "Eso todavía no lo sé hacer. Prueba «recuérdame en 20 comer» o «abre descargas»"
         if self._busy:

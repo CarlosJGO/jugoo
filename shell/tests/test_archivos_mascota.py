@@ -62,7 +62,7 @@ def mascota(home, monkeypatch):
         return SimpleNamespace(id=len(m.dichos))
     apps = SimpleNamespace(snapshot=SimpleNamespace(applications=(SimpleNamespace(name="Steam", id="steam"),
                                                                   SimpleNamespace(name="Editor", id="org.kde.kate"))))
-    m.a = Archivos(m.bus, SimpleNamespace(post_assistant=decir), apps, home=home)
+    m.a = Archivos(m.bus, SimpleNamespace(post_assistant=decir, expire=lambda _n: None), apps, home=home)
     m.a.start()
     m.pulsar = lambda clave, numero=None: m.bus.emit(NOTIFICATION_ACTION_INVOKED, (numero or len(m.dichos), clave))
     m.botones = lambda: dict(m.dichos[-1]["actions"])

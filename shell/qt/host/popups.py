@@ -254,14 +254,16 @@ class QtAskPopup(QtPopup):
     height = 160
     offset = 0
 
-    def __init__(self, host, on_ask) -> None:
+    def __init__(self, host, on_ask, question=lambda: None) -> None:
         super().__init__(host)
         self.on_ask = on_ask
+        self.question = question  # of the cat, without an answer
 
     def state(self) -> dict[str, Any]:
-        return {"ai": bool(config.TASK_WATCHER_AI_ENABLED)}
+        return {"ai": bool(config.TASK_WATCHER_AI_ENABLED), "question": self.question()}
 
     def place(self, _anchor):
+        self.height = 380 if self.question() else 160
         rect = getattr(getattr(self.host, "bar", None), "monitor_geometry", None)
         if rect is None:
             from ...window_identity import query_hyprland_monitors
@@ -271,7 +273,7 @@ class QtAskPopup(QtPopup):
                               "width": 0, "height": 0})
 
     def on_send(self, payload) -> str | None:
-        error = self.on_ask(payload.get("text", ""))
+        error = self.on_ask(payload.get("text", ""), payload.get("id", ""))
         if not error:
             self.host.hide()
         return error

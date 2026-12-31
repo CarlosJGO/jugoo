@@ -158,14 +158,44 @@ def test_sin_contestar_vuelve_a_salir_y_respeta_no_molestar(mascota):
     assert mascota.ultimo().meta == "Era a las 15:20"
     mascota.pasan(1)
     assert len(mascota.avisos) == 2  # sigue en pantalla: no se repite
-    mascota.r.pedir("recuérdame en 40 otra cosa")  # su «Listo» tapa el globo…
-    assert next(iter(mascota.relojes.values()))[0] == 60_000  # …y no se le echa encima
-    mascota.visible = None
+    mascota.r.pedir("recuérdame en 40 otra cosa")
+    mascota.visible = None  # el globo se quita solo
+    mascota.pasan(3)
+    assert len(mascota.avisos) == 3  # no se le echa encima
     mascota.pasan(1)
-    assert mascota.ultimo().body == "¡Hora de sacar la ropa!" and mascota.avisos[2].dismissed
+    assert mascota.ultimo().body == "Aquí voy otra vez: te toca sacar la ropa." and mascota.avisos[2].dismissed
+    mascota.visible = None
+    mascota.pasan(9)
+    assert len(mascota.avisos) == 4  # cada vez con más espacio
+    mascota.pasan(1)
+    assert len(mascota.avisos) == 5
     mascota.centro.dismiss(max(mascota.avisos))  # borrado en el historial: ya lo vio
     mascota.pasan(1)
     assert [r["que"] for r in mascota.guardado()] == ["otra cosa"]
+
+
+def test_uno_sin_contestar_no_calla_a_los_demas(mascota):
+    mascota.r.pedir("recuérdame en 20 sacar la ropa")
+    mascota.r.pedir("recuérdame en 21 llamar a Ana")
+    mascota.pasan(20)
+    ropa, mascota.visible = mascota.visible, None
+    mascota.pasan(1)
+    assert mascota.ultimo().body == "¡Hora de llamar a Ana!"
+    mascota.bus.emit(NOTIFICATION_ACTION_INVOKED, (ropa, HECHO))  # se contesta el de antes
+    assert [r["que"] for r in mascota.guardado()] == ["llamar a Ana"]
+    ana = mascota.visible
+    assert mascota.r.pedir("borra el recordatorio de Ana") == (True, None)
+    assert mascota.avisos[ana].dismissed and not mascota.relojes  # y ya no espera respuesta
+
+
+def test_con_la_pantalla_bloqueada_espera(mascota):
+    mascota.r._bloqueada = lambda: True
+    mascota.r.pedir("recuérdame en 20 sacar la ropa")
+    mascota.pasan(20); mascota.pasan(30)
+    assert len(mascota.avisos) == 1
+    mascota.r._bloqueada = lambda: False
+    mascota.pasan(1)
+    assert len(mascota.avisos) == 2
 
 
 def test_lo_que_falta_se_contesta_aparte_o_en_la_misma_frase(mascota):

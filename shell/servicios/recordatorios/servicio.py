@@ -1,7 +1,8 @@
 """Guarda los recordatorios y, a su hora, hace que la mascota los diga.
 
-Un recordatorio sale del archivo solo cuando se contesta: si algo tapa el globo,
-si está puesto «no molestar» o si Jugoo se reinicia, vuelve a salir.
+Un recordatorio sale del archivo solo cuando se contesta. El globo se quita solo,
+así que mientras tanto insiste, cada vez con más espacio; con «no molestar» o la
+pantalla bloqueada espera, y tras un reinicio vuelve a salir.
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from .repetir import REGLA, en_palabras, siguiente
 HECHO, MAS_TARDE, DESHACER = "default", "mas-tarde", "deshacer"
 APLAZAR_MIN = 15
 _REVISAR_MS = 60_000  # también tras suspender: el reloj de GLib se para, el de pared no
+_INSISTIR_MIN = (5, 10, 15)  # hasta decirlo otra vez, si nadie contesta; luego, siempre el último
 _MAX_FRASES = 200
 _A_MEDIAS = timedelta(minutes=5)
 _SI = {"si", "dale", "ok", "claro", "vale", "si por favor"}
@@ -35,14 +37,16 @@ _BORRAR = re.compile(r"\W*(?:borra|quita|cancela|elimina)(?:me)?\b.*?\b(?:record
 
 class Recordatorios:
     def __init__(self, event_bus: EventBus, notifications: Any, *, a_la_vista: Callable[[int], bool],
+                 bloqueada: Callable[[], bool] = lambda: False,
                  path: Path | None = None, frases: Path | None = None, reloj: Callable[[], datetime] = datetime.now) -> None:
         self._bus, self._avisos, self._reloj = event_bus, notifications, reloj
+        self._bloqueada = bloqueada
         self._a_la_vista = a_la_vista  # ¿sigue en pantalla el globo de ese aviso?
         self._path = path or reminders_path()
         self._frases = frases or unknown_phrases_path()
         self._items: list[dict[str, Any]] = []  # {"id", "que", "cuando": datetime, "repite", "tipo", "otra"}
         self._source = 0
-        self._sonando: tuple[int, str] | None = None  # (aviso, recordatorio)
+        self._sonando: dict[str, tuple[int, datetime, int]] = {}  # recordatorio sin contestar → (aviso, cuándo insistir, veces)
         self._deshacer: dict[int, str] = {}
         self._a_medias = ("", datetime.min)  # la frase a la que le faltaba algo, y cuándo
         self._por_confirmar = ""
@@ -135,12 +139,14 @@ class Recordatorios:
         return None
 
     # ── a su hora ──
-    def _programar(self) -> None:
+    def _toca(self, item: dict[str, Any]) -> datetime:
+        return self._sonando[item["id"]][1] if item["id"] in self._sonando else item["cuando"]
+
+    def _programar(self, minimo: int = 50) -> None:
         self._parar()
         if self._items:
-            # Con uno sin contestar, sin prisa: volvería a salir encima de lo que se acaba de decir.
-            falta = _REVISAR_MS if self._sonando else (self._items[0]["cuando"] - self._reloj()).total_seconds() * 1000
-            self._source = GLib.timeout_add(int(max(50, min(_REVISAR_MS, falta + 50))), self.revisar)
+            falta = (min(map(self._toca, self._items)) - self._reloj()).total_seconds() * 1000
+            self._source = GLib.timeout_add(int(max(minimo, min(_REVISAR_MS, falta + 50))), self.revisar)
 
     def _parar(self) -> None:
         if self._source:
@@ -150,42 +156,39 @@ class Recordatorios:
     def revisar(self) -> bool:
         self._source = 0
         ahora = self._reloj()
-        if self._sonando is not None:
-            aviso = self._avisos.get(self._sonando[0])
+        for cual, (numero, _cuando, _veces) in list(self._sonando.items()):
+            aviso = self._avisos.get(numero)
             if aviso is not None and aviso.dismissed:  # lo quitó del historial: ya lo vio
-                _numero, cual = self._sonando
-                self._sonando = None
+                del self._sonando[cual]
                 self._visto(cual)
-        vencido = next((item for item in self._items if item["cuando"] <= ahora), None)
-        if vencido is not None and not self._avisos.paused and not (self._sonando and self._a_la_vista(self._sonando[0])):
-            self._sonar(vencido, ahora)
-        if vencido is None:
-            self._programar()
-        else:
-            # Espera respuesta: se vuelve a mirar por si algo quitó el globo.
-            self._parar()
-            self._source = GLib.timeout_add(_REVISAR_MS, self.revisar)
+        tocan = sorted((item for item in self._items if self._toca(item) <= ahora), key=self._toca)
+        if (tocan and not self._avisos.paused and not self._bloqueada()
+                and not any(self._a_la_vista(numero) for numero, _cuando, _veces in self._sonando.values())):
+            self._sonar(tocan[0], ahora)
+        self._programar(_REVISAR_MS if tocan else 50)  # si toca otro, o ahora no se puede, dentro de un rato
         return False
 
     def _sonar(self, item: dict[str, Any], ahora: datetime) -> None:
-        if self._sonando is not None:
-            self._avisos.dismiss(self._sonando[0])  # el de antes: que no se repita en el historial
+        antes, _cuando, veces = self._sonando.get(item["id"], (0, ahora, 0))
+        if antes:
+            self._avisos.dismiss(antes)  # que no se repita en el historial
         tarde = ahora - item["cuando"]
         meta = [f"Era {dia_y_hora(item['cuando'], ahora)}"] if tarde > timedelta(minutes=5) else []
         if item["repite"]:
             meta.append(en_palabras(item["repite"]).capitalize())
-        aviso = self._decir(decir.recordar(item["que"], item["tipo"], ahora, otra=item["otra"]), urgency=2, expire_timeout_ms=0,
+        aviso = self._decir(decir.recordar(item["que"], item["tipo"], ahora, otra=item["otra"] or veces > 0), urgency=2, expire_timeout_ms=0,
                             meta=" · ".join(meta) or "Me lo pediste",
                             actions=((HECHO, "Hecho"), (MAS_TARDE, f"{APLAZAR_MIN} min más")))
-        self._sonando = (aviso.id, item["id"]) if aviso is not None else None
+        if aviso is not None:
+            espera = _INSISTIR_MIN[min(veces, len(_INSISTIR_MIN) - 1)]
+            self._sonando[item["id"]] = (aviso.id, ahora + timedelta(minutes=espera), veces + 1)
 
     def _contestado(self, payload: tuple[int, str]) -> None:
         numero, accion = payload
         if accion == DESHACER and numero in self._deshacer:
             self._quitar(self._deshacer.pop(numero))
-        elif self._sonando is not None and numero == self._sonando[0]:
-            _numero, cual = self._sonando
-            self._sonando = None
+        elif cual := next((cual for cual, (aviso, *_resto) in self._sonando.items() if aviso == numero), ""):
+            del self._sonando[cual]
             self._visto(cual, aplazar=accion == MAS_TARDE)
 
     def _visto(self, cual: str, *, aplazar: bool = False) -> None:
@@ -229,6 +232,8 @@ class Recordatorios:
     def _guardar(self, items: list[dict[str, Any]]) -> bool:
         """Lo de la memoria vale aunque falle el disco; el resultado dice si quedó escrito."""
         self._items = sorted(items, key=lambda item: item["cuando"])
+        for cual in self._sonando.keys() - {item["id"] for item in items}:
+            self._avisos.dismiss(self._sonando.pop(cual)[0])  # borrado sin contestarlo
         self._programar()
         datos = [dict(item, cuando=item["cuando"].isoformat(timespec="seconds")) for item in self._items]
         try:

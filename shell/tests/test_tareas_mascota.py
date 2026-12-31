@@ -38,7 +38,7 @@ def m(tmp_path, monkeypatch):
     def decirlo(**datos):
         m.dichos.append(datos)
         return SimpleNamespace(id=len(m.dichos))
-    m.avisos = SimpleNamespace(paused=False, post_assistant=decirlo)
+    m.avisos = SimpleNamespace(paused=False, post_assistant=decirlo, expire=lambda _n: None)
     m.tareas = TasksService(m.bus, path=tmp_path / "tasks.json")
     m.aidyc = SimpleNamespace(provider=None, toggle=Mock())
     m.t = TareasMascota(m.bus, m.tareas, m.aidyc, m.avisos, hablando=lambda: m.hablando, bloqueada=lambda: m.bloqueada,
