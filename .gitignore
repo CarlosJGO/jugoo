@@ -47,3 +47,6 @@ shell/assets/cat/.taller/
 
 # Personal notes
 /notas/
+
+# Grafo de graphify: se rehace con `graphify update .`
+/graphify-out/
