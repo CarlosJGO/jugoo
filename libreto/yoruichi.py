@@ -112,6 +112,9 @@ class Yoruichi(Gato):
         q = self.yoru; lame = lambda x, y, g: ((66, 206), (x, y), g, 'pata')
         return {1: q(top=0), 2: q(ojo='cerrado', boca='lengua', izq=lame(132, 190, 22), giro=-4, cola=.6, orejas=(4, 0)), 3: q(ojo='cerrado', boca='lengua', izq=lame(136, 176, 26), giro=-8, y=3, cola=1, orejas=(8, 0), coleta=.5),
             4: q(chispas((96, 118), (74, 84), (292, 84)), atras=halo(22), ojo='susto', boca='onda', izq=lame(112, 184, 10), y=-6, cola=-1, ceja=10, orejas=(-4, -4), coleta=-1), 5: q(ojo='calma', mira=(8, 0), boca='onda', rubor=True, giro=3, cola=-.4, orejas=(0, 16)), 6: q(ojo='cerrado', cola=.2, coleta=.4)}
+    def hablando(self):                 # mueve las orejas al hablar, como un gato; al final, un guiño
+        q = lambda **p: self.busto(izq=(), der=(), **p)
+        return self.dichos(q(), q(boca='o', orejas=(8, -4)), q(boca='abierta', orejas=(-5, 9), giro=2), q(boca='feliz', orejas=(3, 3)), q(boca='abierta', orejas=(10, -6), giro=-2), q(ojo=('abierto', 'cerrado'), boca='abierta', orejas=(-10, 12), giro=6, y=-6, cola=.8, coleta=8))
     def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
         q = lambda *a, **p: ''.join(a)+self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 5)), q(halo(18, 4, y=124, ry=80), ojo='furia', boca='abierta', orejas=(6, 6), cola=.5),

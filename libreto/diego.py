@@ -223,6 +223,9 @@ class Diego(Gato):
     def caminar(self): return [self.svg(foto(self.paseo(), i/8)) for i in range(8)]
     movido = dict.fromkeys(('pensar', 'caricia', 'caminar'))
     def fluido(self): return super().fluido() | {'pensar': (self.arena(), 6000, 150, 350, 0), 'caricia': (self.pose(), 4200, 140, 0, 0), 'caminar': (self.paseo(), 960, 48, 0, 0)}
+    def hablando(self):                 # presume él; The World solo abre la boca para el WRYYY
+        q = lambda d, w={}: self.mundo(**w)+self.diego(**d)
+        return self.dichos(q({}), q(dict(boca='o', giro=-2)), q(dict(boca='abierta', giro=2)), q(dict(boca='feliz')), q(dict(boca='abierta', ceja=4, giro=-3)), q(dict(ojo='loco', boca='wryyy', ceja=7, y=-7, giro=5), dict(ojo='grande', boca='abierta')))
     def patas(self):
         q = lambda d, w: self.mundo(**w)+self.diego(**d)
         return capas_patas(lambda *c: self.svg(*c, bajo=BAJO), q(dict(ojo='abierto', mira=(0, 4)), {}), q(dict(ojo='loco', boca='wryyy', ceja=6), dict(ojo='grande', boca='abierta')),

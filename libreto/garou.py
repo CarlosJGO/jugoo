@@ -128,6 +128,9 @@ class Garou(Gato):
         q = self.garou; b = lambda x, y, g, m: ((42, 140), (x, y), g, m); polvo = ''.join(estrella(x, y, r, FUEGO, K, 4) for x, y, r in ((22, 52, 9), (40, 26, 11), (72, 18, 9), (92, 44, 7)))
         return {1: q(top=0), 2: q(estrella(56, 26, 20, FUEGO, K, 5), izq=b(50, 104, -8, 'abierta'), mira=(-7, -4), cinta=.4), 3: q(estrella(62, 44, 20, FUEGO, K, 5, 20), izq=b(54, 96, 0, 'garra'), mira=(-7, 0), giro=-4, cinta=.8),
             4: q(polvo, izq=b(54, 92, 0, 'puno'), ojo='grande', boca='feliz', mira=(-5, 0), giro=-5, cinta=.4), 5: q(ojo='feliz', boca='feliz', giro=3, y=3, cinta=-.4), 6: q(ojo='cerrado', y=2)}
+    def hablando(self):                 # frío, sin mover una ceja; al final los ojos se le ponen rojos
+        q = lambda **p: self.busto(izq=(), der=(), **p)
+        return self.dichos(q(), q(boca='o', cinta=.15), q(boca='abierta', cinta=.3), q(boca='mueca', cinta=.1), q(boca='feliz', cinta=.25, giro=2), q(ojo='grande', boca='abierta', cinta=.9, y=-7))
     def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 8)), q(ojo='grande', boca='abierta', mira=(0, 6), cinta=.6),

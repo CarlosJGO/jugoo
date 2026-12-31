@@ -58,6 +58,9 @@ class Mutante(Gato):
         return ('' if cola is False else self.cola(**(cola or {})))+G(f'translate({x*.5:g} {max(y, 0):g})', self.cuerpo())+medio+G(f'translate({x:g} {y:g}) rotate({giro:g} 160 200)', self.testa(**p))+izq+der
 
     # ---- teclear por capas: a la derecha, el tentáculo
+    def hablando(self):                 # hablan los dos: cuando él calla, sigue la cabecita de la cola; al final, a la vez
+        q = lambda boca, t='mira', v=0, **p: self.gato(pi=None, tent=False, boca=boca, cola=dict(t=t, v=v), chicos=p.pop('chicos', (0, 1, 0)), mirac=(-3, 8), **p)
+        return self.dichos(q('w', 'duerme'), q('o', giro=-2), q('cierra', 'grita', .6), q('abierta', giro=2, v=-.3), q('dientes', 'feliz', .3), q('cierra', 'grita', -.5, chicos=(1, 0, 0)), q('abierta', 'grita', .9, ojo='abierto', chicos=(0, 0, 0), ceb=(.95, 1.2), y=-8))
     def caras(self):
         q = lambda t, **p: self.gato(pi=None, tent=False, cola=dict(t=t, v=.3, mira=(-3, 3)), **p)
         return q('mira', ojo='abierto', boca='dientes', mira=(6, 5)), q('grita', ojo='abierto', boca='abierta', mira=(-6, 5))

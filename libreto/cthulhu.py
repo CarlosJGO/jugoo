@@ -115,6 +115,9 @@ class Cthulhu(Gato):
             d = self.figura_(ojo_='furia', giro=-3, izq=(), der=(), alas=.7, sin=(-3, 3), abre=.25, medio=baja+sube, **p)+niebla((46, 204, 56, 26))+golpe
             return self.svg(espejo(d) if s > 0 else d, top=0).replace(f'height="{SUELO}"', 'height="299"').replace(f'0 0 360 {SUELO}', '0 0 360 299')
         return [q(-1, fase=.1), q(1, fase=.6, mas='calma', boca=True)]
+    def hablando(self):                 # las palabras se abren paso entre los tentáculos; al final se ve quién habla
+        q = lambda **p: self.figura_(izq=(), der=(), **p)
+        return self.dichos(q(), q(abre=.4, fase=.2), q(abre=.75, fase=.45, alas=.55), q(abre=.2, fase=.7), q(abre=.6, fase=.9, giro=2), q(ojo_='furia', mas='calma', abre=.6, fase=.55, boca=True, alas=.95, y=-4))
     def patas(self):                    # por capas golpea con las garras: un tentáculo no puede subir entero
         q = lambda **p: self.figura_(ojo_='furia', izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(alas=.6, abre=.15, fase=.1), q(alas=1, abre=.5, fase=.6, mas='calma', boca=True),

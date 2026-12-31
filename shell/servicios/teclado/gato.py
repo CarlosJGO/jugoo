@@ -18,7 +18,7 @@ from ... import config as shell_config
 from ...eventbus import EventBus
 from .actividad import KEY_PRESS, KEY_RELEASE, KEY_RESET, KEYBOARD_ACTIVITY, KEYBOARD_LISTENER_STATUS, lado
 from .animacion import Animador
-from .gatos import CAMINAR, CARICIA, DESPEDIR, IDLE, PENSAR, SALUDAR, TECLEAR, VOLVER, available_cats, cargar_gato, cat_dir
+from .gatos import CAMINAR, CARICIA, DESPEDIR, HABLANDO, IDLE, PENSAR, SALUDAR, VOLVER, available_cats, cargar_gato, cat_dir
 from .senales import AvisoDesbloqueo, AvisoSesion, CargaPagina
 from .vigia_ia import VigiaIA
 
@@ -83,7 +83,12 @@ class GatoTeclado:
 
     @property
     def tecleando(self) -> bool:
-        return self.animador.estado == TECLEAR
+        return self.animador.tecleando
+
+    @property
+    def habla(self) -> tuple[Path, ...]:
+        """Mientras habla, sus cuerpos: el callado, las sílabas y el énfasis. La boca la mueve la barra."""
+        return self.gato.estados[HABLANDO] if self.animador.estado == HABLANDO else ()
 
     @property
     def viaje(self) -> int:
@@ -162,13 +167,13 @@ class GatoTeclado:
     # —— cuadros ——
     def actualizar(self) -> None:
         self._parar("_cuadro_id")
-        antes = (self.cuadro, self.animador.estado, self._viaje_visto, self.animador.fluido)
+        antes = (self.cuadro, self.animador.estado, self.tecleando, self._viaje_visto, self.animador.fluido)
         self.animador.por_piezas = bool(shell_config.SHELL_ANIMATIONS_ENABLED)
         self.cuadro, espera = self.animador.actualizar(_ahora())
         if espera is not None:
             self._cuadro_id = GLib.timeout_add(espera, self._siguiente)
         self._viaje_visto = self.viaje
-        if (self.cuadro, self.animador.estado, self._viaje_visto, self.animador.fluido) != antes:
+        if (self.cuadro, self.animador.estado, self.tecleando, self._viaje_visto, self.animador.fluido) != antes:
             self._bus.emit(CUADRO_CAMBIADO)
         if self._siguiente_gato is not None and not self.viaje:
             carpeta, self._siguiente_gato = self._siguiente_gato, None
@@ -201,6 +206,12 @@ class GatoTeclado:
             return False
         self.actualizar()
         return True
+
+    def hablar(self, ms: int) -> None:
+        """Dice algo que dura ``ms``; con 0 se calla."""
+        if self._activo:
+            self.animador.hablar(ms, _ahora())
+            self.actualizar()
 
     def caricia(self) -> None:
         self._disparar(CARICIA)

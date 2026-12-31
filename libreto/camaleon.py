@@ -111,6 +111,9 @@ class Camaleon(Gato):
         if t in ('cerrado', 'feliz'): return P(f'M{OJOS[l]-23} {Y} Q{OJOS[l]} {Y+20} {OJOS[l]+23} {Y}', s=K, w=13)+P(f'M{OJOS[l]-23} {Y} Q{OJOS[l]} {Y+20} {OJOS[l]+23} {Y}', s='#FFB45E', w=6)
         return G(f'translate({mira[0]*15:.1f} {mira[1]*14:.1f})', nina(l))
     def reposo(self): return self.figura_()
+    def hablando(self):                 # un ojo te mira y el otro va por libre; con el énfasis se pone colorado
+        q = lambda boca, a=(0, 0), b=(0, 0), **p: self.figura_(mira=(a, b), boca=boca, izq='', der='', **p)
+        return self.dichos(q('calma'), q('o', (.5, 0), (-.6, -.7)), q('feliz', (0, .3), (.7, .5)), q('duda', (.4, -.8), (0, 0)), q('feliz', (-.7, -.3), (-.2, .8), giro=2), q('feliz', ojos=('grande', 'grande'), partes={'cabeza': ROSA}, y=-8, giro=-3))
     def caras(self):
         return self.figura_(ojos=('abierto', 'abierto'), mira=((.3, .95), (-.3, .95)), izq='', der=''), self.figura_(VERDE, ('grande', 'grande'), ((-.7, -.4), (.5, .6)), 'feliz', '', '', partes={'cabeza': ROSA})
     def arriba(self, lado): return self.palma(lado, 100)

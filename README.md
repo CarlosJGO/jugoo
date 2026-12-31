@@ -305,6 +305,7 @@ Las que tienen script en `libreto/` ya vienen dibujadas. Para cambiar una no se 
 | --- | --- |
 | `idle` | en reposo; es la única obligatoria |
 | `teclear` | al pulsar teclas o hacer clic |
+| `hablando` | mientras dice algo en su globo, con un mini rebote en cada sílaba; las patas siguen tecleando. Son cuerpos sin patas (el primero callado, los demás sílabas, el último el énfasis) y necesita `patas` |
 | `saludar` | al abrir o recargar Jugoo, al volver de la suspensión y al desbloquear |
 | `despedir` | al apagar o reiniciar, y al suspender desde el menú de Jugoo |
 | `pensar` | mientras trabaja una IA (Claude Code, Codex o un modelo local) o carga una página en el navegador (se estima por el título y los datos que bajan) |

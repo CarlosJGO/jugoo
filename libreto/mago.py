@@ -87,6 +87,10 @@ class Mago(Gato):
             m = (espejo(luz)+golpe) if l < 0 else (luz+espejo(golpe))
             return self.svg(self.mago(giro=l*4, izq=bajo if l < 0 else alto, der=bajo if l > 0 else alto, **p), m, top=0).replace(f'height="{SUELO}"', 'height="299"').replace(f'0 0 360 {SUELO}', '0 0 360 299')
         return [q(-1, MAGIA, mira=(-8, 6), punta=(232, 14)), q(1, ROSA, mira=(8, 6), punta=(250, 18))]
+    def hablando(self):                 # sin cara: la voz son luces en lo oscuro, y la capucha se abre como una boca
+        voz = lambda *h: ''.join(estrella(180+(i-(len(h)-1)/2)*28, 120-(i % 2)*10, r, (MAGIA, '#FFFFFF', ROSA)[i % 3]) for i, r in enumerate(h))
+        q = lambda ab, *h, **p: self.mago(izq=(), der=(), ab=ab, hueco=voz(*h), **p)
+        return self.dichos(q((1, 1)), q((.92, 1.04), 22), q((1.07, .92), 17, 27, 17), q((.98, 1), 17, 17), q((1.04, 1.04), 25, 17, 25), q((1.14, 1.1), 20, 28, 34, 26, punta=(252, -18)))
     def patas(self):                    # brazos con hombro; la mano en alto lleva sus chispas
         def alto(l): return brazo(l, (48, 98), -6)+(espejo(luz) if l > 0 else luz)
         luz = chispas((24, 30, 17, MAGIA), (76, 22, 11, '#FFFFFF'))

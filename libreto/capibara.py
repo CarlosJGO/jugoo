@@ -80,6 +80,9 @@ class Capibara(Gato):
         q = self.capi
         return {1: q(top=0), 2: q(boca='mastica', tallo=-16, y=3), 3: q(pajaro(196, -10, 1, -14), boca='w', tallo=8), 4: q(encima=pajaro(196, 19), y=5, boca='mastica', mira=(4, -4), tallo=-14),
             5: q(encima=pajaro(196, 19, 0, 14), y=5, ojo='cerrado', tallo=6), 6: q(pajaro(266, -16, 1, -20), boca='mastica', orejas=(0, 26), tallo=-10)}
+    def hablando(self):                 # la cara ni se entera: habla la espiga, y al final se le caen las gafas en los ojos
+        q = lambda boca, tallo=0, **p: self.busto(izq=None, der=None, boca=boca, tallo=tallo, **p)
+        return self.dichos(q('w'), q('mastica', -12), q('abierta', -22), q('mastica', 8), q('abierta', 4), q('mastica', -30, lentes=(0, 0, 0), y=-3))
     def caras(self): return self.busto(izq=None, der=None, mira=(0, 3)), self.busto(izq=None, der=None, lentes=(0, 0, 0), boca='mastica', tallo=-14)
     def teclear(self):                  # de respaldo; lo que baja de 207 queda bajo el borde de la barra
         q = lambda **p: self.svg(self.busto(y=4, **p), top=0, bajo=BAJO)

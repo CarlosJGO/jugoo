@@ -242,8 +242,8 @@ class QtBarHost:
         cat = self.shell.keyboard_cat
         shortest, longest = cat.minutos_paseo or (0, 0)
         return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat.tecleando, "dance": self._cat_dances(),
-                "falls": cat.gato.cae, "floor": 1 if cat.animador.otra else cat.gato.suelo, "tall": cat.gato.alto, "source": cat.cuadro.as_uri() if cat.cuadro else "",
-                "layers": cat.patas.as_uri() if cat.patas else "", "clap": cat.palmas, "lean": cat.gato.inclina, "reach": cat.gato.recorre,
+                "falls": cat.gato.cae, "floor": 1 if cat.animador.otra or cat.habla else cat.gato.suelo, "tall": cat.gato.alto, "source": cat.cuadro.as_uri() if cat.cuadro else "",
+                "layers": cat.patas.as_uri() if cat.patas else "", "clap": cat.palmas, "talk": cat.habla[0].parent.as_uri() if cat.habla else "", "mouths": len(cat.habla), "lean": cat.gato.inclina, "reach": cat.gato.recorre,
                 "rig": cat.fluido[0].as_uri() if cat.fluido else "", "rig_ms": cat.fluido[1] if cat.fluido else 0,
                 "paw": zarpa(cat.gato.carpeta), "ray": rayo(cat.gato.carpeta), "walk": cat.viaje, "walk_pose": cat.pose, "walk_turned": cat.girado,
                 "walk_minutes": shortest, "walk_minutes_max": longest}

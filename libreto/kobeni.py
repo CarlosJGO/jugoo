@@ -101,6 +101,9 @@ class Kobeni(Gato):
         q = self.kobeni; v = lambda x=0, g=0: ((56, 224), (62+x, 172), -8+g, 'paz')
         return {1: q(top=0), 2: q(mira=(-9, 0), ceja=2, coleta=.4), 3: q(gota(282, 66, .9), izq=v(), der=v(), ojo='abierto', ceja=5, y=-3, coleta=-.6), 4: q(gota(286, 92, 1), izq=v(3, 6), der=v(3, 6), ojo='grande', ceja=7, giro=-3, y=-3, coleta=.6),
             5: q(gota(78, 60, 1), izq=v(), der=v(), ojo='grande', mira=(7, 1), boca='onda', ceja=7, giro=3, y=-3, coleta=-.6), 6: q(izq=v(3, 6), der=v(3, 6), ojo='abierto', boca='feliz', rubor=1, ceja=5, coleta=.3)}
+    def hablando(self):                 # tartamudea: tiembla a los lados y suda; al final rompe a llorar
+        q = lambda *a, **p: self.busto(izq=(), der=(), **p)+''.join(a)
+        return self.dichos(q(), q(gota(290, 40, .8), boca='o', x=4, ceja=3), q(gota(296, 26, .9), boca='abierta', x=-4, ceja=5), q(boca='onda', x=3, ceja=4), q(gota(70, 34, .8), boca='dientes', x=-3, ceja=6), q(chorros(), ojo='apretado', boca='abierta', ceja=9, rubor=1, y=-5))
     def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
         q = lambda *a, **p: self.busto(izq=(), der=(), **p)+''.join(a)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(gota(290, 34, .9), ojo='abierto', mira=(0, 6), ceja=3), q(chorros(), ojo='apretado', boca='abierta', ceja=7, rubor=1),

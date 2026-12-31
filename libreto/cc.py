@@ -113,6 +113,10 @@ class CC(Gato):
             enc = gotas((s(112), 176, l*40, 1.1), (s(136), 146, l*30, .8), (s(94), 226, l*20, 1), (s(126), 240, l*60, .9))+rayas((s(60), 224, s(58), 240), (s(30), 224, s(24), 238))+pompas((s(-100), 60, 9), (s(-118), 100, 6))
             return self.svg(self.botella(f, ojo_=t, ola=-l*7, gas=.5+l*.2, mira=(l*4, 4), tapa=(l*2, -5, l*10)), enc, top=0).replace(f'height="{SUELO}"', 'height="299"').replace(f'0 0 360 {SUELO}', '0 0 360 299')
         return [q(-1, 'sonrie'), q(1, 'feliz')]
+    def hablando(self):                 # sin boca: habla el tapón, y el gas es la voz
+        q = lambda *g, **p: ''.join(g)+self.botella(**p)
+        return self.dichos(q(), q(tapa=(0, -9, -5), gas=.2), q(pompas((158, -2, 5), (206, -10, 6)), tapa=(2, -19, 9), gas=.4, corona=5), q(tapa=(-3, -13, -12), gas=.6), q(pompas((152, -14, 6)), tapa=(0, -24, 4), gas=.8, corona=7),
+            q(pompas((138, -6, 7), (222, -14, 8), (150, -32, 5), (212, -36, 5)), P('M166 16 C162 -4 170 -14 180 -18 C190 -14 198 -4 194 16 Z', ESPUMA, K, 5), ojo_='feliz', rubor=True, tapa=(6, -44, 24), gas=.9, corona=14))
     def patas(self):                    # sin manos: se balancea ella; abajo salpica y arriba suelta pompas
         def abajo(l): s = lambda x: 180+l*x; return gotas((s(112), 176, l*40, 1.1), (s(136), 146, l*30, .8))
         def alto(l): s = lambda x: 180+l*x; return pompas((s(112), 74, 9), (s(130), 112, 6), (s(104), 140, 5))

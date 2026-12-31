@@ -127,6 +127,9 @@ class Makima(Gato):
         return {1: self.m(top=0), 2: self.m(p('abajo', x=82, y=34), ojo_='abierto', mira=(-8, -3), trenza=.4), 3: self.m(p(y=18), ojo_='abierto', mira=(0, -8), y=4), 4: self.m(p('plegada', True), ojo_='control', sombrio=True, atras=ondas(124, 146)),
             5: self.m(p('plegada', True, x=171, y=15), boca_='feliz', giro=-4, trenza=-.4), 6: self.m(p('arriba', True, x=304, y=36), ojo_='abierto', mira=(7, -4), giro=2, trenza=.4)}
     ALTA = (52, 162), (48, 104), -4, 'abierta'
+    def hablando(self):                 # apenas mueve los labios y no deja de mirarte; al final manda
+        q = lambda **p: self.busto(izq=(), der=(), **p)
+        return self.dichos(q(), q(boca_='o'), q(boca_='abierta'), q(boca_='seria', trenza=2), q(boca_='abierta', giro=2, trenza=-2), q(ojo_='control', boca_='abierta', sombrio=True))
     def patas(self):                    # brazos con hombro: en alto se dibujan como se ven. Con ritmo, los ojos se le encienden
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(ojo_='abierto', mira=(0, 4)), q(ojo_='control', boca_='feliz', sombrio=True), self.apoyada, lambda l: brazo(l, *self.ALTA), suelta=False)

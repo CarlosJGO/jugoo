@@ -62,6 +62,9 @@ class Ciborg(Gato):
         return ('' if cola is None else self.cola(cola))+G(f'translate({x*.5:g} {max(y, 0):g})', self.cuerpo())+detras+G(f'translate({10+x:g} {y:g}) rotate({giro:g} 162 200)', self.testa(**p))+pata(-1, pi)+pata(1, pd)
 
     # ---- teclear por capas
+    def hablando(self):                 # la carne habla y la antena parpadea con cada sílaba; al final se le cruza un cable
+        q = lambda boca, luz=CIAN, **p: self.gato(pi=None, pd=None, boca=boca, luz=luz, **p)
+        return self.dichos(q('w', ROJO), q('o', chapa='mira'), q('abierta', chapa='mira', giro=2), q('plana', ROJO, giro=-1), q('dientes', chapa='mira', giro=-2), q('abierta', carne='loco', chapa='destello', y=-8, cola=1))
     def caras(self):
         q = lambda **p: self.gato(pi=None, pd=None, luz=CIAN, **p)
         return q(carne='malo', chapa='mira', boca='dientes', mira=(4, 4), mirab=(0, 0)), q(carne='loco', chapa='destello', boca='abierta', cola=.5)

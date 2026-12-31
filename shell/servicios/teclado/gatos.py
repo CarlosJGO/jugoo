@@ -6,6 +6,7 @@ animación, con un número como nombre que dice el orden::
     morado/
         idle/1.svg
         teclear/1.svg 2.svg
+        hablando/1.svg 2.svg 3.svg 4.svg
         saludar/1.png 2.png 3.png 4.png
 
 Solo ``idle`` es obligatorio. Un estado sin carpeta, o con la carpeta vacía,
@@ -16,6 +17,9 @@ muestra sale del de la carpeta, sin el sufijo ``_svg`` que trae el zip
 
 ``patas``, si está completa, es ``teclear`` en capas: la barra mueve cada pata
 con su tecla en vez de alternar los cuadros.
+
+``hablando`` son cuerpos sin patas, en el mismo lienzo que esas capas: así habla
+y teclea a la vez. El 1, callado; los demás, sílabas; el último, el énfasis.
 
 ``fluido/<estado>/`` es un estado por piezas: dibujos sueltos y, en
 ``escena.json``, cómo se mueve cada uno. La barra los anima sin saltos y los
@@ -41,6 +45,7 @@ from ...runtime_paths import vetoed_cats_path
 
 IDLE = "idle"
 TECLEAR = "teclear"
+HABLANDO = "hablando"
 SALUDAR = "saludar"
 DESPEDIR = "despedir"
 PENSAR = "pensar"
@@ -69,11 +74,13 @@ FLUIDO = "fluido"
 ESCENA = "escena.json"
 FORMA = (OTRA, OTRA_CARICIA, VOLVER)
 FLUIDOS = (IDLE, PENSAR, CAMINAR, CARICIA, BAILAR, SALUDAR, *FORMA)
-ESTADOS = (IDLE, TECLEAR, SALUDAR, DESPEDIR, PENSAR, CARICIA, CAMINAR, BAILAR)
+ESTADOS = (IDLE, TECLEAR, HABLANDO, SALUDAR, DESPEDIR, PENSAR, CARICIA, CAMINAR, BAILAR)
 
 _EXTENSIONES = (".svg", ".png", ".webp")
 # Parte de un cuadro de ``teclear`` que queda sobre el suelo, si no se puede medir.
 _SUELO = 207 / 299
+# Lo que las capas y los cuerpos que hablan tienen bajo el borde de la barra, respecto al ancho.
+_BAJO = 92 / 360
 
 
 @dataclass(frozen=True)
@@ -299,12 +306,14 @@ def cargar_gato(carpeta: Path) -> Gato:
         tecleo = _proporcion(estados[TECLEAR][0])
         # El cuerpo queda a la misma altura que en reposo.
         suelo = max(0.05, min(1.0, reposo / tecleo)) if reposo and tecleo else _SUELO
-    altos = [min(1.0, _proporcion(cuadro)) * (suelo if estado == TECLEAR else 1.0)
+    altos = [min(1.0, _proporcion(cuadro) - (_BAJO if estado == HABLANDO else 0)) * (suelo if estado == TECLEAR else 1.0)
              for estado, lista in estados.items() for cuadro in lista]
     otra = carpeta / OTRA_PATAS
     palmas = _palmas(otra)
     completas = lambda capas: all((capas / f"{capa}.svg").is_file() for capa in CAPAS)
     por_capas = TECLEAR in estados and completas(patas)
+    if not por_capas:
+        estados.pop(HABLANDO, None)  # las patas las ponen esas capas
     # Sin ajustes teclea como los demás; con ellos aplaude, y si están mal vuelve a su forma para teclear.
     con_otras = palmas or completas(otra) and not (otra / AJUSTES).exists()
     return Gato(carpeta, estados, suelo, max((alto for alto in altos if alto), default=1.0),

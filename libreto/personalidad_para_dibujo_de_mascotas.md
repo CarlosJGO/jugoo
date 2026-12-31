@@ -23,7 +23,7 @@ Antes de dibujar, escribe **una frase** que diga qué es este personaje. Todos l
 Después:
 
 1. **Haz una lista de lo que solo él tiene** (poder, objetos, manías, historia) y reparte: un truco distinto en cada estado. Si el truco le valdría a otra mascota, no es suyo: busca otro.
-2. **Compáralo con los ya cogidos** en «Que no salgan del mismo molde», en `GATOS.md`. Repetir con otro color no cuenta como nuevo.
+2. **Compáralo con los ya cogidos** en «Trucos ya cogidos», en `GATOS.md`. Repetir con otro color no cuenta como nuevo.
 3. **Busca el objeto que lo une todo.** En Julius, el reloj de detrás se convierte en el sol de Lucius; el sol se parece a la marca de su frente y las palmadas mueven la aguja. Cuando una cosa se vuelve otra, se siente pensado.
 4. **Esconde algo de ternura o de historia** en un sitio donde nadie lo pidió. Julius pasea llevando de la mano al niño que fue. Eso es lo que se recuerda.
 5. **Cada estado cuenta algo pequeño:** quiere algo, pasa algo, reacciona. Mover los brazos no es una historia.
@@ -72,6 +72,7 @@ Así que no «¿puedo?», sino «¿cómo lo hago reconocible y con alma?». Oscu
 - **Una transformación no es un fundido.** Tiene un momento que se recuerda (medio Julius, medio Lucius), algo que no cambia nunca (la cara) y algo que viaja de uno a otro (la marca de la frente). La vuelta es la misma idea al revés, más corta, y con una reacción: despierta con cara de susto.
 - **Todo empalma:** cada estado sale de la pose de reposo y vuelve a ella sin saltar.
 - **Teclear es lo que más se ve.** Cada tecla mueve su mano, al momento. Merece tanto cariño como el baile.
+- **Hablar es su voz.** No es abrir y cerrar la boca: es con qué habla este personaje. A la botella le habla el tapón; a Bills, las orejas.
 
 ## Cómo trabajas
 

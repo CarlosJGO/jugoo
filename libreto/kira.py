@@ -216,6 +216,9 @@ class Kira(Gato):
     def caminar(self): return [self.svg(foto(self.paseo(), i/8)) for i in range(8)]
     movido = {'pensar': None, 'caminar': None}
     def fluido(self): return super().fluido() | {'pensar': (self.rodeo(), 5000, 100, 350, 0), 'caminar': (self.paseo(), 960, 48, 0, 0)}
+    def hablando(self):                 # habla él, muy correcto; en la última palabra le hace eco Killer Queen
+        q = lambda k, r={}: self.reina(**r)+self.kira(**k)
+        return self.dichos(q({}), q(dict(boca='o')), q(dict(boca='abierta', giro=2)), q(dict(boca='feliz')), q(dict(boca='abierta', giro=-2)), q(dict(ojo='cerrado', boca='abierta', ceja=5, giro=-4, y=-5), dict(ojo='grande', boca='abierta', y=-3)))
     def patas(self):
         q = lambda k, r: self.reina(**r)+self.kira(**k)
         return capas_patas(lambda *c: self.svg(*c, bajo=BAJO), q(dict(ojo='abierto', mira=(0, 4)), {}), q(dict(ojo='grande', mira=(0, 4), boca='abierta', ceja=5), dict(ojo='grande', boca='abierta')),

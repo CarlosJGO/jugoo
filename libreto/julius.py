@@ -228,6 +228,9 @@ class Julius(Gato):
     def pensar(self): return self.fotos(self.grimorio(), [i/8 for i in range(8)])
     def caminar(self): return self.fotos(self.paseo(), [i/8 for i in range(8)])
     ALTA = (46, 158), (50, 104), -8, 'abierta'
+    def hablando(self):                 # tranquilo, como si tuviera todo el tiempo; al final le brillan los ojos
+        q = lambda **p: self.busto(izq=(), der=(), **p)
+        return self.dichos(q(), q(b='o', giro=-2), q(b='abierta', giro=2), q(b='fina'), q(b='abierta', giro=-3), q(o='estrella', b='abierta', rubor=True, y=-8, giro=4))
     def patas(self):
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 6)), q(o='estrella', b='abierta'), apoyado, lambda l: brazo(l, *self.ALTA), suelta=False)

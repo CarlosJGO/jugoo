@@ -225,6 +225,9 @@ class Goku(Gato):
     def saludar(self): return self.fotos(self.kinton(), (.1, .22, .33, .42, .5, .64, .78, .94))
     def caminar(self): return [self.svg() for _ in range(4)]
     ALTA = (44, 196), (46, 118), -4, 'puno'
+    def hablando(self):                 # contento con lo que sea, y más si es de pelear o de comer
+        q = lambda **p: self.busto(izq=(), der=(), **p)
+        return self.dichos(q(), q(b='o', giro=-2), q(b='abierta', giro=2), q(b='lado'), q(b='grito', giro=-2), q(o='feliz', b='abierta', rubor=True, y=-8, giro=6))
     def patas(self):
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 5)), q(o='grito', b='grito'), apoyado, lambda l: brazo(l, *self.ALTA), suelta=False)

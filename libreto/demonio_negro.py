@@ -65,6 +65,9 @@ class DemonioNegro(Gato):
         arde = ojo in ('abierto', 'fuego')
         return G(O.t('17'), O('17.0-5'), T('20.6-7') if arde else O('17.6'), self.ojos(ojo, mira), U('20.18-19') if ojo == 'fuego' else '', O('17.9-11') if boca != 'fauces' else O('17.9'), self.boca(boca))
     def figura(self, **p): return aura(super().figura(**p))
+    def hablando(self):                 # le arde la boca al abrirla; al final escupe fuego
+        q = lambda ojo, boca, **p: self.figura(ojo=ojo, boca=boca, izq=None, der=None, **p)
+        return self.dichos(q('calma', 'w'), q('calma', 'o'), q('calma', 'abierta', giro=2), q('calma', 'feliz', giro=-2), q('calma', 'dientes'), q('fuego', 'fuego', y=-9))
     def caras(self): return self.figura(ojo='abierto', boca='abierta', izq=None, der=None), self.figura(ojo='fuego', boca='fuego', izq=None, der=None)
     def patas(self): return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), *self.caras(), lambda l: aura(self.apoyada(l)), lambda l: aura(self.arriba(l)))
     def garras(self, i):

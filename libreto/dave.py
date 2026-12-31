@@ -112,6 +112,9 @@ class Dave(Gato):
         q = self.dave; sube = lambda x, y, g: ((40, 122), (x, y), g, 'puno')
         return {1: q(top=0), 2: q(gorro=(-2, 16, -7), mira=(0, -9), ceja=4), 3: q(gorro=(0, 46, 5), boca='o'), 4: q(gorro=(0, 46, 5), boca='dientes', izq=sube(66, 104, 30)),
             5: q(gorro=(6, -26, 12), ojo='grande', boca='o', ceja=8, izq=sube(76, 48, 24)), 6: q(gorro=(0, 3, 0), ojo='feliz', boca='feliz')}
+    def hablando(self):                 # farfulla, y el cazo le brinca en la cabeza
+        q = lambda boca, *g, **p: self.busto(izq=(), der=(), boca=boca, gorro=g or (0, 0, 0), **p)
+        return self.dichos(q('w'), q('o', 0, -7, -3, ceja=3), q('abierta', 0, -15, 4, ceja=5), q('dientes', 0, -4, -5), q('feliz', 0, -10, 3, giro=-3), q('abierta', 8, -40, 16, ojo='espiral', ceja=9, giro=4))
     def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(ojo='abierto', boca='dientes', mira=(0, 7)), q(ojo='grande', boca='abierta', mira=(0, 6), gorro=(0, 0, 3), ceja=4),

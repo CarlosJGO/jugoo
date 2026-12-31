@@ -82,6 +82,9 @@ class Blackhole(Gato):
     def delante(self, **p): return self._disco(1, **p)
 
     # ---- teclear por capas
+    def hablando(self):                 # la voz es luz; al final se le escapa entera
+        q = lambda ojo, boca, **p: self.figura(ojo=ojo, boca=boca, izq=None, der=None, **p)
+        return self.dichos(q('calma', 'w'), q('calma', 'o', giro=-2), q('calma', 'abierta', giro=2), q('calma', 'feliz'), q('grande', 'grito', y=-10, giro=4))
     def caras(self): return self.figura(ojo='furia', boca='furia', izq=None, der=None), self.figura(ojo='espiral', boca='grito', izq=None, der=None)
     def arriba(self, lado): return self.palma(-1, 0, 0, 150)
 

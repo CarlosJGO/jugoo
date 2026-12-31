@@ -86,6 +86,7 @@ class Batman(Gato):
     def boca(self, t):
         if t == 'dientes': return P('M156 158 C170 153 190 153 204 158 L201 171 C190 168 170 168 159 171 Z', '#FFFFFF', K, 5)+P('M170 156 V168 M180 155 V167 M190 156 V168', s=K, w=3)
         if t == 'o': return C(180, 164, 9, 8, '#5A2418', K, 5)
+        if t == 'media': return P('M160 160 C172 156 190 156 201 159 L199 168 C188 171 172 171 162 169 Z', '#5A2418', K, 5)
         return P('M158 167 C170 159 190 159 202 167' if t == 'w' else 'M158 162 C172 164 190 163 203 157', s=K, w=6)
     def cabeza(self, ojo='calma', boca='w', mira=(0, 0), rubor=False):
         cara = P('M129 137 C144 130 160 131 169 136 L180 148 L191 136 C200 131 216 130 231 137 C232 156 226 174 210 184 C200 190 160 190 150 184 C134 174 128 156 129 137 Z', PIEL, K, 6)
@@ -123,6 +124,9 @@ class Batman(Gato):
     def idle(self):                     # vigila a los lados; cae un rayo y, a contraluz, solo quedan los ojos
         q = self.bat
         return {1: q(top=0), 2: q(mira=(-9, 0), giro=-4), 3: q(mira=(9, 0), giro=4, ojo='furia'), 4: self.svg(rayo(304, 14), self.busto(oscuro=True, ojo='grande', abre=10)), 5: q(ojo='furia', abre=8, y=2), 6: q(ojo='cerrado', y=3)}
+    def hablando(self):                 # lo justo y entre dientes; al final alza la capa y se le escapan dos murciélagos
+        q = lambda *e, **p: self.busto(izq=(), der=(), **p)+''.join(e)
+        return self.dichos(q(), q(boca='o'), q(boca='dientes'), q(boca='media', giro=-2), q(murcielago(66, 26, .5, giro=-16, borde=FILO), murcielago(298, 14, .42, giro=14, borde=FILO), ojo='furia', boca='dientes', abre=14, y=-5))
     def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 6)), q(ojo='detective', boca='dientes', mira=(0, 5)), self.apoyada, lambda l: brazo(l, (50, 164), (56, 106), -6, 'abierta'), suelta=False)

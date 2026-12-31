@@ -20,7 +20,8 @@ OJO_I = P('M135 100 L182 95 C182 107 178 113 168 114 L150 115 C140 115 136 110 1
 OJO_D = P('M228 91 L254 90 C254 100 250 106 243 106 L237 106 C231 106 228 101 228 91 Z', TINTA, TINTA, 4)+P('M225 90 L261 88', s=TINTA, w=6.5)+P('M230 115 L243 116', s=TINTA, w=3.5)
 CIERRA_I, CIERRA_D = P('M132 98 C144 112 174 111 190 94', s=TINTA, w=8), P('M225 91 C232 103 250 102 260 88', s=TINTA, w=8)
 OJOS = {'calma': OJO_I+OJO_D, 'cerrado': CIERRA_I+CIERRA_D, 'guino': OJO_I+CIERRA_D}
-BOCAS = {'sonrisa': P('M181 145 C194 161 224 158 244 129', s=TINTA, w=8.5), 'dientes': P('M176 141 C198 146 226 141 249 123 C250 152 232 168 209 168 C191 168 180 157 176 141 Z', TINTA, TINTA, 7)+P('M181 144 C200 149 226 144 245 130 C243 139 240 144 236 148 C218 156 196 158 185 152 Z', '#FFFFFF')}
+BOCAS = {'o': C(214, 148, 13, 14, TINTA), 'abierta': P('M178 136 C198 142 226 137 247 121 C254 160 232 180 211 179 C190 178 178 160 178 136 Z', TINTA, TINTA, 7)+P('M184 141 C202 145 226 140 243 128 L242 138 C224 148 202 152 186 149 Z', '#FFFFFF')+P('M196 169 C204 158 224 156 232 164 C226 174 206 178 196 169 Z', '#E4566A'),
+    'sonrisa': P('M181 145 C194 161 224 158 244 129', s=TINTA, w=8.5), 'dientes': P('M176 141 C198 146 226 141 249 123 C250 152 232 168 209 168 C191 168 180 157 176 141 Z', TINTA, TINTA, 7)+P('M181 144 C200 149 226 144 245 130 C243 139 240 144 236 148 C218 156 196 158 185 152 Z', '#FFFFFF')}
 CEJA = P('M163 81 C167 71 176 65 191 64', s=TINTA, w=7)
 def cara(ojos='calma', bocas='sonrisa', ceja=0, **mov):
     """La calcomanía. ``ojos`` y ``bocas``: uno, o {cuál: cuándo se ve}."""
@@ -86,6 +87,9 @@ class Rizos(Gato):
     def pose(self, *encima, atras='', **p): return self.svg(atras, foto(self.monta(**p), 0), *encima)
 
     # ---- teclear
+    def hablando(self):                 # tieso: solo le brincan el pelo y la calcomanía de la cara, que al final se le tuerce
+        q = lambda y, *c, giro=0, tuerce=0: foto([Pieza(TORSO), self.cabeza(cara(*c, giro=tuerce), pelo=dict(y=-y, giro=giro))], 0)
+        return self.dichos(q(0), q(5, 'calma', 'o'), q(13, 'calma', 'abierta', -5), q(3, 'guino'), q(9, 'calma', 'dientes', giro=-3), q(34, 'cerrado', 'abierta', -9, giro=9, tuerce=-13))
     def patas(self):
         q = lambda c: foto([Pieza(TORSO), self.cabeza(c)], 0)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(cara(y=6)), q(cara('cerrado', 'dientes', -7, y=3)), self.apoyada, self.arriba)

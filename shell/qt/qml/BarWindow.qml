@@ -596,6 +596,8 @@ Window {
                 trickOf: folder => CenterApi.catTrick(folder)
                 layers: win.live.cat ? win.live.cat.layers || "" : ""
                 clap: win.live.cat ? win.live.cat.clap || [] : []
+                talk: win.live.cat ? win.live.cat.talk || "" : ""
+                mouths: win.live.cat ? win.live.cat.mouths || 0 : 0
                 lean: win.live.cat && win.live.cat.lean !== undefined ? win.live.cat.lean : 3.5
                 reach: win.live.cat && win.live.cat.reach !== undefined ? win.live.cat.reach : 1
                 // The host decides when it is music. "levels" comes instead of

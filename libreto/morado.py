@@ -127,6 +127,9 @@ class Morado(Gato):
 
     # ---- teclear por capas
     def arriba(self, lado): return con_brazo(G('translate(-298 -137)', T('5')), '#A04BEA', K)
+    def hablando(self):                 # cada pupila a lo suyo, y la estrella de la cola bate las sílabas
+        q = lambda ojo, boca, mira=(0, 0), cola=0, **p: self.gato(pi=None, pd=None, ojo=ojo, boca=boca, mira=mira, cola=cola, **p)
+        return self.dichos(q('calma', 'w'), q('calma', 'o', cola=1), q('calma', 'abierta', cola=-1.4, giro=2), q('calma', 'dientes', cola=.6), q('calma', 'abierta', cola=1.6, giro=-2), q('mareo', 'abierta', cola=-2, y=-9))
     def caras(self): return self.gato(pi=None, pd=None, ojo='abierto', boca='dientes', mira=(4, 6), cola=.5), self.gato(pi=None, pd=None, ojo='mareo', boca='abierta', cola=-.5)
 
     # ---- estados

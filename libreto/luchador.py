@@ -28,6 +28,9 @@ class Luchador(Gato):
         return G(O.t('5'),O('5.0-9'),o,O('5.16-17'),b,O('5.20'))
 
     # ---- teclear por capas: furioso y a puñetazos, como en los originales
+    def hablando(self):                 # se presenta como en el ring; el final es el grito de guerra
+        q = lambda ojo, boca, **p: self.figura(ojo=ojo, boca=boca, izq=None, der=None, **p)
+        return self.dichos(q('calma', 'w'), q('calma', 'o', giro=-2), q('calma', 'abierta', giro=3), q('calma', 'feliz'), q('calma', 'abierta', giro=-3), self.caras()[1])
     def caras(self):
         q=lambda o,t: o('0-3 5')+G(O.t('5'),o('6.0-20' if t else '6.0-17'))
         return q(F,1),q(Q,0)

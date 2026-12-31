@@ -116,6 +116,9 @@ class Atropos(Gato):
         q = self.atropos
         return {1: q(top=0), 2: q(mira=(-8, 0), giro=-4, ant=14, antd=-4), 3: q(mira=(8, 0), giro=4, ant=-4, antd=14, ojo='grande'), 4: q(delante=self.embozo(), ojo='furia', y=5, ant=6),
             5: q(delante=self.embozo(), ojo='furia', y=5, mira=(-8, 0), ant=-3), 6: q(ojo='cerrado', y=3)}
+    def hablando(self):                 # sin boca: la voz es una brasa que tiembla en lo oscuro, y las antenas marcan
+        q = lambda alto=0, *e, **p: self.busto(izq=(), der=(), delante=(P(f'M158 149 Q165.5 {149-alto} 173 149 T188 149 T203 149', s=BRASA, w=5) if alto else '')+''.join(e), **p)
+        return self.dichos(q(), q(7, ant=9, antd=2), q(13, ant=-7, antd=5), q(18, ant=14), q(-10, ant=2, antd=12), q(18, polilla(70, 6, 1, -28), polilla(292, -6, .9, 24, .6), ojo='grande', ant=26))
     def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 8)), q(ojo='furia', mira=(0, 6), ant=14), self.apoyada, lambda l: brazo(l, (50, 164), (58, 106), -6, 'abierta'), suelta=False)

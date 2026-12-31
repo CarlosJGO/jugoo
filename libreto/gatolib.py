@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 W = 360; SUELO = 207; TOP = 55          # TOP: aire de más por arriba; el suelo no cambia
-ESTADOS = ('idle', 'teclear', 'saludar', 'despedir', 'pensar', 'caricia', 'caminar', 'bailar', 'otra', 'otra_caricia', 'volver')     # los tres últimos, de quien tiene otra forma
+ESTADOS = ('idle', 'teclear', 'hablando', 'saludar', 'despedir', 'pensar', 'caricia', 'caminar', 'bailar', 'otra', 'otra_caricia', 'volver')     # los tres últimos, de quien tiene otra forma
 
 AJUSTES = {'saludar': ('cae',), 'idle': ('espera',), 'caricia': ('cambia',), 'caminar': ('transicion', 'prisa')}    # lo que cada estado escribe en su ``ajustes.json``
 
@@ -275,6 +275,13 @@ class Gato:
     def arriba(self, lado): return self.palma(lado, 100, 0)         # con brazo de sobra: ha de acabar bajo el suelo
     def patas(self): return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), *self.caras(), self.apoyada, self.arriba)
 
+    # ---- hablar: el cuerpo sin patas, que las pone la barra (CatPaws.qml) y así sigue tecleando
+    def hablando(self):
+        """El 1, callado (igual que en reposo); luego, sílabas en cualquier orden; el último, el énfasis. El rebote lo pone la barra."""
+        q = lambda ojo, boca, **p: self.figura(ojo=ojo, boca=boca, izq=None, der=None, **p)
+        return self.dichos(q('calma', 'w'), q('calma', 'o', giro=-2), q('calma', 'abierta', giro=2), q('calma', 'feliz', giro=-1), q('feliz', 'abierta', giro=5, y=-8, rubor=True))
+    def dichos(self, *cuerpos): return [self.svg(c, bajo=BAJO) for c in cuerpos]
+
     # ---- montaje
     def svg(self, *c, top=TOP, bajo=0):
         """``bajo``: lienzo que sobra bajo el suelo, para lo que se mueve solo y no debe verse cortado."""
@@ -388,7 +395,7 @@ def vista(carpeta, salida, *estados):
         y = r*alto; p.fillRect(n*G_, y+alto//2, franja, alto//2, QColor('#e8e8ee'))
         for c, f in enumerate(l):
             for ancho, x, base in ((G_, c*G_, y+alto-4), (M, n*G_+6+c*(M+4), y+alto//2-8), (M, n*G_+6+c*(M+4), y+alto-8)):
-                d = _imagen(f, ancho); suelo = d.height()-ancho*BAJO/W if e == 'teclear' else d.height()      # lo que baja del suelo no se ve en la barra
+                d = _imagen(f, ancho); suelo = d.height()-ancho*BAJO/W if e in ('teclear', 'hablando') else d.height()      # lo que baja del suelo no se ve en la barra
                 p.save(); p.setClipRect(int(x), y, ancho, int(base-y)); p.drawImage(int(x), round(base-suelo), d); p.restore()
         p.setPen(QColor('#fff')); p.drawText(6, y+14, e); p.setPen(QColor('#444')); p.drawLine(0, y, im.width(), y)
     p.end(); im.save(str(salida))

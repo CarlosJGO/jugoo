@@ -214,6 +214,9 @@ class Isaac(Gato):
         gotas, charcos = gota(13, 32), dib(CHAPOTEO, 9, 32)
         return {'cuerpo': isaac(ojo='abajo'), 'frenesi': isaac(ojo='apretado', boca='abierta', llanto=2, izq='saluda', der='saluda'),
                 'izquierda': charcos, 'derecha': refleja(charcos, 49), 'palma-izquierda': gotas, 'palma-derecha': refleja(gotas, 49)}
+    def hablando(self):                 # gimotea: cada sílaba, una lágrima
+        q = lambda **p: pinta(isaac(**p), ALTO+BAJO, FILAS+13)
+        return [q(), q(boca='o', llanto=2), q(boca='abierta', llanto=3), q(boca='plana', llanto=2, dx=-1), q(boca='dientes', llanto=3, dx=1), q(ojo='apretado', boca='abierta', llanto=2, sube=-1)]
     def patas(self): return {n: pinta(d, ALTO+BAJO, FILAS+13) for n, d in self.capas().items()}
     def teclear(self):                  # de respaldo: lo mismo en dos cuadros
         c = self.capas(); sube = lambda d, s: mueve(d, 2*s, -10)

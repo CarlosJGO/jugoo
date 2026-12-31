@@ -51,6 +51,9 @@ class Blanco(Gato):
     def apoyada(self, lado, alza=0): return self.pata(0 if lado < 0 else 290)
     def arriba(self, lado):             # la misma pata, con el hombro hundido en el cuerpo: sin él parecía un poste
         return P('M38 300 C40 240 40 206 34 176 C27 156 25 140 31 127 C40 108 70 108 82 121 C92 132 100 146 106 172', B, K, 10)+self.cojin(55, 128)
+    def hablando(self):                 # de masa: cada sílaba lo estira o lo aplasta
+        q = lambda *f, **p: self.gato(self.f(*f), pi=None, pd=None, **p)
+        return self.dichos(q(), q(.98, 1.05, boca='o'), q(1.02, .95, boca='abierta'), q(1, 1.03, 0, 0, .05, boca='o'), q(1, 1, 0, 0, -.05, boca='abierta'), q(.95, 1.16, ojos='apretado', boca='abierta', rubor=True))
     def caras(self): return self.gato(pi=None, pd=None), self.gato(pi=None, pd=None, ojos='apretado', boca='abierta', rubor=True)
 
     # ---- estados

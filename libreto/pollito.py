@@ -11,7 +11,8 @@ Necesita ffmpeg, Pillow y numpy.
 import base64, io, json, math, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+try: from PIL import Image, ImageDraw, ImageFilter
+except ImportError: pass                 # ``hablando`` no lo necesita
 
 VIDEOS = {'H': 'polloyurle1.mp4', 'N': 'pollo3.mp4', 'F': 'pollo2.mp4'}
 LADO, SALIDA = 505, 180                  # ancho del lienzo en píxeles del vídeo, y del PNG
@@ -178,6 +179,18 @@ def patas(video, carpeta):
     (carpeta/'ajustes.json').write_text(json.dumps({'inclina': 1.5, 'recorre': .15})+'\n')
 
 
+def hablando(carpeta):
+    """Los cuerpos de ``patas/`` con el pico pintado encima; no hacen falta los vídeos: python3 libreto/pollito.py hablando <carpeta>"""
+    def pico(abre, sube=0):
+        """``abre``: lo que bajan las dos mitades desde el centro."""
+        rojo, y = '#C3140F', 109-sube
+        return (f'<g stroke-linejoin="round"><ellipse cx="200" cy="110" rx="13" ry="15" fill="#FBDD22"/><path d="M188 {y} L200 {y+abre+13} L212 {y} Z" fill="#5E0F12" stroke="#5E0F12" stroke-width="2"/>'
+                f'<path d="M187 {y} Q194 {y-4} 200 {y-13} Q206 {y-4} 213 {y} L200 {y+3} Z" fill="{rojo}" stroke="{rojo}" stroke-width="2"/><path d="M191 {y+abre} L200 {y+abre-3} L209 {y+abre} L200 {y+abre+12} Z" fill="#9E0F0D" stroke="#9E0F0D" stroke-width="2"/></g>')
+    (carpeta/'hablando').mkdir(exist_ok=True)
+    for i, (cuerpo, encima) in enumerate((('cuerpo', ''), ('cuerpo', pico(7)), ('cuerpo', pico(15, 2)), ('cuerpo', pico(10, 1)), ('frenesi', pico(22, 4))), 1):
+        (carpeta/f'hablando/{i}.svg').write_text((carpeta/f'patas/{cuerpo}.svg').read_text().replace('</svg>', encima+'</svg>'))
+
+
 def zarpa(carpeta):
     """Su pata, para ``qml/stage/Claw.qml``: tres dedos con uña y la caña muy larga."""
     naranja, borde = '#F47A1C', '#B8440C'
@@ -206,7 +219,8 @@ def principal(origen, carpeta):
             cuadro(videos, clave, REPOSO if estado == 'teclear' else ALTO).save(carpeta/estado/f'{i}.png', optimize=True)
     (carpeta/'saludar/ajustes.json').write_text('{"cae": true}\n')       # el huevo cae entero
     patas(videos['N'], carpeta/'patas')
+    hablando(carpeta)
     zarpa(carpeta)
 
 
-if __name__ == '__main__': principal(Path(sys.argv[1]), Path(sys.argv[2]))
+if __name__ == '__main__': hablando(Path(sys.argv[2])) if sys.argv[1] == 'hablando' else principal(Path(sys.argv[1]), Path(sys.argv[2]))

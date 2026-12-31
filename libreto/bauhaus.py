@@ -71,6 +71,9 @@ class Bauhaus(Gato):
             m(0, 60, 0, 0, 0, O('11-16')), *encima)
 
     # ---- teclear por capas
+    def hablando(self):                 # cada sílaba es una forma, y las dos mitades no se ponen de acuerdo
+        q = lambda b, *m, o=('medio', 'medio'), c='', **p: cola(*c)+self.cuerpo()+self.cara(o, b, (0, 0), *m, **p)
+        return self.dichos(q('w'), q('o', (0, -4), (0, 4)), q('risa', (0, 5), (0, -5)), q('dientes', (-3, -3), (3, 3)), q('grito', (-3, 4), (3, -4)), q('grito', (-5, -9), (5, 5), o=('cuadro', 'diana'), c='c'))
     def caras(self):
         return cola('t')+self.cuerpo()+self.cara(('circulo', 'medio'), 'dientes', (4, 4), (-2, 8), (2, -5)), cola('c')+self.cuerpo()+self.cara(('cuadro', 'diana'), 'grito', (0, 0), (-2, -5), (2, 8))
 

@@ -11,6 +11,11 @@ from ..bridge.serialize import serialize_notification
 from .toasts import QtToast
 
 
+def _speech_ms(text: str) -> int:
+    """How long the cat moves its mouth: at the pace of somebody talking, and never too long."""
+    return max(1500, min(8000, 600 + 60 * len(text)))
+
+
 class QtAssistant:
     def __init__(self, shell_window, service) -> None:
         self._shell = shell_window
@@ -28,6 +33,7 @@ class QtAssistant:
             if current is not None and not current.expired and not current.dismissed:
                 self._forget(previous, self._service.expire)
         self._publish()
+        self._talk(_speech_ms(self.payload()["text"]))
 
     @property
     def speaking(self) -> bool:
@@ -42,6 +48,7 @@ class QtAssistant:
             self._card.dismiss("cancel", emit=False)
             self._card = None
             self._publish()
+            self._talk(0)
 
     def handle_event(self, payload: dict[str, Any]) -> bool:
         if self._card is None or self._card.snapshot.id != payload["id"]:
@@ -57,6 +64,7 @@ class QtAssistant:
     def _dismissed(self, snapshot, reason: str) -> None:
         self._card = None
         self._publish()
+        self._talk(0)
         if reason == "timeout":
             self._forget(snapshot, self._service.expire)
         else:
@@ -76,6 +84,11 @@ class QtAssistant:
                     subtitle=meta if meta.casefold() != "te responde" else "",
                     width=config.ASSISTANT_CARD_WIDTH,
                     max_height=config.ASSISTANT_CARD_MAX_HEIGHT, message_max=config.ASSISTANT_CARD_MESSAGE_MAX_HEIGHT)
+
+    def _talk(self, ms: int) -> None:
+        cat = getattr(self._shell, "keyboard_cat", None)
+        if cat is not None:
+            cat.hablar(ms)
 
     def _publish(self) -> None:
         host = getattr(self._shell, "qt_center", None)

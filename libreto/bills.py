@@ -107,6 +107,9 @@ class Bills(Gato):
         q = self.bills
         return {1: q(top=0), 2: q(ojo='cerrado', y=5, orejas=(5, 5), cola=.4), 3: q(ojo='apretado', boca='bostezo', giro=-5, y=-6, orejas=(20, 20), agacha=.92, cola=1),
             4: q(ojo='cerrado', y=6, giro=3, orejas=(8, 8), cola=.3), 5: q(orejas=(0, 26), mira=(8, 0), cola=-.6), 6: q(orejas=(0, -4), mira=(4, 0), cola=-.2)}
+    def hablando(self):                 # las orejas hablan más que él; el final le puede y bosteza
+        q = lambda **p: self.busto(izq=(), der=(), **p)
+        return self.dichos(q(), q(boca='o', orejas=(9, -5)), q(boca='dientes', orejas=(-6, 10), giro=2), q(boca='abierta', orejas=(12, 12)), q(boca='feliz', orejas=(3, -9), giro=-2), q(ojo='cerrado', boca='bostezo', orejas=(-12, -12), y=-4, cola=.8))
     def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
         q = lambda *a, **p: ''.join(a)+self.busto(izq=(), der=(), **p); k = (AURA, AURA2, AURA3)
         aura = llamas([(70, 214, 24, 130, -16), (118, 214, 30, 176, -10), (180, 214, 36, 196, 0), (242, 214, 30, 176, 10), (290, 214, 24, 130, 16)], K, 9, k)

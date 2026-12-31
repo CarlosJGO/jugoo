@@ -148,6 +148,10 @@ def furia(n,giro,orbita):
     return cuerpo()+con_anillo(o('2.0-11' if n==1 else '2.0-12'),giro=giro,orbita=orbita)
 F['patas']=capas_patas(lambda *c: svg(*c,top=0,bajo=92),furia(1,-7,22),furia(2,7,158),lambda l: apoyada(58 if l<0 else 302),lambda l: abierta(56,100,0,190))
 
+# hablar, sin patas: el anillo le sube y le baja con cada sílaba, como un sombrero
+def habla(ojo,b,alza=0,giro=-7,g=0,orbita=22,**p): return svg(cuerpo(),con_anillo(cabeza(pose(0,0,g) if g else '',ojo,b,**p),giro=giro,alza=alza,orbita=orbita),bajo=92)
+F['hablando']=[habla('calma','sonrisa'),habla('calma','o',5,-9),habla('calma','abierta',13,-4,2),habla('calma','feliz',3,-10),habla('calma','abierta',9,-11,-2),habla('feliz','abierta',34,-17,4,40,rubor=True)]
+
 if __name__=='__main__':
     out=Path(sys.argv[1])
     if 'fluido' in sys.argv: escribe_fluido(out,F,reposo(22),F['caminar'][3:],DEFS,'translate(10.8 12.42) scale(.94)'); sys.exit()

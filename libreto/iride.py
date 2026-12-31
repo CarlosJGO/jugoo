@@ -82,6 +82,9 @@ class Iride(Gato):
         return G(f'translate(180 {110+y}) rotate({giro}) scale({s})', P('M-84 -96 H84 V92 H-84 Z', '#FFFFFF', K, 8), P('M-68 -80 H68 V54 H-68 Z', IRIS, K, 5), G('translate(0 4) scale(.5) translate(-180 -122)', self.cabeza(ojo, 'feliz', rubor=True)), corazon(0, 73, .62, ROSA, K, 6))
 
     # ---- estados
+    def hablando(self):                 # las pupilas son diafragmas: se abren y se cierran con la voz
+        q = lambda ojo, boca, **p: self.figura(ojo, boca, izq=None, der=None, **p); d = lambda ap: dict(t='calma', ap=ap, baja=.12)
+        return self.dichos(q('calma', 'w'), q(d(.2), 'o'), q(d(.95), 'abierta', giro=2), q(d(.5), 'feliz'), q(d(.75), 'abierta', giro=-2), q('corazon', 'abierta', rubor=True, y=-7))
     def caras(self): return self.figura('abierto', 'w', (0, 9), izq=None, der=None), self.figura('grande', 'abierta', (0, 6), izq=None, der=None)
     def teclear(self):                  # de respaldo
         q = lambda l, **p: self.svg(self.figura(giro=l*3, izq=0 if l < 0 else (92, 0), der=0 if l > 0 else (92, 0), **p), top=0, bajo=BAJO)

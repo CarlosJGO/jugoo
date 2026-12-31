@@ -93,6 +93,9 @@ class Cuter(Gato):
         q = self.q; clic = lambda x, y: capas(f'M{x} {y} l14 -10 M{x+2} {y+14} l18 0 M{x} {y+28} l14 10', [(K, 13), (CLARO, 6)])
         return {1: q(top=0), 2: q(h=6, ojo='abierto', mira=(0, -8), y=3), 3: q(clic(292, 128), h=34, ojo='abierto', mira=(0, -8), boca='o'), 4: q(clic(292, 114), h=66, ojo='abierto', mira=(0, -8), boca='o'),
             5: q(destello(146, -20, 26), h=100, ojo='feliz', boca='feliz', giro=-4, y=-2), 6: q(h=REPOSO, ojo=('calma', 'cerrado'), giro=3)}
+    def hablando(self):                 # la hoja sale con cada sílaba, un clic más o un clic menos
+        q = lambda boca, h=0, **p: self.cuter(REPOSO+h, izq=(), der=(), boca=boca, **p)
+        return self.dichos(q('w'), q('o', 9), q('abierta', 18), q('timida', 4), q('feliz', 13, giro=2), q('abierta', 48, ojo='grande', giro=-4))
     def patas(self):
         c = lambda **p: self.cuter(izq=(), der=(), **p)
         return capas_patas(lambda *d: self.svg(*d, top=0, bajo=BAJO), c(mira=(0, 6)), c(ojo='grande', boca='feliz', mira=(0, 8)), self.apoyada, lambda l: brazo(l, (50, 172), (48, 118), -4, 'abierta'), suelta=False)

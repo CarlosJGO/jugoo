@@ -91,6 +91,9 @@ class Serafin(Gato):
         return r+(pata(-1, izq)+pata(1, der) if manos else '')
 
     # ---- teclear por capas: la palma original, con más brazo
+    def hablando(self):                 # la voz sale de una boca que también mira, y las alas la acompañan
+        q = lambda ojo, boca, aleteo=0, **p: self.figura(ojo=ojo, boca=boca, aleteo=aleteo, manos=False, **p)
+        return self.dichos(q('abierto', 'w'), q('abierto', 'o', .3, halo=.05), q('abierto', 'abierta', .6, halo=.1), q('abierto', 'feliz', -.2), q('abierto', 'abierta', .2, halo=.05, giro=2), q('grande', 'abierta', 1, halo=.5, y=-8))
     def caras(self): return self.figura(ojo='abierto', boca='w', mira=(0, 6), manos=False), self.figura(ojo='grande', boca='abierta', manos=False, aleteo=.6, halo=.5)
     def arriba(self, lado): return con_brazo(G('translate(-310 -137)', T('19')), '#EDA9B4', K)
 

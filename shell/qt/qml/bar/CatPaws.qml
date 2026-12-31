@@ -3,7 +3,8 @@ import theme 1.0
 
 // The typing cat in layers (<cat>/patas/): a body and two paws that move by
 // themselves. Every key drives a paw from wherever it is, with no queue of
-// animations, so the paws never fall behind the keyboard.
+// animations, so the paws never fall behind the keyboard. It is also how it
+// talks: another body, with the same paws, so it goes on typing meanwhile.
 Item {
     id: root
     property url folder
@@ -11,6 +12,19 @@ Item {
     // Only the idle picture has the paws where these leave them.
     property bool resting: false
     property real drawnSize: 51
+    // Its talking bodies while it speaks (<cat>/hablando/): 1 is silent, the last one the
+    // emphasis and the others syllables, in any order. Each one gives it a little bounce.
+    property url voice
+    property int mouths: 0
+    readonly property bool talking: String(voice) !== "" && mouths > 1
+    property int mouth: 0
+    property int uttered: 0         // bodies already loaded: until all are, the usual one
+    readonly property bool speaking: talking && uttered === mouths
+    property real sound: 0          // ms left of this syllable, or of this silence
+    property int word: 0            // syllables left
+    property real stretch: 0        // 0.1: a tenth taller, and thinner
+    property real stretchSpeed: 0
+    property int side: 1
     property real reach: 1  // short paws rise less
     // Hands that clap instead of paws that hit the floor: [left, right], how each one gets
     // to the other, that waits still ({eje, va, chispa}, see gatos.py). Open is "raised".
@@ -75,6 +89,24 @@ Item {
         downSince[i] = nowMs
         if (claps) { spark = 1; sparkSide = i }
     }
+    // Words of one to four syllables, a breath now and then, and somewhere an emphasis.
+    function babble(ms) {
+        sound -= ms
+        if (sound > 0) return
+        if (word <= 0) {
+            mouth = 0
+            word = 1 + Math.floor(Math.random() * 4)
+            sound = Math.random() < 0.25 ? 200 + Math.random() * 160 : 45 + Math.random() * 45
+            return
+        }
+        --word
+        var strong = mouth !== mouths - 1 && Math.random() < 0.12, many = mouths - 2
+        // Any syllable but the one it is saying.
+        mouth = strong ? mouths - 1 : many < 2 ? 1 : mouth >= 1 && mouth <= many ? 1 + (mouth + Math.floor(Math.random() * (many - 1))) % many : 1 + Math.floor(Math.random() * many)
+        sound = strong ? 240 + Math.random() * 100 : 85 + Math.random() * 65
+        stretchSpeed += strong ? 3.6 : 1.6 + Math.random() * 1.1
+        side = -side
+    }
     function place(i, height) { if (i) rightUp = height; else leftUp = height }
     function pressed(i, nowMs) { return down[i] || nowMs - downSince[i] < minDown }
     function goal(i, nowMs) {
@@ -86,7 +118,7 @@ Item {
         if (!shown) return
         if (Theme.animations) { loop.running = true; return }
         for (var i = 0; i < 2; ++i) place(i, down[i] ? 0 : typing ? ready : home)
-        if (!typing) shown = false
+        if (!typing && !talking) shown = false
     }
     // One frame. Returns whether anything still has to move.
     function step(ms, nowMs) {
@@ -125,23 +157,43 @@ Item {
             spark = spark < 0.03 ? 0 : spark * Math.exp(-ms / 110)
             busy = true
         }
+        if (talking) {
+            babble(ms)
+            busy = true
+        }
+        if (talking || stretch !== 0 || stretchSpeed !== 0) {
+            // Springy on purpose: it goes past its size and comes back.
+            for (var left = ms; left > 0; left -= 4) {
+                var t = Math.min(4, left) / 1000
+                stretchSpeed += (-stretch * 900 - stretchSpeed * 20) * t
+                stretch += stretchSpeed * t
+            }
+            if (!talking && Math.abs(stretch) < 0.004 && Math.abs(stretchSpeed) < 0.1) stretch = stretchSpeed = 0
+            busy = true
+        }
         if (!busy && !typing) shown = false
         return busy
     }
 
-    onTypingChanged: {
-        if (!typing) {
+    onTypingChanged: turn()
+    onTalkingChanged: {
+        mouth = word = 0
+        sound = 300     // the balloon is still opening
+        turn()
+    }
+    function turn() {
+        if (!typing && !talking) {
             if (!resting) shown = false
         } else if (!shown) {
             leftUp = rightUp = home
-            lean = squash = spark = 0
+            lean = squash = spark = stretch = stretchSpeed = 0
             speed = [0, 0]; hop = [false, false]
             if (Date.now() - lastHit > 2000) { rhythm = 0; wild = false }
             shown = true
         }
         wake(Date.now())
     }
-    onRestingChanged: if (!typing && !resting) shown = false
+    onRestingChanged: if (!typing && !talking && !resting) shown = false
     onShownChanged: if (!shown) loop.running = false
 
     // Runs only while something moves: a cat waiting with its paws up, or
@@ -195,15 +247,30 @@ Item {
             transform: [Scale {
                 origin.x: figure.width / 2
                 origin.y: root.height - figure.y
-                xScale: 1 + 0.02 * root.squash
-                yScale: 1 - 0.05 * Math.min(2, root.maxLean / 3.5) * root.squash
+                xScale: (1 + 0.02 * root.squash) * (1 - 0.6 * root.stretch)
+                yScale: (1 - 0.05 * Math.min(2, root.maxLean / 3.5) * root.squash) * (1 + root.stretch)
             }, Rotation {
                 origin.x: figure.width / 2
                 origin.y: root.height - figure.y
-                angle: root.lean
+                angle: root.lean + root.side * root.stretch * 22
             }]
-            Layer { id: body; objectName: "keyboard-cat-body"; visible: !root.wild; source: root.art("cuerpo") }
-            Layer { visible: root.wild; source: root.art("frenesi") }
+            Layer { id: body; objectName: "keyboard-cat-body"; visible: !root.wild && !root.speaking; source: root.art("cuerpo") }
+            Layer { visible: root.wild && !root.speaking; source: root.art("frenesi") }
+            Repeater {
+                model: root.talking ? root.mouths : 0
+                Layer {
+                    required property int index
+                    readonly property bool here: status === Image.Ready
+                    onHereChanged: root.uttered += here ? 1 : -1
+                    Component.onDestruction: if (here) root.uttered--
+                    objectName: "keyboard-cat-mouth"
+                    // Taller pictures (air for what jumps off its head), with the same floor.
+                    y: (body.paintedHeight - paintedHeight) / 2
+                    visible: root.speaking && index === root.mouth
+                    asynchronous: true
+                    source: root.voice + "/" + (index + 1) + ".svg"
+                }
+            }
         }
         Paw { objectName: "keyboard-cat-paw-left"; side: "izquierda"; outward: -1; raised: root.leftUp; gone: root.leftGone }
         Paw { objectName: "keyboard-cat-paw-right"; side: "derecha"; raised: root.rightUp; gone: root.rightGone }

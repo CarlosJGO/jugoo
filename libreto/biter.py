@@ -137,6 +137,9 @@ class Biter(Gato):
             d = self.bicho(ojos='grande' if s < 0 else 'furia', giro=-4, abre=.35 if s < 0 else 1, izq=0, der=(46, 92, -8))
             return self.svg(espejo(d) if s > 0 else d, top=0).replace(f'height="{SUELO}"', 'height="299"').replace(f'0 0 360 {SUELO}', '0 0 360 299')
         return [q(-1), q(1)]
+    def hablando(self):                 # habla masticando: cuatro mandíbulas, cada sílaba más abierta
+        q = lambda **p: self.bicho(izq=None, der=None, **p)
+        return self.dichos(q(), q(abre=.35, giro=-2), q(abre=.7, giro=2), q(abre=.5), q(abre=.9, giro=-3), q(ojos='furia', abre=1.1, eriza=.5))
     def patas(self):
         q = lambda **p: self.bicho(izq=None, der=None, **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(ojos='calma', mira=(2, 12), abre=.22), q(ojos='furia', mira=(0, 5), abre=.95, eriza=.2),

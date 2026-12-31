@@ -3,6 +3,7 @@
     python3 libreto/mirar.py lupa     <carpeta> <salida.png> idle/1 bailar/3 …   esos cuadros, en grande
     python3 libreto/mirar.py empalmes <carpeta>                                  si cada estado por piezas sale del reposo y vuelve a él sin saltar
     python3 libreto/mirar.py barra    <carpeta> <salida.png>                     el QML de la barra en vivo: descansa y teclea con una mano, la otra, las dos y en ráfaga
+    python3 libreto/mirar.py habla    <carpeta> <salida.png>                     lo mismo hablando: 1,5 s callada de manos y luego tecleando a la vez
 """
 import os, sys, tempfile, time
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'; os.environ['QT_QUICK_BACKEND'] = 'software'
@@ -40,6 +41,14 @@ def empalmes(carpeta):
     for estado, f, b in casos:
         if not (carpeta/'fluido'/estado/'escena.json').exists(): continue
         a = pinta(estado, f); h = min(len(a), len(b)); n = int((np.abs(a[-h:]-b[-h:]).max(2) > 60).sum()); print(f'{estado} {"acaba" if f else "empieza"}: {n} píxeles distintos'+('   <-- salta' if n > 150 else ''))
+def habla(carpeta, salida):
+    n = len(list((carpeta/'hablando').glob('*.svg'))); url = lambda d: QUrl.fromLocalFile(str((carpeta/d).resolve())); v, r = vista(QML/'bar/KeyboardCat.qml', 204, 150)
+    for k, x in dict(imageSize=204, layers=url('patas'), source=url('idle/1.svg'), mouths=n, talk=url('hablando')).items(): r.setProperty(k, x)
+    fotos = []; ini = time.monotonic(); oye = lambda i, d, l: QQmlExpression(qmlContext(r), r, f'hear({i}, {d}, {l})').evaluate(); toca = 1600
+    while (t := int((time.monotonic()-ini)*1000)) < 3600:
+        if t > toca: k = (toca-1600)//110; r.setProperty('typing', True); oye('true' if k % 2 else 'false', 'false' if k % 2 else 'true', 1-k % 2); toca += 110
+        QTest.qWait(8); fotos.append((t, v.grabWindow().copy()))
+    s = [f for f in fotos if f[0] > 280]; hoja([(f'{t}', im) for t, im in s[::max(1, len(s)//40)][:40]], salida, 204, 165, 8)
 def barra(carpeta, salida):
     from shell.servicios.teclado.animacion import Animador
     from shell.servicios.teclado.gatos import cargar_gato
@@ -69,7 +78,7 @@ def barra(carpeta, salida):
     hoja([(f'{t} {e}', im) for t, e, _, im in elige], salida, 204, 165, 8)
 
 if __name__ == '__main__':
-    orden = {'lupa': lupa, 'empalmes': empalmes, 'barra': barra}.get(sys.argv[1] if len(sys.argv) > 2 else '')
+    orden = {'lupa': lupa, 'empalmes': empalmes, 'barra': barra, 'habla': habla}.get(sys.argv[1] if len(sys.argv) > 2 else '')
     if not orden: sys.exit(__doc__)
     from shell.tests.qt_support import gui_application
     gatolib._qt.app = gui_application(); orden(Path(sys.argv[2]), *sys.argv[3:])

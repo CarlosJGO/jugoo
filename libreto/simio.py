@@ -146,6 +146,9 @@ class Simio(Gato):
             s = self.mono(izq=bajo if l < 0 else alto, der=bajo if l > 0 else alto, giro=l*3, medio='', top=0, **p)
             m = rayas(*golpe); return s.replace(f'height="{SUELO}"', 'height="299"').replace(f'0 0 360 {SUELO}', '0 0 360 299').replace('</g></svg>', (espejo(m) if l > 0 else m)+'</g></svg>')
         return [q(-1, boca='dientes', ojo='abierto', mira=(-6, 7)), q(1, boca='abierta', ojo='grande', mira=(6, 7))]
+    def hablando(self):                 # uh, uh… ah, ah: el hocico y las cejas lo dicen todo
+        q = lambda y=0, **p: self.cuerpo()+G(f'translate(0 {y})' if y else '', self.cabeza(**p))
+        return self.dichos(q(), q(boca='o', ceja=5), q(boca='abierta', ceja=3), q(boca='o', ceja=9, lado=-5), q(boca='dientes', lado=4), q(-7, ojo='grande', boca='abierta', ceja=14, rubor=True))
     def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
         q = lambda **p: self.cuerpo()+self.cabeza(**p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(boca='dientes', ojo='abierto', mira=(0, 7)), q(boca='abierta', ojo='grande', mira=(0, 7)),
