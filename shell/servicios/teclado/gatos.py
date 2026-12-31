@@ -60,20 +60,26 @@ TRANSICION = 3
 OTRA = "otra"
 OTRA_CARICIA = "otra_caricia"
 VOLVER = "volver"
+# Con ``cambio`` son dos que se turnan: el camino hacia la otra (``volver``, el de regreso) no es su reposo, y se queda
+# en la que esté hasta que toque un estado de la otra o le llegue la hora. ``otra_hablando``: cómo habla en ella.
+CAMBIO = "cambio"
+OTRA_HABLANDO = "otra_hablando"
 # No es un estado: las capas de ``teclear`` del gato que las tiene.
 PATAS = "patas"
 # Las de su otra forma. Ahí teclear es aplaudir: cada mano cierra la palmada contra la otra.
 OTRA_PATAS = "otra_patas"
 # Opcional. En ``patas``: {"inclina": grados, "recorre": veces, "enteras": sí o no}; en ``saludar``: {"cae": sí o no};
 # en ``idle``: {"espera": veces lo que descansan los demás}; en ``caricia``: {"cambia": "caricia"}, si es ella
-# la que lo pasa a su otra forma; en ``caminar``: {"transicion": cuadros, "prisa": veces lo que corren los demás}.
+# la que lo pasa a su otra forma; en ``caminar``: {"transicion": cuadros, "prisa": veces lo que corren los demás}; en ``cambio``: {"suyos": estados que hace
+# la otra forma, de los de ``CON_DUENO``}.
 AJUSTES = "ajustes.json"
 CAPAS = ("cuerpo", "frenesi", "izquierda", "derecha", "palma-izquierda", "palma-derecha")
 # Tampoco es un estado: los que van por piezas (``CatRig.qml``), en vez de por cuadros.
 FLUIDO = "fluido"
 ESCENA = "escena.json"
-FORMA = (OTRA, OTRA_CARICIA, VOLVER)
-FLUIDOS = (IDLE, PENSAR, CAMINAR, CARICIA, BAILAR, SALUDAR, *FORMA)
+FORMA = (OTRA, OTRA_CARICIA, VOLVER, CAMBIO, OTRA_HABLANDO)
+FLUIDOS = (IDLE, PENSAR, CAMINAR, CARICIA, BAILAR, SALUDAR, OTRA, OTRA_CARICIA, VOLVER, CAMBIO)
+CON_DUENO = (SALUDAR, DESPEDIR, PENSAR, CAMINAR, BAILAR)
 ESTADOS = (IDLE, TECLEAR, HABLANDO, SALUDAR, DESPEDIR, PENSAR, CARICIA, CAMINAR, BAILAR)
 
 _EXTENSIONES = (".svg", ".png", ".webp")
@@ -113,9 +119,15 @@ class Gato:
     cambia: str = IDLE  # el estado que lo pasa a su otra forma: este o ``caricia``
     transicion: int = TRANSICION
     prisa: float = 1.0  # cuánto más deprisa que los demás cruza la barra
+    suyos: frozenset[str] = frozenset()  # de quien son dos que se turnan (``cambio``), los estados de la otra forma
 
     def tiene(self, estado: str) -> bool:
         return bool(self.estados.get(estado))
+
+    @property
+    def dos_almas(self) -> bool:
+        """Cambia de forma por su cuenta. A quien lo cambia una caricia ya se le pide con un clic."""
+        return self.tiene(OTRA) and self.cambia == IDLE
 
 
 def cats_root() -> Path:
@@ -257,6 +269,13 @@ def _cambia(carpeta: Path) -> str:
         return IDLE
 
 
+def _suyos(carpeta: Path) -> frozenset[str]:
+    try:
+        return frozenset(json.loads((carpeta / CAMBIO / AJUSTES).read_text())["suyos"]) & frozenset(CON_DUENO)
+    except (OSError, ValueError, TypeError, KeyError):
+        return frozenset()
+
+
 def _palmas(patas: Path) -> tuple[dict[str, list[float]], ...]:
     """Cómo aplaude; vacío si falta un dibujo o algo está mal."""
     if not all((patas / f"{capa}.svg").is_file() for capa in (*CAPAS, "chispa")):
@@ -314,8 +333,10 @@ def cargar_gato(carpeta: Path) -> Gato:
         tecleo = _proporcion(estados[TECLEAR][0])
         # El cuerpo queda a la misma altura que en reposo.
         suelo = max(0.05, min(1.0, reposo / tecleo)) if reposo and tecleo else _SUELO
-    altos = [min(1.0, _proporcion(cuadro) - (_BAJO if estado == HABLANDO else 0)) * (suelo if estado == TECLEAR else 1.0)
+    altos = [min(1.0, _proporcion(cuadro) - (_BAJO if estado in (HABLANDO, OTRA_HABLANDO) else 0)) * (suelo if estado == TECLEAR else 1.0)
              for estado, lista in estados.items() for cuadro in lista]
+    if not {OTRA, VOLVER, CAMBIO} <= estados.keys():
+        estados.pop(CAMBIO, None)  # sin ida, vuelta y dónde quedarse no se turnan
     otra = carpeta / OTRA_PATAS
     palmas = _palmas(otra)
     completas = lambda capas: all((capas / f"{capa}.svg").is_file() for capa in CAPAS)
@@ -328,7 +349,8 @@ def cargar_gato(carpeta: Path) -> Gato:
                 patas if por_capas else None, *_ajustes(patas), _enteras(carpeta, len(estados.get(HABLANDO, ()))), _fluidos(carpeta, estados),
                 _cae(carpeta, len(estados.get(SALUDAR, ()))), _ajuste(carpeta / IDLE, "espera", Gato.espera, .1, 20),
                 otra if con_otras else None, palmas, _cambia(carpeta),
-                int(_ajuste(carpeta / CAMINAR, "transicion", TRANSICION, 1, 20)), _ajuste(carpeta / CAMINAR, "prisa", Gato.prisa, .1, 20))
+                int(_ajuste(carpeta / CAMINAR, "transicion", TRANSICION, 1, 20)), _ajuste(carpeta / CAMINAR, "prisa", Gato.prisa, .1, 20),
+                _suyos(carpeta) if CAMBIO in estados else frozenset())
 
 
 def tecleadores() -> list[dict[str, object]]:

@@ -518,13 +518,17 @@ Window {
         below: win.topOffset + win.height
         held: catHover.hovered
         allowed: win.visible && win.onDuty && catSlot.catEnabled && !stroll.walking && !stroll.moving
+        // Apart from the options: the cat's news come with every frame, and would build the lines again.
+        readonly property bool twoSouls: !!win.live.cat && !!win.live.cat.two_souls
         options: [
             {key: "walk", icon: "jugoo-paw-symbolic", label: "Pasear"},
+            ...(twoSouls ? [{key: "change", icon: "jugoo-souls-symbolic", label: "Cambiar de alma"}] : []),
             {key: "reroll", icon: "jugoo-dice-symbolic", label: "ReRoll"},
             {key: "update", icon: "view-refresh-symbolic", label: "Actualizar"}
         ]
         onChosen: key => {
             if (key === "walk") stroll.call()
+            else if (key === "change") win.send("click", "cat_change", 1, null, {})
             else if (key === "reroll") win.send("click", "cat_reroll", 1, null, {})
             else if (key === "update") win.send("click", "cat", 1, null, {})
         }

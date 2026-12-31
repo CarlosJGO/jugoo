@@ -187,6 +187,11 @@ def test_a_reroll_is_saved_as_the_chosen_cat(bar):
     bar.shell.settings_manager.set.assert_called_once_with("barra.keyboard_cat_style","blanco")
 
 
+def test_the_cat_is_asked_to_change(bar):
+    bar.handle(dict(kind="click",target="cat_change",button=1))
+    bar.shell.keyboard_cat.transformar.assert_called_once_with()
+
+
 def test_workspace_click_and_validated_reordering(bar):
     events=[]
     bar.bus.subscribe("workspace_reorder_requested",events.append)
@@ -525,6 +530,12 @@ def test_right_click_on_the_cat_opens_its_menu(bar):
     assert len(sent("click","cat_reroll"))==1 and not menu.isVisible()
     right();q.wait(300);pick("walk");q.wait(30)
     assert len(sent("walk"))==1 and len(sent("click"))==1
+    # Only one with two souls can be asked to change.
+    assert line("change") is None
+    q.cat(two_souls=True);right();q.wait(300);kept=line("change");q.cat(typing=True);q.wait(30)
+    assert line("change") is kept  # its news do not build the lines again under the mouse
+    pick("change");q.wait(250);q.cat(two_souls=False,typing=False)
+    assert len(sent("click","cat_change"))==1 and not menu.isVisible()
     # On its way there is no menu.
     q.stroll.setProperty("target","before");q.cat(walk=400);q.wait(100);right();q.wait(30)
     assert not menu.property("opened")

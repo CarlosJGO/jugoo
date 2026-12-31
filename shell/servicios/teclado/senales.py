@@ -29,7 +29,7 @@ _LOGIN = "org.freedesktop.login1"
 _RUTA = "/org/freedesktop/login1"
 _GESTOR = "org.freedesktop.login1.Manager"
 # Por debajo de los 5 s que logind espera de serie.
-_ESPERA_MAXIMA = 4_000
+_ESPERA_MAXIMA = 4_700
 
 
 class AvisoSesion:

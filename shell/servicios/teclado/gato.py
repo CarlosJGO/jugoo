@@ -18,7 +18,7 @@ from ... import config as shell_config
 from ...eventbus import EventBus
 from .actividad import KEY_PRESS, KEY_RELEASE, KEY_RESET, KEYBOARD_ACTIVITY, KEYBOARD_LISTENER_STATUS, lado
 from .animacion import Animador
-from .gatos import CAMINAR, CARICIA, DESPEDIR, HABLANDO, IDLE, PENSAR, SALUDAR, VOLVER, available_cats, cargar_gato, cat_dir
+from .gatos import CAMBIO, CAMINAR, CARICIA, DESPEDIR, HABLANDO, IDLE, OTRA, OTRA_HABLANDO, PENSAR, SALUDAR, VOLVER, available_cats, cargar_gato, cat_dir
 from .senales import AvisoDesbloqueo, AvisoSesion, CargaPagina
 from .vigia_ia import VigiaIA
 
@@ -88,7 +88,9 @@ class GatoTeclado:
     @property
     def habla(self) -> tuple[Path, ...]:
         """Mientras habla, sus cuerpos: el callado, las sílabas y el énfasis. La boca la mueve la barra."""
-        return self.gato.estados[HABLANDO] if self.animador.estado == HABLANDO else ()
+        if self.animador.estado != HABLANDO:
+            return ()
+        return self.animador.otra and self.gato.estados.get(OTRA_HABLANDO) or self.gato.estados[HABLANDO]
 
     @property
     def viaje(self) -> int:
@@ -216,11 +218,16 @@ class GatoTeclado:
     def caricia(self) -> None:
         self._disparar(CARICIA)
 
+    def transformar(self) -> None:
+        """Que cambie ya de forma, si tiene dos y cambia por su cuenta."""
+        if self._activo and self.animador.transformar(_ahora()):
+            self.actualizar()
+
     def despedir(self) -> int:
         """Se despide y devuelve los ms que tarda (0 si no sabe o nadie lo ve)."""
         if self.animador.quieto or not self._disparar(DESPEDIR):
             return 0
-        antes = self.animador.duracion(VOLVER) if self.animador.estado == VOLVER else 0
+        antes = self.animador.duracion(self.animador.estado) if self.animador.estado in (VOLVER, CAMBIO) else 0
         return antes + self.animador.duracion(DESPEDIR)
 
     def _volver_de_suspender(self) -> None:
@@ -259,7 +266,7 @@ class GatoTeclado:
 
     def _pasear(self) -> bool:
         self._paseo_id = 0
-        if self.animador.estado == IDLE and not self.animador.quieto:
+        if (self.animador.estado == IDLE or self.animador.estado == OTRA and self.gato.tiene(CAMBIO)) and not self.animador.quieto:
             self._disparar(CAMINAR)
         self._programar_paseo()
         return False

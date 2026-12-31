@@ -160,7 +160,7 @@ class Julius(Gato):
 
     # ---- las dos formas, por piezas
     ALTO, ALTO2 = -24, -9               # lo que se estira al ser Lucius: la cabeza y el cuerpo
-    def cambio(self, va, relevo, izq, der, sol, estrella_, ojos, bocas, sube, baja_j, sube_l, agujas, luz, cabeceo):
+    def relevo_(self, va, relevo, izq, der, sol, estrella_, ojos, bocas, sube, baja_j, sube_l, agujas, luz, cabeceo):
         """Un cuerpo que pasa de uno a otro por mitades. ``izq``/``der``: cuándo cambia cada mitad (de, a); ``va``: 1 a Lucius, -1 de vuelta. El que llega se funde encima del que se va, que solo entonces desaparece."""
         def ve(l, quien):
             a, b = izq if l < 0 else der; llega = (quien == 2) == (va > 0)
@@ -191,12 +191,12 @@ class Julius(Gato):
         return Pieza(P(marcas, s='#FFF3B8', w=8), eje=(0, 0), quieta=0, x=180, y=164, ve=lambda f: (1-g(f))**.6, sx=lambda f: .9+1.1*g(f), sy=lambda f: .9+1.1*g(f))
 
     def al_otro(self):                  # cierra los ojos, el reloj corre hacia atrás y se parte en dos: medio Julius, medio Lucius
-        return self.cambio(1, tramo((.03, 0), (.12, 1)), (.2, .34), (.6, .74), tramo((.42, 0), (.84, 1)), tramo((.26, 0), (.5, 1)),
+        return self.relevo_(1, tramo((.03, 0), (.12, 1)), (.2, .34), (.6, .74), tramo((.42, 0), (.84, 1)), tramo((.26, 0), (.5, 1)),
             [(-1, 'calma', (0, .07)), (1, 'calma', (0, .07)), (-1, 'cerrado', (.07, .4)), (1, 'cerrado', (.07, .8)), (-1, 'entorna', (.4, 2)), (1, 'entorna', (.8, 2))], [('w', (0, .36)), ('fina', (.36, .84)), ('lucius', (.84, 2))],
             tramo((.62, 0), (.86, 1)), tramo((.44, 0), (.62, 1)), tramo((.76, 0), (.96, 1)), lambda f: -1800*suave((f-.08)/.8),
             dict(x=tramo((.14, 40), (.36, 180), (.58, 180), (.78, 322)), ve=tramo((.14, 0), (.2, .95), (.7, .95), (.78, 0)), sx=lambda f: 1+.35*onda(f, 9)), tramo((0, 0), (.12, 4), (.38, -5), (.56, 0), (.68, 5), (.9, 0), (1, 0))), 5200, 104, 0, 0, 1
     def de_vuelta(self):                # la misma línea, al revés y deprisa: primero vuelve el lado de la estrella
-        return self.cambio(-1, tramo((.55, 1), (.95, 0)), (.38, .62), (.08, .32), tramo((.1, 1), (.6, 0)), tramo((.12, 1), (.5, 0)),
+        return self.relevo_(-1, tramo((.55, 1), (.95, 0)), (.38, .62), (.08, .32), tramo((.1, 1), (.6, 0)), tramo((.12, 1), (.5, 0)),
             [(-1, 'entorna', (-1, .5)), (1, 'entorna', (-1, .2)), (1, 'grande', (.2, .86)), (-1, 'grande', (.5, .86)), (-1, 'calma', (.86, 2)), (1, 'calma', (.86, 2))], [('lucius', (-1, .24)), ('o', (.24, .84)), ('w', (.84, 2))],
             curva((0, 1), (.2, 1.12), (.62, 0), (.76, .22), (1, 0)), tramo((.5, 1), (.88, 0)), tramo((0, 1), (.36, 0)), lambda f: 1080*suave(f/.9),
             dict(x=tramo((0, 322), (.32, 180), (.66, 40)), ve=tramo((0, 0), (.08, .95), (.56, .95), (.66, 0))), tramo((0, 0), (.24, 6), (.52, -5), (.8, 0), (1, 0))), 900, 36, 0, 0, 1

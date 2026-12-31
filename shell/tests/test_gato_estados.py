@@ -435,6 +435,145 @@ def test_unseen_it_starts_again(doble):
     assert _ver(doble, 9000) == ("idle/1", 1000)
 
 
+# —— dos que se turnan ——
+
+@pytest.fixture
+def turnos(tmp_path):
+    """Two in one body: to the other, 4 pictures (800 ms); back, 3 (480 ms). The other one dances and says goodbye."""
+    carpeta = _crear(tmp_path / "turnos", idle=2, teclear=2, saludar=2, despedir=3, pensar=2, caricia=2, caminar=7, bailar=4,
+                     hablando=5, otra=2, otra_caricia=2, volver=3, cambio=4, otra_hablando=5)
+    for capa in gatos.CAPAS:
+        _svg(carpeta / "otra_patas" / f"{capa}.svg")
+    (carpeta / "cambio/ajustes.json").write_text('{"suyos": ["bailar", "despedir", "teclear"]}')
+    a = Animador(cargar_gato(carpeta))
+    assert _ver(a, 0)[0] == "idle/1"
+    a._turno = (10**9, 10**9)  # not on its own until a test says so
+    return a
+
+
+def test_who_comes_stays(turnos):
+    assert turnos.gato.suyos == {BAILAR, DESPEDIR}  # typing belongs to both
+    turnos.musica = True
+    assert _ver(turnos, 1000)[0] == "cambio/1" and not turnos.otra
+    assert _ver(turnos, 1799)[0] == "cambio/4"
+    assert _ver(turnos, 1800)[0].startswith("bailar/") and turnos.otra
+    turnos.musica = False
+    assert _ver(turnos, 5000)[0].startswith("otra/")
+    turnos._turno = (10**9, 10**9)
+    assert _ver(turnos, 900_000)[0].startswith("otra/") and turnos.otra
+
+
+def test_typing_talking_and_petting_are_answered_at_once_by_whoever_is_there(turnos):
+    turnos.preparar(DESPEDIR, 0)  # as when it comes in already saying goodbye: nobody sees it change
+    assert turnos.otra
+    turnos.cancelar()
+    turnos._turno = (10**9, 10**9)
+    turnos.tecla(200)
+    assert _ver(turnos, 200)[0] == "otra/1" and turnos.estado == TECLEAR
+    turnos.soltar(300)
+    assert turnos.disparar(CARICIA, 5000) and _ver(turnos, 5000)[0] == "otra_caricia/1"
+    assert _ver(turnos, 9000)[0].startswith("otra/") and turnos.otra
+
+
+def test_what_belongs_to_the_first_brings_it_back_and_is_seen_whole(turnos):
+    turnos.otra = True
+    assert turnos.disparar(SALUDAR, 1000)
+    assert _ver(turnos, 1000)[0] == "volver/1"
+    assert _ver(turnos, 1480)[0] == "saludar/1" and not turnos.otra
+    assert _ver(turnos, 1480 + turnos.duracion(SALUDAR))[0].startswith("idle/") and not turnos.otra
+
+
+@pytest.mark.parametrize("turno", [(4000, 10**9), (10**9, 3)])
+def test_it_changes_on_its_own_after_a_while_or_after_enough_keys(turnos, turno):
+    turnos._turno = turno
+    for n in range(3):
+        turnos.tecla(1000 + n)
+        turnos.soltar(1010 + n)
+        assert _ver(turnos, 1010 + n)[0].startswith("teclear/")  # never in the middle of a word
+    assert _ver(turnos, 4000)[0] == "cambio/1"
+    assert _ver(turnos, 4800)[0].startswith("otra/") and turnos.otra
+    assert turnos._turno[0] > 4800 and turnos._turno[1] > 3  # drawn again
+
+
+def test_a_page_loading_is_not_worth_a_change(turnos):
+    turnos.otra = True
+    turnos.pensando = True
+    cuadro, espera = _ver(turnos, 1000)
+    assert cuadro.startswith("otra/") and 0 < espera <= 2000
+    turnos.pensando = False
+    assert _ver(turnos, 2000)[0].startswith("otra/")
+    turnos.pensando = True
+    _ver(turnos, 3000)
+    assert _ver(turnos, 5000)[0] == "volver/1"
+
+
+def test_nobody_sees_it_change_when_still(turnos):
+    turnos.otra = turnos.quieto = True
+    assert _ver(turnos, 1000) == ("otra/1", None)
+    turnos.disparar(SALUDAR, 2000)
+    assert _ver(turnos, 2000)[0] == "saludar/1"
+
+
+@pytest.mark.parametrize("falta", ["otra", "volver"])
+def test_without_the_way_back_there_are_no_turns(tmp_path, falta):
+    gato = cargar_gato(_crear(tmp_path / "cojo", **{e: 2 for e in ("idle", "teclear", "otra", "volver", "cambio") if e != falta}))
+    assert not gato.tiene(gatos.CAMBIO) and not gato.suyos
+
+
+def test_saying_goodbye_counts_the_change(control, tmp_path):
+    _crear(tmp_path / "turnos", idle=2, teclear=2, despedir=3, otra=2, volver=3, cambio=4)
+    (tmp_path / "turnos/cambio/ajustes.json").write_text('{"suyos": ["despedir"]}')
+    control.gato.set_style("turnos")
+    a = control.gato.animador
+    a.otra = False
+    assert control.gato.despedir() >= a.duracion(gatos.CAMBIO) + a.duracion(DESPEDIR)
+
+
+def test_asked_to_change_it_does_so_at_once_and_back(turnos):
+    turnos.tecla(900)  # the click on the menu is heard as a key too
+    assert turnos.transformar(1000) and _ver(turnos, 1000)[0] == "cambio/1"
+    assert not turnos.transformar(1200)  # it is already at it
+    turnos.soltar(1300)
+    assert _ver(turnos, 1800)[0].startswith("otra/") and turnos.otra
+    assert turnos.transformar(3000) and _ver(turnos, 3000)[0] == "volver/1"
+    assert _ver(turnos, 3480)[0].startswith("idle/") and not turnos.otra
+
+
+def test_what_was_asked_outlasts_the_music(turnos):
+    turnos.musica = True  # it is the other one who dances
+    _ver(turnos, 1000)
+    assert _ver(turnos, 1800)[0].startswith("bailar/")
+    assert turnos.transformar(3000)
+    _ver(turnos, 3000)
+    assert _ver(turnos, 3480)[0].startswith("idle/") and _ver(turnos, 60_000)[0].startswith("idle/")
+    turnos.musica = False
+    _ver(turnos, 61_000)
+    turnos.musica = True
+    assert _ver(turnos, 62_000)[0] == "cambio/1"
+
+
+def test_one_that_changes_while_resting_can_be_asked_too(doble):
+    doble.descansar(900_000, 900_000)
+    _ver(doble, 0)
+    assert doble.transformar(5000)
+    assert _ver(doble, 5000) == ("idle/1", 500)
+    doble.tecla(5100)  # nothing stops it halfway
+    doble.soltar(5110)
+    assert _ver(doble, 5500)[0] == "idle/2" and not doble.transformar(5600)
+    assert _ver(doble, 7000)[0].startswith("otra/") and doble.otra
+    assert doble.transformar(8000) and _ver(doble, 8000)[0] == "volver/1"
+    assert _ver(doble, 8480)[0] == "idle/1" and not doble.otra
+
+
+def test_it_does_not_change_on_its_way_out_nor_with_one_soul(turnos, completo):
+    assert turnos.disparar(DESPEDIR, 0) and not turnos.transformar(10)
+    assert not Animador(completo).transformar(0)
+
+
+def test_only_who_changes_on_its_own_offers_it():
+    assert {n for n in available_cats() if cargar_gato(cat_dir(n)).dos_almas} == {"julius", "santa_y_krampus"}
+
+
 @pytest.fixture
 def mimado(tmp_path):
     """One that changes when it is petted: 6 pictures (1.8 s), and back, 3 (480 ms)."""

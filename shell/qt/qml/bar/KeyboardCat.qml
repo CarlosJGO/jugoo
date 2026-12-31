@@ -227,7 +227,7 @@ Item {
         beat: root.hasBeat ? root.beat : []
         driven: swayer.running
         // Short gestures with fast hands: at every frame, like a walk.
-        smooth: root.rigSmooth || /\/(caricia|saludar|otra_caricia|volver)$/.test(String(folder))
+        smooth: root.rigSmooth || /\/(caricia|saludar|otra_caricia|volver|cambio)$/.test(String(folder))
         mirrored: root.mirrored
     }
     Loader {

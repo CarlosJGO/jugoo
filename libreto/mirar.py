@@ -37,7 +37,8 @@ def empalmes(carpeta):
         v, r = vista(QML/'bar/CatRig.qml', 360, 262); d = (carpeta/'fluido'/estado).resolve(); r.setProperty('drawnSize', 360); r.setProperty('folder', QUrl.fromLocalFile(str(d))); r.setProperty('scene', (d/'escena.json').read_text())
         r.setProperty('shown', True); r.pose(f, 1); QTest.qWait(1); return puntos(v.grabWindow())
     quieto = lambda n: puntos(gatolib._imagen(carpeta/n/'1.svg', 360, FONDO)); doble = (carpeta/'otra').is_dir(); base, otra = quieto('idle'), quieto('otra') if doble else None; mima = (carpeta/'caricia/ajustes.json').exists()       # su cambio es la caricia
-    casos = [('idle', 0, base), ('idle', 1, otra if doble and not mima else base), ('caricia', 0, base), ('caricia', 1, otra if mima else base)]+[('otra', 0, otra), ('otra', 1, otra), ('otra_caricia', 0, otra), ('otra_caricia', 1, otra), ('volver', 0, otra), ('volver', 1, base)]*doble
+    turno = (carpeta/'cambio').is_dir()
+    casos = [('cambio', 0, base), ('cambio', 1, otra)]*turno+[('idle', 0, base), ('idle', 1, otra if doble and not mima and not turno else base), ('caricia', 0, base), ('caricia', 1, otra if mima else base)]+[('otra', 0, otra), ('otra', 1, otra), ('otra_caricia', 0, otra), ('otra_caricia', 1, otra), ('volver', 0, otra), ('volver', 1, base)]*doble
     for estado, f, b in casos:
         if not (carpeta/'fluido'/estado/'escena.json').exists(): continue
         a = pinta(estado, f); h = min(len(a), len(b)); n = int((np.abs(a[-h:]-b[-h:]).max(2) > 60).sum()); print(f'{estado} {"acaba" if f else "empieza"}: {n} píxeles distintos'+('   <-- salta' if n > 150 else ''))
