@@ -7,8 +7,8 @@ import theme 1.0
 import stage 1.0
 import "components"
 
-// Chooses a file (CenterApi.chooseFile) over whatever window asked for it. It is
-// a folder: it comes closed, its flap falls towards you and inside is what it
+// Chooses files, a folder or where to save, over whatever window asked for it:
+// one of Jugoo (CenterApi.chooseFile) or any app (CenterApi.chooserJson). It is a folder: it comes closed, its flap falls towards you and inside is what it
 // holds; its tab says which folder it is. To leave, the flap closes again.
 Window {
     id: win
@@ -28,7 +28,15 @@ Window {
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityExclusive
 
     property string asked: ""       // what it is for
-    property string kind: ""
+    property string kind: ""        // of an app, its mode
+    property var request: null      // what an app asks; null when it is Jugoo
+    readonly property string mode: request ? request.mode : "open"      // open, save, folder
+    readonly property bool saving: mode === "save"
+    readonly property bool multiple: !!request && request.multiple
+    property int filter: 0          // which of request.filters
+    property var marked: []         // paths, when several can be chosen
+    property string named: ""       // the name to save with, while a path is typed over it
+    property string replacing: ""   // the file that is there already: saving over it is asked first
     property bool open: false       // false while it leaves
     property var places: []
     property var here: ({path: "", entries: []})
@@ -36,60 +44,118 @@ Window {
     property string wrong: ""       // a typed path that cannot be opened
     readonly property bool typing: /^[~\/]/.test(entry.text)
     readonly property var shown: {
+        if (saving) return here.entries
         var wanted = typing ? "" : entry.text.trim().toLowerCase()
         return here.entries.filter(function(file) { return file.name.toLowerCase().indexOf(wanted) >= 0 })
     }
-    readonly property bool pictures: kind === "image" && !every.checked
-    onShownChanged: grid.currentIndex = shown.length ? 0 : -1
+    readonly property bool pictures: request ? !!here.pictures : kind === "image" && !every.checked
 
-    function start(title, what) {
-        asked = title
+    function start(title, what, from) {
+        finish([])
+        request = from || null
+        asked = title || {open: "Abrir", save: "Guardar", folder: "Elegir una carpeta"}[mode]
         kind = what
+        filter = from ? from.filter : 0
         every.checked = false
+        naming.visible = false
+        here = {path: "", entries: []}
+        entry.text = named = from ? from.name : ""
         places = JSON.parse(CenterApi.filePlaces())
-        go(last[what] || CenterApi.fileStart(what))
+        if (from && from.folder) go(from.folder)
+        if (!here.path || here.error) {
+            here = {path: "", entries: []}
+            go(last[what] || CenterApi.fileStart(what))
+        }
         open = true
         visible = true
         raise()
         requestActivate()
         entry.forceActiveFocus()
+        // The extension stays when another name is typed.
+        if (saving) entry.select(0, named.lastIndexOf(".") > 0 ? named.lastIndexOf(".") : named.length)
         moving.play(1)
     }
-    function read(path) { return JSON.parse(CenterApi.listFolder(path, every.checked ? "" : kind, hiddenToo.checked)) }
+    function read(path) {
+        var patterns = mode === "folder" ? "[]" : request && request.filters.length ? JSON.stringify(request.filters[filter][1]) : ""
+        return JSON.parse(CenterApi.listFolder(path, every.checked ? "" : kind, hiddenToo.checked, patterns))
+    }
     function go(path) {
         var found = read(path)
-        if (found.file) { finish(found.path); return }
+        if (found.file && mode === "folder") { wrong = "Eso no es una carpeta"; return }
+        if (found.file) { finish([found.path]); return }
         if (found.error && here.path) { wrong = found.error; return }
         wrong = found.error || ""
+        replacing = ""
+        marked = []
         here = found
-        entry.clear()
+        if (!saving) entry.clear(); else if (typing) entry.text = named
     }
     function up() {
         var from = here.path
         go(from.replace(/\/[^\/]*$/, "") || "/")
-        for (var i = 0; i < shown.length; i++) if (shown[i].path === from) grid.currentIndex = i
+        if (mode === "open") for (var i = 0; i < shown.length; i++) if (shown[i].path === from) grid.currentIndex = i
     }
     function use(file) {
         if (!file) return
-        if (file.dir) go(file.path); else finish(file.path)
+        if (file.dir) go(file.path); else if (saving) save(file.name); else finish([file.path])
     }
-    function finish(path) {
+    function save(name) {
+        var target = JSON.parse(CenterApi.saveTarget(here.path, name))
+        if (target.folder) go(target.folder)
+        else if (target.error) wrong = target.error
+        else if (!target.exists || replacing === target.path) finish([target.path])
+        else { replacing = target.path; wrong = "Ya existe «" + target.path.split("/").pop() + "». ¿Reemplazarlo?" }
+    }
+    function accept() {     // the main button
+        if (saving) save(entry.text)
+        else if (typing) go(entry.text)
+        else if (mode === "folder") finish([here.path])
+        else if (marked.length) finish(marked)
+        else use(shown[grid.currentIndex])
+    }
+    function enter() {
+        var file = shown[grid.currentIndex]
+        if (mode !== "open" && !typing && file && file.dir) go(file.path); else accept()
+    }
+    function toggle(file) {
+        if (file && !file.dir) marked = marked.indexOf(file.path) < 0 ? marked.concat(file.path) : marked.filter(function(path) { return path !== file.path })
+    }
+    function mark(from, to) {
+        marked = shown.slice(Math.max(0, Math.min(from, to)), Math.max(from, to) + 1)
+                      .filter(function(file) { return !file.dir }).map(function(file) { return file.path })
+    }
+    // A file is pointed at: with the mouse, or going through them with the arrows.
+    function point(index) {
+        var file = shown[index]
+        grid.currentIndex = index
+        if (!saving || !file || file.dir) return
+        entry.text = named = file.name
+        wrong = replacing = ""
+    }
+    function finish(paths) {
         if (!open) return
         open = false
-        if (path) last[kind] = here.path
-        CenterApi.fileChosen(path)
+        if (paths.length) last[kind] = here.path
+        if (request) CenterApi.chooserDone(request.id, JSON.stringify(paths), filter)
+        else CenterApi.fileChosen(paths.length ? paths[0] : "")
         moving.play(0)
     }
-    onClosing: function(close) { close.accepted = false; finish("") }
+    function attend() {     // to the apps
+        var from = JSON.parse(CenterApi.chooserJson)
+        if (from.id) { if (!open || !request || request.id !== from.id) start(from.title, from.mode, from) }
+        else if (request) finish([])    // it no longer wants it
+    }
+    onClosing: function(close) { close.accepted = false; finish([]) }
     Connections {
         target: CenterApi
         function onFileChooserAsked(title, what) { win.start(title, what) }
+        function onChooserJsonChanged() { win.attend() }
         // Whoever asked is gone.
-        function onVisibleChanged() { if (!CenterApi.visible) win.finish("") }
-        function onViewChanged() { win.finish("") }
+        function onVisibleChanged() { if (!win.request && !CenterApi.visible) win.finish([]) }
+        function onViewChanged() { if (!win.request) win.finish([]) }
         function onThemeJsonChanged() { Theme.applyJson(CenterApi.themeJson) }
     }
-    Component.onCompleted: Theme.applyJson(CenterApi.themeJson)
+    Component.onCompleted: { Theme.applyJson(CenterApi.themeJson); attend() }
 
     property real t: 0
     NumberAnimation {
@@ -104,7 +170,7 @@ Window {
     Rectangle {
         anchors.fill: parent
         color: Theme.c("background"); opacity: 0.55 * win.t
-        MouseArea { anchors.fill: parent; onClicked: win.finish("") }
+        MouseArea { anchors.fill: parent; onClicked: win.finish([]) }
     }
     Item {
         id: folder
@@ -163,21 +229,50 @@ Window {
                             objectName: "files-entry"
                             Layout.fillWidth: true
                             implicitHeight: 34
-                            placeholderText: win.here.path
-                            Accessible.name: "Buscar en esta carpeta, o escribir una ruta"
-                            onTextEdited: win.wrong = ""
+                            placeholderText: win.saving ? "Nombre del archivo" : win.here.path
+                            Accessible.name: win.saving ? "Nombre del archivo, o una ruta" : "Buscar en esta carpeta, o escribir una ruta"
+                            onTextEdited: {
+                                win.wrong = win.replacing = ""
+                                if (!win.saving) return
+                                grid.currentIndex = -1
+                                if (!win.typing) win.named = text
+                            }
                             Keys.onPressed: function(event) {
                                 var step = {[Qt.Key_Down]: grid.columns, [Qt.Key_Up]: -grid.columns}[event.key]
                                 // Sideways is for the cursor when there is something written.
                                 if (!text && grid.columns > 1) step = step || {[Qt.Key_Right]: 1, [Qt.Key_Left]: -1}[event.key]
-                                if (step) grid.currentIndex = Math.max(0, Math.min(grid.count - 1, grid.currentIndex + step))
-                                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { if (win.typing) win.go(text); else win.use(win.shown[grid.currentIndex]) }
-                                else if (event.key === Qt.Key_Backspace && !text) win.up()
+                                if (step) {
+                                    if (win.marked.length < 2) win.marked = []
+                                    win.point(grid.currentIndex < 0 ? Math.min(0, grid.count - 1) : Math.max(0, Math.min(grid.count - 1, grid.currentIndex + step)))
+                                }
+                                // Held down, it would answer that yes, replace it.
+                                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { if (!event.isAutoRepeat) win.enter() }
+                                else if (event.key === Qt.Key_Backspace && !text && !win.saving) win.up()
+                                else if (win.multiple && event.key === Qt.Key_Space && event.modifiers & Qt.ControlModifier) win.toggle(win.shown[grid.currentIndex])
+                                else if (win.multiple && !text && event.key === Qt.Key_A && event.modifiers & Qt.ControlModifier) win.mark(0, grid.count - 1)
                                 else if (event.key === Qt.Key_H && event.modifiers & Qt.ControlModifier) hiddenToo.toggle()
-                                else if (event.key === Qt.Key_Escape) win.finish("")
+                                else if (event.key === Qt.Key_Escape) win.finish([])
                                 else return
                                 event.accepted = true
                             }
+                        }
+                        IconKey { objectName: "files-new-folder"; visible: win.mode !== "open"; glyph: "folder-new-symbolic"; text: "Carpeta nueva"; focusPolicy: Qt.NoFocus; onClicked: { naming.clear(); naming.visible = true; naming.forceActiveFocus() } }
+                    }
+                    ThemedField {
+                        id: naming
+                        objectName: "files-folder-name"
+                        Layout.fillWidth: true
+                        implicitHeight: 34
+                        visible: false
+                        placeholderText: "Nombre de la carpeta nueva: Enter la crea"
+                        Accessible.name: "Nombre de la carpeta nueva"
+                        onVisibleChanged: if (!visible) entry.forceActiveFocus()
+                        Keys.onEscapePressed: visible = false
+                        onAccepted: {
+                            var made = JSON.parse(CenterApi.makeFolder(win.here.path, text))
+                            if (made.error) { win.wrong = made.error; return }
+                            visible = false
+                            win.go(made.path)
                         }
                     }
                     GridView {
@@ -189,6 +284,8 @@ Window {
                         boundsBehavior: Flickable.StopAtBounds
                         cellWidth: Math.floor(width / columns); cellHeight: win.pictures ? 122 : 34
                         model: win.shown
+                        // Saving, or choosing this very folder, Enter does it: nothing is pointed at.
+                        onModelChanged: currentIndex = count && (win.mode === "open" || (win.mode === "folder" && entry.text)) ? 0 : -1
                         keyNavigationEnabled: false
                         ScrollBar.vertical: ScrollBar { policy: grid.contentHeight > grid.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
                         delegate: Item {
@@ -203,7 +300,10 @@ Window {
                             Rectangle {
                                 anchors { fill: parent; margins: 2 }
                                 radius: Theme.r(8)
-                                color: grid.currentIndex === file.index ? Qt.alpha(Theme.c("accent"), 0.22) : pointer.containsMouse ? Theme.surface("surface_hover") : "transparent"
+                                readonly property bool current: grid.currentIndex === file.index
+                                border.width: current && win.marked.length ? 1 : 0
+                                border.color: Theme.c("accent")
+                                color: (win.marked.length ? win.marked.indexOf(file.modelData.path) >= 0 : current) ? Qt.alpha(Theme.c("accent"), 0.22) : pointer.containsMouse ? Theme.surface("surface_hover") : "transparent"
                             }
                             Image {
                                 id: picture
@@ -228,7 +328,13 @@ Window {
                                 id: pointer
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                onClicked: { grid.currentIndex = file.index; if (file.modelData.dir) win.use(file.modelData) }
+                                onClicked: function(mouse) {
+                                    if (file.modelData.dir) { win.go(file.modelData.path); return }
+                                    if (win.multiple && mouse.modifiers & Qt.ControlModifier) win.toggle(file.modelData)
+                                    else if (win.multiple && mouse.modifiers & Qt.ShiftModifier) { win.mark(grid.currentIndex, file.index); return }
+                                    else win.marked = win.multiple ? [file.modelData.path] : []
+                                    win.point(file.index)
+                                }
                                 onDoubleClicked: win.use(file.modelData)
                             }
                         }
@@ -236,17 +342,47 @@ Window {
                             objectName: "files-nothing"
                             anchors.centerIn: parent
                             visible: !grid.count
-                            text: win.here.error || (entry.text && !win.typing ? "Nada se llama así aquí" : win.kind === "image" ? "Aquí no hay imágenes" : win.kind === "audio" ? "Aquí no hay sonidos" : "Está vacía")
+                            text: win.here.error || (entry.text && !win.typing && !win.saving ? "Nada se llama así aquí" : win.mode === "folder" ? "No hay carpetas dentro" : win.request && win.request.filters.length ? "Aquí no hay archivos de ese tipo" : win.kind === "image" ? "Aquí no hay imágenes" : win.kind === "audio" ? "Aquí no hay sonidos" : "Está vacía")
                             color: Theme.c("text_muted")
                         }
                     }
                     RowLayout {
                         spacing: 12
-                        ThemedCheckBox { id: every; objectName: "files-every"; visible: !!win.kind; text: "Todos los archivos"; focusPolicy: Qt.NoFocus; onToggled: win.go(win.here.path) }
+                        ThemedCheckBox { id: every; objectName: "files-every"; visible: !win.request && !!win.kind; text: "Todos los archivos"; focusPolicy: Qt.NoFocus; onToggled: win.go(win.here.path) }
                         ThemedCheckBox { id: hiddenToo; objectName: "files-hidden"; text: "Ocultos"; focusPolicy: Qt.NoFocus; onCheckedChanged: if (win.here.path) win.go(win.here.path) }
-                        Line { objectName: "files-wrong"; Layout.fillWidth: true; text: win.wrong; color: Theme.c("warning") }
-                        ThemedButton { objectName: "files-cancel"; text: "Cancelar"; onClicked: win.finish("") }
-                        ThemedButton { objectName: "files-open"; text: "Abrir"; primary: true; enabled: win.typing || grid.currentIndex >= 0; onClicked: if (win.typing) win.go(entry.text); else win.use(win.shown[grid.currentIndex]) }
+                        ThemedButton {
+                            objectName: "files-filter"
+                            visible: !!win.request && win.request.filters.length > 1
+                            Layout.maximumWidth: 170
+                            clip: true
+                            text: visible ? win.request.filters[win.filter][0] : ""
+                            focusPolicy: Qt.NoFocus
+                            onClicked: filters.popup(this, 0, -Math.min(filters.count * 32 + 14, 300))
+                            ThemedMenu {
+                                id: filters
+                                height: Math.min(implicitHeight, 300)
+                                onClosed: entry.forceActiveFocus()
+                                Repeater {
+                                    model: win.request ? win.request.filters : []
+                                    ThemedMenuItem {
+                                        required property var modelData
+                                        required property int index
+                                        text: modelData[0]
+                                        onTriggered: { win.filter = index; win.go(win.here.path) }
+                                    }
+                                }
+                            }
+                        }
+                        Line { objectName: "files-wrong"; Layout.fillWidth: true; text: win.wrong || (win.saving ? win.here.path : win.multiple ? "Ctrl o Mayús: varios" : ""); color: Theme.c(win.wrong ? "warning" : "text_muted") }
+                        ThemedButton { objectName: "files-cancel"; text: "Cancelar"; onClicked: win.finish([]) }
+                        ThemedButton {
+                            objectName: "files-open"
+                            text: win.replacing ? "Reemplazar"
+                                : (win.request && win.request.accept || {open: "Abrir", save: "Guardar", folder: "Elegir esta"}[win.mode]) + (win.marked.length > 1 ? " " + win.marked.length : "")
+                            primary: true
+                            enabled: win.saving ? !!entry.text.trim() : win.mode === "folder" ? !win.here.error : win.typing || win.marked.length > 0 || grid.currentIndex >= 0
+                            onClicked: win.accept()
+                        }
                     }
                 }
             }

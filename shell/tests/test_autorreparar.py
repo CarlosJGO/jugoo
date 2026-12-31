@@ -46,3 +46,19 @@ def test_instalador_una_vez_por_arranque(tmp_path, monkeypatch):
     assert autorreparar.abrir_instalador(["PyQt6"]) is True
     assert autorreparar.abrir_instalador(["PyQt6"]) is False
     assert sum(1 for args in calls if args[0] == "bash") == 1
+
+
+def test_el_selector_de_archivos_del_sistema(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    ordenes = []
+    monkeypatch.setattr(autorreparar.subprocess, "run", lambda args, **_: ordenes.append(args))
+    portal = tmp_path / "data/xdg-desktop-portal/portals/jugoo.portal"
+    preferidos = tmp_path / "config/xdg-desktop-portal/hyprland-portals.conf"
+
+    assert len(autorreparar.reparar_portal()) == 2 and len(ordenes) == 1
+    assert portal.is_file() and "FileChooser=jugoo;gtk" in preferidos.read_text(encoding="utf-8")
+    preferidos.write_text("mío", encoding="utf-8")
+    assert autorreparar.reparar_portal() == [] and len(ordenes) == 1 and preferidos.read_text(encoding="utf-8") == "mío"
+    preferidos.rename(preferidos.with_name("portals.conf"))
+    assert autorreparar.reparar_portal() == [] and not preferidos.exists()

@@ -11,6 +11,7 @@ opción (monitores, funciones de juego, atajos, tema), los snippets que copia
    ``instalar.sh`` para que los instales.
 3. ``reparar_hypr``: crea lo que falte en ``~/.config/hypr`` sin pisar nada que
    exista (los snippets de hyprConfig no se ensucian en git) y recarga Hyprland.
+4. ``reparar_portal``: el selector de archivos del sistema es el de Jugoo.
 
 El instalador se abre como mucho una vez por arranque del equipo. A mano:
 ``jugoo --reparar``.
@@ -33,6 +34,7 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parents[1]
 INSTALADOR = ROOT / "instalar.sh"
 PACKAGING_HYPR = ROOT / "packaging" / "hyprland"
+PACKAGING_PORTAL = ROOT / "packaging" / "portal"
 
 MARKER_BEGIN = "-- >>> jugoo-acomodador begin"
 MARKER_END = "-- >>> jugoo-acomodador end"
@@ -314,6 +316,37 @@ def reparar_hypr(
     return fixes
 
 
+# —— Selector de archivos del sistema ——
+
+
+def reparar_portal() -> list[str]:
+    """Hace que las apps pidan los archivos a Jugoo (qt/host/selector.py)."""
+    from .desktop_install import portal_path, xdg_config_home
+
+    config = xdg_config_home() / "xdg-desktop-portal"
+    preferidos = config / "hyprland-portals.conf"
+    fixes = []
+    for src, dest, propios in (
+        (PACKAGING_PORTAL / "jugoo.portal", portal_path(), (portal_path(),)),
+        # Con uno general tuyo, el de Hyprland lo taparía.
+        (PACKAGING_PORTAL / preferidos.name, preferidos, (preferidos, config / "portals.conf")),
+    ):
+        if any(path.exists() for path in propios):
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+        fixes.append(f"creado {dest}")
+    for fix in fixes:
+        _log(fix)
+    if fixes:  # solo los lee al arrancar
+        try:
+            subprocess.run(["systemctl", "--user", "try-restart", "xdg-desktop-portal.service"],
+                           check=False, capture_output=True, timeout=10.0)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return fixes
+
+
 # —— Puntos de entrada ——
 
 
@@ -336,6 +369,7 @@ def revisar_en_segundo_plano(juegos_activos: Callable[[], bool]) -> threading.Th
     def run() -> None:
         try:
             reparar_hypr(juegos_activos=juegos_activos, tema=False)
+            reparar_portal()
             missing = faltan_comandos()
             if missing:
                 abrir_instalador(missing)
@@ -353,6 +387,8 @@ def main() -> int:
     fixes = reparar_hypr()
     if not fixes:
         print("Hyprland: no falta nada.")
+    if not reparar_portal():
+        print("Selector de archivos: no falta nada.")
     if missing:
         print(f"Faltan dependencias: {', '.join(missing)}")
         abrir_instalador(missing, forzar=True)

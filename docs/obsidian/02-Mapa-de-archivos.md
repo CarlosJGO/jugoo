@@ -28,6 +28,7 @@
 | [`shell/assets/icons/`](../../shell/assets/icons/) | Necesitas los iconos propios de la barra y los paneles. |
 | [`shell/qt/host/popups.py`](../../shell/qt/host/popups.py) | Necesitas los popups del calendario, la memoria y las apps ancladas. |
 | [`shell/qt/qml/FilePicker.qml`](../../shell/qt/qml/FilePicker.qml) | Necesitas el selector de archivos (`CenterApi.chooseFile`); lo que lista está en `qt/runtime/archivos.py`. |
+| [`shell/qt/host/selector.py`](../../shell/qt/host/selector.py) | Necesitas lo que piden las demás apps (abrir, guardar, elegir carpeta) por `xdg-desktop-portal`; `packaging/portal` lo activa. |
 | [`shell/widgets/multimedia/`](../../shell/widgets/multimedia/) | Necesitas los textos del reproductor en la barra. |
 | [`shell/widgets/notificaciones/`](../../shell/widgets/notificaciones/) | Necesitas historial, popup, toast o icono de notificaciones. |
 | [`shell/servicios/`](../../shell/servicios/) | Necesitas cambiar de dónde se obtiene un dato o cómo se ejecuta una acción. |

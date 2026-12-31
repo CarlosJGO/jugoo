@@ -322,6 +322,8 @@ class ShellApplication:
             self.qt_center, self.notification_service.post, self.charla.avisar)
         from .qt.host.captura import QtCaptura
         self.qt_center.shot = QtCaptura(self.qt_center, self.notification_service.post)
+        from .qt.host.selector import QtSelector
+        self.qt_center.chooser = QtSelector(self.qt_center)
         from .qt.host.orbita import QtOrbita
         self.qt_center.orbit = QtOrbita(self.qt_center, self.event_bus, self.hyprland)
         from .qt.host.bar import QtBarHost
@@ -352,6 +354,7 @@ class ShellApplication:
         # Load persisted overrides after live hooks exist so first apply is complete.
         self.settings_manager.start()
         self.qt_center.start()
+        self.qt_center.chooser.start()
         self.qt_bar.start()
         self._sync_keyboard_cat()
 

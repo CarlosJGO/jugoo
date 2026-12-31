@@ -112,6 +112,7 @@ class QtCenterHost:
         self._weather_anchor: dict[str, Any] = {}
         self.crono = None  # QtCronoWindow, bound by the shell (needs notifications)
         self.orbit = None  # QtOrbita, bound by the shell (needs Hyprland)
+        self.chooser = None  # QtSelector, bound by the shell (it is the one of the whole system)
         self.shot = None  # QtCaptura, bound by the shell (needs notifications)
         self.weather = None  # QtWeatherPanel, bound by the shell (needs ServicioClima)
         # The popups (host/popups.py), bound by the shell.
@@ -684,6 +685,9 @@ class QtCenterHost:
             self._chooser_open(payload["open"])
             return {"ok": True}
 
+        if op == "chooser.done":
+            return self.chooser.handle(payload) if self.chooser is not None else {"ok": False}
+
         if op in {"settings.pick_image", "settings.pick_file"} and not Path(payload["path"]).is_file():
             return {"ok": False, "error": "Ese archivo ya no está"}
 
@@ -1210,6 +1214,7 @@ class QtCenterHost:
             "bluetooth": self.bluetooth.snapshot() if getattr(self, "bluetooth", None) else {},
             "notes": self.notes.snapshot() if getattr(self, "notes", None) else {},
             "steam": self.steam.snapshot() if getattr(self, "steam", None) else {},
+            "chooser": self.chooser.snapshot() if getattr(self, "chooser", None) else {},
             "network": self.network.snapshot() if getattr(self, "network", None) else {},
             "assistant": self.assistant.payload() if getattr(self, "assistant", None) else {"visible": False},
             "volume_osd": getattr(self, "_volume_osd_payload", {"visible": False}),

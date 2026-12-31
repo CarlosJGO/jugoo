@@ -67,6 +67,7 @@ class CenterApi(QObject):
     cronoToggled = pyqtSignal(int, int)
     cronoChanged = pyqtSignal()
     fileChooserAsked = pyqtSignal(str, str)  # title, kind
+    chooserJsonChanged = pyqtSignal()
     cronoOutside = pyqtSignal()  # a click outside its window, while it is watched
     spaceChanged = pyqtSignal(str, str, bool)  # name, monitor, open (runtime/espacios.py)
     # SpaceWindow.qml: it draws those changes; it is all dark, Hyprland can change now.
@@ -150,6 +151,7 @@ class CenterApi(QObject):
         self._include_ignored = False
         self._connected = False
         self._file_chosen: QJSValue | None = None
+        self._chooser_json = "{}"
         self._status = "starting"
         self._client = BridgeClient(on_push=self._on_push)
         self._pushReceived.connect(self._handle_push)
@@ -1067,6 +1069,19 @@ class CenterApi(QObject):
             if result.isError():
                 print(f"jugoo --qt-center: file chooser: {result.toString()}", file=sys.stderr)
 
+    @pyqtProperty(str, notify=chooserJsonChanged)
+    def chooserJson(self) -> str:
+        """What another app is asking for (qt/host/selector.py); {} if none is."""
+        return self._chooser_json
+
+    def _apply_chooser(self, payload) -> None:
+        self._chooser_json = json.dumps(payload, ensure_ascii=False)
+        self.chooserJsonChanged.emit()
+
+    @pyqtSlot(int, str, int)
+    def chooserDone(self, ident: int, paths: str, chosen_filter: int) -> None:
+        self._safe_request("chooser.done", {"id": ident, "paths": json.loads(paths), "filter": chosen_filter})
+
     @pyqtSlot(result=str)
     def filePlaces(self) -> str:
         from .archivos import places
@@ -1077,10 +1092,21 @@ class CenterApi(QObject):
         from .archivos import start_folder
         return start_folder(kind)
 
-    @pyqtSlot(str, str, bool, result=str)
-    def listFolder(self, path: str, kind: str, hidden: bool) -> str:
+    @pyqtSlot(str, str, bool, str, result=str)
+    def listFolder(self, path: str, kind: str, hidden: bool, patterns: str) -> str:
+        """``patterns``: JSON list with those of an app's filter; "" for none."""
         from .archivos import list_folder
-        return json.dumps(list_folder(path, kind, hidden))
+        return json.dumps(list_folder(path, kind, hidden, json.loads(patterns) if patterns else None))
+
+    @pyqtSlot(str, str, result=str)
+    def saveTarget(self, folder: str, name: str) -> str:
+        from .archivos import save_target
+        return json.dumps(save_target(folder, name))
+
+    @pyqtSlot(str, str, result=str)
+    def makeFolder(self, folder: str, name: str) -> str:
+        from .archivos import make_folder
+        return json.dumps(make_folder(folder, name))
 
     @pyqtSlot(str, result=str)
     def pickFile(self, path: str) -> str:
@@ -1676,6 +1702,9 @@ class CenterApi(QObject):
         if op == "notes.changed":
             self._apply_notes(payload)
             return
+        if op == "chooser.changed":
+            self._apply_chooser(payload)
+            return
         if op == "steam.changed":
             self._apply_steam(payload)
             return
@@ -1749,6 +1778,7 @@ class CenterApi(QObject):
         self._apply_bluetooth(hello.get("bluetooth") or {})
         self._apply_notes(hello.get("notes") or {})
         self._apply_steam(hello.get("steam") or {})
+        self._apply_chooser(hello.get("chooser") or {})
         self._apply_power(hello.get("power") or {})
         self._apply_tasks(hello.get("tasks") or {})
         self._apply_weather(hello.get("weather") or {})

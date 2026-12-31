@@ -41,6 +41,8 @@ KNOWN_OPS = frozenset(
         "settings.pick_image",
         "settings.pick_file",
         "chooser.open",
+        "chooser.changed",
+        "chooser.done",
         "settings.preview_sound",
         "night_mode.status",
         "sddm.action",
@@ -222,7 +224,10 @@ def validate_message(data: Mapping[str, Any]) -> None:
 
 
 def _check_file_path(op: str, payload: Mapping[str, Any]) -> None:
-    path = payload.get("path")
+    _check_absolute(op, payload.get("path"))
+
+
+def _check_absolute(op: str, path: Any) -> None:
     if not isinstance(path, str) or not path.startswith("/") or len(path) > 4096:
         raise BridgeError(f"{op}.path must be an absolute path")
 
@@ -574,6 +579,15 @@ def _validate_payload(op: str, payload: Mapping[str, Any]) -> None:
     if op == "chooser.open":
         if type(payload.get("open")) is not bool:
             raise BridgeError("chooser.open.open must be a bool")
+        return
+
+    if op == "chooser.done":
+        if any(type(payload.get(key)) is not int or payload[key] < 0 for key in ("id", "filter")):
+            raise BridgeError("invalid chooser answer")
+        if not isinstance(payload.get("paths"), list):
+            raise BridgeError("chooser.done.paths must be a list")
+        for path in payload["paths"]:
+            _check_absolute(op, path)
         return
 
     if op == "settings.preview_sound":

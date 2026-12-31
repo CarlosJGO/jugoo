@@ -209,6 +209,15 @@ Además de aplicaciones, el buscador (MainMod+Espacio) entiende:
 - **Carpetas:** empieza con `/` (por ejemplo `/.config` o `/proyectos/juego`). Busca solo carpetas dentro de tu home y las abre con el administrador de archivos que tengas en SUPER+E; si no lo encuentra, con el del sistema.
 
 
+### Selector de archivos
+
+El de Jugoo es el de todo el sistema: sale al abrir, guardar o elegir una carpeta en cualquier app que use el portal de escritorio (los navegadores, por ejemplo).
+
+- Al guardar, el nombre ya viene puesto: **Enter** guarda. Si el archivo existe, pregunta antes de reemplazarlo. También puedes escribir una ruta (`~/…`) o crear una carpeta.
+- Si la app acepta varios, **Ctrl** o **Mayús** al hacer clic. Con el teclado, **Ctrl+Espacio** marca uno y **Ctrl+A**, todos.
+
+Se activa solo al arrancar Jugoo. Para volver al de GTK, pon `org.freedesktop.impl.portal.FileChooser=gtk` en `~/.config/xdg-desktop-portal/hyprland-portals.conf` y reinicia `xdg-desktop-portal`.
+
 ### Tamaño de los widgets de la barra
 
 En **Configuración → Barra → Tamaño de los widgets**, «General» agranda o encoge todos a la vez (60–130 %) y cada widget tiene además su propio control. El que muevas a mano deja de seguir al general; «Nivelar todos» los devuelve a ese número.

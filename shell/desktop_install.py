@@ -48,6 +48,11 @@ def task_watcher_service_path() -> Path:
     return xdg_config_home() / "systemd" / "user" / _TASK_WATCHER_SERVICE
 
 
+def portal_path() -> Path:
+    """Tells xdg-desktop-portal that Jugoo has a file chooser; shell/autorreparar.py writes it."""
+    return xdg_data_home() / "xdg-desktop-portal" / "portals" / "jugoo.portal"
+
+
 def install_identity(*, assets: Path | None = None) -> int:
     """Write wrapper, .desktop, and icon. Safe to run repeatedly."""
     binary = _write_wrapper()
@@ -63,7 +68,7 @@ def install_identity(*, assets: Path | None = None) -> int:
 def uninstall_identity() -> int:
     """Remove files this installer created. Leaves user data (pins, history) alone."""
     remove_task_watcher_service()
-    for path in (desktop_file_path(), wrapper_path()):
+    for path in (desktop_file_path(), wrapper_path(), portal_path()):    # without it, GTK's chooser is back
         _remove_file(path)
     _remove_installed_icons()
     _refresh_caches()
