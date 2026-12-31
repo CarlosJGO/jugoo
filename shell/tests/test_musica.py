@@ -85,8 +85,9 @@ def barra():
                media_service=mock.Mock(snapshot=_media(("rustica", "Rustica", "playing", ""))),
                audio_service=mock.Mock(snapshot=SILENCIO))
     shell.hyprland.monitor_has_fullscreen.return_value = False
-    host = NS(shell=shell, monitor_name="eDP-1", _music_until=0.0)
-    host.music_for_cats = lambda: QtBarHost.music_for_cats(host)
+    host = NS(shell=shell, monitor_name="eDP-1", _music_until=0.0, _listening=False, _heard=0.0)
+    for name in ("music_for_cats", "music_plays", "_cat_seen"):
+        setattr(host, name, getattr(QtBarHost, name).__get__(host))
     return NS(shell=shell, orbitas=host.music_for_cats, baila=lambda: QtBarHost._cat_dances(host))
 
 

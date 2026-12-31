@@ -65,7 +65,7 @@ def test_una_ventana_flotante_que_la_empuja_no_es_estar_oculta(bar, servicios): 
 def test_oculta_sigue_oyendo_si_bailan_los_gatos_de_las_orbitas(bar, servicios, monkeypatch):  # noqa: F811
     sonido = bar.shell.audio_visualizer
     bar.center.orbit = Mock(visible=True)
-    bar.music_for_cats = lambda: True
+    bar.music_plays = lambda: True
     bar.shell.hyprland.monitor_has_fullscreen.return_value = True
     bar.publish()
     assert bar.shell.stats_controller.pause.call_args.args == (True,) and not sonido.pause.called

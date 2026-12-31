@@ -591,6 +591,24 @@ def test_window_mode_preserves_browser_mpris_while_transport_targets_rustica(bar
     assert payload["volume"] is None
 
 
+def test_the_dance_ends_with_the_sound_whatever_the_player_says(bar,monkeypatch):
+    from shell.models import AudioVisualizerSnapshot
+    now=[100.0];timers=[]
+    monkeypatch.setattr("shell.qt.host.bar.time.monotonic",lambda: now[0])
+    monkeypatch.setattr("shell.qt.host.bar.suena_musica",lambda *_a: True)  # a browser that never closes its stream
+    monkeypatch.setattr("shell.qt.host.bar.GLib",Mock(timeout_add=lambda ms,call: timers.append((ms,call)) or len(timers)))
+    frame=lambda level: bar.spectrum_changed(AudioVisualizerSnapshot(False,levels=(level,)*4))
+    def fire():
+        for _ms,call in [timers.pop(0) for _ in range(len(timers))]: call()
+    dances=lambda: bar.shell.keyboard_cat.musica.call_args.args[0]
+    bar.publish();assert dances()
+    now[0]+=.5;frame(.02);now[0]+=30;frame(.02);bar.publish();assert dances()  # quiet music is music
+    frame(0.0);frame(0.0);assert len(timers)==2 and timers[-1][0]>=1000  # one for the frame that came back, one for the silence
+    now[0]+=1.1;fire();fire();assert not dances()
+    bar.shell.audio_visualizer.request_levels.assert_called_with(True)  # it goes on listening
+    now[0]+=60;frame(.3);fire();assert dances()
+
+
 def test_the_spectrum_steps_aside_while_the_cat_dances(bar,monkeypatch):
     player=NS(bus_name="org.mpris.MediaPlayer2.browser",identity="Browser",title="Canción",artist="Grupo",album="",has_track=True,status="playing",is_playing=True,url="",artwork_path="")
     bar.shell.media_service.snapshot=NS(active=player,players=(player,),has_media=True)
