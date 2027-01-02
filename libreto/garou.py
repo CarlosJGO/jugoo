@@ -8,7 +8,7 @@ contiene y rojos cuando disfruta. Lo que toca (el aire, el suelo, el tiempo) se 
 import math
 import re
 import gatolib
-from gatolib import capas_patas, aplasta, dentro, foto, grupo, onda, vuelta, Pieza, BAJO, C, G, Gato, P, capas, espejo, estrella, mano
+from gatolib import alza, capas_patas, aplasta, dentro, foto, grupo, onda, vuelta, Pieza, BAJO, C, G, Gato, P, capas, espejo, estrella, mano
 
 K, HIELO, PELO, MECHA = '#0C0822', '#9BE4FF', '#34416F', '#86BCEB'
 FILO, PUA, PUA2 = '#5688C4', '#232C54', '#3F5F9C'                   # lo que va detrás, más apagado, para que mande la cara
@@ -131,10 +131,10 @@ class Garou(Gato):
     def hablando(self):                 # frío, sin mover una ceja; al final los ojos se le ponen rojos
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return self.dichos(q(), q(boca='o', cinta=.15), q(boca='abierta', cinta=.3), q(boca='mueca', cinta=.1), q(boca='feliz', cinta=.25, giro=2), q(ojo='grande', boca='abierta', cinta=.9, y=-7))
-    def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
+    def patas(self):                    # brazos con hombro: del gesto apoyado al de en alto
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 8)), q(ojo='grande', boca='abierta', mira=(0, 6), cinta=.6),
-            self.apoyada, lambda l: brazo(l, (46, 156), (50, 100), -4, 'garra'), suelta=False)
+            alza(brazo, ((68, 166), (52, 178), 0, 'nudillos'), ((46, 156), (50, 100), -4, 'garra'), self.apoyada))
     def teclear(self):                  # de respaldo; lo que baja de 207 queda bajo el borde de la barra
         alto, bajo = ((46, 156), (50, 100), -4, 'garra'), ((48, 166), (56, 206), 180, 'abierta')
         q = lambda l, **p: self.svg(self.busto(izq=bajo if l < 0 else alto, der=bajo if l > 0 else alto, giro=l*3, y=4, **p), top=0, bajo=BAJO)

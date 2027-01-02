@@ -7,7 +7,7 @@ quiere, un gato negro.
 """
 import math
 import gatolib
-from gatolib import capas_patas, aplasta, dentro, salto, silueta, vuelta, BAJO, C, G, Gato, P, capas, corazon, espejo, manaza, mano, nota
+from gatolib import alza, capas_patas, aplasta, dentro, salto, silueta, vuelta, BAJO, C, G, Gato, P, capas, corazon, espejo, manaza, mano, nota
 
 K, PIEL, SOMBRA, ROSA = '#150E22', '#A0623F', '#74432B', '#E2705F'
 PELO, MECHA, NEGRO, TRAJE, COSTURA = '#40356B', '#7663B8', '#2B2345', '#373056', '#5A4E8C'
@@ -115,10 +115,10 @@ class Yoruichi(Gato):
     def hablando(self):                 # mueve las orejas al hablar, como un gato; al final, un guiño
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return self.dichos(q(), q(boca='o', orejas=(8, -4)), q(boca='abierta', orejas=(-5, 9), giro=2), q(boca='feliz', orejas=(3, 3)), q(boca='abierta', orejas=(10, -6), giro=-2), q(ojo=('abierto', 'cerrado'), boca='abierta', orejas=(-10, 12), giro=6, y=-6, cola=.8, coleta=8))
-    def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
+    def patas(self):                    # brazos con hombro: del gesto apoyado al de en alto
         q = lambda *a, **p: ''.join(a)+self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 5)), q(halo(18, 4, y=124, ry=80), ojo='furia', boca='abierta', orejas=(6, 6), cola=.5),
-            self.apoyada, lambda l: brazo(l, (58, 156), (48, 106), -4, 'pata'), suelta=False)
+            alza(brazo, ((74, 178), (50, 184), 0, 'dorso'), ((58, 156), (48, 106), -4, 'pata'), self.apoyada))
     def teclear(self):                  # de respaldo; lo que baja de 207 queda bajo el borde de la barra
         alto, bajo = ((58, 156), (48, 106), -4, 'pata'), ((62, 168), (56, 206), 180, 'pata')
         q = lambda l, a='', **p: self.svg(a, self.busto(izq=bajo if l < 0 else alto, der=bajo if l > 0 else alto, giro=l*3, y=3, **p), top=0, bajo=BAJO)

@@ -63,3 +63,66 @@ def test_hyprland_export_uses_semantic_theme() -> None:
     assert 'active_border = { colors = { "rgba(7c8cffff)", "rgba(d946efff)" }' in payload
     assert "rounding = 12" in payload
     assert "size = 8" in payload
+    assert "hl.animation" not in payload
+
+
+def test_hyprland_export_without_border_effect() -> None:
+    from unittest.mock import patch
+
+    from shell import config
+    from shell.servicios.color.apply import hypr_border_commands
+
+    theme = load_theme(SPACE_PATH)
+    with (
+        patch.object(config, "WINDOW_BORDER_EFFECT_ENABLED", False),
+        tempfile.TemporaryDirectory() as directory,
+    ):
+        payload = export_hypr_theme(theme, Path(directory) / "theme.lua").read_text(encoding="utf-8")
+        runtime = hypr_border_commands(theme.colors)[0][-1]
+    assert 'active_border = "rgba(7c8cffff)"' in payload
+    assert 'leaf = "border", enabled = false' in payload
+    assert 'leaf = "borderangle", enabled = false' in payload
+    assert runtime == "rgba(7c8cffff)"
+
+
+def test_hyprland_export_with_own_border_colors() -> None:
+    from unittest.mock import patch
+
+    from shell import config
+    from shell.servicios.color.apply import hypr_border_commands
+
+    theme = load_theme(SPACE_PATH)
+
+    def export(focus: str, base: str) -> tuple[str, dict[str, str]]:
+        with (
+            patch.object(config, "WINDOW_BORDER_FOCUS_COLOR", focus),
+            patch.object(config, "WINDOW_BORDER_BASE_COLOR", base),
+            tempfile.TemporaryDirectory() as directory,
+        ):
+            path = export_hypr_theme(theme, Path(directory) / "theme.lua")
+            return path.read_text(encoding="utf-8"), {c[2]: c[3] for c in hypr_border_commands(theme.colors)}
+
+    payload, runtime = export("#808080", "#000000")
+    for name in ("active_border", "border_active", "border_locked_active"):
+        assert f'{name} = "rgba(808080ff)"' in payload
+    for name in ("inactive_border", "border_inactive", "border_locked_inactive"):
+        assert f'{name} = "rgba(000000ff)"' in payload
+    assert runtime["general:col.active_border"] == "rgba(808080ff)"
+    assert runtime["general:col.inactive_border"] == "rgba(000000ff)"
+    # A mistyped color never reaches the Lua file.
+    assert export('red" }', "#12345\n") == export("", "")
+
+
+def test_hyprland_export_with_gaps_and_square_corners() -> None:
+    from unittest.mock import patch
+
+    from shell import config
+
+    theme = load_theme(SPACE_PATH)
+    with tempfile.TemporaryDirectory() as directory:
+        destination = Path(directory) / "theme.lua"
+        assert "gaps_" not in export_hypr_theme(theme, destination).read_text(encoding="utf-8")
+        with patch.object(config, "WINDOW_GAP_PX", 8), patch.object(config, "WINDOW_ROUNDED_ENABLED", False):
+            payload = export_hypr_theme(theme, destination).read_text(encoding="utf-8")
+    assert "gaps_in = 4," in payload and "gaps_out = 8," in payload
+    assert "rounding = 0," in payload

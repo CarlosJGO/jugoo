@@ -6,7 +6,7 @@ Idea: es un dios vago, orgulloso y glotón. Todo le aburre menos comer, y lo cue
 """
 import math
 import gatolib
-from gatolib import capas_patas, aplasta, dentro, vuelta, BAJO, C, G, Gato, P, capas, corazon, espejo, llamas, manaza, mano, nota
+from gatolib import alza, capas_patas, aplasta, dentro, vuelta, BAJO, C, G, Gato, P, capas, corazon, espejo, llamas, manaza, mano, nota
 
 K, PIEL, SOMBRA, OREJA = '#1D1230', '#A187CB', '#7A60A6', '#6E4A86'
 OJO, ORO, ORO2, AZUL, CINTA = '#FFD836', '#F2C230', '#FFE98A', '#1FA3E6', '#27408F'
@@ -110,11 +110,11 @@ class Bills(Gato):
     def hablando(self):                 # las orejas hablan más que él; el final le puede y bosteza
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return self.dichos(q(), q(boca='o', orejas=(9, -5)), q(boca='dientes', orejas=(-6, 10), giro=2), q(boca='abierta', orejas=(12, 12)), q(boca='feliz', orejas=(3, -9), giro=-2), q(ojo='cerrado', boca='bostezo', orejas=(-12, -12), y=-4, cola=.8))
-    def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
+    def patas(self):                    # brazos con hombro: del gesto apoyado al de en alto
         q = lambda *a, **p: ''.join(a)+self.busto(izq=(), der=(), **p); k = (AURA, AURA2, AURA3)
         aura = llamas([(70, 214, 24, 130, -16), (118, 214, 30, 176, -10), (180, 214, 36, 196, 0), (242, 214, 30, 176, 10), (290, 214, 24, 130, 16)], K, 9, k)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 5)), q(aura, ojo='abierto', boca='abierta', mira=(0, 4), orejas=(8, 8), agacha=.95),
-            self.apoyada, lambda l: brazo(l, (48, 156), (48, 98), -4, 'abierta'), suelta=False)
+            alza(brazo, ((62, 168), (48, 184), 0, 'nudillos'), ((48, 156), (48, 98), -4, 'abierta'), self.apoyada))
     def teclear(self):                  # de respaldo; lo que baja de 207 queda bajo el borde de la barra
         alto, bajo = ((48, 156), (48, 98), -4, 'abierta'), ((50, 166), (56, 206), 180, 'abierta')
         q = lambda l, **p: self.svg(self.busto(izq=bajo if l < 0 else alto, der=bajo if l > 0 else alto, giro=l*3, y=5, **p), top=0, bajo=BAJO)

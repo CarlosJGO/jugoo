@@ -6,7 +6,7 @@ Idea: un mono de feria. Va en liana, vive de plátanos y toca los platillos.
 """
 import math
 import gatolib
-from gatolib import capas_patas, BAJO, C, G, Gato, P, SUELO, capas, corazon, espejo, manaza, mano, nota
+from gatolib import alza, capas_patas, BAJO, C, G, Gato, P, SUELO, capas, corazon, espejo, manaza, mano, nota
 
 K, PELO, SOMBRA, PANZA = '#22110A', '#68412C', '#48291B', '#97694A'
 PIEL, OJERA, HOCICO, PAPADA = '#DDA878', '#B9825A', '#F4D3A4', '#D9AE7F'
@@ -149,10 +149,10 @@ class Simio(Gato):
     def hablando(self):                 # uh, uh… ah, ah: el hocico y las cejas lo dicen todo
         q = lambda y=0, **p: self.cuerpo()+G(f'translate(0 {y})' if y else '', self.cabeza(**p))
         return self.dichos(q(), q(boca='o', ceja=5), q(boca='abierta', ceja=3), q(boca='o', ceja=9, lado=-5), q(boca='dientes', lado=4), q(-7, ojo='grande', boca='abierta', ceja=14, rubor=True))
-    def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
+    def patas(self):                    # brazos con hombro: del gesto apoyado al de en alto
         q = lambda **p: self.cuerpo()+self.cabeza(**p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(boca='dientes', ojo='abierto', mira=(0, 7)), q(boca='abierta', ojo='grande', mira=(0, 7)),
-            self.apoyada, lambda l: brazo(l, (46, 148), (44, 88), -6, 'abierta'), suelta=False)
+            alza(brazo, ((50, 146), (42, 184), 0, 'nudillos'), ((46, 148), (44, 88), -6, 'abierta'), self.apoyada, hombro=(106, 170)))
     def saludar(self):                  # ocho cuadros: llega en liana, se suelta, aterriza y levanta los dos brazos
         fuera, arriba = ((46, 126), (38, 66), -8, 'abierta'), ((46, 118), (62, 36), 8, 'abierta')
         vuela = self.svg(liana(300, -62, 92, -4, -20, (.3, .62)), self.entero(96, 74, [((132, 44), (100, 10)), ((62, 36), (82, 22))], [((150, 150), (166, 184), -30), ((112, 172), (120, 194), -20)], -14, ojo='grande', boca='abierta'))

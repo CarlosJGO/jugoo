@@ -151,11 +151,12 @@ def paste_bytes(
 def copy_text(
     text: str,
     *,
+    mime: str = "text/plain",
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> bool:
     try:
         completed = runner(
-            ["wl-copy", "--type", "text/plain"],
+            ["wl-copy", "--type", mime],
             input=text,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

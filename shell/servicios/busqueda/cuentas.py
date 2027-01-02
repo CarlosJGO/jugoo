@@ -86,11 +86,18 @@ def _mostrar(valor: Fraction, coma: str) -> str:
 
 
 # ── dicho con palabras, a la mascota ──
+def _sin_tildes(texto: str) -> str:
+    from ..recordatorios.entender import llano
+
+    return llano(texto)
+
+
 _PREGUNTA = re.compile(r"\W*(?:oye\W+)?(?:(?:cuanto|que) (?:es|son|da|dan|seria)|cuanto|calcula(?:me)?|saca(?:me)?)?\s*(?:el |la )?")
 _MILES = re.compile(r"(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+(?![\d.])")
 _NUM = r"\d+(?:\.\d+)?"
-_PALABRAS = ((r"\bpor ?ciento\b", "%"), (r"\bmas\b", "+"), (r"\bmenos\b", "-"), (r"\b(?:dividido (?:por|entre|en)|entre)\b", "/"),
-             (r"\bpor\b", "*"), (r"\$|\bpesos\b|\b(?:el|la)\b", " "))
+_PALABRAS = ((r"(?<![.,\d])(\d+) mil\b", r"\g<1>000"), (r"\b(?:la )?mitad del?\b", "0.5*"), (r"\b(?:el )?doble del?\b", "2*"), (r"\b(?:el )?triple del?\b", "3*"), (r"\b(?:la )?tercera parte del?\b", "1/3*"),
+             (r"\bcon (?:el |un )?(?=[\d.,]+ ?(?:%|por ?ciento) de descuento)", "-"), (r"\bde descuento\b", ""), (r"\bpor ?ciento\b", "%"), (r"\bmas\b", "+"), (r"\bmenos\b", "-"), (r"\b(?:dividido (?:por|entre|en)|entre)\b", "/"),
+             (r"\bpor\b", "*"), (r"\bal cuadrado\b", "^"), (r"\b(?:propina|descuento|iva)(?: del?)?\b|\b(?:personas|amig[oa]s|partes)\b", " "), (r"\$|\bpesos\b|\b(?:el|la)\b", " "))
 
 
 def pregunta(frase: str) -> str | None:
@@ -102,14 +109,68 @@ def pregunta(frase: str) -> str | None:
     for palabra, signo in _PALABRAS:
         texto = re.sub(palabra, signo, texto)
     texto = _MILES.sub(lambda n: n[0].replace(".", ""), texto).replace(",", ".")
+    texto = re.sub(rf"({_NUM})\s*\^", r"(\1*\1)", texto)
     texto = re.sub(rf"({_NUM})\s*%\s*de\s*({_NUM})", r"(\1/100*\2)", texto)
     if final := re.fullmatch(rf"(.+?)([+-])\s*({_NUM})\s*%", texto.strip()):  # «80.000 más el 19%»
         texto = f"({final[1]})*(1{final[2]}{final[3]}/100)"
     valor = calcular(texto)
     if valor is None or not valor.lstrip("-").replace(".", "").isdigit():
         return valor
-    redondo = f"{Decimal(valor):,.2f}".rstrip("0").rstrip(".")
-    return ("más o menos " if Decimal(redondo.replace(",", "")) != Decimal(valor) else "") + redondo.translate(str.maketrans(",.", ".,"))
+    return _bonito(Decimal(valor))
+
+
+def _bonito(valor: Decimal) -> str:
+    redondo = f"{valor:,.2f}".rstrip("0").rstrip(".")
+    return ("más o menos " if Decimal(redondo.replace(",", "")) != valor else "") + redondo.translate(str.maketrans(",.", ".,"))
+
+
+# ── medidas ──
+_MEDIDAS: dict[str, tuple[str, str, str, str]] = {  # nombre dicho → (de qué, cuánto vale, singular, plural)
+    dicho: (clase, vale, uno, varios) for clase, vale, uno, varios, dichos in (
+        ("largo", "1", "metro", "metros", "m mts mt"), ("largo", "1000", "kilómetro", "kilómetros", "km kms k"), ("largo", "0.01", "centímetro", "centímetros", "cm cms"),
+        ("largo", "0.001", "milímetro", "milímetros", "mm"), ("largo", "1609.344", "milla", "millas", "mi"), ("largo", "0.3048", "pie", "pies", "ft"),
+        ("largo", "0.0254", "pulgada", "pulgadas", "in pulg"), ("largo", "0.9144", "yarda", "yardas", "yd"),
+        ("peso", "1", "kilo", "kilos", "kg kgs kilogramo kilogramos"), ("peso", "0.001", "gramo", "gramos", "g gr grs"), ("peso", "0.45359237", "libra", "libras", "lb lbs"),
+        ("peso", "0.028349523125", "onza", "onzas", "oz"), ("peso", "1000", "tonelada", "toneladas", "t ton"),
+        ("volumen", "1", "litro", "litros", "l lt lts"), ("volumen", "0.001", "mililitro", "mililitros", "ml"), ("volumen", "3.785411784", "galón", "galones", "gal"),
+        ("tiempo", "1", "segundo", "segundos", "s seg"), ("tiempo", "60", "minuto", "minutos", "min mins"), ("tiempo", "3600", "hora", "horas", "h hrs"),
+        ("tiempo", "86400", "día", "días", ""), ("tiempo", "604800", "semana", "semanas", ""), ("tiempo", "31536000", "año", "años", ""),
+        ("datos", "1", "byte", "bytes", ""), ("datos", "1000", "KB", "KB", "kilobytes kilobyte"), ("datos", "1000000", "MB", "MB", "mega megas megabytes megabyte"),
+        ("datos", "1000000000", "GB", "GB", "giga gigas gigabytes gigabyte"), ("datos", "1000000000000", "TB", "TB", "tera teras terabytes terabyte"),
+    ) for dicho in {_sin_tildes(uno), _sin_tildes(varios), *dichos.split()}}
+_GRADOS = {"c": "°C", "centigrados": "°C", "celsius": "°C", "f": "°F", "fahrenheit": "°F", "farenheit": "°F"}
+_U = "|".join(sorted(map(re.escape, (*_MEDIDAS, *_GRADOS)), key=len, reverse=True))
+_CANTIDAD = r"(?P<n>-?\d[\d.,]*|una?|media|medio)"
+_A_MEDIDA = re.compile(rf"(?:(?:cuant[oa]s? (?:es|son)|convierte|pasa|convertir|pasar|cuanto es|a cuanto equivalen?) )?{_CANTIDAD} ?(?:grados? |°|º)?(?P<de>{_U}) (?:a|en|son en|es en|cuant[oa]s son en) (?:grados? |°|º)?(?P<a>{_U})")
+_CUANTAS = re.compile(rf"cuant[oa]s (?:grados )?(?P<a>{_U}) (?:son|hay en|tienen?|hacen?|es|equivalen a|caben en) (?:{_CANTIDAD} ?)?(?:grados? |°|º)?(?P<de>{_U})")
+
+
+def convertir(frase: str) -> str | None:
+    """«5 millas a km» → «5 millas son más o menos 8,05 kilómetros.»"""
+    texto = " ".join(re.sub(r"[¿?¡!]|[.,](?=\s|$)", " ", _sin_tildes(frase)).split())
+    pide = _A_MEDIDA.fullmatch(texto) or _CUANTAS.fullmatch(texto)
+    if pide is None:
+        return None
+    dicho = pide["n"] or "1"
+    n = {"un": Decimal(1), "una": Decimal(1), "media": Decimal("0.5"), "medio": Decimal("0.5")}.get(dicho)
+    if n is None:
+        limpio = _MILES.sub(lambda m: m[0].replace(".", ""), dicho).replace(",", ".")
+        if not re.fullmatch(r"-?\d+(?:\.\d+)?", limpio) or len(limpio) > 15:
+            return None
+        n = Decimal(limpio)
+    de, a = pide["de"], pide["a"]
+    if de in _GRADOS and a in _GRADOS:
+        de, a = _GRADOS[de], _GRADOS[a]
+        valor = n if de == a else n * 9 / 5 + 32 if a == "°F" else (n - 32) * 5 / 9
+        return f"{_bonito(n)} {de} son {_bonito(valor)} {a}."
+    if de in _GRADOS or a in _GRADOS or _MEDIDAS[de][0] != _MEDIDAS[a][0]:
+        return None
+    valor = n * Decimal(_MEDIDAS[de][1]) / Decimal(_MEDIDAS[a][1])
+    if 0 < abs(valor) < Decimal("0.01"):
+        escrito = format(Decimal(f"{valor:.3g}"), "f").replace(".", ",")
+    else:
+        escrito = _bonito(valor)
+    return f"{_bonito(n)} {_MEDIDAS[de][2 if n == 1 else 3]} {'es' if valor == 1 else 'son'} {escrito} {_MEDIDAS[a][2 if valor == 1 else 3]}."
 
 
 class Cuentas:
@@ -117,6 +178,9 @@ class Cuentas:
         self._avisos = notifications
 
     def pedir(self, frase: str) -> tuple[bool, str | None]:
+        if medida := convertir(frase):
+            self._avisos.post_assistant(body=medida)
+            return True, None
         valor = pregunta(frase)
         if valor is None:
             return False, None

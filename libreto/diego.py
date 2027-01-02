@@ -5,7 +5,7 @@ todo, también idle/1 y teclear. Idea: para el tiempo y presume de ello. Son dos
 donde salen los brazos y las manos: Diego a la izquierda y The World detrás; al teclear, cada uno lleva su mitad del teclado.
 """
 import math, re
-from gatolib import capas_patas, BAJO, C, G, Gato, P, Pieza, TOP, aplasta, capas, corazon, dentro, entre, estrella, foto, grupo, manaza, mano, onda, suave, tramo
+from gatolib import alza, capas_patas, BAJO, C, G, Gato, P, Pieza, TOP, aplasta, capas, corazon, dentro, entre, estrella, foto, grupo, manaza, mano, onda, suave, tramo
 from kira import K, _brazo, _mano, go, golpe, humos
 
 W1, W2, W3, W4 = '#F2BE2E', '#FFDF6B', '#FFF3B8', '#B97A17'                                  # The World: base, claro, brillo y sombra
@@ -227,8 +227,9 @@ class Diego(Gato):
         q = lambda d, w={}: self.mundo(**w)+self.diego(**d)
         return self.dichos(q({}), q(dict(boca='o', giro=-2)), q(dict(boca='abierta', giro=2)), q(dict(boca='feliz')), q(dict(boca='abierta', ceja=4, giro=-3)), q(dict(ojo='loco', boca='wryyy', ceja=7, y=-7, giro=5), dict(ojo='grande', boca='abierta')))
     def patas(self):
+        brazos = {-1: alza(lambda l, *a: brazo_d(*a), ((38, 176), (36, 188), 0, 'nudillos'), ((38, 146), (40, 92), -6, 'abierta'), self.apoyada, entera=True), 1: alza(lambda l, *a: brazo_w(*a), ((328, 172), (326, 188), 0, 'nudillos'), ((332, 146), (324, 92), 4, 'puno'), self.apoyada, entera=True)}
         q = lambda d, w: self.mundo(**w)+self.diego(**d)
         return capas_patas(lambda *c: self.svg(*c, bajo=BAJO), q(dict(ojo='abierto', mira=(0, 4)), {}), q(dict(ojo='loco', boca='wryyy', ceja=6), dict(ojo='grande', boca='abierta')),
-            self.apoyada, lambda l: brazo_d((38, 146), (40, 92), -6, h=(66, 236)) if l < 0 else brazo_w((332, 146), (324, 92), 4, 'puno', (306, 236)), suelta=False)
+            lambda l, u: brazos[l](l, u))
 
 if __name__ == '__main__': Diego.principal()

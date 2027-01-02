@@ -256,7 +256,30 @@ Al escribir, cada tecla mueve la pata de su mitad del teclado: baja al pulsar, s
 - A su hora lo dice en el globo, con «Hecho» y «15 min más». Si no contestas, insiste a los 5 minutos, luego a los 10 y después cada 15. Con «no molestar» o la pantalla bloqueada espera.
 - «Mis recordatorios» los enseña y «borra el recordatorio de la ropa» quita uno. Sobreviven a un reinicio.
 - También se repiten: «todos los días a las 8 de la noche», «los lunes y miércoles a las 6 pm», «de lunes a viernes a las 7 am», «el 15 de cada mes a las 9», «cada 2 horas». «Hecho» lo deja para la próxima vez, «15 min más» no le cambia la hora y se quita con «borra el recordatorio de…». Todavía no sabe parar en una fecha («hasta el viernes») ni repetir cada año.
+- Sin hora fija: «recuérdame de vez en cuando cobrarle a Juan hasta que me pague». «De vez en cuando» y «cada tanto» son cada uno o dos días, a la hora en que lo pediste o a la que digas; «cada rato», cada 2 o 3 horas; también «cada 3 o 5 días». Con «hasta que…», para cuando le dices «ya me pagó» o pulsas «Deja de avisarme»; si no dices cada cuánto, es de vez en cuando.
 - «Háblame en 3 minutos» y «despiértame a las 6 am» también valen.
+
+### Contarle cosas para que las recuerde
+
+En la misma caja, con tus palabras: «la placa de mi carro es ABC123», «dejé las llaves en el cajón», «Juan me debe 50.000», «anota que…». Otro día se lo preguntas: «¿cuál es la placa?», «¿dónde dejé las llaves?». Entiende sinónimos (carro y coche, clave y contraseña) y, si sabe que tu novia se llama Ana, «el cumpleaños de mi novia» es el de Ana.
+
+- Si le cuentas algo distinto de lo mismo, se queda con lo nuevo y te dice lo de antes. «Qué sabes de mí» lo enseña todo y «olvida la placa» lo borra; las dos cosas se pueden deshacer.
+- Lo que lleva fecha («mi mamá cumple el 12 de marzo», «la entrega es el viernes») lo avisa la víspera desde las 17:00 y ese día. Con una hora, «anota…» crea un recordatorio.
+- Se guarda en `~/.local/share/waybar-shell/memoria.json`, que solo puede leer tu usuario, **sin cifrar**: para contraseñas importantes, mejor un gestor de contraseñas.
+
+### Preguntarle por el tiempo
+
+- **Tu agenda:** «qué tengo mañana», «cómo pinta el viernes», «qué tengo esta semana». Junta recordatorios, tareas, las fechas que le contaste y el clima.
+- **Fechas:** «cuánto falta para navidad», «para mi cumpleaños» o «para las 5», «qué día cae el 15 de marzo», «qué fecha es en 45 días», «hace cuánto fue semana santa».
+- **Clima:** «va a llover mañana», «necesito sombrilla», «qué clima hace». Usa la ciudad de Configuración → Barra → Clima.
+- **Hora en otros sitios:** «qué hora es en Tokio».
+
+### Seguir la conversación
+
+- **Cambiar de idea:** después de un recordatorio o una tarea, «mejor a las 6», «no, mañana» o «deshazlo» (durante diez minutos). Lo que no digas se queda como estaba.
+- **Seguir preguntando:** tras «qué tengo mañana» basta «¿y el viernes?»; «otro» repite lo último que pediste y «repite», lo último que dijo.
+- **Dos cosas a la vez:** «abre descargas y recuérdame en 20 comer». Hace la segunda cuando se va el globo de la primera, o a los cuatro segundos y medio.
+- **Erratas:** «recuerdme», «abre descragas», «abre frefox». Si es un archivo o una aplicación, pregunta antes de abrirlo.
 
 ### Contestarle
 
@@ -284,25 +307,49 @@ En su caja también contesta a «hola» y hace cuentas: «cuánto es el 19% de 8
 
 ### La mascota habla durante el día
 
-- **Avisos:** descargas e instalaciones que terminan (de 20 segundos o más), internet que se va o vuelve, Bluetooth, batería, alarmas, temporizador y lluvia cercana. El aviso de batería al 10 % sigue saliendo como notificación normal.
+- **Avisos:** descargas e instalaciones que terminan (de 20 segundos o más), internet que se va o vuelve (y si fue el wifi, el cable o el router), Bluetooth, batería, alarmas, temporizador y lluvia cercana. El aviso de batería al 10 % sigue saliendo como notificación normal.
+- **El equipo:** procesador o gráfica muy calientes o calentándose, procesador a tope, y memoria (también la de la gráfica) llena o llenándose. Si sabe qué app es la responsable, la nombra. De cada cosa habla como mucho cada hora y media; lo crítico, cada media hora. La gráfica solo se mide en las AMD dedicadas.
+- **Notificaciones vacías:** si abres la campana y no hay nada, se burla. Como mucho tres veces cada media hora, con 3 minutos o más entre una y otra.
 - **Cuidarte:** pausas según cuánto llevas seguido, almuerzo, cena y la hora de dormir.
 - **Lo que haces:** terminal, código, navegador, juegos, chat, documentos, música…
 - **Lo que recuerda:** tu app del día y de la semana, días seguidos, comparación con ayer y tu día más largo.
 - **Porque sí:** datos curiosos, chistes, ocurrencias y trucos.
 
-Se le puede escribir «cómo voy», «cuánto llevo en Firefox», «¿qué suena?», «cuéntame algo», «un chiste», «ayuda» y «silencio» (hasta mañana). Cuánto habla se elige en **Configuración → Tareas → «La mascota habla durante el día»**. No habla con «no molestar», en pantalla completa, con la pantalla bloqueada ni si no estás.
+Se le puede escribir «cómo voy», «cuánto llevo en Firefox», «¿qué suena?», «cuéntame algo», «un chiste», «ayuda» y «silencio» (hasta mañana). Y hablarle de casi cualquier cosa, sin IA ni internet:
+
+- **Cómo estás:** «estoy cansado», «tengo hambre», «me fue bien», «me dejó mi novia», «no funciona». Si alguien escribe que quiere hacerse daño, contesta solo con dónde pedir ayuda (línea 106 y 123, de Colombia).
+- **Jugar:** «adivinanza», «trivia», «ponme una multiplicación», «piensa un número», «piedra, papel o tijera». Entiende «pista», «me rindo» y «otra».
+- **Decidir:** «¿pizza o arepa?», «elige entre…», «¿debería salir?», «lanza una moneda», «2d20», «un número del 1 al 50».
+- **Inventar:** cuentos, poemas, refranes torcidos, excusas, nombres, menús, regalos, horóscopo, retos. Se arman por piezas, así que casi nunca sale lo mismo.
+- **Útil:** «5 millas a km», «30 °C a fahrenheit», «capital de Perú», «la tabla del 7», «2027 en romanos», «cuántas letras tiene…», «genera una clave» (queda copiada), «temporizador de 10 minutos».
+- **Lo que no tiene previsto** lo contesta con tus palabras: «estoy armando un mueble», «quiero aprender guitarra», «tengo que estudiar».
+
+ Cuánto habla se elige en **Configuración → Tareas → «La mascota habla durante el día»**. No habla con «no molestar», en pantalla completa, con la pantalla bloqueada ni si no estás.
+
+Cada mascota sabe cómo se llama: «¿cómo te llamas?», «¿eres Kira?» o solo «Kira». También se le puede pedir todo por su nombre: «Kira, abre descargas», «¿qué hora es, Kira?». En una orden, el nombre al final lleva coma; sin ella se toma por parte de lo que pides («busca Kira»).
+
+Para cambiar de mascota basta pedirla: «pásame con Luffy», «quiero hablar con Krampus», «que venga Goku», «¿está Tux?» o «pásame con alguien más». Sale la nueva, contesta ella y queda elegida en Configuración.
+
+Mientras mueve la boca suena su voz, un balbuceo sin palabras distinto en cada una. La última sílaba cae sola; si la interrumpes, se desvanece. Con las animaciones apagadas no mueve la boca, y tampoco suena.
 
 Recuerda solo cantidades y nombres (minutos por app y por artista, número de teclas), durante cinco semanas y en este equipo: `~/.local/share/waybar-shell/charla.json`.
 
-Para enseñarle más, añade líneas en `shell/servicios/charla/frases.py`; `gramatica.py` explica los huecos.
+Para enseñarle más, añade líneas en `shell/servicios/charla/frases.py` (lo que dice por su cuenta) o un tema en `repertorio.py` (lo que contesta: cómo se lo dicen y sus respuestas); `gramatica.py` explica los huecos. Los juegos están en `ingenio.py`.
 
 ### Pedirle carpetas y archivos a la mascota
 
-En la misma caja: «abre descargas», «ábreme la carpeta proyectos», «busca el pdf de la factura», «¿dónde está el contrato de arriendo?». Busca en tu carpeta personal, sin entrar en las ocultas (salvo que escribas el punto: «abre la carpeta .config»).
+En la misma caja: «abre descargas», «ábreme la carpeta proyectos», «busca el pdf de la factura», «¿dónde está el contrato de arriendo?». Busca en todo el sistema: primero lo tuyo, luego lo oculto, luego el resto y al final cachés y dependencias. Con un lugar solo mira ahí: «busca los pdf en descargas», «busca pacman.conf en /etc».
+
+Usa un índice propio (`~/.cache/waybar-shell/indice-archivos.bin`) que se pone al día al abrir la caja y a los 30 s de arrancar Jugoo; no deja nada encendido. Quedan fuera las unidades de red y lo que tu usuario no puede leer. Se puede borrar: se hace de nuevo.
 
 - «Abre…» lo abre si está claro cuál es; «busca…» solo dice dónde está, con «Abrir» y «Ver en su carpeta». Si hay varios parecidos, da a elegir hasta cinco.
+- Si varias carpetas o archivos se llaman igual, pregunta cuál. De las carpetas dice en dos palabras qué tienen: «Documentos/Trabajo · proyecto en Rust», «.config · settings.ini». No pregunta si una está directamente en tu carpeta personal (Descargas, Documentos…) o en el lugar que dijiste.
+- Las imágenes se ven en el propio globo; si hay varias, en pequeño junto a cada una.
 - Las carpetas se abren con el administrador de SUPER+E y los archivos con su programa de siempre. De un programa o un script abre la carpeta, no lo ejecuta.
 - «Abre steam» abre la aplicación, si hay una que se llame justo así.
+- **Copiar el archivo:** «cópiame el contrato», «dame el archivo de la factura», «busca el contrato y cópialo». Se pega en una carpeta, un chat o el navegador.
+- **Copiar solo la ruta:** «dame la ruta del contrato», «cópiame la factura, pero solo la ruta». Después de copiar o encontrar algo bastan «mejor la ruta», «el archivo» o «cópialo» (durante diez minutos).
+- **Lo último:** «lo último que se descargó, cópiamelo», «dame la ruta de lo último que se modificó en la carpeta proyectos», «abre la última captura», «los últimos pdf de documentos» (da a elegir). Lo descargado se mira solo en la propia carpeta; lo modificado, también en las de dentro. No cuenta lo oculto ni las descargas a medias.
 
 ### Elegir y vetar mascotas
 
@@ -329,6 +376,7 @@ Las que tienen script en `libreto/` ya vienen dibujadas. Para cambiar una no se 
 | `caricia` | al hacerle un clic |
 | `caminar` | cuando pasea por la barra; hacia la izquierda se ve reflejado, así que se dibuja mirando a la derecha. Si hay más de tres cuadros, los tres primeros lo transforman de reposo a caminar: se ven una vez al empezar y, al revés, al parar; el bucle empieza en el cuarto. Con el paseo apagado, de vez en cuando en su sitio |
 | `bailar` | con música, al ritmo si se reconoce; el balanceo lo hacen todas |
+| `trajes` | no es un estado: la misma mascota con otra ropa, una carpeta completa por traje. En cada reposo se pone el siguiente (Tux, una distro cada vez) |
 | `patas` | no es un estado: el cuerpo y las patas sueltas para teclear, que la barra mueve con cada tecla. Todas las de Jugoo la traen; cómo se hace, en `libreto/GATOS.md` |
 
 Si falta una carpeta o está vacía, esa mascota simplemente no tiene ese estado. Sin `patas`, y con uno o dos cuadros en `teclear`, son las patas: bajan al pulsar y suben al soltar. Con tres o más es una animación que avanza con cada tecla.

@@ -5,7 +5,7 @@ Idea: dentro de la capucha solo hay oscuridad, y de ahí saca las cosas. No tien
 pidió el usuario): los gestos los hacen la abertura, que se mueve y se abre, la punta y los guantes.
 """
 import math
-from gatolib import salto, vuelta, capas_patas, BAJO, C, G, Gato, P, SUELO, aplasta, capas, corazon, dentro, espejo, estrella, mano, manaza, nota
+from gatolib import salto, vuelta, alza, capas_patas, BAJO, C, G, Gato, P, SUELO, aplasta, capas, corazon, dentro, espejo, estrella, mano, manaza, nota
 
 K, TELA, SOMBRA, LUZ, NEGRO = '#170A29', '#7E3FCB', '#5A2A9E', '#A56BEE', '#050308'
 GUANTE, PLIEGUE, ORO, MAGIA, ROSA, ROJO, AZUL = '#F6F0FF', '#B9A6DA', '#FFCB3D', '#7FF0FF', '#FF7AD9', '#D8345F', '#7C8CFF'
@@ -92,10 +92,9 @@ class Mago(Gato):
         q = lambda ab, *h, **p: self.mago(izq=(), der=(), ab=ab, hueco=voz(*h), **p)
         return self.dichos(q((1, 1)), q((.92, 1.04), 22), q((1.07, .92), 17, 27, 17), q((.98, 1), 17, 17), q((1.04, 1.04), 25, 17, 25), q((1.14, 1.1), 20, 28, 34, 26, punta=(252, -18)))
     def patas(self):                    # brazos con hombro; la mano en alto lleva sus chispas
-        def alto(l): return brazo(l, (48, 98), -6)+(espejo(luz) if l > 0 else luz)
-        luz = chispas((24, 30, 17, MAGIA), (76, 22, 11, '#FFFFFF'))
+        luz = chispas((24, 30, 17, MAGIA), (76, 22, 11, '#FFFFFF')); brazo_ = alza(brazo, ((64, 178), 0, 'posada'), ((48, 98), -6, 'abierta'), self.apoyada)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), self.mago(izq=(), der=(), mira=(0, 6), punta=(240, 12)), self.mago(izq=(), der=(), mira=(0, -2), ab=(1.08, 1.08), punta=(250, -12)),
-            self.apoyada, alto, suelta=False)
+            lambda l, u: brazo_(l, u)+('' if u < .7 else espejo(luz) if l > 0 else luz))
     def saludar(self):                  # ocho cuadros: una nube de humo, dentro estaba él, y saluda dejando estrellas
         lados = humo([(56, 172, 32), (34, 182, 23), (84, 188, 24)])+humo([(304, 172, 32), (326, 182, 23), (276, 188, 24)])
         grande = [(180, 60, 74), (106, 96, 58), (254, 96, 58), (74, 156, 50), (286, 156, 50), (180, 140, 80), (132, 26, 40), (232, 22, 42)]

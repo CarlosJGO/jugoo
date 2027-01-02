@@ -23,6 +23,8 @@ class Proc:
     tty: int = 0
     # Segundos desde que arrancó (inf si no se sabe).
     edad: float = float("inf")
+    # Segundos de procesador que lleva gastados.
+    cpu: float = 0.0
 
 
 def _uptime(proc: Path) -> float | None:
@@ -79,8 +81,9 @@ def _leer_tabla(proc: Path) -> dict[int, Proc]:
         edad = float("inf")
         if uptime is not None and len(campos) > 19 and campos[19].isdigit():
             edad = max(0.0, uptime - int(campos[19]) / _TICKS)
+        cpu = sum(int(c) for c in campos[11:13] if c.isdigit()) / _TICKS
         pid = int(nombre)
-        procesos[pid] = Proc(pid, ppid, cabeza.partition("(")[2], tty, edad)
+        procesos[pid] = Proc(pid, ppid, cabeza.partition("(")[2], tty, edad, cpu)
     return procesos
 
 

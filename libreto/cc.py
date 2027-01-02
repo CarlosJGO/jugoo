@@ -120,7 +120,7 @@ class CC(Gato):
     def patas(self):                    # sin manos: se balancea ella; abajo salpica y arriba suelta pompas
         def abajo(l): s = lambda x: 180+l*x; return gotas((s(112), 176, l*40, 1.1), (s(136), 146, l*30, .8))
         def alto(l): s = lambda x: 180+l*x; return pompas((s(112), 74, 9), (s(130), 112, 6), (s(104), 140, 5))
-        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), self.botella(ojo_='sonrie', mira=(0, 4), gas=.5), self.botella(ojo_='feliz', rubor=True, gas=.8, corona=10, tapa=(0, -5, 0)), abajo, alto, suelta=False)
+        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), self.botella(ojo_='sonrie', mira=(0, 4), gas=.5), self.botella(ojo_='feliz', rubor=True, gas=.8, corona=10, tapa=(0, -5, 0)), abajo, alto)
     def saludar(self):                  # ocho cuadros: llega dando tumbos, se pone en pie y saluda con el tapón
         tumbo = lambda g, x, y, t, *o: self.svg(*o, G(f'translate({x} {y}) scale(.74) translate(-180 -110)', self.botella(pose(giro=g, pivote=(180, 110)), ojo_=t, gas=g/360 % 1)))
         def h(dx, dy, g, d, t, **p): return self.q(atras=nube([(180+dx*.25, 2, 12), (180+dx*.6, -8+dy*.2, 9)], 8), f=pose(dobla=d), tapa=(dx, dy, g), ojo_=t, ola=d*.4, **p)

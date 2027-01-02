@@ -1,0 +1,65 @@
+diff --git a/shell/qt/qml/BarWindow.qml b/shell/qt/qml/BarWindow.qml
+index 7f67b46..5e0ea11 100644
+--- a/shell/qt/qml/BarWindow.qml
++++ b/shell/qt/qml/BarWindow.qml
+@@ -541,6 +541,37 @@ Window {
+         tailed: catSlot.catEnabled
+     }
+     Connections { target: catMenu; function onOpenedChanged() { if (catMenu.opened) speech.tell("close", false) } }
++    // Space mist over the edge of the bar, the feet of the cat and a few px of the
++    // windows, which do not move for it. On the top layer, or the cat would be over it. It
++    // goes with the bar, or it would stay at the top edge of a fullscreen window.
++    Window {
++        id: mistLayer
++        objectName: "jugoo-qt-bar-mist"
++        title: "Jugoo Qt Bar Mist"
++        color: "transparent"
++        transientParent: null
++        flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
++        readonly property int inside: 5
++        readonly property int outside: 8
++        readonly property int top: win.topOffset + win.height - inside
++        readonly property real strength: Math.max(0, Math.min(1, (win.topOffset + win.height) / win.height))
++        visible: win.visible && !win.away && strength > 0
++        width: win.width; height: inside + outside
++        LayerShell.Window.screen: CenterApi.barScreen
++        LayerShell.Window.scope: "shell-qt-stage"
++        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
++        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
++        LayerShell.Window.exclusionZone: -1
++        LayerShell.Window.margins: CenterApi.trayMenuMargins(0, top)
++        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
++        LayerShell.Window.activateOnShow: false
++        onTopChanged: update()
++        Mist {
++            anchors.fill: parent
++            opacity: mistLayer.strength
++            edge: mistLayer.inside
++        }
++    }
+     // The cat lives on its own small surface over the bar: whatever it does, the
+     // bar is not painted again; the same goes for the download ring at its side.
+     // Their place in the bar, the clicks and the hover stay in `catBox`. A child surface would make Hyprland repaint the
+diff --git a/shell/tests/test_barra_oculta.py b/shell/tests/test_barra_oculta.py
+index 38301cd..4730716 100644
+--- a/shell/tests/test_barra_oculta.py
++++ b/shell/tests/test_barra_oculta.py
+@@ -105,6 +105,18 @@ def test_quieta_solo_cuando_ya_se_fue_y_despierta_antes_de_verse(barra):  # noqa
+     assert not win.property("away") and not fondo.property("still")
+ 
+ 
++def test_la_bruma_se_va_con_la_barra(barra):  # noqa: F811
++    win, api = barra
++    _publicar(api, animations=False)
++    bruma = win.findChild(QObject, "jugoo-qt-bar-mist")
++    assert bruma.property("visible") and bruma.property("strength") == 1
++    assert bruma.property("top") < win.height() < bruma.property("top") + bruma.height()
++    _publicar(api, animations=False, hidden=True, retract=win.height(), retract_keep_zone=True)
++    assert not bruma.property("visible")  # si no, quedaría arriba sobre la pantalla completa
++    _publicar(api, animations=False)
++    assert bruma.property("visible") and bruma.property("strength") == 1
++
++
+ # ------------------------------------------------------------ cada servicio
+ 
+ def test_el_teclado_se_cierra_y_se_vuelve_a_abrir():

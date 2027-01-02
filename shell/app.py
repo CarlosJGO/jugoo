@@ -65,7 +65,13 @@ from .servicios.escritorio.hyprland import (
     HyprlandService,
 )
 from .servicios.multimedia.media import MEDIA_CHANGED, MEDIA_DISPLAY_MODE_CHANGED, MediaService
+from .servicios.agenda.servicio import Agenda
 from .servicios.busqueda.archivos import Archivos
+from .servicios.hilo.lecciones import Lecciones
+from .servicios.hilo.servicio import Hilo
+from .servicios.libreta.servicio import Libreta
+from .servicios.memoria.conocerte import Conocerte
+from .servicios.memoria.servicio import Memoria
 from .servicios.recordatorios.servicio import Recordatorios
 from .servicios.red.network import NetworkService
 from .servicios.notificaciones.notifications import NotificationService
@@ -78,8 +84,10 @@ from .servicios.sistema.actualizar import Actualizador
 from .servicios.sistema.system import SystemStatsService
 from .servicios.bandeja.tray import SystemTrayService
 from .servicios.busqueda.cuentas import Cuentas
+from .servicios.charla.relevo import Relevo
 from .servicios.charla.servicio import Charla
 from .servicios.saludo.servicio import Saludo
+from .servicios.sistema.mascota import EstadoMascota
 from .servicios.tareas.briefing import StartupTaskBriefing
 from .servicios.tareas.aidyc_service import AIDYC_SETTING_KEYS, AIDYC_TASKS_CHANGED, AidycTasksService
 from .servicios.tareas.tasks import TASKS_CHANGED, TasksService
@@ -227,13 +235,31 @@ class ShellApplication:
             clima=self.clima_service, hablando=lambda: self.notifications_controller.assistant.speaking,
             bloqueada=self.hyprland.is_locked,
         )
+        self.memoria = Memoria(
+            self.event_bus, self.notification_service, recordar=self.recordatorios.pedir,
+            hablando=lambda: self.notifications_controller.assistant.speaking, bloqueada=self.hyprland.is_locked,
+        )
+        self.libreta = Libreta(self.event_bus, self.notification_service)
+        self.conocerte = Conocerte(self.event_bus, self.memoria, decir=lambda tema: self.charla.responder(tema))
+        self.lecciones = Lecciones(self.event_bus, self.notification_service)
         self.charla = Charla(
             self.event_bus, self.notification_service, nivel=lambda: str(self.settings_manager.get("ia.charla")),
             hablando=lambda: self.notifications_controller.assistant.speaking, bloqueada=self.hyprland.is_locked,
             escritorio=lambda: self.hyprland.snapshot, clima=self.clima_service, saludar=self.saludo.saludar,
-            equipo=self.system_stats.read,
+            # Un lector propio: el uso del procesador es la media desde su última lectura.
+            equipo=SystemStatsService().read, red=lambda: self.network_service.snapshot, nombres=lambda: self.keyboard_cat.nombres,
+            saberes=lambda ahora: {**self.libreta.temas(ahora), **self.conocerte.temas(ahora)},
+        )
+        self.estado_mascota = EstadoMascota(
+            self.notification_service, leer=SystemStatsService().read, apps=self.charla.apps, red=lambda: self.network_service.snapshot,
+            capturar=lambda zona: self.screenshot() if zona else self.screenshot_full(),
+        )
+        self.relevo = Relevo(
+            self.keyboard_cat, decir=self.charla.responder,
+            elegir=lambda nombre: self.settings_manager.set("barra.keyboard_cat_style", nombre),
         )
         self.archivos = Archivos(self.event_bus, self.notification_service, self.applications)
+        self.hilo = Hilo(self.event_bus, self.notification_service, corregibles=(self.recordatorios, self.tareas_mascota))
         self.ai_prompt_controller = AiPromptController(
             self,
             self.notification_service,
@@ -245,6 +271,17 @@ class ShellApplication:
             assistant=self.notifications_controller.assistant,
             sums=Cuentas(self.notification_service),
             talk=self.charla,
+            relay=self.relevo,
+            names=lambda: self.keyboard_cat.nombres,
+            thread=self.hilo,
+            lessons=self.lecciones,
+            know=self.conocerte,
+            machine=self.estado_mascota,
+            notebook=self.libreta,
+            history=self.charla.historia,
+            memory=self.memoria,
+            agenda=Agenda(self.notification_service, recordatorios=self.recordatorios, tareas=self.tareas_mascota.de_dia,
+                          memoria=self.memoria, clima=self.clima_service),
         )
         self.settings_controller = SettingsController(
             open_settings=self._open_settings_destination,
@@ -379,6 +416,11 @@ class ShellApplication:
         self.notification_service.start()
         self.recordatorios.start()
         self.archivos.start()
+        self.memoria.start()
+        self.libreta.start()
+        self.conocerte.start()
+        self.lecciones.start()
+        self.hilo.start()
         self.aviso_teclado.start(self.keyboard_activity.status)
         self.tasks_service.start()
         self.tareas_mascota.start()
@@ -789,9 +831,16 @@ class ShellApplication:
         self.battery_alerts.close()
         self.recordatorios.close()
         self.archivos.close()
+        self.memoria.close()
+        self.libreta.close()
+        self.conocerte.close()
+        self.lecciones.close()
+        self.estado_mascota.close()
+        self.hilo.close()
         self.tareas_mascota.close()
         self.saludo.close()
         self.charla.close()
+        self.relevo.close()
         self.bluetooth_service.close()
         self.descargas_service.close()
         self.clima_service.close()

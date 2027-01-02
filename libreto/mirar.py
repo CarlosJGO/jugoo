@@ -37,14 +37,16 @@ def empalmes(carpeta):
         v, r = vista(QML/'bar/CatRig.qml', 360, 262); d = (carpeta/'fluido'/estado).resolve(); r.setProperty('drawnSize', 360); r.setProperty('folder', QUrl.fromLocalFile(str(d))); r.setProperty('scene', (d/'escena.json').read_text())
         r.setProperty('shown', True); r.pose(f, 1); QTest.qWait(1); return puntos(v.grabWindow())
     quieto = lambda n: puntos(gatolib._imagen(carpeta/n/'1.svg', 360, FONDO)); doble = (carpeta/'otra').is_dir(); base, otra = quieto('idle'), quieto('otra') if doble else None; mima = (carpeta/'caricia/ajustes.json').exists()       # su cambio es la caricia
-    turno = (carpeta/'cambio').is_dir()
-    casos = [('cambio', 0, base), ('cambio', 1, otra)]*turno+[('idle', 0, base), ('idle', 1, otra if doble and not mima and not turno else base), ('caricia', 0, base), ('caricia', 1, otra if mima else base)]+[('otra', 0, otra), ('otra', 1, otra), ('otra_caricia', 0, otra), ('otra_caricia', 1, otra), ('volver', 0, otra), ('volver', 1, base)]*doble
+    turno = (carpeta/'cambio').is_dir(); dueno = carpeta.resolve().parents[1] if carpeta.resolve().parent.name == 'trajes' else carpeta.resolve(); ropa = [dueno, *sorted((dueno/'trajes').glob('*'))]
+    luego = puntos(gatolib._imagen(ropa[(ropa.index(carpeta.resolve())+1) % len(ropa)]/'idle/1.svg', 360, FONDO))       # su reposo acaba con la ropa siguiente
+    casos = [('cambio', 0, base), ('cambio', 1, otra)]*turno+[('idle', 0, base), ('idle', 1, otra if doble and not mima and not turno else luego), ('caricia', 0, base), ('caricia', 1, otra if mima else base)]+[('otra', 0, otra), ('otra', 1, otra), ('otra_caricia', 0, otra), ('otra_caricia', 1, otra), ('volver', 0, otra), ('volver', 1, base)]*doble
     for estado, f, b in casos:
         if not (carpeta/'fluido'/estado/'escena.json').exists(): continue
         a = pinta(estado, f); h = min(len(a), len(b)); n = int((np.abs(a[-h:]-b[-h:]).max(2) > 60).sum()); print(f'{estado} {"acaba" if f else "empieza"}: {n} píxeles distintos'+('   <-- salta' if n > 150 else ''))
 def habla(carpeta, salida):
+    from shell.servicios.teclado.gatos import posturas
     n = sum(f.stem.isdecimal() for f in (carpeta/'hablando').glob('*.svg')); url = lambda d: QUrl.fromLocalFile(str((carpeta/d).resolve())); v, r = vista(QML/'bar/KeyboardCat.qml', 204, 150)
-    for k, x in dict(imageSize=204, layers=url('patas'), source=url('idle/1.svg'), mouths=n, talk=url('hablando'), whole=(carpeta/'hablando/izquierda-1.svg').exists()).items(): r.setProperty(k, x)
+    for k, x in dict(imageSize=204, layers=url('patas'), source=url('idle/1.svg'), mouths=n, talk=url('hablando'), poses=posturas(carpeta/'patas'), whole=(carpeta/'hablando/izquierda-1.svg').exists()).items(): r.setProperty(k, x)
     fotos = []; ini = time.monotonic(); oye = lambda i, d, l: QQmlExpression(qmlContext(r), r, f'hear({i}, {d}, {l})').evaluate(); toca = 1600
     while (t := int((time.monotonic()-ini)*1000)) < 3600:
         if t > toca: k = (toca-1600)//110; r.setProperty('typing', True); oye('true' if k % 2 else 'false', 'false' if k % 2 else 'true', 1-k % 2); toca += 110
@@ -69,11 +71,11 @@ def barra(carpeta, salida):
             elif not any(abajo): a.soltar(t)
         c, _ = a.actualizar(t); ahora = a.estado, c, a.fluido
         if ahora != antes:
-            antes = ahora; print(f'{t:6} {a.estado}: {c.parent.name}/{c.stem} {"por piezas" if a.fluido else ""}'); patas = g.otra_patas if a.otra else g.patas
-            for k, x in dict(typing=a.estado == 'teclear', floor=1 if a.otra else g.suelo, clap=list(g.palmas) if a.otra else [], layers=QUrl(patas.as_uri()) if patas else QUrl(), source=QUrl(c.as_uri()), rigMs=a.fluido[1] if a.fluido else 0, rig=QUrl(a.fluido[0].as_uri()) if a.fluido else QUrl()).items(): r.setProperty(k, x)
+            antes = ahora; print(f'{t:6} {a.estado}: {c.parent.name}/{c.stem} {"por piezas" if a.fluido else ""}'); patas = a.gato.otra_patas if a.otra else a.gato.patas
+            for k, x in dict(typing=a.estado == 'teclear', floor=1 if a.otra else g.suelo, clap=list(g.palmas) if a.otra else [], poses=a.gato.posturas[a.otra], layers=QUrl(patas.as_uri()) if patas else QUrl(), source=QUrl(c.as_uri()), rigMs=a.fluido[1] if a.fluido else 0, rig=QUrl(a.fluido[0].as_uri()) if a.fluido else QUrl()).items(): r.setProperty(k, x)
         for (i, d), l in toques: QQmlExpression(qmlContext(r), r, f'hear({str(bool(i)).lower()}, {str(bool(d)).lower()}, {l})').evaluate()
         QTest.qWait(8); im = v.grabWindow(); fotos.append((t, a.estado, int((np.abs(puntos(im)-fondo).max(2) > 30).sum()), im.copy()))
-    tinta = [f[2] for f in fotos]; print(f'lo mínimo pintado: {min(tinta)} de {max(tinta)}'+('   <-- parpadea' if min(tinta) < max(tinta)*.2 else ''))
+    tinta = [f[2] for f in fotos]; print(f'lo mínimo pintado: {min(tinta)} de {max(tinta)}'+(f'   <-- parpadea: {[(t, e) for t, e, n, _ in fotos if n < max(tinta)*.05]}' if min(tinta) < max(tinta)*.2 else ''))
     tramos = [(300, t0-100, 16), (t0-20, t0+500, 12), (t0+680, t0+1100, 6), (t0+1290, t0+1700, 6), (t0+2190, t0+3000, 8)]; elige = []
     for x, y, n in tramos: s = [f for f in fotos if x <= f[0] < y]; elige += s[::max(1, -(-len(s)//n))][:n]
     hoja([(f'{t} {e}', im) for t, e, _, im in elige], salida, 204, 165, 8)

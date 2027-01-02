@@ -5,7 +5,7 @@ Idea: es pequeño, pero lo que se ve de él no es todo. Se le encienden más ojo
 su sombra es enorme y siempre vuelve al agua negra de la que sale.
 """
 import math
-from gatolib import capas_patas, BAJO, C, G, Gato, P, SUELO, aplasta, capas, espejo, estrella, llamas, mano, manaza
+from gatolib import alza, capas_patas, BAJO, C, G, Gato, P, SUELO, aplasta, capas, espejo, estrella, llamas, mano, manaza
 
 K, PIEL, SOMBRA, LUZ, VIENTRE = '#061714', '#2F9270', '#1A5C4A', '#63CF9B', '#8FD8A8'
 FUEGO, BRASA, NIEBLA, AGUA, CRESTA, UNA, MEMBRANA = '#FFD84A', '#FF5B1F', '#7BF5A0', '#0B3038', '#3FAF98', '#F3EBD0', '#22715A'
@@ -121,7 +121,7 @@ class Cthulhu(Gato):
     def patas(self):                    # por capas golpea con las garras: un tentáculo no puede subir entero
         q = lambda **p: self.figura_(ojo_='furia', izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(alas=.6, abre=.15, fase=.1), q(alas=1, abre=.5, fase=.6, mas='calma', boca=True),
-            self.apoyada, lambda l: brazo(l, (54, 140), (46, 90), -8), suelta=False)
+            alza(brazo, ((56, 152), (46, 182), 0, 'posada'), ((54, 140), (46, 90), -8, 'garra'), self.apoyada))
     def hundido(self, baja, y, ola, *c, atras='', **p): return self.svg(atras, G(f'translate(0 {baja})', self.figura_(**p)), mar(y, ola), *c)
     def saludar(self):                  # ocho cuadros: dos luces bajo el agua, sube, ruge y levanta la garra
         luces = ojo(144, 186, -1, 'calma')+ojo(216, 186, 1, 'calma')

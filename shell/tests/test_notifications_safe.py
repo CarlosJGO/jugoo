@@ -1254,3 +1254,35 @@ if __name__ == "__main__":
     test_toast_manager_lifecycle()
     test_toast_manager_fullscreen_uses_whisper()
     print("notification safe tests OK")
+
+
+def test_small_talk_is_not_history_and_an_empty_bell_is_announced(tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import Mock, patch
+
+    from shell.controllers import notifications as controlador
+    from shell.servicios.notificaciones.notifications import NOTIFICATIONS_FOUND_EMPTY
+
+    bus = EventBus()
+    service = NotificationService(bus, history_path=tmp_path / "state.json")
+    vacias = Mock()
+    bus.subscribe(NOTIFICATIONS_FOUND_EMPTY, vacias)
+    qt = Mock(enabled=True, is_visible=False)
+    widget = SimpleNamespace(_shell_window=SimpleNamespace(qt_center=qt), _service=service, _anchor=None, _event_bus=bus,
+                             _clear_presentations=lambda: None)
+    try:
+        with patch.object(controlador, "anchor_button_geometry", return_value=None):
+            service.post_assistant(body="Un chiste", urgency=0)
+            assert service.history_snapshots == ()
+            controlador.NotificationsController.toggle_popup(widget)
+            assert vacias.call_count == 1
+            service.post_assistant(body="¿Abro esto?", urgency=0, actions=(("si", "Sí"), ("no", "No")))
+            service.post_assistant(body="Un aviso")
+            assert len(service.history_snapshots) == 2
+            controlador.NotificationsController.toggle_popup(widget)
+            qt.is_visible, qt.current_view = True, "notifications"
+            controlador.NotificationsController.toggle_popup(widget)  # cerrarla no cuenta
+        assert vacias.call_count == 1
+    finally:
+        service.close()
+

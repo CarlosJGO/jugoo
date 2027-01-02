@@ -18,7 +18,7 @@ from ... import config as shell_config
 from ...eventbus import EventBus
 from .actividad import KEY_PRESS, KEY_RELEASE, KEY_RESET, KEYBOARD_ACTIVITY, KEYBOARD_LISTENER_STATUS, lado
 from .animacion import Animador
-from .gatos import CAMBIO, CAMINAR, CARICIA, DESPEDIR, HABLANDO, IDLE, OTRA, OTRA_HABLANDO, PENSAR, SALUDAR, VOLVER, available_cats, cargar_gato, cat_dir
+from .gatos import CAMBIO, CAMINAR, CARICIA, DESPEDIR, HABLANDO, IDLE, OTRA, OTRA_HABLANDO, PENSAR, SALUDAR, VOLVER, available_cats, cargar_gato, cat_dir, nombres
 from .senales import AvisoDesbloqueo, AvisoSesion, CargaPagina
 from .vigia_ia import VigiaIA
 
@@ -49,6 +49,7 @@ class GatoTeclado:
         self._ultima_pata = 1
         self._cuadro_id = 0
         self._viaje_visto = 0
+        self._desfase = 0.0  # del reloj monótono al de pared, al empezar a hablar
         self._paseo_id = 0
         self._activo = False
         self._rotacion: tuple[str, int, int] = (ROTATION_OFF, 0, 0)
@@ -72,9 +73,18 @@ class GatoTeclado:
         return self.animador.gato
 
     @property
+    def nombres(self) -> tuple[str, ...]:
+        """Por los que responde; el primero, el de la forma en la que está."""
+        return nombres(self.gato.carpeta.name, self.animador.otra)
+
+    @property
     def patas(self) -> Path | None:
         """Las capas con las que teclea la forma en la que está."""
         return self.gato.otra_patas if self.animador.otra else self.gato.patas
+
+    @property
+    def posturas(self) -> int:
+        return self.gato.posturas[self.animador.otra]
 
     @property
     def palmas(self) -> tuple[dict[str, list[float]], ...]:
@@ -91,6 +101,11 @@ class GatoTeclado:
         if self.animador.estado != HABLANDO:
             return ()
         return self.animador.otra and self.gato.estados.get(OTRA_HABLANDO) or self.gato.estados[HABLANDO]
+
+    @property
+    def habla_hasta(self) -> int:
+        """Cuándo acaba de hablar, en ms de reloj; 0 si no habla."""
+        return round(self._desfase + self.animador.habla_hasta) if self.habla else 0
 
     @property
     def viaje(self) -> int:
@@ -212,16 +227,24 @@ class GatoTeclado:
     def hablar(self, ms: int) -> None:
         """Dice algo que dura ``ms``; con 0 se calla."""
         if self._activo:
+            self._desfase = time.time() * 1000 - _ahora()
             self.animador.hablar(ms, _ahora())
             self.actualizar()
 
     def caricia(self) -> None:
         self._disparar(CARICIA)
 
-    def transformar(self) -> None:
+    def transformar(self) -> bool:
         """Que cambie ya de forma, si tiene dos y cambia por su cuenta."""
-        if self._activo and self.animador.transformar(_ahora()):
-            self.actualizar()
+        if not self._activo or not self.animador.transformar(_ahora()):
+            return False
+        self.actualizar()
+        return True
+
+    @property
+    def cambiando(self) -> bool:
+        """Va de una forma a la otra."""
+        return self.animador.estado in (VOLVER, CAMBIO)
 
     def despedir(self) -> int:
         """Se despide y devuelve los ms que tarda (0 si no sabe o nadie lo ve)."""
@@ -329,6 +352,10 @@ class GatoTeclado:
             if self.gato.carpeta.name not in available_cats():
                 self._mostrar(cat_dir(nombre))
             return
+        self.poner(nombre)
+
+    def poner(self, nombre: str) -> None:
+        """Que salga ya esta, aunque la de base fuera ella y se estuviera viendo otra."""
         self._base = nombre
         self._faltan = self._rotacion[2]
         self._mostrar(cat_dir(nombre))
@@ -376,7 +403,7 @@ class GatoTeclado:
             self._siguiente_gato = carpeta
             return
         gato = cargar_gato(carpeta)
-        if gato == self.gato:
+        if gato == self.animador.armario:
             return
         self.animador.cambiar_gato(gato)
         self._descansar()

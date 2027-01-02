@@ -6,7 +6,7 @@ La hoja va detrás del mango y solo se desliza: así entra y sale entera sin rec
 """
 import math
 import gatolib
-from gatolib import aplasta, capas_patas, foto, grupo, mano, onda, Pieza, BAJO, C, G, Gato, P, capas, corazon, espejo, estrella
+from gatolib import aplasta, alza, capas_patas, foto, grupo, mano, onda, Pieza, BAJO, C, G, Gato, P, capas, corazon, espejo, estrella
 
 K, AMARILLO, OCRE, CLARO, NEGRO, GRAFITO = '#14141C', '#FFC814', '#E39A00', '#FFE98A', '#2B2D38', '#5B6177'
 ACERO, FILO, MARCA, BLANCO, GRIS, COLOR, CHISPA = '#B4C0CF', '#FFFFFF', '#6F7C90', '#FFFFFF', '#C9CFDA', '#FF7F50', '#FF9D2E'
@@ -98,7 +98,7 @@ class Cuter(Gato):
         return self.dichos(q('w'), q('o', 9), q('abierta', 18), q('timida', 4), q('feliz', 13, giro=2), q('abierta', 48, ojo='grande', giro=-4))
     def patas(self):
         c = lambda **p: self.cuter(izq=(), der=(), **p)
-        return capas_patas(lambda *d: self.svg(*d, top=0, bajo=BAJO), c(mira=(0, 6)), c(ojo='grande', boca='feliz', mira=(0, 8)), self.apoyada, lambda l: brazo(l, (50, 172), (48, 118), -4, 'abierta'), suelta=False)
+        return capas_patas(lambda *d: self.svg(*d, top=0, bajo=BAJO), c(mira=(0, 6)), c(ojo='grande', boca='feliz', mira=(0, 8)), alza(brazo, ((74, 176), (54, 188), 0, 'posada'), ((50, 172), (48, 118), -4, 'abierta'), self.apoyada))
     def teclear(self):                  # de respaldo; lo que baja de 207 queda bajo el borde de la barra
         alto, bajo = ((50, 172), (48, 118), -4, 'abierta'), ((58, 172), (54, 208), 180, 'abierta')
         q = lambda l, **p: self.svg(self.cuter(izq=bajo if l < 0 else alto, der=bajo if l > 0 else alto, giro=l*3, y=3, **p), top=0, bajo=BAJO)

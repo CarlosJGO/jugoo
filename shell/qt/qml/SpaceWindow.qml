@@ -57,6 +57,7 @@ Window {
         anchors.fill: parent
         paw: Stage.bar && Stage.bar.live.cat && Stage.bar.live.cat.paw || ""
         ray: Stage.bar && Stage.bar.live.cat && Stage.bar.live.cat.ray || ""
+        opening: Stage.bar && Stage.bar.live.cat && Stage.bar.live.cat.opening || ""
         onMovesChanged: CenterApi.spacesReady(moves)
         Component.onCompleted: CenterApi.spacesReady(moves)
         onArrived: win.visible = false

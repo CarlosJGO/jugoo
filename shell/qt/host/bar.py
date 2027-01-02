@@ -31,7 +31,7 @@ from ...servicios.multimedia.media import MEDIA_DISPLAY_PLAYER, MEDIA_DISPLAY_WI
 from ...servicios.multimedia.musica import suena_musica
 from ...servicios.red.network import network_bar_state
 from ...servicios.bluetooth.bluetooth import bluetooth_icon_name, bluetooth_visual_state, build_bluetooth_tooltip
-from ...servicios.teclado.gatos import rayo, zarpa
+from ...servicios.teclado.gatos import ABRE, rayo, zarpa
 from ...servicios.sistema.battery import battery_icon_name, battery_visual_state, build_battery_tooltip, read_battery
 from ..bridge.protocol import Message
 
@@ -277,9 +277,9 @@ class QtBarHost:
         shortest, longest = cat.minutos_paseo or (0, 0)
         return {"enabled": config.KEYBOARD_CAT_ENABLED, "typing": cat.tecleando, "dance": self._cat_dances(),
                 "falls": cat.gato.cae, "floor": 1 if cat.animador.otra or cat.habla else cat.gato.suelo, "tall": cat.gato.alto, "source": cat.cuadro.as_uri() if cat.cuadro else "",
-                "layers": cat.patas.as_uri() if cat.patas else "", "clap": cat.palmas, "talk": cat.habla[0].parent.as_uri() if cat.habla else "", "mouths": len(cat.habla), "lean": cat.gato.inclina, "reach": cat.gato.recorre, "whole": cat.gato.enteras, "two_souls": cat.gato.dos_almas,
+                "layers": cat.patas.as_uri() if cat.patas else "", "clap": cat.palmas, "talk": cat.habla[0].parent.as_uri() if cat.habla else "", "mouths": len(cat.habla), "talk_until": cat.habla_hasta, "lean": cat.gato.inclina, "reach": cat.gato.recorre, "poses": cat.posturas, "whole": cat.gato.enteras, "two_souls": cat.gato.dos_almas,
                 "rig": cat.fluido[0].as_uri() if cat.fluido else "", "rig_ms": cat.fluido[1] if cat.fluido else 0,
-                "paw": zarpa(cat.gato.carpeta), "ray": rayo(cat.gato.carpeta), "walk": cat.viaje, "walk_pose": cat.pose, "walk_turned": cat.girado,
+                "paw": zarpa(cat.gato.carpeta), "ray": rayo(cat.gato.carpeta), "opening": ABRE.get(cat.gato.carpeta.name, ""), "walk": cat.viaje, "walk_pose": cat.pose, "walk_turned": cat.girado,
                 "walk_minutes": shortest, "walk_minutes_max": longest}
 
     def _cat_dances(self):

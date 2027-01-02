@@ -7,7 +7,7 @@ Detrás de Julius aparece un reloj que, al llegar Lucius, es el sol del atardece
 """
 import math
 import gatolib
-from gatolib import capas_patas, curva, entre, estrella, foto, grupo, mano, onda, suave, tramo, Pieza, BAJO, C, G, Gato, P, capas, espejo
+from gatolib import alza, capas_patas, curva, entre, estrella, foto, grupo, mano, onda, suave, tramo, Pieza, BAJO, C, G, Gato, P, capas, espejo
 
 K, FILO = '#1A1014', '#D98F55'                                          # el filo de Lucius es la luz del atardecer
 PIEL, SOMBRA, LENGUA, RUBOR = '#F8D0A6', '#D0906A', '#D9525E', '#F0907A'
@@ -233,11 +233,11 @@ class Julius(Gato):
         return self.dichos(q(), q(b='o', giro=-2), q(b='abierta', giro=2), q(b='fina'), q(b='abierta', giro=-3), q(o='estrella', b='abierta', rubor=True, y=-8, giro=4))
     def patas(self):
         q = lambda **p: self.busto(izq=(), der=(), **p)
-        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 6)), q(o='estrella', b='abierta'), apoyado, lambda l: brazo(l, *self.ALTA), suelta=False)
+        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 6)), q(o='estrella', b='abierta'), alza(brazo, ((60, 206), (63, 206), 0, 'puno'), self.ALTA, apoyado, entera=True))
     def otra_patas(self):               # Lucius teclea aplaudiendo: la mano de la tecla cruza hasta la otra, que la espera quieta
         q = lambda *c: self.svg(*c, bajo=BAJO); quieto = lambda f: 0
         figura = lambda o, b: q(foto(self.lucius(quieto, quieto, [(o, 0, (0, 2))], [(b, (0, 2))], quieto, (9,))[:-2], 0)); l = {'cuerpo': figura('entorna', 'lucius'), 'frenesi': figura('sereno', 'abierta')}
-        for p, n in zip(self.brazos2(quieto), ('izquierda', 'derecha')): l[n] = l['palma-'+n] = q(foto([p], 0))
+        for p, n in zip(self.brazos2(quieto), ('izquierda', 'derecha')): l[n] = q(foto([p], 0))
         rayos = ' '.join(f'M{60+30*math.sin(a):.1f} {60-30*math.cos(a):.1f} L{60+48*math.sin(a):.1f} {60-48*math.cos(a):.1f}' for a in (math.tau*(i+.5)/8 for i in range(8)))
         l['chispa'] = f'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><g stroke-linecap="round">{P(rayos, s="#FFF3B8", w=9)}</g></svg>\n'
         return l, {'palmas': [{'eje': [52, 238], 'va': [122, -14, 12], 'chispa': [264, 140]}, {'eje': [304, 226], 'va': [-95, -13, -32], 'chispa': [124, 142]}]}

@@ -25,12 +25,18 @@ Item {
     readonly property bool speaking: talking && uttered === mouths * (whole ? 3 : 1)
     // Their paws at rest are the face of a blow: until they can talk, the idle picture stays.
     readonly property bool holding: whole && talking && !typing && !speaking
+    property real until: 0          // epoch ms when it will have finished, or 0: then the last syllable does not stay half said
+    // (picture, ms, emphasis, last one): its voice, one sound for each picture. The first one is silence, and 0 ms the end.
+    property real finished: 0       // the `until` whose last syllable has been said
+    property var utter: (mouth, ms, strong, last) => {}
+    onSpeakingChanged: utter(0, speaking ? 300 : 0, false, false)
     property real sound: 0          // ms left of this syllable, or of this silence
     property int word: 0            // syllables left
     property real stretch: 0        // 0.1: a tenth taller, and thinner
     property real stretchSpeed: 0
     property int side: 1
     property real reach: 1  // short paws rise less
+    property int poses: 1  // drawings of each arm, one every 0.13 of height (gatolib.py)
     // Hands that clap instead of paws that hit the floor: [left, right], how each one gets
     // to the other, that waits still ({eje, va, chispa}, see gatos.py). Open is "raised".
     property var clap: []
@@ -86,22 +92,25 @@ Item {
         rhythm += (1 - rhythm) * 0.15 * Math.max(0, Math.min(1, (330 - gap) / 200))
         ready = 0.9 + 0.35 * rhythm
         wild = rhythm > (wild ? 0.35 : 0.6)
-        // Already down: a small hop, or this key would not be seen.
-        var low = (i ? rightUp : leftUp) < 0.35
-        if (low) place(i, 0.42)
-        hop[i] = low
+        // Already down: it rises a little first, or this key would not be seen.
+        hop[i] = (i ? rightUp : leftUp) < 0.3
         speed[i] = 0
         downSince[i] = nowMs
         if (claps) { spark = 1; sparkSide = i }
     }
     // Words of one to four syllables, a breath now and then, and somewhere an emphasis.
-    function babble(ms) {
+    function babble(ms, nowMs) {
         sound -= ms
         if (sound > 0) return
+        var left = until > 0 ? until - nowMs : Infinity
+        if (left < 170 || until > 0 && finished === until) {
+            mouth = word = 0
+            return
+        }
         if (word <= 0) {
             mouth = 0
             word = 1 + Math.floor(Math.random() * 4)
-            sound = Math.random() < 0.25 ? 200 + Math.random() * 160 : 45 + Math.random() * 45
+            sound = left > 700 && Math.random() < 0.25 ? 200 + Math.random() * 160 : 45 + Math.random() * 45
             return
         }
         --word
@@ -109,6 +118,9 @@ Item {
         // Any syllable but the one it is saying.
         mouth = strong ? mouths - 1 : many < 2 ? 1 : mouth >= 1 && mouth <= many ? 1 + (mouth + Math.floor(Math.random() * (many - 1))) % many : 1 + Math.floor(Math.random() * many)
         sound = strong ? 240 + Math.random() * 100 : 85 + Math.random() * 65
+        var last = left - sound < 260     // after it there is no room for another one
+        if (last) { sound = Math.min(left - 40, 380); finished = until }
+        if (speaking) utter(mouth, sound, strong, last)
         stretchSpeed += strong ? 3.6 : 1.6 + Math.random() * 1.1
         side = -side
     }
@@ -131,11 +143,11 @@ Item {
         var busy = false, weight = [0, 0]
         for (var i = 0; i < 2; ++i) {
             var height = i ? rightUp : leftUp, to = goal(i, nowMs), held = pressed(i, nowMs)
-            if (hop[i]) {  // let the hop be painted before it falls
-                hop[i] = false
-                busy = true
+            if (hop[i]) {
+                height += (0.52 - height) * (1 - Math.exp(-ms / 14))
+                hop[i] = height < 0.33
             } else if (held) {
-                height += (to - height) * (1 - Math.exp(-ms / (to < 0 ? 90 : 9)))
+                height += (to - height) * (1 - Math.exp(-ms / (to < 0 ? 90 : 10)))
                 speed[i] = 0
             } else {
                 // A spring: up in some 120 ms with a little bounce.
@@ -163,7 +175,7 @@ Item {
             busy = true
         }
         if (talking) {
-            babble(ms)
+            babble(ms, nowMs)
             busy = true
         }
         if (talking || stretch !== 0 || stretchSpeed !== 0) {
@@ -236,10 +248,14 @@ Item {
         property real gone: 0
         readonly property var way: root.claps ? root.clap[outward > 0 ? 1 : 0] : null
         readonly property real unit: width / 360
+        // The pose of the arm for this height, and what is left to it: a shoulder never leaves its place.
+        readonly property real height_: raised * root.reach
+        readonly property int pose: way ? 0 : Math.max(0, Math.min(root.poses - 1, Math.round(height_ / 0.13)))
+        readonly property real rest: height_ - pose * 0.13
         width: root.drawnSize; height: root.drawnSize
-        x: way ? gone * way.va[0] * unit : outward * raised * root.reach * width * 0.034
-        y: way ? gone * way.va[1] * unit : -raised * root.reach * width * 0.157
-        rotation: way ? 0 : outward * raised * root.reach * 3
+        x: way ? gone * way.va[0] * unit : outward * rest * width * 0.034
+        y: way ? gone * way.va[1] * unit : -rest * width * 0.157
+        rotation: way ? 0 : outward * rest * 3
         transform: [Rotation {
             origin.x: paw.way ? paw.way.eje[0] * paw.unit : 0
             origin.y: paw.way ? figure.ground + (paw.way.eje[1] - 207) * paw.unit : 0
@@ -253,10 +269,16 @@ Item {
             yScale: 1 + bounce
         }]
         transformOrigin: Item.Bottom
-        // The back of the hand on the floor, the palm above: same outline there.
         readonly property bool mute: !(root.whole && root.speaking)
-        Layer { visible: paw.mute && paw.raised < 0.12; source: root.art(paw.side) }
-        Layer { visible: paw.mute && paw.raised >= 0.12; source: root.art("palma-" + paw.side) }
+        Repeater {
+            model: root.poses
+            Layer {
+                required property int index
+                visible: paw.mute && index === paw.pose
+                asynchronous: root.asynchronous || index > 0  // not seen yet: they do not stop the bar
+                source: root.art(paw.side + (index ? "-" + index : ""))
+            }
+        }
         Repeater {
             model: root.whole && root.talking ? root.mouths : 0
             Mouth { who: paw.side + "-" }

@@ -19,7 +19,8 @@ QML = Path(__file__).parents[1] / "qt/qml"
 # Edited inside the card of a sibling setting.
 COVERED = {"general.avatar_crop", "general.machine_image_crop", "pantalla.lock_wallpaper_path", "sddm.background_path",
            "barra.keyboard_cat_rotation", "barra.keyboard_cat_rotation_minutes", "barra.keyboard_cat_rotation_presses",
-           "barra.keyboard_cat_walk_minutes_max", "barra.keyboard_cat_idle_seconds_max", "barra.widget_scales_json"}
+           "barra.keyboard_cat_walk_minutes_max", "barra.keyboard_cat_idle_seconds_max", "barra.widget_scales_json",
+           "apariencia.window_border_base"}
 
 
 def _items(item):
@@ -296,6 +297,52 @@ Window { width: 640; height: 700; visible: true; color: "#14142a"
             change("to", 15)
             QTest.qWait(60)
             window.grabWindow().save(os.environ["JUGOO_PAGES_SHOTS"] + "/gatos-paseo.png")
+    finally:
+        window.hide()
+        engine.deleteLater()
+        app.processEvents()
+
+
+def test_window_border_card_saves_own_colors_and_goes_back_to_the_theme():
+    app = gui_application()
+    registered = CenterApi()
+    qmlRegisterSingletonInstance("Jugoo.Center", 1, 0, "CenterApi", registered)
+    engine = QQmlApplicationEngine()
+    engine.addImportPath(str(QML))
+    warnings = []
+    engine.warnings.connect(lambda rows: warnings.extend(row.toString() for row in rows))
+    engine.loadData(b'''
+import QtQuick
+import "settings"
+Window { width: 640; height: 200; visible: true; color: "#14142a"
+    WindowBorderEditor { objectName: "card"; width: 600; definition: ({ label: "Bordes", description: "Foco y base" }) }
+}''', QUrl.fromLocalFile(str(QML / "BorderProbe.qml")))
+    window = engine.rootObjects()[0]
+    api = engine.singletonInstance("Jugoo.Center", "CenterApi") or registered
+    api._connected = True
+    sent = []
+    api._safe_request = lambda op, data: sent.append((data["key"], data["value"])) or {}
+    focus, base = "apariencia.window_border_focus", "apariencia.window_border_base"
+    try:
+        card = window.findChild(QObject, "card")
+        color = lambda key: window.findChild(QObject, key + "-color")
+        button = window.findChild(QObject, "window-border-theme")
+        assert not button.property("visible")
+        color(focus).edited.emit(color(focus).property("value"))
+        assert sent == []  # untouched: still the theme's
+        color(focus).edited.emit("#808080")
+        color(base).edited.emit("#000000")
+        assert sent == [(focus, "#808080"), (base, "#000000")]
+        card.setProperty("values", {focus: "#808080", base: "#000000"})
+        assert color(focus).property("value") == "#808080" and color(base).property("value") == "#000000"
+        assert button.property("visible")
+        QTest.qWait(60)
+        if os.environ.get("JUGOO_PAGES_SHOTS"):
+            window.grabWindow().save(os.environ["JUGOO_PAGES_SHOTS"] + "/bordes.png")
+        sent.clear()
+        button.clicked.emit()
+        assert sent == [(focus, ""), (base, "")]
+        assert not [w for w in warnings if "not a wayland window" not in w]
     finally:
         window.hide()
         engine.deleteLater()

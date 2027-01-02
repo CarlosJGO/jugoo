@@ -10,7 +10,7 @@ Cada gato es un script que hereda de ``Gato``, define sus piezas y cambia los
 estados donde quiera personalidad propia. Los que no toque salen de las
 coreografías de aquí.
 """
-import json, math, re, sys
+import json, math, re, shutil, sys
 import anima
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -66,22 +66,41 @@ def aplasta(sx, sy, *c, cx=180, y=0): return G(f'translate({cx} {207+y:g}) scale
 
 # ---- teclear: el cuerpo y las patas sueltas, que mueve la barra (CatPaws.qml)
 BAJO = 92                               # lienzo bajo el suelo en esas capas
-SUBE, FUERA = 56.5, 12.2                # lo que sube y se abre cada pata, en unidades del lienzo: lo dice CatPaws.qml
-GIRO = .12                              # a esa altura (de 0 a 1) enseña la palma: el dorso no llega a verse por debajo
-CAPAS = ('cuerpo', 'frenesi', 'izquierda', 'derecha', 'palma-izquierda', 'palma-derecha')
-def capas_patas(q, cuerpo, frenesi, dorso, arriba, suelta=True):
-    """{capa: svg}. ``q`` envuelve en el lienzo con ``BAJO``; ``dorso(lado)`` es la pata como en ``idle/1`` y
-    ``arriba(lado)`` la levantada, las dos dibujadas en el suelo, que es donde las espera la barra.
-    ``suelta``: pata que sale del suelo; ``arriba`` llega con el brazo de sobra (acaba bajo el suelo) y aquí se le
-    hace coincidir la punta con el dorso. Si no (brazos con hombro), ``arriba`` se dibuja tal como se ve en alto."""
+SUBE, FUERA = 56.5, 12.2                # lo que sube y se abre una pata de altura 0 a 1, en unidades del lienzo: lo dice CatPaws.qml
+PASO = .13                              # de una postura del brazo a la siguiente, también en CatPaws.qml
+CAPAS = ('cuerpo', 'frenesi', 'izquierda', 'derecha')
+def capas_patas(q, cuerpo, frenesi, pata, arriba=None):
+    """{capa: svg}. ``q`` envuelve en el lienzo con ``BAJO``. Cada brazo son varias posturas suyas, de la tecla hacia
+    arriba (``izquierda``, ``izquierda-1``…), y la barra enseña la de su altura: la primera es la de ``idle/1``.
+    Con hombro: ``pata(lado, u)`` dibuja el brazo entero a la altura ``u`` (0 apoyado, 1 en alto, hasta 1,3) sin mover
+    el hombro; casi siempre, ``alza(...)``. Pata que sale del suelo: ``pata(lado)`` es la apoyada y ``arriba(lado)`` la
+    levantada, con brazo de sobra (acaba bajo el suelo); aquí se juntan las puntas y una se funde en la otra."""
     e = re.search(r'scale\(([\d.]+)', q('')); e = float(e[1]) if e else 1; r = {'cuerpo': q(cuerpo), 'frenesi': q(frenesi)}
     for l, n in ((-1, 'izquierda'), (1, 'derecha')):
-        d, a = dorso(l), arriba(l)
-        if suelta:
-            (x, y), (u, v) = _punta(q(d)), _punta(q(a)); m = (x-u, y-v)
-        else: m = (-l*FUERA, SUBE)
-        r[n], r['palma-'+n] = q(d), q(G(f'translate({m[0]/e:.1f} {m[1]/e:.1f})', a))
+        if arriba:
+            d, a = pata(l), arriba(l); (x, y), (u, v) = _punta(q(d)), _punta(q(a)); a = G(f'translate({(x-u)/e:.1f} {(y-v)/e:.1f})', a)
+            l_ = [d]+[sube(l, k*PASO, a+(f'<g opacity="{ve}">{d}</g>' if ve else ''), e) for k, ve in enumerate((.8, .5, .2, 0), 1)]      # de ahí para arriba solo se mueve
+        else: l_ = [pata(l, round(k*PASO, 2)) for k in range(11)]
+        for k, d in enumerate(l_): r[f'{n}-{k}' if k else n] = q(d)
     return r
+def sube(lado, h, d, e=1):
+    """El dibujo de una pata apoyada, a la altura ``h``: como la mueve la barra."""
+    return G(f'translate({lado*FUERA*h/e:.1f} {-SUBE*h/e:.1f}) rotate({lado*h*3:.1f} 180 299)', d)
+def alza(brazo, baja, alta, apoyada=None, gira=.45, entera=False, **p):
+    """``pata(lado, u)`` de un brazo con hombro: del gesto ``baja`` al ``alta``, lo que lleva ``brazo`` tras el lado (codo, muñeca, giro, mano).
+    ``apoyada(lado)``: la de ``idle/1``, si no es ``baja``. La mano se ve de canto cuando cambia, a la altura ``gira``; con ``entera``, hasta ahí
+    sube ``apoyada`` tal cual (un puño que tapa el brazo)."""
+    def pata(l, u):
+        if apoyada and (u == 0 or entera and u < gira): return sube(l, u, apoyada(l)) if u else apoyada(l)
+        m = lambda a, b: tuple(map(m, a, b)) if isinstance(a, tuple) else a if isinstance(a, str) and u < gira else b if isinstance(b, str) else round(a+(b-a)*u, 1)
+        v = [m(a, b) for a, b in zip(baja, alta)]; canto = 1-.35*max(0, 1-abs(u-gira)/.35)
+        if baja[-1] != alta[-1]: v[-2] = f'{v[-2]}) scale(1 {canto:.2f}'        # entra en el rotate() de la mano
+        return brazo(l, *v, **p)
+    return pata
+def escribe_capas(d, capas):
+    for f in d.glob('*.svg'):                                       # las que sobran de otra versión
+        if f.stem not in capas: f.unlink()
+    for nombre, s in capas.items(): (d/f'{nombre}.svg').write_text(s)
 def con_brazo(mano, color, borde, medio=26, y=74, w=9):
     """Una palma original (centrada en 0,0 y cerrada en ``y``) con brazo de sobra, sin la raya de la costura."""
     return G('translate(180 80)', P(f'M{-medio} {y-6} V260 H{medio} V{y-6}', color, borde, w), mano, P(f'M{-medio+w/2} {y-w/2-1} H{medio-w/2} V260 H{-medio+w/2} Z', color))      # dentro del lienzo, que luego se mide
@@ -193,6 +212,9 @@ def mueve(gato, estado, cuadros, reposo, ms=0, pasos=0, fino=1, **op):
 def escribe_escena(gato, carpeta, estado, l):
     assert estado in FLUIDOS, estado
     d = Path(carpeta)/'fluido'/estado; d.mkdir(parents=True, exist_ok=True); svgs, datos = escena(gato, *l)
+    if gato.traje:                                                          # lo que no cambia con la ropa, de la carpeta de la mascota
+        de = {f.read_text(): f'../../../../fluido/{estado}/{f.name}' for f in (Path(carpeta)/'../../fluido'/estado).glob('*.svg')}
+        datos = re.sub(r'"svg":"([^"]+)"', lambda m: f'"svg":"{de.get(svgs[m[1]], m[1])}"', datos); svgs = {n: svg for n, svg in svgs.items() if svg not in de}
     for f in d.glob('*.svg'):
         if f.name not in svgs: f.unlink()
     for n, svg in svgs.items(): (d/n).write_text(svg)
@@ -200,7 +222,7 @@ def escribe_escena(gato, carpeta, estado, l):
 def escribe_fluido(carpeta, F, reposo, camina, defs, marco=''):
     """Para los gatos que no son un ``Gato`` (alien, explorador): los cuadros ya hechos, en ``F``."""
     from types import SimpleNamespace
-    g = SimpleNamespace(defs=defs, marco=marco)
+    g = SimpleNamespace(defs=defs, marco=marco, traje='')
     for e in FLUIDOS:
         if e != 'caminar' and e not in F: continue
         l = camina if e == 'caminar' else F[e]; l = l[1:] if e == 'idle' and isinstance(l, list) else l
@@ -259,6 +281,8 @@ class Gato:
     suyos = None                        # de quien son dos que se turnan (``cambio``): los estados que hace el otro
     transicion = None                   # cuántos cuadros tiene ``transformar``, si no son 3
     prisa = None                        # cuántas veces más deprisa que los demás cruza la barra
+    trajes = ()                         # su armario: nombres de la ropa que se va poniendo, una por reposo; su ``idle`` empieza con ``traje`` y acaba con la siguiente
+    traje = ''                          # la que lleva ahora; '' es sin nada, la primera
     recorre = 1                         # cuánto suben las patas al teclear, respecto a lo normal
     enteras = None                      # True: cada pata es un personaje entero, con su cara; entonces ``voces`` da {'izquierda-1': svg…}, las de ``hablando``
 
@@ -338,13 +362,13 @@ class Gato:
         """No toca los originales: idle/1 y teclear, salvo que el gato los genere."""
         if not solo or 'patas' in solo:
             d = Path(carpeta)/'patas'; d.mkdir(parents=True, exist_ok=True)
-            for nombre, s in self.patas().items(): (d/f'{nombre}.svg').write_text(s)
+            escribe_capas(d, self.patas())
             propios = {n: getattr(self, n) for n in ('inclina', 'recorre', 'enteras') if getattr(self, n) != getattr(Gato, n)}
             if propios: (d/'ajustes.json').write_text(json.dumps(propios)+'\n')
             else: (d/'ajustes.json').unlink(missing_ok=True)
         if hasattr(self, 'otra_patas') and (not solo or 'patas' in solo):      # las manos con las que aplaude su otra forma
             d = Path(carpeta)/'otra_patas'; d.mkdir(parents=True, exist_ok=True); l, ajustes = self.otra_patas()
-            for nombre, s in l.items(): (d/f'{nombre}.svg').write_text(s)
+            escribe_capas(d, l)
             if ajustes: (d/'ajustes.json').write_text(json.dumps(ajustes)+'\n')
             else: (d/'ajustes.json').unlink(missing_ok=True)
         if not solo or 'fluido' in solo:
@@ -365,6 +389,11 @@ class Gato:
                 propios = {n: getattr(self, n) for n in AJUSTES[e] if getattr(self, n) is not None}
                 if propios: (d/'ajustes.json').write_text(json.dumps(propios)+'\n')
                 else: (d/'ajustes.json').unlink(missing_ok=True)
+        if self.trajes and not self.traje:                          # todo otra vez con cada uno; la última enlaza con la primera
+            d = Path(carpeta)/'trajes'; nombres = {t: f'{i:02}_{t}' for i, t in enumerate(self.trajes, 1)}
+            for f in d.glob('*'):
+                if f.name not in nombres.values(): shutil.rmtree(f)
+            for t, n in nombres.items(): g = type(self)(); g.traje = t; g.escribir(d/n, solo)
     @classmethod
     def principal(cls):
         if len(sys.argv) < 2: sys.exit(f'uso: python3 {sys.argv[0]} <carpeta de salida> [estado…]')
@@ -414,14 +443,14 @@ def patas(*args):
     casos = [None, ('cuerpo', 0, 0), ('cuerpo', .1, .9), ('cuerpo', .42, .9), ('cuerpo', .9, .9), ('cuerpo', .9, 0), ('frenesi', 1.25, 0), ('frenesi', 0, 1.25)]
     im = QImage(len(casos)*G_+4*(M+6), len(gatos)*A, QImage.Format.Format_RGB32); im.fill(QColor('#1b1b26')); p = QPainter(im); p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
     for j, g in enumerate(map(Path, gatos)):
-        d = g/'patas'; R = {n: QSvgRenderer(str(d/f'{n}.svg')) for n in CAPAS}; aj = d/'ajustes.json'; aj = json.loads(aj.read_text()) if aj.exists() else {}; inc, rec = aj.get('inclina', Gato.inclina), aj.get('recorre', Gato.recorre)
+        d = g/'patas'; R = {f.stem: QSvgRenderer(str(f)) for f in d.glob('*.svg')}; aj = d/'ajustes.json'; aj = json.loads(aj.read_text()) if aj.exists() else {}; inc, rec = aj.get('inclina', Gato.inclina), aj.get('recorre', Gato.recorre)
         def pinta(caso, x, base, w):
             p.save(); p.setClipRect(QRectF(x, j*A, w, base-j*A)); k = w/W
             if not caso: f = _imagen(g/'idle/1.svg', w); p.drawImage(int(x), round(base-f.height()), f)
             else:
                 cara, i, r = caso; caja = lambda n: (lambda s: QRectF(-w/2, -(s.height()/s.width()*w-BAJO*k), w, s.height()/s.width()*w))(R[n].defaultSize()); aplana = max(0, 1-i, 1-r) if min(i, r) == 0 and i != r else 0
                 p.translate(x+w/2, base); p.save(); p.rotate(inc*((r == 0)-(i == 0))); p.scale(1+.02*aplana, 1-.05*min(2, inc/3.5)*aplana); R[cara].render(p, caja(cara)); p.restore()
-                for l, n, h in ((-1, 'izquierda', i), (1, 'derecha', r)): p.save(); p.translate(l*h*FUERA*k*rec, -h*SUBE*k*rec); n = n if h < GIRO else 'palma-'+n; R[n].render(p, caja(n)); p.restore()
+                for l, n, h in ((-1, 'izquierda', i), (1, 'derecha', r)): h *= rec; i = min(round(h/PASO), sum(c.startswith(n) for c in R)-1); n += f'-{i}'*(i > 0); h -= i*PASO; p.save(); p.translate(l*h*FUERA*k, -h*SUBE*k); R[n].render(p, caja(n)); p.restore()
             p.restore()
         for i, caso in enumerate(casos): pinta(caso, i*G_, j*A+A-6, G_-8)
         for i, caso in enumerate([casos[q] for q in (0, 1, 4, 3, 5, 6, 7, 1)]): pinta(caso, len(casos)*G_+(i % 4)*(M+6), j*A+(i//4+1)*A//2-6, M)

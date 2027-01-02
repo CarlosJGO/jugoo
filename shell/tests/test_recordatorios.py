@@ -12,7 +12,7 @@ from shell.servicios.notificaciones.notifications import NOTIFICATION_ACTION_INV
 from shell.servicios.recordatorios import decir, servicio
 from shell.servicios.recordatorios.entender import CONFIRMAR, FALTA, NADA, RECORDAR, entender
 from shell.servicios.recordatorios.repetir import en_palabras, siguiente
-from shell.servicios.recordatorios.servicio import DESHACER, HECHO, MAS_TARDE, Recordatorios, dia_y_hora
+from shell.servicios.recordatorios.servicio import DESHACER, HECHO, MAS_TARDE, TERMINAR, Recordatorios, dia_y_hora
 
 AHORA = datetime(2026, 12, 30, 15, 0)  # miércoles
 
@@ -229,7 +229,7 @@ def test_un_archivo_roto_se_aparta_y_el_disco_lleno_se_dice(mascota, tmp_path, m
     (tmp_path / "r.json").write_text("{roto")
     mascota.crear()
     assert (tmp_path / "r.roto").read_text() == "{roto"
-    monkeypatch.setattr(mascota.r, "_escribir", Mock(side_effect=OSError("lleno")))
+    monkeypatch.setattr(servicio, "escribir", Mock(side_effect=OSError("lleno")))
     assert "No pude guardarlo" in mascota.r.pedir("recuérdame en 20 sacar la ropa")[1]
 
 
@@ -335,3 +335,50 @@ def test_lo_dice_con_sus_palabras(frase, dicho, monkeypatch):
     monkeypatch.setattr(decir.random, "choice", lambda frases: frases[0])
     pedido = entender(frase, AHORA)
     assert decir.recordar(pedido.que, pedido.tipo, pedido.cuando) == dicho
+
+
+@pytest.mark.parametrize("frase, regla, primera, que, hasta", [
+    ("recuerdame de vez en cuando para cobrarle hasta el dia que me pague, de vez en cuando", "vez:86400-172800", "31 15:00", "cobrarle", "me pague"),
+    ("recuérdame cobrarle a Juan hasta que me pague de vez en cuando", "vez:86400-172800", "31 15:00", "cobrarle a Juan", "me pague"),
+    ("recuérdame cobrarle hasta que me pague", "vez:86400-172800", "31 15:00", "cobrarle", "me pague"),
+    ("recuérdame cada tanto a las 6 pm regar las matas", "vez:86400-172800", "30 18:00", "regar las matas", ""),
+    ("recuérdame cada uno o dos días llamar a mi mamá", "vez:86400-172800", "31 15:00", "llamar a mi mamá", ""),
+    ("recuérdame cada 2 o 3 horas tomar agua", "vez:7200-10800", "30 17:00", "tomar agua", ""),
+    ("recuérdame a cada rato tomar agua", "vez:7200-10800", "30 17:00", "tomar agua", ""),
+    ("recuérdame todos los días a las 9 am buscar trabajo hasta que consiga", "dias:0123456", "31 09:00", "buscar trabajo", "consiga"),
+    ("recuérdame en 20 esperar hasta que llegue Ana", "", "30 15:20", "esperar hasta que llegue Ana", ""),  # no se repite: es parte del qué
+])
+def test_de_vez_en_cuando_y_hasta_que_pase_algo(frase, regla, primera, que, hasta):
+    pedido = entender(frase, AHORA)
+    assert (pedido.clase, pedido.repite, pedido.cuando.strftime("%d %H:%M"), pedido.que, pedido.hasta) == (RECORDAR, regla, primera, que, hasta)
+
+
+@pytest.mark.parametrize("frase", ["de vez en cuando me da sueño", "de vez en cuando tengo que descansar", "espera hasta que me pague"])
+def test_de_vez_en_cuando_sin_pedir_nada_es_charla(frase):
+    assert entender(frase, AHORA).clase == NADA
+
+
+def test_la_proxima_de_vez_en_cuando():
+    vistas = {siguiente(AHORA, "vez:86400-172800", AHORA + timedelta(days=4, minutes=3)) for _ in range(99)}
+    assert vistas == {AHORA + timedelta(days=5), AHORA + timedelta(days=6)}  # a la misma hora
+    assert [en_palabras(r) for r in ("vez:86400-172800", "vez:7200-10800", "vez:432000-604800")] == ["cada 1 o 2 días", "cada 2 o 3 horas", "cada 5 o 7 días"]
+
+
+def test_insiste_hasta_que_le_paguen(mascota):
+    mascota.r.pedir("recuérdame de vez en cuando cobrarle a Juan hasta que me pague")
+    assert mascota.ultimo().body == "Listo, cada 1 o 2 días te recuerdo cobrarle a Juan, hasta que te pague. La primera, mañana a las 15:00."
+    mascota.r.close(); mascota.crear()
+    mascota.pasan(24 * 60)
+    assert mascota.ultimo().meta == "Cada 1 o 2 días, hasta que te pague" and len(mascota.ultimo().actions) == 3
+    mascota.contestar(MAS_TARDE)
+    assert len(mascota.guardado()) == 2
+    assert mascota.r.pedir("ya no me paga") == (False, None) and mascota.r.pedir("ya pagué la luz") == (False, None)
+    assert mascota.r.pedir("Juan ya me pagó") == (True, None) and mascota.guardado() == [] and not mascota.relojes
+    mascota.contestar(DESHACER)
+    assert [(r["repite"], r["hasta"]) for r in mascota.guardado()] == [("vez:86400-172800", "me pague")]
+    mascota.r.pedir("recuérdame de vez en cuando cobrarle a Ana hasta que me pague")
+    assert "¿Cuál" in mascota.r.pedir("ya me pagó")[1] and len(mascota.guardado()) == 2
+    assert mascota.r.pedir("ya me pagó Ana") == (True, None)
+    mascota.pasan(24 * 60 * 3)
+    mascota.contestar(TERMINAR)
+    assert mascota.guardado() == []

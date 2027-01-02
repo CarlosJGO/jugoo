@@ -11,8 +11,11 @@ Item {
     // Folder of its talking bodies while it speaks, and how many there are (CatPaws).
     property url talk
     property int mouths: 0
+    property var utter: (mouth, ms, strong, last) => {}  // its voice (CatPaws)
+    property real talkUntil: 0
     property real lean: 3.5  // degrees towards the paw that strikes
     property real reach: 1  // how far its paws rise, compared to the others
+    property int poses: 1  // drawings of each arm (CatPaws)
     property bool whole: false  // each paw is a whole character (CatPaws)
     // Folder of a state made of loose pieces (CatRig) while it plays, how it moves
     // and how long a lap is. The frames of that state are not used.
@@ -22,6 +25,8 @@ Item {
     property var trickOf: folder => []
     property int rigMs: 0
     property bool rigSmooth: false
+    // Something small always moves while it has nothing to do (CatLife), if anybody sees it.
+    property bool alive: false
     readonly property bool resting: /\/(idle|otra)\//.test(String(source))
     readonly property bool rigged: rigging.shown && !typing && String(talk) === ""
     readonly property bool layered: paws.active && paws.item.shown && !paws.item.holding
@@ -171,37 +176,21 @@ Item {
     // other (CatSwap), instead of a sudden swap.
     property url shownSource: ""
     property real shownFactor: 1
-    function catOf(url) {  // <cat>/<state>/<frame>, or <cat>/fluido/<state>
+    function dressOf(url) {  // <cat>/<state>/<frame>, or <cat>/fluido/<state>
         return String(url).split("/").slice(0, -2).join("/")
     }
+    // In other clothes (<cat>/trajes/<name>) it is still the same one.
+    function catOf(url) { return dressOf(url).replace(/\/trajes\/[^/]+$/, "") }
     onSourceChanged: {
         var old = String(shownSource)
         if (old !== "" && String(source) !== "" && catOf(source) !== catOf(old) && Theme.animations)
-            swap.play(old, shownFactor, trickOf(catOf(old)), trickOf(catOf(source)))
+            swap.play(old, shownFactor, trickOf(dressOf(old)), trickOf(dressOf(source)))
         shownSource = source
         leaveRig()
         shownFactor = typing ? floor : 1
     }
     onTypingChanged: shownFactor = typing ? floor : 1
 
-    Image {
-        id: picture
-        objectName: "keyboard-cat-picture"
-        visible: !root.layered && !root.rigged && !swap.covering
-        width: root.drawnSize; height: root.drawnSize
-        anchors.horizontalCenter: parent.horizontalCenter
-        // The files preserve their original panoramic proportions. Account
-        // for Qt's internal letterbox before aligning the actual painted paw.
-        y: root.height - (height - paintedHeight) / 2
-                       - paintedHeight * (root.typing ? root.floor : 1)
-        transformOrigin: Item.Bottom
-        source: root.source
-        asynchronous: root.asynchronous
-        mirror: root.mirrored
-        sourceSize.width: root.imageSize * 2
-        sourceSize.height: root.imageSize * 2
-        fillMode: Image.PreserveAspectFit
-    }
     // The folder stays while it goes back to the resting pose.
     onRigChanged: if (String(rig) !== "") {
         if (String(rigging.folder) !== String(rig)) {
@@ -216,40 +205,74 @@ Item {
     }
     // Only the same cat goes back to its resting pose; anything else cuts in.
     function leaveRig() { if (!resting || catOf(rigging.folder) !== catOf(source)) rigging.cut() }
-    CatRig {
-        id: rigging
-        objectName: "keyboard-cat-rig"
+    Item {
+        id: figure
         anchors.fill: parent
-        visible: root.rigged && !swap.covering
-        asynchronous: root.asynchronous
-        drawnSize: root.drawnSize
-        lap: root.rigMs
-        beat: root.hasBeat ? root.beat : []
-        driven: swayer.running
-        // Short gestures with fast hands: at every frame, like a walk.
-        smooth: root.rigSmooth || /\/(caricia|saludar|otra_caricia|volver|cambio)$/.test(String(folder))
-        mirrored: root.mirrored
-    }
-    Loader {
-        id: paws
-        objectName: "keyboard-cat-paws"
-        anchors.fill: parent
-        visible: !swap.covering
-        active: String(root.layers) !== ""
-        sourceComponent: CatPaws {
-            folder: root.layers
-            clap: root.clap
-            voice: root.talk
-            mouths: root.mouths
-            typing: root.typing
-            resting: root.resting
-            drawnSize: root.drawnSize
-            imageSize: Math.round(root.imageSize * 2)
+        Image {
+            id: picture
+            objectName: "keyboard-cat-picture"
+            visible: !root.layered && !root.rigged && !swap.covering
+            width: root.drawnSize; height: root.drawnSize
+            anchors.horizontalCenter: parent.horizontalCenter
+            // The files preserve their original panoramic proportions. Account
+            // for Qt's internal letterbox before aligning the actual painted paw.
+            y: root.height - (height - paintedHeight) / 2
+                           - paintedHeight * (root.typing ? root.floor : 1)
+            transformOrigin: Item.Bottom
+            source: root.source
             asynchronous: root.asynchronous
-            maxLean: root.lean
-            reach: root.reach
-            whole: root.whole
+            mirror: root.mirrored
+            sourceSize.width: root.imageSize * 2
+            sourceSize.height: root.imageSize * 2
+            fillMode: Image.PreserveAspectFit
         }
+        CatRig {
+            id: rigging
+            objectName: "keyboard-cat-rig"
+            anchors.fill: parent
+            visible: root.rigged && !swap.covering
+            asynchronous: root.asynchronous
+            drawnSize: root.drawnSize
+            lap: root.rigMs
+            beat: root.hasBeat ? root.beat : []
+            driven: swayer.running
+            // Short gestures with fast hands: at every frame, like a walk.
+            smooth: root.rigSmooth || /\/(caricia|saludar|otra_caricia|volver|cambio)$/.test(String(folder))
+            mirrored: root.mirrored
+        }
+        Loader {
+            id: paws
+            objectName: "keyboard-cat-paws"
+            anchors.fill: parent
+            visible: !swap.covering
+            active: String(root.layers) !== ""
+            sourceComponent: CatPaws {
+                folder: root.layers
+                clap: root.clap
+                voice: root.talk
+                mouths: root.mouths
+                utter: root.utter
+                until: root.talkUntil
+                typing: root.typing
+                resting: root.resting
+                drawnSize: root.drawnSize
+                imageSize: Math.round(root.imageSize * 2)
+                asynchronous: root.asynchronous
+                maxLean: root.lean
+                reach: root.reach
+                poses: root.poses
+                whole: root.whole
+            }
+        }
+    }
+    CatLife {
+        objectName: "keyboard-cat-life"
+        anchors.fill: parent
+        target: figure
+        cat: root.source
+        drawnSize: root.drawnSize
+        visible: !swap.running
+        wanted: root.alive && Theme.animations && root.resting && !root.typing && String(root.talk) === "" && String(root.rig) === "" && !rigging.shown
     }
     CatSwap {
         id: swap

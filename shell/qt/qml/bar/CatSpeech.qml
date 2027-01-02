@@ -24,12 +24,15 @@ Window {
     readonly property int tail: tailed ? 10 : 0
     readonly property int pad: 14
     readonly property var actions: state.actions || []
-    readonly property bool listed: actions.length > 2      // a choice: one under the other
-    readonly property real keys: actions.length ? 38 + (listed ? (actions.length - 1) * 34 : 0) : 0
-    readonly property real footer: (foot.text ? foot.implicitHeight + 6 : 0) + keys
+    readonly property real most: (state.width || 420) - 2 * pad - 2
+    // A choice, or two that do not fit side by side: one under the other.
+    readonly property bool listed: actions.length > 2 || keyRow.inRow > most
+    readonly property int keyTall: actions.some(function(a) { return !!a.image_url }) ? 46 : 30
+    readonly property real keys: actions.length ? keyRow.implicitHeight + 8 : 0
+    readonly property real footer: (foot.text ? foot.implicitHeight + 6 : 0) + keys + (picture.height ? picture.height + 8 : 0)
     readonly property int left: Math.round(Math.max(4, Math.min((screen ? screen.width : 1920) - width - 4, center - width / 2)))
     readonly property int tall: Math.min(state.max_height || 420, Math.min(state.message_max || 300, Math.ceil(message.implicitHeight)) + Math.ceil(footer) + 2 * pad - 4)
-    width: Math.max(90, Math.min(state.width || 420, Math.ceil(Math.max(message.implicitWidth, foot.implicitWidth, keyRow.implicitWidth)) + 2 * pad + 2))
+    width: Math.max(90, Math.min(state.width || 420, Math.ceil(Math.max(message.implicitWidth, foot.implicitWidth, listed ? keyRow.widest : keyRow.inRow, picture.width)) + 2 * pad + 2))
     height: tall + tail
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
@@ -151,7 +154,7 @@ Window {
                 Flickable {
                     id: scroll
                     objectName: "assistant-scroll"
-                    width: parent.width; height: parent.height - root.footer
+                    width: parent.width + 8; height: parent.height - root.footer    // its bar goes in the margin
                     contentHeight: message.implicitHeight
                     clip: true
                     interactive: contentHeight > height + 1
@@ -160,12 +163,23 @@ Window {
                     Label {
                         id: message
                         objectName: "assistant-message"
-                        width: scroll.width - (scroll.interactive ? 8 : 0)
+                        width: scroll.width - 8
                         text: root.state.text || ""; textFormat: Text.PlainText; wrapMode: Text.Wrap
                         color: Theme.c("text"); font.pixelSize: 13; lineHeight: 1.15
                         // A message that scrolls keeps the clicks from the balloon.
                         TapHandler { enabled: scroll.interactive; onTapped: root.tapped() }
                     }
+                }
+                Image {
+                    id: picture
+                    objectName: "assistant-picture"
+                    readonly property real fit: status === Image.Ready
+                        ? Math.min(1, root.most / implicitWidth, 200 / implicitHeight) : 0
+                    y: scroll.height + 8
+                    width: Math.round(implicitWidth * fit); height: Math.round(implicitHeight * fit)
+                    sourceSize: Qt.size(784, 400)   // twice what is shown, for scaled screens
+                    source: root.state.image_url || ""
+                    asynchronous: true; cache: false
                 }
                 Label {
                     id: foot
@@ -177,16 +191,26 @@ Window {
                 Grid {
                     id: keyRow
                     anchors { right: parent.right; bottom: parent.bottom }
+                    readonly property var naturals: {
+                        var all = []
+                        for (var i = 0; i < choices.count; i++) { var b = choices.itemAt(i); if (b) all.push(Math.ceil(b.natural)) }
+                        return all
+                    }
+                    readonly property real inRow: naturals.reduce(function(sum, w) { return sum + w }, Math.max(0, naturals.length - 1) * columnSpacing)
+                    readonly property real widest: Math.max.apply(null, [0].concat(naturals))
                     columns: root.listed ? 1 : 2
                     columnSpacing: 6; rowSpacing: 4
                     Repeater {
+                        id: choices
                         model: root.actions
                         ThemedButton {
                             required property var modelData
                             objectName: "assistant-action-" + modelData.key
                             text: modelData.label
-                            implicitHeight: 30
-                            width: root.listed ? keyRow.parent.width : implicitWidth
+                            wraps: root.listed
+                            implicitHeight: Math.max(root.keyTall, textTall + 12)
+                            picture: modelData.image_url || ""
+                            width: root.listed ? keyRow.parent.width : natural
                             primary: modelData.key === "default"
                             focusPolicy: Qt.NoFocus
                             onClicked: root.tell("action", false, modelData.key)

@@ -156,7 +156,7 @@ def test_opens_once_and_the_same_key_closes_it(host):
     validate_message(host.sent[0])
     estado = host.sent[0]["payload"]
     assert estado["screen"] == "eDP-1" and len(estado["suns"]) == 6 and len(host.files()) == 1
-    assert len(estado["cats"]) >= 3 and {"layers", "lean", "reach", "idle", "steps", "rig"} == set(estado["cats"][0])
+    assert len(estado["cats"]) >= 3 and {"layers", "lean", "reach", "poses", "idle", "steps", "rig"} == set(estado["cats"][0])
     host.view.toggle()
     assert not host.view.visible and host.sent[-1]["payload"]["visible"] is False and not host.files()
 

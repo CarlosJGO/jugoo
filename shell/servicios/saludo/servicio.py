@@ -34,9 +34,9 @@ _AUSENTE_DIAS = 3
 _NO_REPETIR = 60
 _BATERIA_BAJA = 25
 _LLUVIA_MM, _CALOR, _FRIO = 1.0, 32, 12
-_HOLA = re.compile(r"\W*(?:hola|holi|hey|ey|buenas|buen dia|buenos dias|buenas (?:tardes|noches)|quiubo|que hubo|que mas|que tal|"
+_HOLA = re.compile(r"\W*(?:hola+|holi+s?|hey|ey|buenas|buen dia|buenos dias|buenas (?:tardes|noches)|quiubo|que hubo|que mas|que tal|"
                    r"como (?:estas|vas|andas))(?:\W+(?:hola|buenas|buenos dias|buenas (?:tardes|noches)|que mas|que tal|todo bien|"
-                   r"como (?:estas|vas|andas)|amig[oa]|gatit[oa]|gat[oa]|michi))*\W*")
+                   r"como (?:estas|vas|andas)|otra vez|de nuevo|que haces|amig[oa]|gatit[oa]|gat[oa]|michi))*\W*")
 
 
 def franja(hora: int) -> str:

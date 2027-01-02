@@ -8,7 +8,7 @@ import "../bar"
 // be. Of no size: its point is the middle of the cat. DriftingCats moves it.
 Item {
     id: cat
-    property var who: ({})              // {layers, lean, reach, idle, steps, rig}
+    property var who: ({})              // {layers, lean, reach, poses, idle, steps, rig}
     property real size: 110
     property real time: 0
     property real phase: 0
@@ -92,6 +92,7 @@ Item {
         layers: cat.named
         lean: cat.who.lean || 0
         reach: cat.who.reach || 0
+        poses: cat.who.poses || 1
         typing: cat.awake && !cat.dancing && !back.running
         dance: cat.dancing
         levels: cat.levels

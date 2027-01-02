@@ -8,7 +8,7 @@ mientras quede algo pendiente para hoy.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Callable
 
 from gi.repository import GLib
@@ -42,7 +42,7 @@ _NUEVA = re.compile(r"\W*(?:(?:oye|porfa|por favor)\W+)?(?:(?:anota|apunta|agreg
                     r"(?:(?:una|como)\s+)?(?:nueva\s+)?tarea(?:\s+nueva)?\b\s*[:,]?")
 _RECORDATORIO = re.compile(r"\b(?:recuerd|recordar|avisa)")
 _CUALES = re.compile(r"\W*(?:(?:que|cuales|cuantas|mis|ver|muestra(?:me)?|lista|dime|tengo)\b.*\btareas|tareas|"
-                     r"que tengo (?:pendiente|para hoy|que hacer))(?: (?:tengo|hay|pendientes?|para|de|hoy|son|mis))*\W*$")
+                     r"que (?:tengo|me (?:falta|queda)|falta|queda) ?(?:pendiente|para hoy|(?:que|por) hacer))(?: (?:tengo|hay|pendientes?|para|de|hoy|son|mis))*\W*$")
 
 
 class TareasMascota:
@@ -56,6 +56,7 @@ class TareasMascota:
         self._source = 0
         self._dichas: dict[int, str] = {}  # aviso → tarea
         self._nuevas: dict[int, str] = {}
+        self._ultima, self.creado = "", datetime.min  # la que corrige «mejor para mañana»
         self._suscrito = ((NOTIFICATION_ACTION_INVOKED, self._contestado), (TASKS_CHANGED, self.ajustar),
                           (AIDYC_TASKS_CHANGED, self.ajustar))
 
@@ -96,6 +97,19 @@ class TareasMascota:
         usuario = aidyc.identity.usuario
         mias = {link.local_id for link in aidyc.links() if is_mine(link.snapshot, usuario)}
         return (*locales, *(t for t in aidyc.board(hoy) if t.id in mias and t.due_date and t.due_date <= hoy.isoformat()))
+
+    def de_dia(self, dia: date) -> tuple[TaskSnapshot, ...]:
+        """Las que quedan por hacer ese día, para la agenda."""
+        if dia == self._reloj().date():
+            tareas = self.de_hoy()
+        else:
+            tareas = self._tareas.tasks_for_date(dia)
+            aidyc = self._aidyc.provider
+            if aidyc is not None and not aidyc.needs_login:
+                usuario = aidyc.identity.usuario
+                mias = {link.local_id for link in aidyc.links() if is_mine(link.snapshot, usuario)}
+                tareas = (*tareas, *(t for t in aidyc.board(dia) if t.id in mias and t.due_date == dia.isoformat()))
+        return tuple(t for t in tareas if t.status in {TASK_STATUS_PENDING, TASK_STATUS_OVERDUE})
 
     # ── recordar ──
     def revisar(self) -> bool:
@@ -166,8 +180,26 @@ class TareasMascota:
         titulo = que[:1].upper() + que[1:]
         tarea = self._tareas.add_task(titulo, repeat=repite, due_date=fecha.isoformat(),
                                       month_day=int(valor) if repite == TASK_REPEAT_MONTHLY else 1)
+        self._ultima, self.creado = tarea.id, ahora
         cuando = decir.en_palabras(regla) if regla else decir.dia(fecha, ahora.date())
         aviso = self._avisos.post_assistant(body=f"Apuntada para {cuando}: {titulo}.", actions=((DESHACER, "Deshacer"),))
+        if aviso is not None:
+            self._nuevas[aviso.id] = tarea.id
+        return True, None
+
+    def corregir(self, resto: str) -> tuple[bool, str | None]:
+        """«mejor para el viernes»: cambia el día de la última que se apuntó."""
+        tarea = next((t for t in self._tareas.records() if t.id == self._ultima), None)
+        if tarea is None or tarea.repeat != TASK_REPEAT_NONE:
+            return False, None
+        ahora = self._reloj()
+        que, fecha, regla, falta = entender_dia(resto, ahora)
+        if que or regla or falta:
+            return True, falta or "¿Para qué día la cambio? Por ejemplo, «mejor el viernes»"
+        self._tareas.update_task(tarea.id, tarea.title, notes=tarea.notes, due_date=fecha.isoformat(),
+                                 category_id=tarea.category_id, priority_id=tarea.priority_id)
+        self.creado = ahora
+        aviso = self._avisos.post_assistant(body=f"Cambiada para {decir.dia(fecha, ahora.date())}: {tarea.title}.", actions=((DESHACER, "Quitarla"),))
         if aviso is not None:
             self._nuevas[aviso.id] = tarea.id
         return True, None

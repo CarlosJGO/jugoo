@@ -6,7 +6,7 @@ Idea: donde está él se apaga la luz. De ahí el farol, y el rival del baile, c
 """
 import math
 import gatolib
-from gatolib import capas_patas, foto, grupo, manaza, onda, vuelta, Pieza, BAJO, C, G, Gato, P, capas, espejo, mano
+from gatolib import alza, capas_patas, foto, grupo, manaza, onda, vuelta, Pieza, BAJO, C, G, Gato, P, capas, espejo, mano
 
 K, FILO, CAPA, BANDA, CAPUCHA, HUECO = '#0B0910', '#A8957E', '#2B2232', '#4D3B47', '#382C40', '#0F0B14'
 HUESO, SOMBRA, OCRE, BRASA, NUCLEO, TENUE = '#E9DCC2', '#B5A288', '#D9822B', '#FF9326', '#FFF1BD', '#8A4A1C'
@@ -119,9 +119,9 @@ class Atropos(Gato):
     def hablando(self):                 # sin boca: la voz es una brasa que tiembla en lo oscuro, y las antenas marcan
         q = lambda alto=0, *e, **p: self.busto(izq=(), der=(), delante=(P(f'M158 149 Q165.5 {149-alto} 173 149 T188 149 T203 149', s=BRASA, w=5) if alto else '')+''.join(e), **p)
         return self.dichos(q(), q(7, ant=9, antd=2), q(13, ant=-7, antd=5), q(18, ant=14), q(-10, ant=2, antd=12), q(18, polilla(70, 6, 1, -28), polilla(292, -6, .9, 24, .6), ojo='grande', ant=26))
-    def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
+    def patas(self):                    # brazos con hombro: del gesto apoyado al de en alto
         q = lambda **p: self.busto(izq=(), der=(), **p)
-        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 8)), q(ojo='furia', mira=(0, 6), ant=14), self.apoyada, lambda l: brazo(l, (50, 164), (58, 106), -6, 'abierta'), suelta=False)
+        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 8)), q(ojo='furia', mira=(0, 6), ant=14), alza(brazo, ((74, 176), (62, 184), 0, 'posada'), ((50, 164), (58, 106), -6, 'abierta'), self.apoyada))
     def teclear(self):                  # de respaldo; lo que baja de 207 queda bajo el borde de la barra
         alto, bajo = ((50, 164), (58, 106), -6, 'abierta'), ((60, 170), (62, 208), 180, 'abierta')
         q = lambda l, **p: self.svg(self.busto(izq=bajo if l < 0 else alto, der=bajo if l > 0 else alto, giro=l*3, y=4, **p), top=0, bajo=BAJO)

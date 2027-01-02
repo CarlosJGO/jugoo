@@ -36,6 +36,7 @@ from ..servicios.notificaciones.notification_sound import play_notification_soun
 from ..servicios.notificaciones.notifications import (
     NOTIFICATION_ACTION_INVOKED,
     NOTIFICATION_RECEIVED,
+    NOTIFICATIONS_FOUND_EMPTY,
     NOTIFICATIONS_PAUSED_CHANGED,
     NotificationService,
 )
@@ -101,6 +102,8 @@ class NotificationsController:
             "x": geometry.left, "y": geometry.top,
             "width": geometry.width, "height": geometry.height, "monitor": "",
         } if geometry is not None else None)
+        if not self._service.history_snapshots:
+            self._event_bus.emit(NOTIFICATIONS_FOUND_EMPTY)
 
     def _clear_presentations(self) -> None:
         self.toast_manager.clear_presentations()

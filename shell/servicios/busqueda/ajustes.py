@@ -14,7 +14,7 @@ CUBIERTOS = frozenset({'general.avatar_crop', 'general.machine_image_crop',
                        'barra.keyboard_cat_rotation', 'barra.keyboard_cat_rotation_minutes',
                        'barra.keyboard_cat_rotation_presses', 'barra.keyboard_cat_walk_minutes_max',
                        'barra.keyboard_cat_idle_seconds_max',
-                       'barra.widget_scales_json'})
+                       'barra.widget_scales_json', 'apariencia.window_border_base'})
 
 
 def buscar_ajustes(catalogo: dict, texto: str) -> list[dict]:

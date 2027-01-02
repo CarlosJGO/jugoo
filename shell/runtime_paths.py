@@ -88,6 +88,21 @@ def reminders_path() -> Path:
     return xdg_data_dir() / "recordatorios.json"
 
 
+def memory_path() -> Path:
+    """What the cat was told and later answers (servicios/memoria)."""
+    return xdg_data_dir() / "memoria.json"
+
+
+def notebook_path() -> Path:
+    """Shopping lists, expenses and habits kept by the cat."""
+    return xdg_data_dir() / "libreta.json"
+
+
+def lessons_path() -> Path:
+    """What the cat was taught: «cuando te diga X, haz Y»."""
+    return xdg_data_dir() / "lecciones.json"
+
+
 def unknown_phrases_path() -> Path:
     """What was asked to the cat and it did not understand."""
     return xdg_data_dir() / "frases-sin-entender.txt"

@@ -83,8 +83,8 @@ PENSAR_CAMBIA = 2_000
 
 class Animador:
     def __init__(self, gato: Gato) -> None:
-        self.gato = gato
-        self._habla_hasta: float = -1
+        self.gato = self.armario = gato  # ``gato``, con la ropa que lleva; ``armario``, el que tiene los trajes
+        self.habla_hasta: float = -1
         self.musica = False
         self.pensando = False
         self._quieto = False
@@ -115,11 +115,17 @@ class Animador:
 
     def cambiar_gato(self, gato: Gato) -> None:
         """Otro gato en la misma situación: sigue haciendo lo mismo si sabe."""
-        self.gato = gato
+        self.gato = self.armario = gato
         self.otra, self._vuelve = False, None
         self._camino, self._turno, self._elegida = VOLVER, (0, 0), None
         if gato.tiene(OTRA):
             self._desde = None  # que no aparezca ya cambiado
+
+    def _vestir(self) -> None:
+        """Ha acabado un reposo: lleva puesto el siguiente traje, y tras el último, ninguno."""
+        if self.armario.trajes:
+            ropa = (self.armario, *self.armario.trajes)
+            self.gato = ropa[(next(i for i, g in enumerate(ropa) if g is self.gato) + 1) % len(ropa)]
 
     def descansar(self, minimo: int, maximo: int) -> bool:
         """En reposo se queda quieto entre estos ms, al azar, antes de cada
@@ -164,7 +170,7 @@ class Animador:
         """Mueve la boca durante ``ms``; 0 lo calla. Si está saludando, empieza al acabar."""
         if ms and self._puntual_vigente(ahora) and not self._en_puerta:
             ahora = max(ahora, self._puntual_desde + (self._viaje or self.duracion(self._puntual)))
-        self._habla_hasta = ahora + ms if ms else -1
+        self.habla_hasta = ahora + ms if ms else -1
 
     @property
     def tecleando(self) -> bool:
@@ -221,7 +227,7 @@ class Animador:
         """Camina ``distancia`` px por la barra: vueltas enteras, para no acabar
         a media zancada. Hasta que llega no hace otra cosa, salvo despedirse.
         Devuelve lo que tarda, o 0 si ahora no puede."""
-        if self._viaje or ahora < self._habla_hasta or not self.disparar(CAMINAR, ahora):
+        if self._viaje or ahora < self.habla_hasta or not self.disparar(CAMINAR, ahora):
             return 0
         vuelta = len(self._marcha()[1]) * PASO_VIAJE
         self._viaje = 2 * self.pose + vuelta * max(1, math.ceil(distancia * 1000 / VELOCIDAD_VIAJE / self.gato.prisa / vuelta))
@@ -285,7 +291,7 @@ class Animador:
         activos = {self._puntual_vigente(ahora), IDLE}
         if self._viaje:
             return CAMINAR
-        if ahora < self._habla_hasta and not self._quieto:
+        if ahora < self.habla_hasta and not self._quieto:
             activos.add(HABLANDO)
         if ahora < self._tecleo_hasta:
             activos.add(TECLEAR)
@@ -337,8 +343,8 @@ class Animador:
         self._vuelve, self._camino, self._elegida = ahora, camino, None
         tarda = self.duracion(self._camino)
         self._puntual_desde += tarda
-        if self._habla_hasta > ahora:
-            self._habla_hasta += tarda
+        if self.habla_hasta > ahora:
+            self.habla_hasta += tarda
 
     def _en_otra(self, ahora: int) -> bool:
         """Pasada la mitad del cambio ya no hay marcha atrás."""
@@ -406,6 +412,8 @@ class Animador:
         self._visto = ahora
         estado = self._forma(self._elegir(ahora), ahora)
         if estado != self.estado or self._desde is None:
+            if self.armario.trajes and self.estado == IDLE and self._desde is not None and not self.quieto and self._cambiando(ahora) >= .5:
+                self._vestir()  # lo interrumpen pasada la mitad: ya se había cambiado
             # Recién cambiado se estrena sin esperar.
             self._pausa = 0 if estado == OTRA and self.estado == self.gato.cambia else self._descansa(estado)
             self.estado, self._desde = estado, ahora
@@ -414,7 +422,7 @@ class Animador:
             return None, None
         if estado == HABLANDO:
             # La boca la mueve la barra (``habla``). Se despierta también al dejar de teclear.
-            fin = self._habla_hasta if self._tecleo_hasta <= ahora else min(self._habla_hasta, self._tecleo_hasta)
+            fin = self.habla_hasta if self._tecleo_hasta <= ahora else min(self.habla_hasta, self._tecleo_hasta)
             return self.gato.estados[OTRA if self.otra else IDLE][0], max(1, int(fin - ahora))
         if estado == TECLEAR:
             espera = None if self._tecleo_hasta == math.inf else max(1, int(self._tecleo_hasta - ahora))
@@ -465,6 +473,8 @@ class Animador:
         while ahora - self._desde >= self._pausa + vuelta:
             self._desde += self._pausa + vuelta
             self._pausa = self._descansa(estado)
+            self._vestir()
+            lista, piezas = self.gato.estados[estado], self._piezas(estado)
         pasado = ahora - self._desde - self._pausa
         if pasado < 0:
             return lista[0], -pasado

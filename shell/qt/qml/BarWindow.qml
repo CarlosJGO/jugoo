@@ -588,6 +588,7 @@ Window {
                 objectName: "bar-keyboard-cat"
                 anchors.fill: parent
                 visible: catSlot.catEnabled
+                alive: win.visible && !win.away
                 typing: !!win.live.cat && !!win.live.cat.typing
                 mirrored: stroll.walking && stroll.leftward && !!win.live.cat.walk_turned
                 floor: win.live.cat && win.live.cat.floor > 0 ? win.live.cat.floor : 207 / 299
@@ -602,8 +603,11 @@ Window {
                 clap: win.live.cat ? win.live.cat.clap || [] : []
                 talk: win.live.cat ? win.live.cat.talk || "" : ""
                 mouths: win.live.cat ? win.live.cat.mouths || 0 : 0
+                talkUntil: win.live.cat ? win.live.cat.talk_until || 0 : 0
+                utter: (mouth, ms, strong, last) => CenterApi.catVoice(String(talk), mouth, ms, strong, last)
                 lean: win.live.cat && win.live.cat.lean !== undefined ? win.live.cat.lean : 3.5
                 reach: win.live.cat && win.live.cat.reach !== undefined ? win.live.cat.reach : 1
+                poses: win.live.cat && win.live.cat.poses || 1
                 whole: !!win.live.cat && !!win.live.cat.whole
                 // The host decides when it is music. "levels" comes instead of
                 // "bars" when only the cat needs the sound. Has its own

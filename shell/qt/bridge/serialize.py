@@ -299,6 +299,7 @@ def serialize_notification(snapshot: Any) -> dict[str, Any]:
             {
                 "key": str(getattr(action, "key", "") or ""),
                 "label": str(getattr(action, "label", "") or ""),
+                "image_url": _path_to_url(Path(action.image)) if getattr(action, "image", "") else "",
             }
         )
     image = str(getattr(snapshot, "image_path", "") or "")

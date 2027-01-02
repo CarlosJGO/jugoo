@@ -84,10 +84,10 @@ def recordar(que: str, tipo: str, ahora: datetime, *, otra: bool = False) -> str
     }[clase])
 
 
-def confirmar(que: str, tipo: str, cuando: datetime, ahora: datetime, repite: str = "") -> str:
+def confirmar(que: str, tipo: str, cuando: datetime, ahora: datetime, repite: str = "", que_pase: str = "") -> str:
     momento = dia_y_hora(cuando, ahora)
     if repite:
-        fija = not repite.startswith("cada:")
+        fija = not repite.startswith(("cada:", "vez:"))
         proxima = f" La primera, {'hoy ' if cuando.date() == ahora.date() else ''}{momento}."
         momento = en_palabras(repite) + (f" {dia_y_hora(cuando, cuando)}" if fija else "")
     else:
@@ -103,7 +103,11 @@ def confirmar(que: str, tipo: str, cuando: datetime, ahora: datetime, repite: st
         dicho = f"{momento} te recuerdo que tienes {que}"
     else:
         dicho = f"{momento} te recuerdo" + {"frase": f": {que}", "orden": f" que {_en_orden(que)}"}.get(_clase(que), f" {que}")
-    return f"Listo, {dicho}.{proxima}"
+    return f"Listo, {dicho}{hasta(que_pase)}.{proxima}"
+
+
+def hasta(que_pase: str) -> str:
+    return f", hasta que {a_ti(que_pase)}" if que_pase else ""
 
 
 def en_frase(titulo: str) -> str:

@@ -44,6 +44,15 @@ BAR_RETRACT_GAP_PX = 4
 # Optional shell chrome (safe to disable; core bar still works).
 SHELL_ANIMATIONS_ENABLED = True
 STARFIELD_ENABLED = True
+# Hyprland window borders: two-color gradient, spin on open and fade on focus. Off: one still color.
+WINDOW_BORDER_EFFECT_ENABLED = True
+# Own border colors, "#RRGGBB"; empty follows the theme. An own focus color has no gradient.
+WINDOW_BORDER_FOCUS_COLOR = ""
+WINDOW_BORDER_BASE_COLOR = ""
+# Pixels between windows, and to the screen edges. 0 leaves Hyprland's own gaps.
+WINDOW_GAP_PX = 0
+# Window corners with the theme's radius; off, square.
+WINDOW_ROUNDED_ENABLED = True
 KEYBOARD_CAT_ENABLED = True
 # The cat sways while music plays (reuses the visualizer levels; no extra capture).
 KEYBOARD_CAT_DANCE_ENABLED = True

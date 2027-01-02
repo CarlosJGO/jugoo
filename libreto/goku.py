@@ -6,7 +6,7 @@ Idea: vive para superarse y para comer, y las dos cosas las disfruta como un ni�
 """
 import math
 import gatolib
-from gatolib import capas_patas, curva, entre, estrella, foto, grupo, mano, onda, silueta, suave, tramo, Pieza, BAJO, C, G, Gato, P, capas, espejo
+from gatolib import alza, capas_patas, curva, entre, estrella, foto, grupo, mano, onda, silueta, suave, tramo, Pieza, BAJO, C, G, Gato, P, capas, espejo
 from julius import K, PIEL, SOMBRA, LENGUA, abierta, puno
 
 RUBOR = '#F0907A'
@@ -123,7 +123,6 @@ def jinete(o='calma', b='w', alza=True, espalda=False):
 class Goku(Gato):
     marco, cx, borde, color1, color2 = '', 180, K, NARANJA, KI
     inclina = 5
-    recorre = 1.15
     cambia = 'caricia'                  # la caricia es el paso a su otra forma
     transicion, prisa = 6, 5            # seis cuadros para desvanecerse, y cruza la barra cinco veces más deprisa que andando
     def reposo(self): return self.busto()
@@ -224,16 +223,16 @@ class Goku(Gato):
     def bailar(self): return self.fotos(self.flexiones(), [i/8 for i in range(8)])
     def saludar(self): return self.fotos(self.kinton(), (.1, .22, .33, .42, .5, .64, .78, .94))
     def caminar(self): return [self.svg() for _ in range(4)]
-    ALTA = (44, 196), (46, 118), -4, 'puno'
+    ALTA = (44, 178), (47, 114), -4, 'puno'
     def hablando(self):                 # contento con lo que sea, y más si es de pelear o de comer
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return self.dichos(q(), q(b='o', giro=-2), q(b='abierta', giro=2), q(b='lado'), q(b='grito', giro=-2), q(o='feliz', b='abierta', rubor=True, y=-8, giro=6))
     def patas(self):
         q = lambda **p: self.busto(izq=(), der=(), **p)
-        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 5)), q(o='grito', b='grito'), apoyado, lambda l: brazo(l, *self.ALTA), suelta=False)
+        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 5)), q(o='grito', b='grito'), alza(brazo, ((54, 206), (63, 200), 0, 'puno'), self.ALTA, apoyado, entera=True, hombro=(100, 202)))
     def otra_patas(self):               # de Super Saiyan también teclea a puñetazos, con el ki en los puños
         q = lambda **p: self.busto(izq=(), der=(), ssj=True, atras=aura(0), **p)
-        return capas_patas(lambda *c: self.svg(*c, bajo=BAJO), q(o='ssj', b='lado'), q(o='grito', b='grito').replace(aura(0), aura(2)), apoyado, lambda l: brazo(l, *self.ALTA, brillo=True), suelta=False), {}
+        return capas_patas(lambda *c: self.svg(*c, bajo=BAJO), q(o='ssj', b='lado'), q(o='grito', b='grito').replace(aura(0), aura(2)), alza(brazo, ((54, 206), (63, 200), 0, 'puno'), self.ALTA, apoyado, entera=True, hombro=(100, 202), brillo=True)), {}
     def teclear(self):
         baja = (54, 186), (62, 214), 180, 'puno'
         return [self.svg(self.busto(izq=baja if l < 0 else self.ALTA, der=baja if l > 0 else self.ALTA, giro=l*3, y=4, **p), top=0, bajo=BAJO) for l, p in ((-1, dict(mira=(-4, 5))), (1, dict(o='grito', b='grito')))]

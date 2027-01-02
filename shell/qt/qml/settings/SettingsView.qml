@@ -16,6 +16,7 @@ Item {
         "general.profile_fields_json": profileFieldsEditor,
         "general.aplicaciones_inicio_json": startupAppsEditor,
         "tema.active": themeEditor,
+        "apariencia.window_border_focus": windowBorderEditor,
         "pantalla.desktop_wallpaper_path": desktopWallpaperEditor,
         "pantalla.lock_wallpaper_mode": lockWallpaperEditor,
         "sddm.background_mode": loginWallpaperEditor,
@@ -284,6 +285,13 @@ Item {
         id: catIdleEditor
         RangeEditor {
             name: "cat-idle"
+            definition: parent ? parent.definition : ({})
+            values: root.catalog.values || ({})
+        }
+    }
+    Component {
+        id: windowBorderEditor
+        WindowBorderEditor {
             definition: parent ? parent.definition : ({})
             values: root.catalog.values || ({})
         }

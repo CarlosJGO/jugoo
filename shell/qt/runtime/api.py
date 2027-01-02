@@ -140,6 +140,7 @@ class CenterApi(QObject):
         self._popup_anchor_json = "{}"
         self._radial_json = '{"visible":false}'
         self._revolver = None  # its sounds, made the first time it opens
+        self._voz = None  # the cat's, made the first time it speaks
         self._notification_popup_height = 540
         self._notifications_json = "{}"
         self._app_rules_json = "{}"
@@ -178,6 +179,8 @@ class CenterApi(QObject):
         self._client.close()
         if self._revolver is not None:
             self._revolver.close()
+        if self._voz is not None:
+            self._voz.close()
 
     @pyqtProperty(bool, notify=visibleChanged)
     def animateClose(self) -> bool:
@@ -1019,6 +1022,18 @@ class CenterApi(QObject):
         from ...servicios.teclado.gatos import escena
 
         return escena(folder)
+
+    @pyqtSlot(str, int, float, bool, bool)
+    def catVoice(self, folder: str, mouth: int, ms: float, strong: bool, last: bool) -> None:
+        """The sound of one of its talking pictures, from their folder; with 0 ms, it fades out."""
+        if self._voz is None:
+            from ...servicios.audio.voz import Voz
+            self._voz = Voz()
+        if ms <= 0:
+            self._voz.callar()
+            return
+        cat, _, state = folder.rpartition("/keyboard/")[2].partition("/")
+        self._voz.decir(f"{cat}/otra" if state.endswith("otra_hablando") else cat, mouth, ms, strong, last)
 
     @pyqtSlot(str, result="QVariantList")
     def catTrick(self, folder: str) -> list[str]:

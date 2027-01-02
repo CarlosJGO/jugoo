@@ -19,6 +19,7 @@ from shell.servicios.notificaciones.respuestas import elegir
 from shell.tests.test_qt_ia import _foto, ventana  # noqa: F401  (fixture)
 
 RECORDATORIO = (("default", "Hecho"), ("mas-tarde", "15 min más"))
+INSISTE = (*RECORDATORIO, ("terminar", "Deja de avisarme"))
 ARCHIVOS = (("0", "README.md · jugoo"), ("1", "README.md · aidycos"), ("2", "Contrato de arriendo · Chambas"))
 
 
@@ -28,6 +29,7 @@ ARCHIVOS = (("0", "README.md · jugoo"), ("1", "README.md · aidycos"), ("2", "C
     ("15", RECORDATORIO, "mas-tarde"), ("en una hora", (("hecha", "Ya la hice"), ("luego", "En una hora")), "luego"),
     ("ábrelo", (("0", "Abrir"), ("carpeta", "Ver en su carpeta")), "0"), ("la carpeta", (("0", "Abrir"), ("carpeta", "Ver en su carpeta")), "carpeta"),
     ("luego", (("0", "Abrir"), ("carpeta", "Ver en su carpeta")), ""),
+    ("sí", INSISTE, "default"), ("no", INSISTE, "mas-tarde"), ("luego", INSISTE, "mas-tarde"), ("deja de avisarme", INSISTE, "terminar"), ("ya me pagó", INSISTE, ""),
     ("el de aidycos", ARCHIVOS, "1"), ("la segunda", ARCHIVOS, "1"), ("3", ARCHIVOS, "2"), ("el último", ARCHIVOS, "2"),
     ("readme", ARCHIVOS, ""), ("sí", ARCHIVOS, ""), ("4", ARCHIVOS, ""),
     ("recuérdame en 20 comer", RECORDATORIO, ""), ("un chiste", RECORDATORIO, ""), ("abre descargas", ARCHIVOS, ""), ("?", RECORDATORIO, ""),

@@ -31,7 +31,7 @@ def bar(monkeypatch):
                network_service=Mock(snapshot=NetworkSnapshot.empty()),
                bluetooth_service=Mock(snapshot=BluetoothSnapshot.empty()),
                stats_controller=Mock(last=SystemStats()),
-               keyboard_cat=Mock(tecleando=False,gato=cargar_gato(cat_dir("morado")),cuadro=cat_dir("morado")/"idle/1.svg",viaje=0,pose=0,girado=False,fluido=None,patas=cargar_gato(cat_dir("morado")).patas,palmas=(),habla=(),animador=Mock(otra=False),minutos_paseo=None),
+               keyboard_cat=Mock(tecleando=False,gato=cargar_gato(cat_dir("morado")),cuadro=cat_dir("morado")/"idle/1.svg",viaje=0,pose=0,girado=False,fluido=None,patas=cargar_gato(cat_dir("morado")).patas,palmas=(),posturas=cargar_gato(cat_dir("morado")).posturas[0],habla=(),habla_hasta=0,animador=Mock(otra=False),minutos_paseo=None),
                tray_service=Mock(snapshots=()),
                notification_service=Mock(unread_count=0,paused=False),
                settings_manager=Mock(),
@@ -364,6 +364,22 @@ def test_the_cat_fits_in_its_four_places_without_touching_the_blocks(bar,width,s
     q.close()
 
 
+def test_the_voice_of_the_cat_lasts_as_long_as_its_mouth_moves(bar,monkeypatch):
+    from shell.tests.qt_support import esperar
+    voice=Mock();monkeypatch.setattr("shell.servicios.audio.voz.Voz",lambda:voice)
+    q=_cat_bar(bar,1366);kira=cat_dir("kira");sounds=voice.decir.call_args_list
+    q.cat(source=(kira/"idle/1.svg").as_uri(),layers=(kira/"patas").as_uri());q.wait(200)
+    assert not voice.mock_calls
+    q.cat(talk=(kira/"hablando").as_uri(),mouths=len(cargar_gato(kira).estados["hablando"]))
+    assert esperar(lambda:len([c for c in sounds if c.args[1]])>4)
+    assert {c.args[0] for c in sounds}=={"kira"} and sounds[0].args[1]==0 and not voice.callar.called
+    q.cat(talk="",mouths=0);said=len(sounds)
+    assert voice.callar.called
+    q.wait(400)
+    assert len(sounds)==said
+    q.close()
+
+
 @pytest.mark.parametrize("width,scale",[(1920,1),(1366,1.3)])
 def test_the_download_ring_sits_beside_the_cat_and_goes_with_it(bar,width,scale):
     from PyQt6.QtCore import QPointF
@@ -441,6 +457,19 @@ def test_the_cat_walks_to_another_place_and_does_not_listen_on_the_way(bar):
     # Turned off, it goes back to its usual place.
     q.cat(walk_minutes=0);q.wait(1100)
     assert abs(middle().x()-home)<=1
+    q.close()
+
+
+def test_new_clothes_are_not_another_cat(bar):
+    q=_cat_bar(bar,1366);swap=q.find("keyboard-cat-swap");tux=cat_dir("tux");dressed=tux/"trajes/01_redhat"
+    q.cat(source=(tux/"idle/1.svg").as_uri());q.wait(60)
+    assert swap.property("running")
+    q.wait(2500);assert not swap.property("running")
+    q.cat(source=(dressed/"idle/1.svg").as_uri());q.wait(60)
+    assert not swap.property("running") and q.find("keyboard-cat-picture").property("source").toString().endswith("01_redhat/idle/1.svg")
+    # And it leaves as it is dressed.
+    q.cat(source=(cat_dir("kira")/"idle/1.svg").as_uri());q.wait(60)
+    assert swap.property("running")
     q.close()
 
 

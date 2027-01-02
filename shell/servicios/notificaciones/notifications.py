@@ -58,6 +58,7 @@ NOTIFICATION_RECEIVED = "notification_received"
 NOTIFICATIONS_PAUSED_CHANGED = "notifications_paused_changed"
 NOTIFICATIONS_SOUND_MUTE_CHANGED = "notifications_sound_mute_changed"
 NOTIFICATIONS_BLOCKED_CHANGED = "notifications_blocked_changed"
+NOTIFICATIONS_FOUND_EMPTY = "notifications_found_empty"  # the history was opened and there was nothing
 
 CLOSE_REASON_EXPIRED = 1
 CLOSE_REASON_DISMISS = 2
@@ -156,8 +157,12 @@ class NotificationStore:
 
     @property
     def history_snapshots(self) -> tuple[NotificationSnapshot, ...]:
-        """Mailbox entries kept until explicitly deleted."""
-        return tuple(item for item in self.snapshots if not item.dismissed)
+        """Mailbox entries kept until explicitly deleted. What the cat says just to talk is not one."""
+        return tuple(
+            item for item in self.snapshots
+            if not item.dismissed
+            and (item.kind != NOTIFICATION_KIND_ASSISTANT or item.urgency > 0 or item.actions)
+        )
 
     @property
     def unread_snapshots(self) -> tuple[NotificationSnapshot, ...]:
@@ -517,11 +522,13 @@ class NotificationService:
         source: str = ASSISTANT_SOURCE_FALLBACK,
         urgency: int = 1,
         expire_timeout_ms: int = -1,
-        actions: Iterable[tuple[str, str]] = (),
+        actions: Iterable[tuple[str, ...]] = (),
+        image_path: str = "",
     ) -> NotificationSnapshot | None:
         """Post a Jugoo assistant message. Same store; distinct presentation.
 
-        ``actions`` are the buttons of its balloon, (key, label); "default" is also its click.
+        ``actions`` are the buttons of its balloon, (key, label[, picture]); "default" is also its click.
+        ``image_path`` is a picture it shows under the message.
         ``urgency=0`` is small talk: no sound, and it leaves nothing in the history.
         """
         if self._closing:
@@ -533,11 +540,11 @@ class NotificationService:
             replaces_id=0,
             app_icon=app_icon,
             icon_name=app_icon,
-            image_path="",
+            image_path=image_path,
             desktop_entry="com.jugoo.Shell",
             summary=app_name or "Jugoo",
             body=text,
-            actions=tuple(NotificationAction(key, label) for key, label in actions),
+            actions=tuple(NotificationAction(*action) for action in actions),
             urgency=max(0, min(int(urgency), 2)),
             expire_timeout_ms=int(expire_timeout_ms),
             read=urgency <= 0,

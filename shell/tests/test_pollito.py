@@ -8,7 +8,7 @@ def test_the_chick_has_every_state_with_numbered_frames() -> None:
     for estado in ESTADOS:
         cuadros = pollito.estados[estado]
         assert [int(c.stem) for c in cuadros] == list(range(1, len(cuadros) + 1)), estado
-    assert pollito.patas and pollito.recorre < 1  # sus alas: suben poco, o se despegan del cuerpo
+    assert pollito.patas and pollito.posturas[0] == 11  # sus alas giran desde el hombro
     assert pollito.suelo == 1  # teclear no baja del borde de la barra
 
 

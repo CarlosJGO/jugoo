@@ -7,7 +7,7 @@ al otro. Los ojos son cuentas cosidas, así que no parpadean: se descuelgan. No 
 pata entera (``enteras``). Cada estado va por piezas, a mano, y sus cuadros son fotos de ellas.
 """
 import math, re
-from gatolib import BAJO, C, G, Gato, P, Pieza, capas, capas_patas, corazon, dentro, entre, foto, grupo, mano, onda, suave, tramo
+from gatolib import BAJO, PASO, C, G, Gato, P, Pieza, capas, corazon, dentro, entre, foto, grupo, mano, onda, suave, sube, tramo
 
 HILO = '#17131A'                        # el negro de las cuentas y de las bocas bordadas
 #        contorno   hueco      sombra     lana       luz        brillo
@@ -161,7 +161,7 @@ class Pulpitos(Gato):
     def saltan(self): return [foto([pulpito(q, cara(q, m, o, b), campana_=Pieza(CAMPANA[q]), falda=dict(sx=.84, sy=1.1), sx=.97, sy=1.04)], 0) for q, m, o, b in ((EL, 10, 'grande', 'o'), (ELLA, -8, 'malo', 'mala'))]
     def patas(self):
         q = lambda *c: self.svg(*c, top=0, bajo=BAJO); a, b = self.caidos(), self.saltan()
-        return {'cuerpo': q(tirante(100, 92, 260, 92, 22)), 'frenesi': q(tirante(100, 92, 260, 92, 4, 15, 9)), 'izquierda': q(a[0]), 'derecha': q(a[1]), 'palma-izquierda': q(b[0]), 'palma-derecha': q(b[1])}
+        return {'cuerpo': q(tirante(100, 92, 260, 92, 22)), 'frenesi': q(tirante(100, 92, 260, 92, 4, 15, 9)), 'izquierda': q(a[0]), 'derecha': q(a[1]), 'izquierda-1': q(sube(-1, PASO, b[0])), 'derecha-1': q(sube(1, PASO, b[1]))}
     def teclear(self):                  # de respaldo
         a, b = self.caidos(), self.saltan(); alto = lambda d, x: G(f'translate({x} -26)', d); t = tirante(100, 92, 260, 92, 16)
         return [self.svg(t, a[0], alto(b[1], 4), top=0, bajo=BAJO), self.svg(t, alto(b[0], -4), a[1], top=0, bajo=BAJO)]

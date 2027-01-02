@@ -97,6 +97,36 @@ def test_no_speed_leaves_the_paws_behind(teclado, cada, pulsada):
     assert teclado.leftUp == pytest.approx(teclado.ready, abs=0.01) and not teclado.viva
 
 
+def test_from_rest_the_hand_rises_and_falls_without_teleporting(teclado):
+    teclado.tecla(0, True)
+    assert teclado.leftUp == 0  # the key alone moves nothing: the next frames do
+    for fotograma in (1000 / 144, CUADRO):
+        alturas = [teclado.leftUp]
+        for _ in range(round(90 / fotograma)):
+            teclado.ahora += fotograma
+            teclado.patas.step(fotograma, teclado.ahora)
+            alturas.append(teclado.leftUp)
+        assert max(alturas) > 0.3 and alturas[-1] < 0.02
+        assert max(abs(b - a) for a, b in zip(alturas, alturas[1:])) < 0.4
+        teclado.tecla(0, True)
+
+
+def test_each_height_has_its_drawing_of_the_arm_and_the_shoulder_stays(teclado):
+    from shell.servicios.teclado.gatos import posturas
+
+    patas = teclado.patas
+    patas.setProperty("folder", QUrl.fromLocalFile(str(GATOS / "kira/patas")))
+    patas.setProperty("poses", posturas(GATOS / "kira/patas"))
+    brazo = patas.findChild(QObject, "keyboard-cat-paw-left")
+    lado, vistas = brazo.property("width"), []
+    for altura in (0, .1, .3, .5, .7, .9, 1.25):
+        patas.setProperty("leftUp", altura)
+        (vista,) = [h.property("source").fileName() for h in brazo.childItems() if h.property("source") and h.isVisible()]
+        vistas.append(vista)
+        assert abs(brazo.y()) < lado * .157 * .066  # what is between two drawings, never the whole arm
+    assert vistas == ["izquierda.svg", *(f"izquierda-{n}.svg" for n in (1, 2, 4, 5, 7, 10))]
+
+
 def test_rhythm_raises_the_paws_and_a_slow_hand_does_not(teclado):
     def escribir(cada, teclas):
         for i in range(teclas):
@@ -146,9 +176,12 @@ def test_every_cat_types_with_loose_paws_on_the_edge_of_the_bar(carpeta):
     from shell.servicios.teclado.gatos import CAPAS, cargar_gato
 
     gui_application()
-    patas = cargar_gato(GATOS / carpeta).patas
+    gato = cargar_gato(GATOS / carpeta)
+    patas = gato.patas
     assert patas, f"{carpeta}: python3 libreto/<gato>.py {GATOS / carpeta} patas"
-    dibujos = [QSvgRenderer(str(patas / f"{capa}.svg")) for capa in CAPAS]
+    # Each arm in several poses, or its hand changes at once: a blink.
+    assert gato.posturas[0] > 1 and not list(patas.glob("palma-*"))
+    dibujos = [QSvgRenderer(str(patas / f"{capa}.svg")) for capa in (*CAPAS, *(f"{lado}-{n}" for lado in CAPAS[2:] for n in range(1, gato.posturas[0])))]
     assert all(dibujo.isValid() for dibujo in dibujos)
     (medida,) = {(d.defaultSize().width(), d.defaultSize().height()) for d in dibujos}
     # Same height above the floor as the idle picture, 92 below.

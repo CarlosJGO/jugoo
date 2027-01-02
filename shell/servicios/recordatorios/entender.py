@@ -26,6 +26,7 @@ class Pedido:
     pregunta: str = ""  # con FALTA: lo que hay que añadir a la frase
     repite: str = ""  # regla de repetir.py
     tipo: str = ""
+    hasta: str = ""  # «me pague»: lo que tiene que pasar para dejar de repetirlo
 
 
 _UNIDADES = ("un uno una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis "
@@ -69,7 +70,7 @@ _PIDE = re.compile(
     r"avis(?:a|e)(?:me|nos)(?:lo)?|(?<=me )avis(?:as|es|a|ar)|avisar(?:me|nos)(?:lo)?|"
     r"que no se me (?:vaya a )?(?:olvide|olvidar|pase|pasar)|no se me (?:puede|vaya a) olvidar|"
     r"no me dejes olvidar|"
-    r"(?:(?:pon|ponme|crea|creame|hazme|haz|quiero|necesito|programa|programame) )?(?:un recordatorio|una alarma|un aviso)"
+    r"(?:(?:pon|ponme|crea|creame|hazme|haz|quiero|necesito|programa|programame) )?(?:un recordatorio|una alarma|un aviso)|(?<!\w )(?:alarma|recordatorio)(?= (?:a|en|para|de|el|todos|cada|manana)\b)"
     r")\b")
 # «Háblame en 3 minutos». Sin un momento no son para aquí: «háblame de los perros».
 _LLAMA = re.compile(
@@ -104,6 +105,9 @@ def entender(frase: str, ahora: datetime) -> Pedido:
     if not cortes:
         cuando, pregunta = _cuando(plano, ahora, cortes)
     hay_momento = bool(cortes)
+    if pide and not hay_momento and repetir.HASTA_QUE.search(plano):
+        # «Recuérdame cobrarle hasta que me pague»: insistir, sin decir cada cuánto.
+        regla, cuando = repetir.DE_VEZ_EN_CUANDO, ahora + timedelta(days=1)
     if llama and not hay_momento:
         llama = None
     cortes.extend(pieza.span() for pieza in (pide, llama) if pieza)
@@ -113,8 +117,14 @@ def entender(frase: str, ahora: datetime) -> Pedido:
     pide = pide or llama
     debe = _DEBER.search(plano)
     if not pide:
+        if regla.startswith("vez:"):
+            return Pedido(NADA)  # «de vez en cuando me da sueño» es charla
         if not hay_momento or _PREGUNTA.match(plano) or (cuando is None and not debe):
             return Pedido(NADA)
+    hasta = ""
+    if regla and (fin := repetir.HASTA_QUE.search(_tapar(plano, cortes))):
+        cortes.append(fin.span())
+        hasta = texto[slice(*fin.span("pase"))].strip()
     que = _que(texto, cortes)
     if not que and pide and "alarma" in pide.group():
         que, tipo = "alarma", ALARMA
@@ -126,7 +136,13 @@ def entender(frase: str, ahora: datetime) -> Pedido:
         return Pedido(FALTA, cuando=cuando, pregunta="¿Qué te recuerdo? Añádelo y pulsa Enter")
     if cuando <= ahora:
         return Pedido(FALTA, que, pregunta="Esa hora ya pasó: dime otra")
-    return Pedido(RECORDAR if pide or debe else CONFIRMAR, que, cuando, repite=regla, tipo=tipo)
+    return Pedido(RECORDAR if pide or debe else CONFIRMAR, que, cuando, repite=regla, tipo=tipo, hasta=hasta)
+
+
+def _tapar(plano: str, cortes: list[tuple[int, int]]) -> str:
+    for inicio, fin in cortes:
+        plano = plano[:inicio] + _CORTE * (fin - inicio) + plano[fin:]
+    return plano
 
 
 def _que(texto: str, cortes: list[tuple[int, int]]) -> str:
@@ -142,22 +158,18 @@ def _que(texto: str, cortes: list[tuple[int, int]]) -> str:
 
 def _repetido(plano: str, ahora: datetime, cortes: list[tuple[int, int]]) -> tuple[str, str, datetime | None]:
     """(regla, lo que falta, la primera vez) si la frase dice que se repite."""
-    cada = _CADA.search(plano)
-    if cada and cada["u"] and cada["u"].startswith(("dia", "sem")) and not cada["n"]:
-        cada = None  # «cada día» y «cada semana» son del calendario, no una cuenta
-    paso = _espera(cada) if cada else timedelta()
-    dia = _DIA.search(plano)
-    regla, falta, trozos = repetir.regla(plano, cada, int(paso.total_seconds()), dia)
+    regla, falta, trozos = _regla(plano, _DIA.search(plano))
     if not trozos:
         return "", "", None
     cortes.extend(trozo.span() for trozo in trozos)
-    for inicio, fin in cortes:  # que «cada 2 horas» o «los lunes» no se lean otra vez como momento
-        plano = plano[:inicio] + _CORTE * (fin - inicio) + plano[fin:]
-    por_horas = regla.startswith("cada:") and paso < timedelta(days=1)
+    plano = _tapar(plano, cortes)  # que «cada 2 horas» o «los lunes» no se lean otra vez como momento
+    clase, _, valor = regla.partition(":")
+    paso = timedelta(seconds=int(valor.split("-")[0])) if clase in {"cada", "vez"} else timedelta()
+    por_horas = timedelta() < paso < timedelta(days=1)
     cuando, pregunta = _cuando(plano, ahora, cortes, parte=repetir.parte_del_dia(trozos), fijo=not por_horas)
     if falta or pregunta and _HORA.search(plano):
         return "", falta or pregunta, None
-    if por_horas:
+    if por_horas or clase == "vez":  # «de vez en cuando», sin hora: a esta, que es cuando está aquí
         return regla, "", cuando or ahora + paso
     if cuando is None:
         return "", "¿A qué hora? Añade, por ejemplo, «a las 9»", None
@@ -169,14 +181,46 @@ def _repetido(plano: str, ahora: datetime, cortes: list[tuple[int, int]]) -> tup
     return regla, "", repetir.siguiente(cuando, regla, ahora)
 
 
+def _regla(plano: str, dia: re.Match | None) -> tuple[str, str, list[re.Match]]:
+    cada = _CADA.search(plano)
+    if cada and cada["u"] and cada["u"].startswith(("dia", "sem")) and not cada["n"]:
+        cada = None  # «cada día» y «cada semana» son del calendario, no una cuenta
+    segundos = int(_espera(cada).total_seconds()) if cada else 0
+    regla, falta, trozos = repetir.regla(plano, cada, segundos, dia)
+    if cada and cada["max"] and regla.startswith("cada:"):  # «cada 2 o 3 días»
+        regla = f"vez:{segundos}-{segundos // _numero(cada['n']) * _numero(cada['max'])}"
+    return regla, falta, trozos
+
+
+def solo_momento(frase: str, ahora: datetime) -> bool:
+    """«a las 6» o «el viernes», sin nada más."""
+    pedido = entender(f"recuerdame {frase}", ahora)
+    return not pedido.que and (pedido.cuando is not None or not pedido.pregunta.startswith("¿Cuándo?"))
+
+
+def otro_momento(resto: str, antes: datetime, ahora: datetime) -> datetime | None:
+    """«a las 6», «mañana» o «en 30» para algo que era a otra hora: lo que no diga, se queda como estaba."""
+    plano = llano(resto)
+    espera = _DENTRO.search(plano) or not _HORA.search(plano) and not _DIA.search(plano) and _DENTRO_SECO.search(plano)
+    if not espera and not _HORA.search(plano):
+        if not _DIA.search(plano):
+            return None
+        plano += f" a las {antes.hour % 12 or 12}:{antes.minute:02d} {'pm' if antes.hour >= 12 else 'am'}"
+    elif not espera and not _DIA.search(plano) and antes.date() != ahora.date():
+        plano += f" el {antes.day} de {_MESES[antes.month - 1]}"
+    for mitad in ("", " pm" if antes.hour >= 12 else " am"):  # con la duda de «a las 6», la misma mitad del día que antes
+        momento = entender(f"recuerdame {_HORA.sub(lambda h: h[0].rstrip() + mitad + ' ', plano, count=1) if mitad else plano}", ahora).cuando
+        if momento is not None and momento > ahora:
+            return momento
+    return None
+
+
 def entender_dia(frase: str, ahora: datetime) -> tuple[str, date, str, str]:
     """Para lo que tiene día y no hora, como una tarea: (qué, día, regla si se repite, lo que falta)."""
     texto = " ".join(unicodedata.normalize("NFC", frase).split())
     plano = llano(texto)
-    dia, cada = _DIA.search(plano), _CADA.search(plano)
-    if cada and cada["u"] and cada["u"].startswith(("dia", "sem")) and not cada["n"]:
-        cada = None
-    regla, falta, trozos = repetir.regla(plano, cada, int(_espera(cada).total_seconds()) if cada else 0, dia)
+    dia = _DIA.search(plano)
+    regla, falta, trozos = _regla(plano, dia)
     fecha = _que_dia(dia, ahora.date())
     if fecha is None:
         falta = falta or "Ese día no existe: dime otro"

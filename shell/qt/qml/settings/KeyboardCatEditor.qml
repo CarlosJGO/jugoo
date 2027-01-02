@@ -157,13 +157,16 @@ Rectangle {
                     policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
                 }
 
-                // The width, and with it the columns, arrives after the cards.
+                // The width, and with it the columns, arrives after the cards: it is placed again,
+                // from where it was at first and not from where the wrong columns left it.
+                property real opened: -1
                 function place() {
                     var row = Math.floor(root.cats.findIndex(function (c) { return String(c.value) === root.selected }) / columns)
-                    var wanted = root.startY >= 0 ? root.startY : (row - 1) * rowStep
+                    var wanted = opened >= 0 ? opened : (row - 1) * rowStep
                     contentY = Math.max(0, Math.min(wanted, contentHeight - height))
                 }
-                Component.onCompleted: Qt.callLater(place)
+                Component.onCompleted: { opened = root.startY; Qt.callLater(place) }
+                onColumnsChanged: Qt.callLater(place)
 
                 Flow {
                     id: grid

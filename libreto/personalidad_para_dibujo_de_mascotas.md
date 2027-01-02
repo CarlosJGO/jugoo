@@ -64,7 +64,14 @@ Así que no «¿puedo?», sino «¿cómo lo hago reconocible y con alma?». Oscu
 - **Lo que el material no puede hacer es donde está el chiste.** Unas cuentas cosidas no parpadean: en los pulpitos se descuelgan de su hilo.
 - **Si son dos en uno, que el que no está se note.** A Santa se le va un ojo de cabra y el saco patalea: el cambio da más miedo si ya se veía venir.
 - **Dos personajes son una relación, no dos dibujos.** Decide quién sufre y quién disfruta, y que cada estado lo cuente.
+- **El contrario de alguien es su misma cara en negativo.** Lucifer tiene la melena y la túnica de Jesús, con el manto al otro lado y la luz rota: se entiende más que con rojo y tridente.
+- **Pelo liso que rodea la cara es un velo.** A Lucifer le hizo falta un pico en la frente, un mechón suelto y las puntas abiertas.
 - **Expresiones con pocas piezas:** párpado, ceja y boca. Un ojo que sube por fuera ya es malo; uno que cae es amable. Prueba ahí antes que en ningún otro sitio.
+- **«Sin ternura» cambia el sentido, no el truco.** El Silbón se raya el sombrero cuando lo acarician: era cariño, y con la misma raya pasó a ser que te ha apuntado.
+- **Lo serio pega más en quien siempre se ríe.** Luffy solo cambia la cara por su sombrero: una vez en la caricia y otra al irse, y basta. Con la sombra encima, los ojos tienen que verse: son el gesto.
+- **Una cara que nunca cambia también actúa.** La careta del lobo sonríe igual siempre, y por eso da miedo lo que pasa debajo. Con los agujeros vacíos, está muerta.
+- **Lo que lleva puesto también es un chiste, no un logo pegado.** La espiral de Debian es una piruleta y la menta de Mint le ha brotado en la cabeza: se entiende sin saber qué es, y quien lo sabe se ríe.
+- **Con quien es sagrado para alguien, el humor va alrededor y no contra él.** En Jesús los chistes son de la oveja; él solo los disfruta.
 - **Las manos importan:** dedos separados, palma clara, muñeca con puño o manga que la separe del brazo.
 - **Los bordes cuentan de qué está hecho:** piel a mechones, tela lisa, metal con brillo.
 

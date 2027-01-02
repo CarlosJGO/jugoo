@@ -6,7 +6,7 @@ Idea: la noche es suya. Lo llama la señal, y al irse vuelve a su gárgola frent
 """
 import math, re
 import gatolib
-from gatolib import capas_patas, dentro, foto, grupo, manaza, mano, onda, vuelta, Pieza, BAJO, C, G, Gato, P, capas, espejo
+from gatolib import alza, capas_patas, dentro, foto, grupo, manaza, mano, onda, vuelta, Pieza, BAJO, C, G, Gato, P, capas, espejo
 
 K, FILO, CAPUCHA, CAPA, PLIEGUE, GUANTE, TRAJE = '#090A10', '#8E9AB6', '#1E212D', '#262A38', '#3C4358', '#39405A', '#6A7288'
 PIEL, SOMBRA, OJO, AZUL, ORO, LUNA, CRATER = '#E2B08A', '#B07F60', '#FFFFFF', '#6FE3FF', '#F5C542', '#FFDC6B', '#E8BC4A'
@@ -127,9 +127,9 @@ class Batman(Gato):
     def hablando(self):                 # lo justo y entre dientes; al final alza la capa y se le escapan dos murciélagos
         q = lambda *e, **p: self.busto(izq=(), der=(), **p)+''.join(e)
         return self.dichos(q(), q(boca='o'), q(boca='dientes'), q(boca='media', giro=-2), q(murcielago(66, 26, .5, giro=-16, borde=FILO), murcielago(298, 14, .42, giro=14, borde=FILO), ojo='furia', boca='dientes', abre=14, y=-5))
-    def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
+    def patas(self):                    # brazos con hombro: del gesto apoyado al de en alto
         q = lambda **p: self.busto(izq=(), der=(), **p)
-        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 6)), q(ojo='detective', boca='dientes', mira=(0, 5)), self.apoyada, lambda l: brazo(l, (50, 164), (56, 106), -6, 'abierta'), suelta=False)
+        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(mira=(0, 6)), q(ojo='detective', boca='dientes', mira=(0, 5)), alza(brazo, ((78, 184), (66, 184), 0, 'posada'), ((50, 164), (56, 106), -6, 'abierta'), self.apoyada))
     def teclear(self):                  # de respaldo; lo que baja de 207 queda bajo el borde de la barra
         alto, bajo = ((50, 164), (56, 106), -6, 'abierta'), ((60, 170), (62, 208), 180, 'abierta')
         q = lambda l, **p: self.svg(self.busto(izq=bajo if l < 0 else alto, der=bajo if l > 0 else alto, giro=l*3, y=4, **p), top=0, bajo=BAJO)

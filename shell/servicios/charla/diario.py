@@ -1,4 +1,4 @@
-"""Lo que la mascota recuerda de cada día: cuánto se usó cada app, qué sonó y cuántas teclas.
+"""Lo que la mascota recuerda de cada día: cuánto se usó cada app y a qué horas, qué sonó y cuántas teclas.
 
 Solo cantidades y nombres de apps y artistas; ni títulos de ventana ni qué
 teclas. Se queda en este equipo (``charla.json``) y se olvida a las cinco semanas.
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -44,26 +44,35 @@ class Diario:
         self.usadas: list[str] = []
         self.dicho: dict[str, str] = {}  # tema → cuándo
         self.callada_hasta = ""
+        self.desde = ""  # el primer día: los de hace cinco semanas ya no están
+        self.logros: dict[str, str] = {}  # cuál → qué día
         try:
             datos = json.loads(path.read_text(encoding="utf-8"))
             self.dias = {str(d): {"total": float(v["total"]), "teclas": int(v["teclas"]), "meta": int(v["meta"]),
                                   "apps": {str(a): float(s) for a, s in v["apps"].items()},
-                                  "musica": {str(a): float(s) for a, s in v["musica"].items()}} for d, v in datos["dias"].items()}
+                                  "musica": {str(a): float(s) for a, s in v["musica"].items()},
+                                  "horas": {str(int(h)): {str(a): float(s) for a, s in apps.items()} for h, apps in v.get("horas", {}).items()}} for d, v in datos["dias"].items()}
             self.usadas = [str(f) for f in datos["usadas"]]
             self.dicho = {str(t): datetime.fromisoformat(c).isoformat() for t, c in datos["dicho"].items()}
             self.callada_hasta = str(datos["callada_hasta"])
+            self.logros = {str(l): str(d) for l, d in datos.get("logros", {}).items()}
+            self.desde = date.fromisoformat(datos.get("desde") or min(self.dias, default=dia_de(datetime.now()))).isoformat()
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             print(f"shell: charla: se empieza de cero: {error}", flush=True)
 
     def dia(self, ahora: datetime) -> dict[str, Any]:
-        return self.dias.setdefault(dia_de(ahora), {"total": 0.0, "teclas": 0, "meta": 0, "apps": {}, "musica": {}})
+        return self.dias.setdefault(dia_de(ahora), {"total": 0.0, "teclas": 0, "meta": 0, "apps": {}, "musica": {}, "horas": {}})
 
     def sumar(self, ahora: datetime, segundos: float, app: str, artista: str, teclas: int) -> None:
         dia = self.dia(ahora)
         dia["total"] += segundos
         dia["teclas"] += teclas
+        self.desde = self.desde or dia_de(ahora)
+        if app:
+            hora = dia["horas"].setdefault(str(ahora.hour), {})
+            hora[app] = hora.get(app, 0.0) + segundos
         for cual, nombre in (("apps", app), ("musica", artista)):
             if nombre:
                 dia[cual][nombre] = dia[cual].get(nombre, 0.0) + segundos
@@ -72,6 +81,10 @@ class Diario:
         """Los días de antes de hoy con algo de uso, del más reciente al más viejo."""
         dias = [dia_de(ahora - timedelta(days=n)) for n in range(1, cuantos + 1)]
         return [self.dias[d] for d in dias if self.dias.get(d, {}).get("total", 0) >= 600]
+
+    def juntos(self, ahora: datetime) -> int:
+        """Días desde el primero."""
+        return (date.fromisoformat(dia_de(ahora)) - date.fromisoformat(self.desde)).days if self.desde else 0
 
     def racha(self, ahora: datetime) -> int:
         """Días seguidos, con el de hoy."""
@@ -90,7 +103,7 @@ class Diario:
     def guardar(self) -> None:
         self.dias = dict(sorted(self.dias.items())[-_DIAS:])
         del self.usadas[:-_USADAS]
-        datos = {"dias": self.dias, "usadas": self.usadas, "dicho": self.dicho, "callada_hasta": self.callada_hasta}
+        datos = {"dias": self.dias, "usadas": self.usadas, "dicho": self.dicho, "callada_hasta": self.callada_hasta, "desde": self.desde, "logros": self.logros}
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             temporal = self._path.with_suffix(".tmp")

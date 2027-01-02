@@ -7,7 +7,7 @@ baile del manga; pasea en su coche.
 """
 import math
 import gatolib
-from gatolib import capas_patas, aplasta, dentro, salto, vuelta, BAJO, C, G, Gato, P, capas, corazon, espejo, manaza, mano
+from gatolib import alza, capas_patas, aplasta, dentro, salto, vuelta, BAJO, C, G, Gato, P, capas, corazon, espejo, manaza, mano
 
 K, PIEL, SOMBRA, ROSA = '#20131A', '#FFDCC4', '#E3A78C', '#FF8E8E'
 PELO, MECHA, CEJA, ROJO = '#5B4036', '#80594A', '#4A3029', '#E23A34'
@@ -104,10 +104,10 @@ class Kobeni(Gato):
     def hablando(self):                 # tartamudea: tiembla a los lados y suda; al final rompe a llorar
         q = lambda *a, **p: self.busto(izq=(), der=(), **p)+''.join(a)
         return self.dichos(q(), q(gota(290, 40, .8), boca='o', x=4, ceja=3), q(gota(296, 26, .9), boca='abierta', x=-4, ceja=5), q(boca='onda', x=3, ceja=4), q(gota(70, 34, .8), boca='dientes', x=-3, ceja=6), q(chorros(), ojo='apretado', boca='abierta', ceja=9, rubor=1, y=-5))
-    def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
+    def patas(self):                    # brazos con hombro: del gesto apoyado al de en alto
         q = lambda *a, **p: self.busto(izq=(), der=(), **p)+''.join(a)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(gota(290, 34, .9), ojo='abierto', mira=(0, 6), ceja=3), q(chorros(), ojo='apretado', boca='abierta', ceja=7, rubor=1),
-            self.apoyada, lambda l: brazo(l, (52, 162), (48, 104), -4, 'abierta'), suelta=False)
+            alza(brazo, ((66, 176), (50, 184), 0, 'nudillos'), ((52, 162), (48, 104), -4, 'abierta'), self.apoyada))
     def teclear(self):                  # de respaldo; lo que baja de 207 queda bajo el borde de la barra
         alto, bajo = ((52, 162), (48, 104), -4, 'abierta'), ((54, 172), (56, 206), 180, 'abierta')
         q = lambda l, *a, **p: self.svg(self.busto(izq=bajo if l < 0 else alto, der=bajo if l > 0 else alto, giro=l*3, **p), *a, top=0, bajo=BAJO)

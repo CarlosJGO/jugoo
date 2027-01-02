@@ -246,6 +246,8 @@ class SettingsManager:
         self._hooks["tema.active"] = self._apply_theme
         self._hooks["apariencia.animations_enabled"] = self._apply_animations
         self._hooks["apariencia.starfield_enabled"] = self._apply_starfield
+        for name in ("border_effect", "border_focus", "border_base", "gap", "rounded"):
+            self._hooks[f"apariencia.window_{name}"] = self._apply_animations
         self._hooks["popups.volume_osd_hide_ms"] = self._apply_volume_osd
         self._hooks["widgets.workspace_accent_colors_json"] = self._apply_workspace_accents
         self._hooks["barra.keyboard_cat_enabled"] = self._apply_keyboard_cat
@@ -272,6 +274,8 @@ class SettingsManager:
             value = self._store.get(definition.key)
             if definition.key.startswith("modo_noche."):
                 continue
+            if initial and definition.key.startswith("apariencia.window_"):
+                continue  # tema.active, applied before, already exported them
             if initial and definition.apply != APPLY_LIVE and definition.key != "tema.active":
                 # Non-live knobs already patched into config for next consumers.
                 continue

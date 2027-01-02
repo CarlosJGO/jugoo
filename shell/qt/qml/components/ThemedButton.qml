@@ -7,6 +7,10 @@ Button {
     id: control
     property bool primary: false
     property string iconName: ""
+    property string picture: ""     // url of an image, before the text
+    property bool wraps: false      // a long text goes on in another line, within the width it is given
+    readonly property real natural: leftPadding + rightPadding + label.implicitWidth + label.before    // in one line
+    readonly property real textTall: label.implicitHeight
     implicitHeight: 36
     leftPadding: 12
     rightPadding: 12
@@ -16,6 +20,18 @@ Button {
 
     contentItem: Row {
         spacing: 6
+        Image {
+            id: shot
+            visible: status === Image.Ready
+            anchors.verticalCenter: parent.verticalCenter
+            width: 44
+            height: control.height - 8
+            sourceSize: Qt.size(176, 176)
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+            source: control.picture
+        }
         Image {
             visible: control.iconName.length > 0
             anchors.verticalCenter: parent.verticalCenter
@@ -29,6 +45,10 @@ Button {
                     : ""
         }
         Text {
+            id: label
+            readonly property real before: (shot.visible ? shot.width + 6 : 0) + (control.iconName ? 22 : 0)
+            width: control.wraps ? Math.min(implicitWidth, control.availableWidth - before) : implicitWidth
+            wrapMode: control.wraps ? Text.Wrap : Text.NoWrap
             anchors.verticalCenter: parent.verticalCenter
             text: control.text
             color: Theme.c(control.primary ? "primary" : "text", "#f2f0ff")

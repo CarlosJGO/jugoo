@@ -15,6 +15,7 @@ from PyQt6.QtTest import QTest
 
 from shell.qt.bridge.protocol import Message
 from shell.qt.runtime.api import CenterApi
+from shell.servicios.teclado.gatos import ABRE, cats_root
 from shell.tests.qt_support import esperar, gui_application
 from shell.tests.test_entrada_barra import ESTADO, QML
 from shell.widgets.aplicaciones.radial_layout import radial_layout
@@ -610,6 +611,36 @@ def test_quien_tiene_rayo_abre_scratch_disparando(jugoo):
         QTest.qWait(200)
         _capturar(capa, f"rayo-{'abre' if abre else 'cierra'}")
         assert esperar(lambda: not capa.isVisible(), 3000) and not garra.property("busy")
+
+
+def test_cada_apertura_es_de_alguna_mascota():
+    archivos = {p.stem for p in (QML / "stage/openings").glob("*.qml")} - {"Opening"}
+    assert archivos == set(ABRE.values())
+    assert all((cats_root() / gato).is_dir() for gato in ABRE)
+
+
+@pytest.mark.parametrize("apertura", sorted(set(ABRE.values())))
+def test_sin_garras_lo_tapa_todo_y_al_irse_no_deja_nada(jugoo, apertura):
+    _barra(jugoo, cat={"enabled": True, "source": "", "opening": apertura})
+    capa, acto = jugoo.SpaceWindow, jugoo.SpaceWindow.findChild(QObject, "claw")
+    capa.resize(1280, 720)
+
+    def en(t, nombre):
+        acto.setProperty("t", t)
+        foto = capa.grabWindow()
+        if carpeta := os.environ.get("JUGOO_CAPTURAS"):
+            foto.save(f"{carpeta}/{apertura}-{nombre}-{round(t * 100):03}.png")
+        ancho, alto = foto.width(), foto.height()
+        return [foto.pixelColor(x * (ancho - 1) // 24, y * (alto - 1) // 14) for x in range(25) for y in range(15)]
+
+    for abre in (True, False):
+        jugoo.api.spaceChanged.emit("scratch", "", abre)
+        assert esperar(lambda: acto.property("busy"), 1000) and not acto.property("drawn")
+        for t in (.1, .2, .3, .4, .5) if os.environ.get("JUGOO_CAPTURAS") else ():
+            en(t, "abre" if abre else "cierra")
+        if abre:  # cuando Hyprland ya lo enseña, no queda ni un hueco
+            assert {c.name() for c in en(.625, "abre")} == {"#07070b"}
+        assert esperar(lambda: not capa.isVisible() and not acto.property("busy"), 3000)
 
 
 def test_sin_animaciones_scratch_no_espera_a_nadie(jugoo):

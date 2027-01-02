@@ -14,9 +14,14 @@ _CAMPO = re.compile(r"\{(\w+)\}")
 _GRUPO = re.compile(r"\[(\w+)(\??)\]")
 _SI = re.compile(r"<([\w,!]+)>\s*")
 # Un nombre (app, archivo, canción) se deja como es, aunque abra la frase; estos no son nombres.
-_NORMALES = {"dia", "cuando", "tiempo", "ayer"}
+_NORMALES = {"dia", "cuando", "tiempo", "ayer", "eso", "mio"}
 _NOMBRE = "\0"
 _INICIO = re.compile(r"((?:^|[.!?]\s+|\n)[¡¿«]*)([a-záéíóúñ])")
+
+
+def lineas(texto: str) -> tuple[str, ...]:
+    """Una opción por línea. «\\n» es un salto dentro de la frase."""
+    return tuple(linea.strip().replace("\\n", "\n") for linea in texto.strip().splitlines() if linea.strip())
 
 
 def elegir(opciones: Sequence[str], usadas: list[str]) -> str:

@@ -53,7 +53,7 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
 | Notas flotantes | `stage/Pinned.qml`: se clavan con su alfiler y se balancean; al cerrar se desclavan y caen, o acaban en una bola de papel si estaban vacías |
 | Quitar un monitor | `stage/Unplug.qml`: un enchufe se suelta y la pregunta sale entre los dos cabos; si se vuelve a activar, se enchufa con su chispa; si no, los cables caen |
 | Audio de un workspace | `Deck`: sus ventanas salen en abanico, con sus iconos, y caen en el panel |
-| Workspace scratch | `stage/Claw.qml`: la pata del gato de la barra araña la pantalla y las rajas se abren hasta ser el espacio; al cerrar se cosen |
+| Workspace scratch | `stage/Claw.qml`: la pata del gato de la barra araña la pantalla y las rajas se abren hasta ser el espacio; al cerrar se cosen. Las mascotas sin garras abren cada una a su manera, con `stage/openings/` |
 | Workspace gaming | `stage/Invaders.qml`: una manada de invasores con orejas de gato cruza la pantalla y arrastra la oscuridad; el juego aparece por bloques. Al salir, una nave los revienta |
 | Workspace Música | `stage/Chord.qml`: una púa arrastra una cuerda de guitarra por la pantalla y la suelta; su vibración, al calmarse, deja ver la música. Al salir, la cuerda se rompe |
 | Minimizados | `CapsuleWindow.qml` y `stage/Capsule.qml`: cada ventana viaja en una cápsula de máquina de bolas, con su icono dentro, entre su sitio y la barra; también al minimizar o restaurar una sola |
@@ -70,6 +70,7 @@ Cada ventana de la barra se abre a su manera, según lo que es, y al cerrar hace
   - Minimizados no usa `acts`: `jugoo_windowrules.lua` manda el evento `custom>>jugoo-capsules,…` con cada ventana y sus sitios, y esconde las que llegan con la etiqueta `jugoo-capsule` hasta que su cápsula se abre (o 700 ms como mucho).
   - Sin juegos, `gaming.lua` vuelve a los 60 ms: antes de tenerlo todo tapado, la manada da la vuelta.
   - La pata de cada gato está en `assets/cat/keyboard/<gato>/zarpazo/1.svg` (`libreto/zarpazo.py`).
+  - Sin garras: la tabla `ABRE` (`servicios/teclado/gatos.py`) dice qué archivo de `stage/openings/` usa cada mascota. Todos salen de `Opening.qml`: dicen la forma del hueco, `hole(o, rim)`, y al cerrar es lo mismo al revés. En `t` = 0,62 tiene que estar todo tapado, porque Hyprland ya enseña el scratch; lo comprueba un test. Los polígonos van todos en el mismo sentido: si no, donde se cruzan se anulan.
 - **Radial de apps (revólver)**: la app elegida está siempre frente al cañón, que al abrir apunta a la derecha. `turn` es lo que el tambor ha girado dentro del arma, `aim` adonde apunta el cañón y `entry` lo que queda del giro de entrada; `spin`, la suma, es lo que se ve y lo que descuenta `hitTest`.
   - Al abrir da una vuelta entera con la curva de `spin.wav` (`entrance`): si se cambia ese sonido, hay que ajustar su duración y su curva. El menú responde mientras tanto.
   - Flechas y rueda giran una recámara; `change.wav` suena cuando cada una encaja (`countChambers()`).

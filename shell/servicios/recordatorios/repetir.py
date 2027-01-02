@@ -1,17 +1,21 @@
 """Lo que se repite: sacarlo de la frase, contar cuándo toca otra vez y decirlo.
 
 Una regla es un texto corto, tal cual va en el archivo: ``dias:01234`` (lunes = 0),
-``mes:15`` o ``cada:7200`` (segundos). La hora es la del propio recordatorio.
+``mes:15``, ``cada:7200`` (segundos) o ``vez:86400-172800`` (de vez en cuando: uno
+de los dos, al azar). La hora es la del propio recordatorio.
 """
 from __future__ import annotations
 
 import calendar
+import random
 import re
 from datetime import datetime, timedelta
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
-REGLA = re.compile(r"dias:[0-6]+|mes:(?:[1-9]|[12]\d|3[01])|cada:[1-9]\d*")
+REGLA = re.compile(r"dias:[0-6]+|mes:(?:[1-9]|[12]\d|3[01])|cada:[1-9]\d*|vez:[1-9]\d*-[1-9]\d*")
 _TODOS = "dias:0123456"
+DE_VEZ_EN_CUANDO, _A_RATOS = "vez:86400-172800", "vez:7200-10800"
+_DIA = timedelta(days=1)
 
 _D = r"(?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)"
 _TRAMO = re.compile(rf"\b(?:de |del |desde el )?({_D}) a(?:l)? ({_D})\b")
@@ -23,11 +27,15 @@ _DIARIO = re.compile(r"\b(?:todos los (?:santos )?dias|cada dia|a diario|diariam
 _MES = re.compile(r"\b(?:(?:(?:el|los|cada) (?:dia )?(?P<d>\d\d?) )?(?:de )?(?:cada mes|todos los meses)|mensualmente)\b")
 _SEMANAL = re.compile(r"\b(?:cada semana|todas las semanas|semanalmente)\b")
 _SIN_SABER = re.compile(r"\b(?:cada ano|todos los anos|anualmente|cada quincena|todas las quincenas)\b")
-_HASTA = re.compile(r"\b(?:hasta|durante)\b")
+_VEZ = re.compile(r"\b(?:de (?:vez|cuando) en (?:cuando|vez)|cada (?:tanto|cierto tiempo|tantos dias|ciertos dias)|(?P<rato>(?:a )?cada rat(?:o|ico|ito)|a ratos))\b")
+_QUE_PASE = r"hasta (?:el (?:dia|momento) (?:en )?)?que"
+_HASTA = re.compile(rf"\b(?!{_QUE_PASE}\b)(?:hasta|durante)\b")
+# «hasta que me pague»: no es una fecha; lo dirá quien lo pidió. «\0» es lo que ya se recortó.
+HASTA_QUE = re.compile(rf"\b{_QUE_PASE} (?P<pase>[^,;.\0]+)")
 
 
 def cada_cuanto(numero: str, unidad: str) -> re.Pattern:
-    return re.compile(rf"\bcada (?:(?P<media>media hora)|(?:(?P<n>{numero}) )?(?P<u>{unidad}))\b")
+    return re.compile(rf"\bcada (?:(?P<media>media hora)|(?:(?P<n>{numero}) (?:[oua] (?P<max>{numero}) )?)?(?P<u>{unidad}))\b")
 
 
 def dia_de(palabra: str) -> str:
@@ -41,7 +49,8 @@ def regla(plano: str, cada: re.Match | None, segundos: int, dia: re.Match | None
         ("raro", _SIN_SABER), ("tramo", _TRAMO), ("laborables", _LABORABLES), ("finde", _FINDE), ("lista", _LISTA),
         ("mes", _MES), ("semanal", _SEMANAL), ("diario", _DIARIO))}
     vistos["cada"] = cada
-    trozos = [trozo for trozo in vistos.values() if trozo]
+    vagos = list(_VEZ.finditer(plano))
+    trozos = [*filter(None, vistos.values()), *vagos]
     if not trozos:
         return "", "", []
     falta = ""
@@ -70,8 +79,10 @@ def regla(plano: str, cada: re.Match | None, segundos: int, dia: re.Match | None
     elif cada:
         cual = f"cada:{segundos}"
         falta = "" if segundos >= 60 else "Eso es demasiado seguido: como poco, cada minuto"
-    else:
+    elif vistos["diario"]:
         cual = _TODOS
+    else:
+        cual = _A_RATOS if vagos[0]["rato"] else DE_VEZ_EN_CUANDO
     return ("" if falta else cual), falta, trozos
 
 
@@ -86,6 +97,10 @@ def siguiente(cuando: datetime, cual: str, ahora: datetime) -> datetime:
     if clase == "cada":
         paso = timedelta(seconds=int(valor))
         return cuando if cuando > ahora else cuando + paso * ((ahora - cuando) // paso + 1)
+    if clase == "vez":
+        paso = timedelta(seconds=int(random.choice(valor.split("-"))))
+        desde = datetime.combine(ahora.date(), cuando.time()) if paso >= _DIA else ahora
+        return cuando if cuando > ahora else desde + paso
     if clase == "dias":
         hoy = datetime.combine(ahora.date(), cuando.time())
         return next(dia for n in range(8) if (dia := hoy + timedelta(days=n)) > ahora and str(dia.weekday()) in valor)
@@ -103,12 +118,13 @@ def en_palabras(cual: str) -> str:
     clase, _, valor = cual.partition(":")
     if clase == "mes":
         return f"el {valor} de cada mes"
-    if clase == "cada":
+    if clase in {"cada", "vez"}:
+        pasos = [int(paso) for paso in valor.split("-")]
         for uno, varios, tamaño in (("semana", "semanas", 604800), ("día", "días", 86400), ("hora", "horas", 3600),
                                     ("minuto", "minutos", 60), ("segundo", "segundos", 1)):
-            if int(valor) % tamaño == 0:
-                cuantos = int(valor) // tamaño
-                return f"cada {uno}" if cuantos == 1 else f"cada {cuantos} {varios}"
+            if all(paso % tamaño == 0 for paso in pasos):
+                cuantos = " o ".join(str(paso // tamaño) for paso in pasos)
+                return f"cada {uno}" if cuantos == "1" else f"cada {cuantos} {varios}"
     if fijo := {_TODOS: "todos los días", "dias:01234": "de lunes a viernes", "dias:56": "los fines de semana"}.get(cual):
         return fijo
     nombres = [DIAS[int(n)] + ("s" if int(n) > 4 else "") for n in valor]

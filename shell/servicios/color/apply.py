@@ -5,25 +5,25 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Callable
 
-from ...ui.theme import ThemeColors
+from ...ui.theme import ThemeColors, window_border_colors
 
 Runner = Callable[..., subprocess.CompletedProcess[bytes]]
 
 
 def hypr_border_commands(colors: ThemeColors) -> list[list[str]]:
     """Keyword list matching ``export_hypr_theme``. Never includes ``reload``."""
-    primary = _hypr(colors.primary)
+    focused, locked, rest = window_border_colors(colors)
     accent = _hypr(colors.accent)
     secondary = _hypr(colors.secondary)
     border = _hypr(colors.border)
-    active = f"{primary} {accent} 45deg"
+    active = " ".join(map(_hypr, focused)) + (" 45deg" if len(focused) == 2 else "")
     return [
         ["hyprctl", "keyword", "general:col.active_border", active],
-        ["hyprctl", "keyword", "general:col.inactive_border", border],
-        ["hyprctl", "keyword", "group:col.border_active", primary],
-        ["hyprctl", "keyword", "group:col.border_inactive", border],
-        ["hyprctl", "keyword", "group:col.border_locked_active", secondary],
-        ["hyprctl", "keyword", "group:col.border_locked_inactive", border],
+        ["hyprctl", "keyword", "general:col.inactive_border", _hypr(rest)],
+        ["hyprctl", "keyword", "group:col.border_active", _hypr(focused[0])],
+        ["hyprctl", "keyword", "group:col.border_inactive", _hypr(rest)],
+        ["hyprctl", "keyword", "group:col.border_locked_active", _hypr(locked)],
+        ["hyprctl", "keyword", "group:col.border_locked_inactive", _hypr(rest)],
         ["hyprctl", "keyword", "group:groupbar:col.active", accent],
         ["hyprctl", "keyword", "group:groupbar:col.inactive", border],
         ["hyprctl", "keyword", "group:groupbar:col.locked_active", secondary],

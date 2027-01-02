@@ -6,7 +6,7 @@ huskies, la mano. Sus ojos no llevan brillo a propósito: es lo que los hace inq
 """
 import math
 import gatolib
-from gatolib import capas_patas, aplasta, corazon, entre, espejo, foto, grupo, manaza, mano, onda, suave, tramo, Pieza, BAJO, C, G, Gato, P, capas
+from gatolib import alza, capas_patas, aplasta, corazon, entre, espejo, foto, grupo, manaza, mano, onda, suave, tramo, Pieza, BAJO, C, G, Gato, P, capas
 
 K, PIEL, PENUMBRA, SOMBRA, TINIEBLA = '#2A0E18', '#FFE3D3', '#F2BFAE', '#CF8878', '#C98078'      # PENUMBRA: la sombra del flequillo sobre los ojos
 PELO, PELO2, PELO3 = '#CB3A49', '#EC6A70', '#94233A'
@@ -130,9 +130,9 @@ class Makima(Gato):
     def hablando(self):                 # apenas mueve los labios y no deja de mirarte; al final manda
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return self.dichos(q(), q(boca_='o'), q(boca_='abierta'), q(boca_='seria', trenza=2), q(boca_='abierta', giro=2, trenza=-2), q(ojo_='control', boca_='abierta', sombrio=True))
-    def patas(self):                    # brazos con hombro: en alto se dibujan como se ven. Con ritmo, los ojos se le encienden
+    def patas(self):                    # brazos con hombro: del gesto apoyado al de en alto. Con ritmo, los ojos se le encienden
         q = lambda **p: self.busto(izq=(), der=(), **p)
-        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(ojo_='abierto', mira=(0, 4)), q(ojo_='control', boca_='feliz', sombrio=True), self.apoyada, lambda l: brazo(l, *self.ALTA), suelta=False)
+        return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(ojo_='abierto', mira=(0, 4)), q(ojo_='control', boca_='feliz', sombrio=True), alza(brazo, ((66, 178), (50, 184), 0, 'nudillos'), self.ALTA, self.apoyada))
     def teclear(self):                  # de respaldo; lo que baja de 207 queda bajo el borde de la barra
         baja = (54, 172), (56, 206), 180, 'abierta'; q = lambda l, **p: self.svg(self.busto(izq=baja if l < 0 else self.ALTA, der=baja if l > 0 else self.ALTA, giro=l*3, **p), top=0, bajo=BAJO)
         return [q(-1, ojo_='abierto', mira=(-4, 4)), q(1, ojo_='control', boca_='feliz', sombrio=True)]

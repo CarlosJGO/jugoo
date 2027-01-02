@@ -213,14 +213,14 @@ class Isaac(Gato):
     def capas(self):
         gotas, charcos = gota(13, 32), dib(CHAPOTEO, 9, 32)
         return {'cuerpo': isaac(ojo='abajo'), 'frenesi': isaac(ojo='apretado', boca='abierta', llanto=2, izq='saluda', der='saluda'),
-                'izquierda': charcos, 'derecha': refleja(charcos, 49), 'palma-izquierda': gotas, 'palma-derecha': refleja(gotas, 49)}
+                'izquierda': charcos, 'derecha': refleja(charcos, 49), 'izquierda-1': mueve(gotas, 0, -2), 'derecha-1': mueve(refleja(gotas, 49), 0, -2)}
     def hablando(self):                 # gimotea: cada sílaba, una lágrima
         q = lambda **p: pinta(isaac(**p), ALTO+BAJO, FILAS+13)
         return [q(), q(boca='o', llanto=2), q(boca='abierta', llanto=3), q(boca='plana', llanto=2, dx=-1), q(boca='dientes', llanto=3, dx=1), q(ojo='apretado', boca='abierta', llanto=2, sube=-1)]
     def patas(self): return {n: pinta(d, ALTO+BAJO, FILAS+13) for n, d in self.capas().items()}
     def teclear(self):                  # de respaldo: lo mismo en dos cuadros
-        c = self.capas(); sube = lambda d, s: mueve(d, 2*s, -10)
-        return [pinta(une(c['cuerpo'], c['izquierda'], sube(c['palma-derecha'], 1)), ALTO+BAJO, FILAS+13), pinta(une(c['cuerpo'], c['derecha'], sube(c['palma-izquierda'], -1)), ALTO+BAJO, FILAS+13)]
+        c = self.capas(); sube = lambda d, s: mueve(d, 2*s, -8)
+        return [pinta(une(c['cuerpo'], c['izquierda'], sube(c['derecha-1'], 1)), ALTO+BAJO, FILAS+13), pinta(une(c['cuerpo'], c['derecha'], sube(c['izquierda-1'], -1)), ALTO+BAJO, FILAS+13)]
 
     # ---- estados
     def idle(self):                     # le ronda una mosca, se le posa en la calva y rompe a llorar

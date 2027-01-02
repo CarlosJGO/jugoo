@@ -67,6 +67,11 @@ FONDO, MEDIA = ((110, 110), (44, 58), (22, 124), (13, 206)), ((96, 160), (48, 12
 def baja_(p, y): return ((p[0][0], p[0][1]+y), (p[1][0], p[1][1]+y*.55), (p[2][0], p[2][1]+y*.3), p[3])      # se hunde el cuerpo, no los pies
 def delantera(alza=0): return pata((114, 188), (80, 150), (76, 178-alza), (72, 206-alza), w=17)
 def alzada(x, y, giro, codo=(66, 150)): return G('', capas(f'M126 190 L{codo[0]} {codo[1]} L{x} {y}', [(K, 25), (HUESO, 17)]), P(f'M126 190 L{codo[0]} {codo[1]} L{x} {y}', s=CLARO, w=3.5), garfio(x, y, giro))
+def brazo(lado, u):
+    """Del garfio clavado en el suelo al levantado, para teclear."""
+    if u == 0: return en(lado, delantera())
+    m = lambda a, b: tuple(round(p+(q-p)*u, 1) for p, q in zip(a, b)); c, (x, y) = m((80, 150), (66, 150)), m((76, 178), (48, 96))
+    return en(lado, pata((118, 189), c, (x, y), (x-4, y+28-30*u), w=17) if u < .45 else alzada(x, y, f'{-6*u:.1f}) scale(1 {min(1, .3+u*.8):.2f}', c))
 
 # ---- de perfil, como en la captura (mirando a la derecha)
 FILOS = [((272, 62), (238, 124)), ((230, 22), (206, 130)), ((150, 8), (160, 134)), ((116, 20), (134, 130)), ((92, 36), (112, 124)), ((72, 54), (92, 114)), ((54, 74), (70, 102))]
@@ -143,7 +148,7 @@ class Biter(Gato):
     def patas(self):
         q = lambda **p: self.bicho(izq=None, der=None, **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(ojos='calma', mira=(2, 12), abre=.22), q(ojos='furia', mira=(0, 5), abre=.95, eriza=.2),
-            self.apoyada, lambda l: en(l, alzada(48, 96, -6)), suelta=False)
+            lambda l, u: brazo(l, u))
     def saludar(self):                  # una pata asoma por el borde, luego otra, luego todas; y detrás, él
         nada = ((60, 330), (50, 320), (40, 320), (38, 330))
         solo = lambda *l: self.svg(''.join(en(s, pata(*p)) for s, p in l))

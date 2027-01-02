@@ -25,6 +25,11 @@ y teclea a la vez. El 1, callado; los demás, sílabas; el último, el énfasis.
 ``escena.json``, cómo se mueve cada uno. La barra los anima sin saltos y los
 cuadros de ese estado quedan para cuando las animaciones están apagadas.
 
+``trajes/<nombre>/`` es el mismo gato con otra ropa: los mismos estados, con la
+misma duración, y las mismas piezas salvo la prenda. En cada reposo se pone el
+siguiente, por orden de nombre: su ``idle`` empieza con uno y acaba con otro, y
+el último enlaza con el gato tal cual.
+
 Un gato vetado es como si no existiera. Los vetos están en los datos del
 usuario (``gatos-vetados.txt``), fuera del repositorio: actualizar no los toca.
 Desde Jugoo solo se añaden; para quitar uno hay que borrar su línea a mano.
@@ -32,7 +37,7 @@ Desde Jugoo solo se añaden; para quitar uno hay que borrar su línea a mano.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -73,7 +78,9 @@ OTRA_PATAS = "otra_patas"
 # la que lo pasa a su otra forma; en ``caminar``: {"transicion": cuadros, "prisa": veces lo que corren los demás}; en ``cambio``: {"suyos": estados que hace
 # la otra forma, de los de ``CON_DUENO``}.
 AJUSTES = "ajustes.json"
-CAPAS = ("cuerpo", "frenesi", "izquierda", "derecha", "palma-izquierda", "palma-derecha")
+CAPAS = ("cuerpo", "frenesi", "izquierda", "derecha")
+# Opcional: su armario, una carpeta de gato por cada cosa que se pone.
+TRAJES = "trajes"
 # Tampoco es un estado: los que van por piezas (``CatRig.qml``), en vez de por cuadros.
 FLUIDO = "fluido"
 ESCENA = "escena.json"
@@ -119,6 +126,8 @@ class Gato:
     cambia: str = IDLE  # el estado que lo pasa a su otra forma: este o ``caricia``
     transicion: int = TRANSICION
     prisa: float = 1.0  # cuánto más deprisa que los demás cruza la barra
+    trajes: tuple[Gato, ...] = ()  # él mismo con otra ropa, en el orden en que se la pone
+    posturas: tuple[int, int] = (1, 1)  # cuántos dibujos tiene cada brazo en ``patas`` y en ``otra_patas``
     suyos: frozenset[str] = frozenset()  # de quien son dos que se turnan (``cambio``), los estados de la otra forma
 
     def tiene(self, estado: str) -> bool:
@@ -142,6 +151,18 @@ def cuadros(carpeta: Path, estado: str) -> tuple[Path, ...]:
     except OSError:
         return ()
     return tuple(numerados[numero] for numero in sorted(numerados))
+
+
+# Con qué abre el workspace scratch quien no tiene garras: un archivo de ``qt/qml/stage/openings``.
+# Quien no está aquí lo rasga con su zarpa (o con su ``rayo``).
+ABRE = {
+    "alien_svg": "Abduction", "atropos": "Moths", "bauhaus": "Composition", "blackhole_svg": "Singularity",
+    "blanco": "Mochi", "camaleon": "Tongue", "capibara": "Ripple", "CC": "Fizz", "ciborg_svg": "Glitch",
+    "cthulhu": "Tentacles", "cuter": "Slice", "dave": "Sprouts", "diego": "Clock", "iride": "Aperture",
+    "isaac": "Pixels", "jesus": "Ripple", "kira": "Impact", "kobeni": "Shatter", "luchador_svg": "Impact", "luffy": "Impact",
+    "mago": "Portal", "makima": "Aperture", "mutante": "Ooze", "pollito": "Eggshell", "pulpitos": "Unravel",
+    "rizos": "Pixels", "santa_y_krampus": "Gift", "serafin": "Wings", "simio": "Swing", "tux": "Shatter",
+}
 
 
 def rayo(carpeta: Path) -> str:
@@ -248,6 +269,14 @@ def _ajustes(patas: Path) -> tuple[float, float]:
     return _ajuste(patas, "inclina", Gato.inclina, 0, 20), _ajuste(patas, "recorre", Gato.recorre, 0, 2)
 
 
+def posturas(patas: Path) -> int:
+    """Cuántos dibujos tiene cada brazo, de la tecla hacia arriba: ``izquierda``, ``izquierda-1``…"""
+    n = 1
+    while all((patas / f"{lado}-{n}.svg").is_file() for lado in ("izquierda", "derecha")):
+        n += 1
+    return n
+
+
 def _enteras(carpeta: Path, bocas: int) -> bool:
     """Si lo dice y no le falta ninguna cara."""
     return bool(bocas) and _ajuste(carpeta / PATAS, "enteras", 0, 0, 1) == 1 and all(
@@ -324,6 +353,18 @@ def truco(uri: str) -> list[str]:
     return [lista[0].as_uri(), lista[transicion - 2].as_uri()] if len(lista) > transicion > 1 else []
 
 
+def _trajes(gato: Gato) -> Gato:
+    """Con su armario. Uno al que le falte algún estado, o que tarde distinto, no cuenta: se cambia en marcha."""
+    try:
+        carpetas = sorted(p for p in (gato.carpeta / TRAJES).iterdir() if p.is_dir())
+    except OSError:
+        return gato
+    forma = lambda g: ({e: len(l) for e, l in g.estados.items()}, {e: ms for e, (_, ms) in g.fluidos.items()}, bool(g.patas))
+    trajes = [t for t in map(cargar_gato, carpetas) if forma(t) == forma(gato)]
+    alto = max([gato.alto, *(t.alto for t in trajes)])  # que no cambie de tamaño al cambiarse
+    return replace(gato, alto=alto, trajes=tuple(replace(t, carpeta=gato.carpeta, alto=alto) for t in trajes))
+
+
 def cargar_gato(carpeta: Path) -> Gato:
     patas = carpeta / PATAS
     estados = {estado: lista for estado in ESTADOS + FORMA if (lista := cuadros(carpeta, estado))}
@@ -345,12 +386,12 @@ def cargar_gato(carpeta: Path) -> Gato:
         estados.pop(HABLANDO, None)  # las patas las ponen esas capas
     # Sin ajustes teclea como los demás; con ellos aplaude, y si están mal vuelve a su forma para teclear.
     con_otras = palmas or completas(otra) and not (otra / AJUSTES).exists()
-    return Gato(carpeta, estados, suelo, max((alto for alto in altos if alto), default=1.0),
+    return _trajes(Gato(carpeta, estados, suelo, max((alto for alto in altos if alto), default=1.0),
                 patas if por_capas else None, *_ajustes(patas), _enteras(carpeta, len(estados.get(HABLANDO, ()))), _fluidos(carpeta, estados),
                 _cae(carpeta, len(estados.get(SALUDAR, ()))), _ajuste(carpeta / IDLE, "espera", Gato.espera, .1, 20),
                 otra if con_otras else None, palmas, _cambia(carpeta),
                 int(_ajuste(carpeta / CAMINAR, "transicion", TRANSICION, 1, 20)), _ajuste(carpeta / CAMINAR, "prisa", Gato.prisa, .1, 20),
-                _suyos(carpeta) if CAMBIO in estados else frozenset())
+                posturas=(posturas(patas), posturas(otra)), suyos=_suyos(carpeta) if CAMBIO in estados else frozenset()))
 
 
 def tecleadores() -> list[dict[str, object]]:
@@ -363,10 +404,26 @@ def tecleadores() -> list[dict[str, object]]:
         inclina, recorre = _ajustes(patas)
         baile = cuadros(carpeta, BAILAR)
         piezas = carpeta / FLUIDO / BAILAR
-        gatos.append({"layers": patas.as_uri(), "lean": inclina, "reach": recorre,
+        gatos.append({"layers": patas.as_uri(), "lean": inclina, "reach": recorre, "poses": posturas(patas),
                       "idle": cuadros(carpeta, IDLE)[0].as_uri(), "steps": [cuadro.as_uri() for cuadro in baile],
                       "rig": piezas.as_uri() if baile and (piezas / ESCENA).is_file() else ""})
     return gatos
+
+
+# Cómo se llaman las que no se llaman como su carpeta: por las tildes, o porque su otra forma tiene otro nombre.
+NOMBRES = {
+    "atropos": ("Átropos",), "camaleon": ("Camaleón",), "ciborg_svg": ("Cíborg",), "cuter": ("Cúter",),
+    "iride": ("Íride",), "jesus": ("Jesús", "Jesucristo"), "julius": ("Julius", "Lucius"), "santa_y_krampus": ("Santa", "Krampus"),
+    "satanas": ("Lucifer", "Satanás"), "serafin": ("Serafín",), "silbon": ("Silbón",),
+}
+
+
+def nombres(name: str, otra: bool = False) -> tuple[str, ...]:
+    """Los nombres por los que responde una mascota; el primero, el de la forma en la que está."""
+    etiqueta = " ".join(p if p in {"y", "con", "de"} else p[:1].upper() + p[1:] for p in cat_label(name).split())
+    suyos = NOMBRES.get(name, (etiqueta,))
+    # «Lobo Oveja» también es «Lobo».
+    return tuple(dict.fromkeys((*(suyos[::-1] if otra else suyos), etiqueta, etiqueta.split()[0]))) if etiqueta else ()
 
 
 def cat_label(name: str) -> str:

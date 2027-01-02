@@ -168,15 +168,22 @@ def patas(video, carpeta):
         raiz = [(x+dentro, y) if abs(x-hombro[0]) < 16 else (x, y) for x, y in puntos]
         ala = a.copy(); ala[..., 3] *= np.maximum(fuera, mascara(a.shape, raiz, 2.5))
         guarda(ala, lado)
-        alta = Image.fromarray(ala.round().astype('uint8'), 'RGBA').convert('RGBa').rotate(giro, Image.Resampling.BICUBIC, center=hombro)
-        guarda(np.asarray(alta.convert('RGBA')).astype(float), 'palma-'+lado)
     guarda(cuerpo, 'cuerpo')
     # escribiendo con ritmo: la cara feliz de N5, que está 31 px más arriba
     feliz = np.roll(recorta(video[4]), 31, 0); m = mascara(a.shape, [(188, 114), (289, 114), (289, 194), (188, 194)], 3)[..., None]
     cuerpo[..., :3] = cuerpo[..., :3]*(1-m)+feliz[..., :3]*m
     guarda(cuerpo, 'frenesi')
-    # las alas suben menos que una pata y el nido se ladea poco: si no, se despegan
-    (carpeta/'ajustes.json').write_text(json.dumps({'inclina': 1.5, 'recorre': .15})+'\n')
+    (carpeta/'ajustes.json').write_text(json.dumps({'inclina': 1.5})+'\n')      # el nido se ladea poco
+    alas(carpeta)
+
+
+def alas(carpeta):
+    """Las posturas de cada ala en ``patas/``: la apoyada, girada desde su hombro. No hacen falta los vídeos: python3 libreto/pollito.py alas <carpeta/patas>"""
+    u = LADO/360; e, cx, suelo = SITIO['N']
+    for f in carpeta.glob('palma-*.svg'): f.unlink()
+    for (_, _, (x, y), giro), lado in zip(ALAS, ('izquierda', 'derecha')):
+        q = (carpeta/f'{lado}.svg').read_text(); x, y = ((x-cx)*e+LADO/2)/u, ((y-suelo)*e)/u+REPOSO
+        for k in range(1, 11): (carpeta/f'{lado}-{k}.svg').write_text(q.replace('<image', f'<g transform="rotate({-giro*k*.1:.1f} {x:.1f} {y:.1f})"><image').replace('</svg>', '</g></svg>'))
 
 
 def hablando(carpeta):
@@ -223,4 +230,4 @@ def principal(origen, carpeta):
     zarpa(carpeta)
 
 
-if __name__ == '__main__': hablando(Path(sys.argv[2])) if sys.argv[1] == 'hablando' else principal(Path(sys.argv[1]), Path(sys.argv[2]))
+if __name__ == '__main__': {'hablando': hablando, 'alas': alas}[sys.argv[1]](Path(sys.argv[2])) if sys.argv[1] in ('hablando', 'alas') else principal(Path(sys.argv[1]), Path(sys.argv[2]))

@@ -6,7 +6,7 @@ Kira a la izquierda y Killer Queen detrás, a la derecha; al teclear, cada uno l
 """
 import math
 import gatolib
-from gatolib import capas_patas, BAJO, C, G, Gato, P, Pieza, TOP, aplasta, capas, corazon, dentro, entre, estrella, foto, grupo, manaza, mano, onda, tramo
+from gatolib import alza, capas_patas, BAJO, C, G, Gato, P, Pieza, TOP, aplasta, capas, corazon, dentro, entre, estrella, foto, grupo, manaza, mano, onda, tramo
 
 K = '#17101F'
 Q1, Q2, Q3, Q4, HALO = '#5D4C82', '#8A75B4', '#D3C3F2', '#3B2E57', '#C79BFF'         # Killer Queen: base, plano claro, brillo, sombra y aura
@@ -220,8 +220,9 @@ class Kira(Gato):
         q = lambda k, r={}: self.reina(**r)+self.kira(**k)
         return self.dichos(q({}), q(dict(boca='o')), q(dict(boca='abierta', giro=2)), q(dict(boca='feliz')), q(dict(boca='abierta', giro=-2)), q(dict(ojo='cerrado', boca='abierta', ceja=5, giro=-4, y=-5), dict(ojo='grande', boca='abierta', y=-3)))
     def patas(self):
+        brazos = {-1: alza(lambda l, *a: brazo_k(*a), ((38, 176), (36, 188), 0, 'nudillos'), ((38, 146), (40, 92), -6, 'abierta'), self.apoyada, entera=True), 1: alza(lambda l, *a: brazo_q(*a), ((328, 172), (326, 188), 0, 'nudillos'), ((332, 146), (324, 92), 4, 'abierta'), self.apoyada, entera=True)}
         q = lambda k, r: self.reina(**r)+self.kira(**k)
         return capas_patas(lambda *c: self.svg(*c, bajo=BAJO), q(dict(ojo='abierto', mira=(0, 4)), {}), q(dict(ojo='grande', mira=(0, 4), boca='abierta', ceja=5), dict(ojo='grande', boca='abierta')),
-            self.apoyada, lambda l: brazo_k((38, 146), (40, 92), -6) if l < 0 else brazo_q((332, 146), (324, 92), 4), suelta=False)
+            lambda l, u: brazos[l](l, u))
 
 if __name__ == '__main__': Kira.principal()

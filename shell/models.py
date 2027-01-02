@@ -485,6 +485,7 @@ class NotificationAction:
 
     key: str
     label: str
+    image: str = ""  # path of a picture, only in the balloon of the cat
 
 
 NOTIFICATION_KIND_NORMAL = "normal"

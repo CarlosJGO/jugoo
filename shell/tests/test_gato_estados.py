@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
@@ -571,7 +572,7 @@ def test_it_does_not_change_on_its_way_out_nor_with_one_soul(turnos, completo):
 
 
 def test_only_who_changes_on_its_own_offers_it():
-    assert {n for n in available_cats() if cargar_gato(cat_dir(n)).dos_almas} == {"julius", "santa_y_krampus"}
+    assert {n for n in available_cats() if cargar_gato(cat_dir(n)).dos_almas} == {"julius", "santa_y_krampus", "satanas"}
 
 
 @pytest.fixture
@@ -1107,3 +1108,56 @@ def test_a_local_model_counts_only_while_it_uses_cpu(tmp_path):
     assert not usar(100)  # first reading: only the reference
     assert not usar(100 + vigia._hz * 3 // 10)  # 10 %
     assert usar(100 + vigia._hz * 3 // 10 + vigia._hz * 3)  # 100 %
+
+
+# —— trajes ——
+
+@pytest.fixture
+def armario(tmp_path):
+    """Two sets of clothes, and a third one that lacks a state."""
+    estados = dict(idle=4, teclear=2, saludar=2)
+    carpeta = _crear(tmp_path / "ropa", **estados)
+    for nombre in ("01_rojo", "02_azul"):
+        _crear(carpeta / "trajes" / nombre, **estados)
+    _crear(carpeta / "trajes/03_cojo", idle=4)
+    a = Animador(cargar_gato(carpeta))
+    a.descansar(1000, 1000)
+    return a
+
+
+def _puesto(animador, ahora):
+    cuadro, _espera = animador.actualizar(ahora)
+    return cuadro.parents[1].name
+
+
+def test_every_rest_ends_in_the_next_clothes_and_the_last_one_takes_them_off(armario):
+    assert [t.estados["idle"][0].parents[1].name for t in armario.gato.trajes] == ["01_rojo", "02_azul"]
+    # 1 s still and a lap of 4 frames of 500 ms.
+    assert [_puesto(armario, t) for t in (0, 2999, 3000, 5999, 6000, 9000)] == ["ropa", "ropa", "01_rojo", "01_rojo", "02_azul", "ropa"]
+    assert armario.gato is armario.armario
+    # Whatever it does, it does it in what it wears, and it is still the same pet.
+    armario.actualizar(12_000)
+    assert armario.disparar(SALUDAR, 12_000) and _puesto(armario, 12_000) == "01_rojo"
+    assert armario.gato.carpeta == armario.armario.carpeta
+
+
+def test_cut_short_it_wears_what_it_had_come_out_with(armario):
+    armario.actualizar(0)
+    armario.tecla(1900)  # before the half of the lap: not yet
+    assert _puesto(armario, 1900) == "ropa"
+    armario.soltar(1950)
+    armario.actualizar(3000)
+    armario.tecla(5100)  # past it
+    assert _puesto(armario, 5100) == "01_rojo"
+
+
+def test_the_clothes_of_tux_are_only_what_changes():
+    import json
+    tux = cargar_gato(cat_dir("tux"))
+    assert len(tux.trajes) == len(list((cats_root() / "tux/trajes").iterdir())) >= 7
+    for traje in tux.trajes:
+        for carpeta, _ms in traje.fluidos.values():
+            escena = (carpeta / "escena.json").read_text()
+            suyos = {svg for svg in re.findall(r'"svg":"([^"]+)"', escena)}
+            assert json.loads(escena)["piezas"] and all((carpeta / svg).is_file() for svg in suyos)
+            assert {p.name for p in carpeta.glob("*.svg")} == {svg for svg in suyos if "/" not in svg}

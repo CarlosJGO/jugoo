@@ -8,16 +8,20 @@ from types import SimpleNamespace as N
 import pytest
 
 from shell.eventbus import EventBus
-from shell.models import ActiveWindow, HyprlandSnapshot, Window, Workspace
+from shell.models import (ActiveWindow, HyprlandSnapshot, NetworkConnectivitySnapshot, NetworkInterfaceSnapshot, NetworkSnapshot,
+                          Window, Workspace)
+from shell.servicios.charla import equipo as equipo_modulo
 from shell.servicios.charla import servicio as modulo
 from shell.servicios.charla.diario import Diario, duracion
 from shell.servicios.charla.frases import CAMPOS, GRUPOS
 from shell.servicios.charla.gramatica import _CAMPO, _GRUPO, _SI, Gramatica
 from shell.servicios.charla.servicio import Charla, clase_de
+from shell.servicios.sistema.system import CpuStats, GpuStats, MemoryStats, SystemStats
 
 AHORA = datetime(2026, 9, 9, 10, 0)  # miércoles
-SIEMPRE = {"hora", "dia"}
-MOMENTOS = {"manana", "tarde", "noche", "madrugada", "finde", "largo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"}
+SIEMPRE = {"hora", "dia", "nombre"}
+MOMENTOS = {"manana", "tarde", "noche", "madrugada", "finde", "largo", "pocos", "sube", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo",
+            "culpable", "llego", "wifi", "cable", "router", "sin_red"}
 
 
 # ── las frases ──
@@ -35,20 +39,20 @@ def test_cada_hueco_existe_y_cada_tema_sabe_lo_que_dice():
         return suyos
     for tema, suyos in CAMPOS.items():
         assert campos(tema) <= suyos | SIEMPRE, tema
-    assert set(modulo._TEMAS) | {t for t in modulo._CLASES} <= set(CAMPOS)
+    assert set(modulo._TEMAS) | set(modulo._CLASES) | set(equipo_modulo.TEMAS_EQUIPO) <= set(CAMPOS)
 
 
 def test_ninguna_frase_sale_rota(monkeypatch):
     random.seed(4)
     gramatica = Gramatica(GRUPOS)
-    datos = {c: f"X{c}" for campos in CAMPOS.values() for c in campos} | {"hora": "10:00", "dia": "lunes"}
+    datos = {c: f"X{c}" for campos in CAMPOS.values() for c in campos} | {"hora": "10:00", "dia": "lunes", "nombre": "Kira"}
     for tema in CAMPOS:
         for momento in ("manana", "tarde", "noche", "madrugada"):
-            usadas, todo = [], {**datos, momento: True, "lunes": True, "largo": True}
+            usadas, todo = [], {**datos, momento: True, "lunes": True, "largo": True, "culpable": True, "llego": True, "wifi": True, "cable": True, "router": True, "sin_red": True}
             if not any(gramatica.sirve(opcion, todo) for opcion in GRUPOS[tema]):
                 assert tema == "momento"  # de madrugada tiene su propio tema
                 continue
-            for _ in range(60):
+            for _ in range(max(60, 2 * len(GRUPOS[tema]))):
                 texto = gramatica.armar(tema, todo, usadas)
                 assert texto and not re.search(r"[\[\]{}<>]|  | [.,;:]|\.\.(?!\.)", texto), (tema, texto)
                 assert texto[0].isupper() or not texto[0].isalpha(), texto
@@ -67,6 +71,12 @@ def test_no_repite_hasta_gastarlas():
     assert len({gramatica.armar("a", {}, usadas) for _ in range(6)}) == 6
 
 
+def red(nivel, tipo="wifi", conectada=True, encendido=True):
+    interfaz = NetworkInterfaceSnapshot("x0", tipo, "connected" if conectada else "disconnected", "MiCasa" if conectada else "", "", conectada, None, "")
+    return NetworkSnapshot(interfaz if tipo == "ethernet" else None, interfaz if tipo == "wifi" else None, interfaz,
+                           NetworkConnectivitySnapshot(nivel), wireless_enabled=encendido)
+
+
 # ── cuándo habla ──
 @pytest.fixture
 def m(tmp_path, monkeypatch):
@@ -80,8 +90,14 @@ def m(tmp_path, monkeypatch):
     def decir(**d):
         m.dichos.append(d)
         return N(id=len(m.dichos))
-    m.avisos = N(paused=False, post_assistant=decir)
-    m.equipo = lambda: N(memory=N(total_bytes=100, available_bytes=100 - m.memoria), cpu=N(temperature_c=50))
+    m.avisos = N(paused=False, post_assistant=decir, snapshots=())
+    gib = 1024**3
+    m.cpu, m.cpu_c, m.gpu_c, m.vram, m.vram_total = 10, 50, None, 0, 8
+    m.equipo = lambda: SystemStats(CpuStats(m.cpu, m.cpu_c), MemoryStats(100 * gib, (100 - m.memoria) * gib),
+                                   GpuStats(temperature_c=m.gpu_c, vram_used_bytes=int(m.vram * gib), vram_total_bytes=m.vram_total * gib))
+    m.gastos = {}
+    monkeypatch.setattr(equipo_modulo, "gastos", lambda _apps: m.gastos)
+    m.red = red("full")
 
     def escritorio():
         return HyprlandSnapshot((Workspace(1, "1", True, tuple(m.windows), (), None),), m.ventana)
@@ -89,7 +105,7 @@ def m(tmp_path, monkeypatch):
     def nueva():
         return Charla(m.bus, m.avisos, nivel=lambda: m.nivel, hablando=lambda: m.hablando, bloqueada=lambda: m.bloqueada,
                       escritorio=escritorio, clima=N(ajustes=lambda: {"mostrar": True}, estado=lambda: {"obtenido": m.ahora.timestamp(), "serie": m.serie}),
-                      saludar=lambda: setattr(m, "saludos", m.saludos + 1), equipo=m.equipo, bateria=lambda: m.bateria,
+                      saludar=lambda: setattr(m, "saludos", m.saludos + 1), equipo=m.equipo, red=lambda: m.red, nombres=lambda: ("Kira",), bateria=lambda: m.bateria,
                       path=m.path, reloj=lambda: m.ahora)
     m.nueva = nueva
     m.ventana = ActiveWindow("0x1", "kitty", "kitty", "", "")
@@ -186,14 +202,92 @@ def test_descargas_solo_las_largas(m):
     assert m.pasar(1) == ["descargas"]
 
 
-def test_internet_que_se_va_y_vuelve(m):
-    red = lambda nivel: m.bus.emit("network_changed", N(connectivity=N(level=nivel, has_internet=nivel == "full")))
-    red("full"), red("none"), red("full")
-    assert m.pasar(2) == []  # un parpadeo no es noticia
-    red("none")
-    assert m.pasar(2) == ["sin_internet"]
-    red("full")
-    assert m.pasar(1) == ["internet"]
+def test_internet_que_se_va_y_vuelve(m, monkeypatch):
+    esperas = []
+    monkeypatch.setattr(modulo.GLib, "timeout_add_seconds", lambda _s, f: esperas.append(f) or 9)
+
+    def llega(foto, espera=0):
+        antes = len(m.temas)
+        m.bus.emit("network_changed", foto)
+        m.ahora += timedelta(seconds=espera)
+        while esperas:
+            esperas.pop()()
+        return m.temas[antes:]
+    assert llega(red("none", conectada=False), 5) == [] and llega(red("full")) == [] and m.pasar(2) == []  # un parpadeo no es noticia
+    # sin ningún evento antes: la red ya estaba cuando empezó a escuchar
+    assert llega(red("none", conectada=False), 16) == [("sin_internet", {"wifi": True, "red": "MiCasa", "n": None})]  # sin esperar al minuto
+    assert m.pasar(3) == [] and [t for t, _d in llega(red("full"))] == ["internet"]
+    assert llega(red("none", conectada=False), 16) == [] and llega(red("full")) == []  # va y viene: no se queja cada vez
+    m.pasar(10)
+    assert llega(red("limited"), 16) == [("sin_internet", {"router": True, "n": 3})]
+    llega(red("full")), m.pasar(11)
+    assert llega(red("none", conectada=False, encendido=False), 16)[0][0] == "wifi_apagado"
+    llega(red("full", "ethernet")), m.pasar(11)
+    assert llega(red("none", "ethernet", conectada=False), 16)[0][1]["cable"]
+
+
+def test_notificaciones_vacias_tres_burlas_por_media_hora(m):
+    def abrir(minutos=0):
+        m.ahora += timedelta(minutes=minutos)
+        antes = len(m.temas)
+        m.bus.emit("notifications_found_empty")
+        return [datos["n"] for _tema, datos in m.temas[antes:]]
+    assert abrir() == [None] and abrir() == [] and abrir(2) == []  # a menos de 3 minutos, nada
+    assert abrir(1) == [4] and abrir(3) == [5]
+    assert abrir(3) == [] and abrir(20) == []  # ya van tres en la media hora
+    assert abrir(1) == [6]  # la primera burla ya cumplió la media hora, y las dos aperturas de entonces ya no cuentan
+    assert abrir(3) == [5]
+    m.c.pedir("silencio")
+    assert abrir(40) == []
+
+
+def _del_equipo(m, minutos):
+    return [tema for tema in m.pasar(minutos) if tema in equipo_modulo.TEMAS_EQUIPO]
+
+
+def test_calor_sostenido_y_con_descanso(m):
+    m.pasar(5)
+    m.cpu_c = 90
+    assert _del_equipo(m, 1) == []  # un pico no es noticia
+    m.cpu_c = 50
+    assert _del_equipo(m, 3) == []
+    m.cpu_c = 90
+    assert _del_equipo(m, 2) == ["calor"] and _del_equipo(m, 60) == []
+    m.cpu_c = 96
+    assert _del_equipo(m, 2) == ["calor_critico"]  # esto no espera su turno
+
+
+def test_lo_que_sube_y_lo_que_se_llena(m):
+    m.pasar(5)
+    m.memoria, m.cpu_c, m.gpu_c = 70, 68, 50
+    assert _del_equipo(m, 2) == ["memoria_sube"] and m.temas[-1][1]["antes"] == 50 and m.temas[-1][1]["nivel"] == 70
+    m.pasar(25)
+    m.cpu = 97
+    assert _del_equipo(m, 3) == ["cpu_llena"]
+    m.cpu, m.vram = 10, 7.6
+    assert _del_equipo(m, 25) == ["grafica_memoria"] and m.temas[-1][1]["gigas"] == "7,6 GB"
+    m.vram, m.vram_total, m.memoria = 1.9, 1, 50  # una integrada con su poquita memoria siempre llena
+    assert m.c._equipo.mirar(m.ahora) is None and m.c._equipo._lecturas[-1]["vram"] is None
+
+
+def test_sabe_que_app_es_la_culpable(m):
+    m.cpu, m.gastos = 95, {"Firefox": (100.0, 3 * 1024**3), "kitty": (5.0, 1024**2)}
+    m.pasar(2)
+    m.gastos = {"Firefox": (100.0 + 55 * (equipo_modulo.os.cpu_count() or 1), 3 * 1024**3), "kitty": (6.0, 1024**2)}
+    assert _del_equipo(m, 1) == ["cpu_llena"] and m.temas[-1][1]["app"] == "Firefox"
+    m.cpu, m.memoria = 10, 96
+    assert _del_equipo(m, 2) == ["memoria_critica"] and m.temas[-1][1] == {"nivel": 96, "libre": "4,0 GB", "culpable": True, "app": "Firefox", "gigas": "3,0 GB"}
+
+
+def test_los_gastos_son_de_la_ventana_mas_cercana_y_en_la_terminal_de_la_orden(monkeypatch):
+    from shell.servicios.descargas.procesos import Proc
+    procesos = {1: Proc(1, 0, "init"), 10: Proc(10, 1, "kitty", cpu=1), 11: Proc(11, 10, "fish", cpu=2), 12: Proc(12, 11, "cargo", cpu=30),
+                20: Proc(20, 11, "firefox", cpu=4), 21: Proc(21, 20, "Web Content", cpu=5), 30: Proc(30, 1, "ajeno", cpu=99)}
+    monkeypatch.setattr(equipo_modulo, "tabla", lambda: procesos)
+    monkeypatch.setattr(equipo_modulo.Lector, "bytes", lambda _s, _pid, _que: b"900 30 10 0 0 0 0")
+    suma = equipo_modulo.gastos([("kitty", 10, True), ("Firefox", 20, False)])
+    assert {app: cpu for app, (cpu, _m) in suma.items()} == {"kitty": 1, "fish": 2, "cargo": 30, "Firefox": 9}
+    assert suma["Firefox"][1] == 40 * equipo_modulo._PAGINA
 
 
 def test_aparatos_solo_los_que_llegan(m):

@@ -307,6 +307,63 @@ def test_a_choice_is_a_list_of_buttons(globo):
     assert cajas[-1][0] + cajas[-1][2] < globo.win.height() and globo.win.width() <= 420
 
 
+@pytest.mark.parametrize("nombres", [
+    ("Descargas · backup, docs y 10 más", ".config · docs, graphify-out y 10 más"),  # las del usuario: se salía la primera
+    ("Abrir", "Ver en su carpeta"),
+    ("Documentos/Malvados_Asociados · aidycexplorer, icons_de_antes y 10 más", "Chambas reales/AidyC-web_2026 · templates_viejos y static_de_ahora", "Sí"),
+])
+def test_no_button_is_cut(globo, nombres):
+    globo.dice(8, "Hay 2 que se llaman así. ¿Cuál?", actions=tuple(NotificationAction(str(n), nombre) for n, nombre in enumerate(nombres)))
+    QTest.qWait(900)
+    win = globo.win
+    _foto(win, f"botones-{len(nombres)}-{len(nombres[0])}")
+    pendientes, vistos = [win.contentItem()], {}
+    while pendientes:
+        item = pendientes.pop()
+        pendientes += item.childItems()
+        if item.property("text") in nombres:
+            esquina = item.mapToItem(win.contentItem(), QPointF(0, 0))
+            assert 14 <= esquina.x() and esquina.x() + item.width() <= win.width() - 14, item.property("text")
+            assert esquina.y() + item.height() <= win.height() - 10 and not item.property("truncated")
+            if item.property("paintedWidth") is not None:
+                assert item.property("paintedWidth") <= item.width() + 1 and item.property("paintedHeight") <= item.parentItem().height()
+                vistos[item.property("text")] = esquina
+    assert set(vistos) == set(nombres) and win.width() <= 420
+    enfila = len({round(v.y()) for v in vistos.values()}) == 1
+    assert enfila == (nombres[0] == "Abrir")
+
+
+def _imagen(ruta, ancho, alto, color):
+    from PyQt6.QtGui import QColor, QImage
+    imagen = QImage(ancho, alto, QImage.Format.Format_RGB32)
+    imagen.fill(QColor(color))
+    assert imagen.save(str(ruta))
+    return str(ruta)
+
+
+def test_the_balloon_shows_a_picture(globo, tmp_path):
+    win, foto = globo.win, _imagen(tmp_path / "foto.png", 1600, 900, "teal")
+    dos = (NotificationAction("0", "Abrir"), NotificationAction("carpeta", "Ver en su carpeta"))
+    globo.dice(10, "Aquí está: foto.png", actions=dos, image_path=foto)
+    QTest.qWait(900)
+    _foto(win, "imagen")
+    imagen, texto = (win.findChild(QQuickItem, f"assistant-{que}") for que in ("picture", "message"))
+    def arriba(item): return item.mapToItem(win.contentItem(), QPointF(0, 0)).y()
+    assert imagen.height() == 200 and abs(imagen.width() - 356) <= 1
+    assert arriba(texto) + texto.height() <= arriba(imagen) and arriba(imagen) + imagen.height() + 8 + 30 <= win.height() - 10
+    globo.dice(11, "Ya está.")  # el siguiente no la hereda
+    QTest.qWait(900)
+    assert imagen.height() == 0 and win.height() < 70
+    globo.dice(12, "Los más recientes:", actions=tuple(
+        NotificationAction(str(n), f"foto{n}.png · Capturas", _imagen(tmp_path / f"{n}.png", 300, 200 + n, c)) for n, c in enumerate(("red", "green", "blue", "gold", "pink"))))
+    QTest.qWait(900)
+    _foto(win, "elegir-imagen")
+    assert win.height() <= 430
+    globo.dice(13, "Ya no está", image_path=str(tmp_path / "borrada.png"))  # no deja hueco
+    QTest.qWait(900)
+    assert win.height() < 70
+
+
 def test_small_talk_makes_no_sound_and_leaves_nothing_in_the_history(tmp_path, monkeypatch):
     from shell.controllers import notifications as controlador
     from shell.eventbus import EventBus

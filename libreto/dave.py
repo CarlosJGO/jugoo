@@ -6,7 +6,7 @@ Idea: el cazo tiene vida propia, y lo que hay bajo la barra es su jardín.
 """
 import math
 import gatolib
-from gatolib import capas_patas, aplasta, dentro, BAJO, C, G, Gato, P, SUELO, capas, corazon, espejo, estrella, manaza, mano, nota, salto, vuelta
+from gatolib import alza, capas_patas, aplasta, dentro, BAJO, C, G, Gato, P, SUELO, capas, corazon, espejo, estrella, manaza, mano, nota, salto, vuelta
 
 K, PIEL, SOMBRA, ROSA = '#2A1710', '#F4BC92', '#CF8A5F', '#E98F6E'
 BARBA, BARBA2, CEJA = '#C9561B', '#E67C33', '#8F3A10'
@@ -115,10 +115,10 @@ class Dave(Gato):
     def hablando(self):                 # farfulla, y el cazo le brinca en la cabeza
         q = lambda boca, *g, **p: self.busto(izq=(), der=(), boca=boca, gorro=g or (0, 0, 0), **p)
         return self.dichos(q('w'), q('o', 0, -7, -3, ceja=3), q('abierta', 0, -15, 4, ceja=5), q('dientes', 0, -4, -5), q('feliz', 0, -10, 3, giro=-3), q('abierta', 8, -40, 16, ojo='espiral', ceja=9, giro=4))
-    def patas(self):                    # brazos con hombro: en alto se dibujan como se ven
+    def patas(self):                    # brazos con hombro: del gesto apoyado al de en alto
         q = lambda **p: self.busto(izq=(), der=(), **p)
         return capas_patas(lambda *c: self.svg(*c, top=0, bajo=BAJO), q(ojo='abierto', boca='dientes', mira=(0, 7)), q(ojo='grande', boca='abierta', mira=(0, 6), gorro=(0, 0, 3), ceja=4),
-            self.apoyada, lambda l: brazo(l, (44, 152), (46, 96), -4, 'abierta'), suelta=False)
+            alza(brazo, ((58, 164), (42, 184), 0, 'nudillos'), ((44, 152), (46, 96), -4, 'abierta'), self.apoyada))
     def teclear(self):                  # de respaldo; lo que baja de 207 queda bajo el borde de la barra
         alto, bajo = ((44, 152), (46, 96), -4, 'abierta'), ((46, 162), (54, 206), 180, 'abierta')
         q = lambda l, **p: self.svg(self.busto(izq=bajo if l < 0 else alto, der=bajo if l > 0 else alto, giro=l*3, y=6, **p), top=0, bajo=BAJO)

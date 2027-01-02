@@ -17,8 +17,8 @@ _SOBRAN = {"el", "la", "los", "las", "lo", "de", "del", "en", "que", "numero", "
 
 def elegir(texto: str, acciones: Iterable[Any]) -> str:
     """La clave del botón, o "" si no es una respuesta clara: que se entienda como cualquier otra frase."""
-    plano = " ".join(re.findall(r"\w+", llano(texto)))
-    etiquetas = [(accion.key, " ".join(re.findall(r"\w+", llano(accion.label)))) for accion in acciones]
+    plano = " ".join(re.findall(r"[^\W_]+", llano(texto)))
+    etiquetas = [(accion.key, " ".join(re.findall(r"[^\W_]+", llano(accion.label)))) for accion in acciones]
     if not plano or not etiquetas:
         return ""
     for clave, etiqueta in etiquetas:
@@ -29,7 +29,7 @@ def elegir(texto: str, acciones: Iterable[Any]) -> str:
              or len(plano) >= 3 and etiqueta.startswith(plano)]
     if len(caben) == 1:
         return caben[0]
-    if len(etiquetas) == 2:
+    if len(etiquetas) == 2 or any(clave in _APLAZAN for clave, _e in etiquetas):
         if plano in _LUEGO:
             return next((clave for clave, _e in etiquetas if clave in _APLAZAN), "")
         if plano in _SI:
